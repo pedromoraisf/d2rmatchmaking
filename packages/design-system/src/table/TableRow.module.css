@@ -1,0 +1,12 @@
+.row {
+  border-bottom: var(--border-width) solid var(--color-line);
+}
+
+.row:hover {
+  background: var(--color-surface-raised);
+}
+
+.current {
+  background: var(--color-surface-raised);
+  box-shadow: inset var(--border-width-strong) 0 0 var(--color-gold);
+}

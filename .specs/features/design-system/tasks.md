@@ -56,7 +56,7 @@ Rules:
       every token group has a page; unit tests with drawn fixtures; wired into `test:harness` (DSY-14). Gate: `node --test "scripts/test/design-stories-check.test.mjs" && node scripts/design/check-stories.mjs`
 - [x] T10 — Button (primary, accept, ghost; loading, disabled), Chip, Tag, StatusDot with CSS modules, component tests, contrast
       manifests and stories for every state, written before use (DSY-05, DSY-06, DSY-11). Gate: `pnpm --filter @d2rmm/design-system test && node scripts/design/check-stories.mjs`
-- [ ] T11 — Panel, Progress, PartyPips, TableRow and `TableBox` (own scroll box at phone widths, keyboard reachable) with
+- [x] T11 — Panel, Progress, PartyPips, TableRow and `TableBox` (own scroll box at phone widths, keyboard reachable) with
       tests, manifests and stories including long text, empty and pt-BR (DSY-05, DSY-09, DSY-11). Gate: `pnpm --filter @d2rmm/design-system test && node scripts/design/check-stories.mjs`
 - [ ] T12 — Switch (`role="switch"`) and Select (native `select`, invalid state) with tests, manifests and stories (DSY-05, DSY-06, DSY-07, DSY-11). Gate: `pnpm --filter @d2rmm/design-system test && node scripts/design/check-stories.mjs`
 - [ ] T13 — Dialog on the native `dialog` element: labelled, focus in, Tab kept inside, Escape closes, focus returns; tests
