@@ -260,9 +260,33 @@ test('the api smoke fails when another build answers; the site smoke needs the p
   assert.deepEqual(await smokeChecks('api', 'https://api.test', SHA, io(SHA)), []);
   assert.equal((await smokeChecks('api', 'https://api.test', SHA, io('f'.repeat(40)))).length, 1);
   assert.deepEqual(await smokeChecks('site', 'https://s.test/', undefined, io('unknown')), []);
-  // A site that answers no HTML fails both the page and the code signing policy page (AGR-08).
-  assert.equal((await smokeChecks('site', 'https://s.test', undefined, io('unknown', false))).length, 2);
+  // A site that answers no HTML fails the page, the code signing policy page (AGR-08) and the Storybook index (DSY-15).
+  assert.equal((await smokeChecks('site', 'https://s.test', undefined, io('unknown', false))).length, 3);
   assert.equal((await smokeChecks('desktop', 'https://s.test', SHA, io(SHA))).length, 1);
+});
+
+test("the site smoke asks for the design system's Storybook and fails when it does not answer HTML (DSY-15)", async () => {
+  const asked = [];
+  const io = (storybookAnswers) => ({
+    wait: async () => {},
+    budgetMs: 0,
+    request: async (url) => {
+      asked.push(url);
+      if (url.endsWith('/design-system/')) {
+        return storybookAnswers
+          ? { status: 200, headers: new Headers({ 'content-type': 'text/html; charset=utf-8' }) }
+          : { status: 404, headers: new Headers(), text: async () => 'not found' };
+      }
+      return url.endsWith('healthz')
+        ? json({ status: 'ok', version: 'unknown' })
+        : { status: 200, headers: new Headers({ 'content-type': 'text/html' }) };
+    },
+  });
+  assert.deepEqual(await smokeChecks('site', 'https://s.test', undefined, io(true)), []);
+  assert.ok(asked.includes('https://s.test/design-system/'));
+  const failures = await smokeChecks('site', 'https://s.test', undefined, io(false));
+  assert.equal(failures.length, 1);
+  assert.match(failures[0], /Storybook https:\/\/s\.test\/design-system\/ did not answer 200 HTML/);
 });
 
 test('an agent smoke needs only the API awake: /healthz ok for any build, and a URL to ask', async () => {

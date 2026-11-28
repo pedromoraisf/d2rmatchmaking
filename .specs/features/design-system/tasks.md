@@ -101,7 +101,7 @@ Rules:
 - [x] T24 — Publish: `stage-build` for the site builds the static Storybook into `apps/web/dist/design-system/` with a
       `noindex` header rule, and `scripts/delivery/site-artifact.mjs` asserts the artifact has `design-system/index.html`
       and no file outside the allowed kinds; unit test (DSY-15). Gate: `node --test "scripts/test/site-artifact.test.mjs" "scripts/test/delivery-scripts.test.mjs" "scripts/test/delivery-workflows.test.mjs" && pnpm --filter @d2rmm/web build`
-- [ ] T25 — The site's staging smoke also requests `/design-system/` and expects 200; `docs/engineering/delivery.md` states the
+- [x] T25 — The site's staging smoke also requests `/design-system/` and expects 200; `docs/engineering/delivery.md` states the
       link and that nothing new is configured (DSY-15). Gate: `node --test "scripts/test/delivery-scripts.test.mjs" && pnpm exec prettier --check docs/engineering/delivery.md`
 - [ ] T26 — Batch 4 gate: all package jobs together as CI runs them, then push. Gate: `pnpm --filter @d2rmm/design-system test && pnpm --filter @d2rmm/design-system test:stories && pnpm test:harness && pnpm format:check`
 

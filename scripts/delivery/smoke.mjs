@@ -58,7 +58,7 @@ export async function healthzAccepts(response, expectedSha) {
 }
 
 /**
- * The checks of one app. `site`: the page and the code signing policy page answer 200 with an HTML body, then the API behind its proxy answers
+ * The checks of one app. `site`: the page, the code signing policy page and the design system's Storybook answer 200 with an HTML body, then the API behind its proxy answers
  * `/api/healthz` ok. `api`: `/healthz` answers the deployed SHA. `agent`: `/healthz` answers ok, whatever the build. Returns a list of failure messages (empty = pass).
  */
 async function describe(result) {
@@ -100,6 +100,15 @@ export async function smokeChecks(app, url, sha, io) {
     if (!policy.ok)
       failures.push(
         `the code signing policy ${base}/code-signing did not answer 200 HTML (${await describe(policy)})`,
+      );
+    // The design system's Storybook ships with the site (DSY-15): its index answers HTML at /design-system/.
+    const storybook = await wakeAndRead(`${base}/design-system/`, {
+      ...asks,
+      accept: async (r) => r.status === 200 && /text\/html/.test(r.headers.get('content-type') ?? ''),
+    });
+    if (!storybook.ok)
+      failures.push(
+        `the design system's Storybook ${base}/design-system/ did not answer 200 HTML (${await describe(storybook)})`,
       );
     const api = await wakeAndRead(`${base}/api/healthz`, { ...asks, accept: (r) => healthzAccepts(r) });
     if (!api.ok)
