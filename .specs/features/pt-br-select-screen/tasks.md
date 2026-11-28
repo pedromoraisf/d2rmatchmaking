@@ -71,7 +71,7 @@ those words (spec § Measured cause).
       (the headless agent reads `Unknown` for a pt-BR frame). After the last edit to a step file, rerun `bddgen` over the whole
       suite before committing. — gate:
       `pnpm --filter @d2rmm/acceptance exec bddgen && pnpm --filter @d2rmm/acceptance exec playwright test --grep "@PBS-" --trace off`
-- [ ] T7 — Phase hygiene (no code): `docs/engineering/incidents/2026-11-24-pt-br-selection-screen.md` is left as it is (it
+- [x] T7 — Phase hygiene (no code): `docs/engineering/incidents/2026-11-24-pt-br-selection-screen.md` is left as it is (it
       closes at the phase review); the spec's "Measured cause" is updated with the CI run of `ocr-real` once T9 has its answers.
       Part 1 closes with the whole suite green. — gate:
       `pnpm specs:check && pnpm exec prettier --check .specs/features/pt-br-select-screen && cargo clippy -p d2rmm-agent-core -p d2rmm-agent-adapters -p xtask --all-targets -- -D warnings`

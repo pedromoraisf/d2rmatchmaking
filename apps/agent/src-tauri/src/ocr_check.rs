@@ -1089,9 +1089,7 @@ fn verdict(
             Err(format!("the popup's difficulties are {selected:?}"))
         };
     }
-    match name {
-        _ => Err(format!("{name} has no check")),
-    }
+    Err(format!("{name} has no check"))
 }
 
 /// The text of a line as the public log may show it: the line itself when it is a fixed word of the UI the caller names, else its
@@ -1110,6 +1108,9 @@ fn shape_of(text: &str) -> String {
         .collect()
 }
 
+/// An area a selection print is recognised by: its label in the log, its region, and the pack's rule for a line that is its marker.
+type MarkerArea = (&'static str, ScreenRegion, fn(&LanguagePack, &str) -> bool);
+
 /// What the line pass finds, per variant, in the three areas a selection print is recognised by (pt-br-select-screen, Q1, Q4, Q5):
 /// the "Create New" area, the card column's ONLINE / OFFLINE tab, and the popup area's title. Each line prints its box and
 /// whether the English and the Brazilian words match it; its text prints only when it matches (a fixed word of the UI), else its
@@ -1120,7 +1121,7 @@ pub fn select_marker_diagnostics(reader: &dyn TextReader, image: &Rgba) -> Vec<S
     let Some(brazilian) = shipped.fallback() else {
         return vec!["  select markers: the shipped pack has no Brazilian fallback".to_string()];
     };
-    let areas: [(&str, ScreenRegion, fn(&LanguagePack, &str) -> bool); 3] = [
+    let areas: [MarkerArea; 3] = [
         (
             "create-new area",
             ScreenRegion::CreateNewArea,

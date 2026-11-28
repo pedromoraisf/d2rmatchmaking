@@ -490,9 +490,7 @@ pub fn classify_image_detailed(
     if let Some(expected) = select_expectation(name) {
         return (classify_select_print(&expected, &screens.read(image)), None);
     }
-    match name {
-        _ => (verdict(Outcome::Refused, "unknown-screenshot"), None),
-    }
+    (verdict(Outcome::Refused, "unknown-screenshot"), None)
 }
 
 fn classify_party_image(
