@@ -27,7 +27,7 @@ Rules:
       the last digit zero) gives a 32-digit `traceparent` through `traceparent_for`, and a 16-byte id with the same value
       in the exported `SpanData`; extend `adapters/tests/telemetry.rs` with the span-to-traceparent case. No production
       line changes unless a test fails (then stop and report). Gate: `cargo nextest run -p d2rmm-agent-adapters --test telemetry --lib telemetry`
-- [ ] T3 — The decision (ATF-06, ATF-07, ATF-08, ATF-09): in `adapters/src/telemetry/tier.rs`, a pure
+- [x] T3 — The decision (ATF-06, ATF-07, ATF-08, ATF-09): in `adapters/src/telemetry/tier.rs`, a pure
       `SpanClass` (`Vision`, `RoomPath`, `Other`), `class_of(name)` over the allow-list of the spec (deny by default) and
       `span_ratio(tier, name, production_ratio) -> f64` (full: 1.0 for every name; production: 0.01 vision, the
       production ratio for the room path, 0.0 otherwise). Unit tests at every boundary: each room-path name, `agent.vision.`
