@@ -103,8 +103,7 @@ async fn exported_body(
         .export(batch)
         .await
         .expect("the export reaches the server");
-    let body = received.lock().expect("the sink").clone();
-    body
+    received.lock().expect("the sink").clone()
 }
 
 fn one_span(id: &str) -> Vec<opentelemetry_sdk::trace::SpanData> {
