@@ -142,12 +142,6 @@ for the step through a test control (`POST /__test/rooms/seed`, `local.ts` only,
 churns each 6 times an hour. The step summary adds `rooms.snapshot` and `rooms.changed` to the bytes by event type (SEG-02)
 and the per-player-hour figure of the list, which `full-summary.check.mjs` checks against 15,000.
 
-## Site (Part B, `room-list-screen`)
+## Site
 
-`apps/web/src/features/room-list/`: `RoomListScreen.tsx`, `RoomRow.tsx`, `RoomFilters.tsx`, `EmptyState.tsx`,
-`room-list-state.ts` (a pure reducer: `snapshot`, `changed`; applies an event only when `seq` exceeds the snapshot's;
-filters and fit are selectors), `room-fit.ts` (the mirror). Built from `packages/design-system` tokens and components
-(table row, chip, select, switch, status dot, page shell), never the canvas's inline styles (ADR 041); strings in `i18n`
-(en, pt-BR). The site opens its stream with `rooms=1` while the screen is shown and reopens it without the flag when the
-player leaves for the room or in-game screen (D-09). The list state comes from the stream only, so a read cannot undo an
-event (SSR-01 does not apply to it).
+The screen is `room-list-screen` (its spec holds the design notes). This feature changes the site in one place only: `app/site-state.ts` ignores the two list events until that screen reads them.

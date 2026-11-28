@@ -415,4 +415,92 @@ describe('the agent-config control (remote-config RCF-05, RCF-06)', () => {
 
     expect((await put(app, { body: null }, SECRET)).statusCode).toBe(404);
   });
+
+  // room-list (acceptance): the seed and change controls of rooms.
+  const roomsPost = (app: BuiltApp, url: string, body: unknown, secret: string | undefined) =>
+    app.app.inject({
+      method: 'POST',
+      url,
+      headers: {
+        'content-type': 'application/json',
+        ...(secret === undefined ? {} : { [TEST_CONTROL_HEADER]: secret }),
+      },
+      payload: body as object,
+    });
+
+  it('seeds a room with a free slot that the room list shows, and changes it', async () => {
+    const { db, name } = await openAcceptanceDatabase();
+    const app = await startApp(db, { name, host: 'localhost' });
+    const cookie = await sessionFor(app);
+
+    const made = await roomsPost(
+      app,
+      '/__test/rooms',
+      { activity: 'cows', difficulty: 'nightmare', ladder: 'hc-ladder', era: 'rotw', members: 3 },
+      SECRET,
+    );
+    expect(made.statusCode).toBe(201);
+    const { roomId, gameName } = made.json() as { roomId: string; gameName: string };
+    expect(gameName).toMatch(/^mmcowsm-\d+$/);
+    const read = () => app.app.inject({ method: 'GET', url: '/v1/rooms', headers: { cookie } });
+    expect(((await read()).json() as { rooms: Record<string, unknown>[] }).rooms).toMatchObject([
+      {
+        id: roomId,
+        activity: 'cows',
+        difficulty: 'nightmare',
+        ladder: 'ladder',
+        core: 'hardcore',
+        era: 'rotw',
+        members: 3,
+        capacity: 8,
+      },
+    ]);
+
+    expect((await roomsPost(app, `/__test/rooms/${roomId}`, { members: 5 }, SECRET)).statusCode).toBe(204);
+    expect(((await read()).json() as { rooms: { members: number }[] }).rooms[0]?.members).toBe(5);
+    expect((await roomsPost(app, `/__test/rooms/${roomId}`, { members: 2 }, SECRET)).statusCode).toBe(204);
+    expect(((await read()).json() as { rooms: { members: number }[] }).rooms[0]?.members).toBe(2);
+    expect((await roomsPost(app, `/__test/rooms/${roomId}`, { stage: 'closed' }, SECRET)).statusCode).toBe(
+      204,
+    );
+    expect(((await read()).json() as { rooms: unknown[] }).rooms).toEqual([]);
+    expect(
+      (await roomsPost(app, `/__test/rooms/${randomUUID()}`, { stage: 'closed' }, SECRET)).statusCode,
+    ).toBe(404);
+  });
+
+  it('seeds a legacy room that the list never shows', async () => {
+    const { db, name } = await openAcceptanceDatabase();
+    const app = await startApp(db, { name, host: 'localhost' });
+    const cookie = await sessionFor(app);
+
+    await roomsPost(app, '/__test/rooms', { members: 3, legacy: true }, SECRET);
+
+    expect(
+      (
+        (await app.app.inject({ method: 'GET', url: '/v1/rooms', headers: { cookie } })).json() as {
+          rooms: unknown[];
+        }
+      ).rooms,
+    ).toEqual([]);
+  });
+
+  it('refuses the room controls without the secret and outside an acceptance database', async () => {
+    const acceptance = await openAcceptanceDatabase();
+    const guarded = await startApp(acceptance.db, { name: acceptance.name, host: 'localhost' });
+    expect((await roomsPost(guarded, '/__test/rooms', { members: 3 }, undefined)).statusCode).toBe(403);
+    expect((await roomsPost(guarded, '/__test/rooms', { members: 3 }, 'wrong')).statusCode).toBe(403);
+
+    const elsewhere = await startApp(migrated.db, { name: 'production', host: 'localhost' });
+    expect((await roomsPost(elsewhere, '/__test/rooms', { members: 3 }, SECRET)).statusCode).toBe(403);
+  });
+
+  it('the app built the way render.ts builds it has no room controls', async () => {
+    const app = await startApp(migrated.db);
+
+    expect((await roomsPost(app, '/__test/rooms', { members: 3 }, SECRET)).statusCode).toBe(404);
+    expect(
+      (await roomsPost(app, `/__test/rooms/${randomUUID()}`, { stage: 'closed' }, SECRET)).statusCode,
+    ).toBe(404);
+  });
 });

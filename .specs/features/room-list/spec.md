@@ -14,30 +14,25 @@ list is a snapshot plus coalesced changes, never one event per change.
 
 ## Parts (how the feature is delivered)
 
-| Part  | Prefix | What                                                                                                        | Needs                      |
-| ----- | ------ | ----------------------------------------------------------------------------------------------------------- | -------------------------- |
-| **A** | `RLS-` | Lobby Room's list query, the room facts it needs, the stream (snapshot + changes), contracts, the load step | nothing; mergeable alone   |
-| **B** | `RLU-` | The list screen on the site: rows, filters, fit badge, empty state, live update, i18n, keyboard, phone      | `design-system` components |
-
-Part A merges first so `open-rooms` and `stream-budget` can start. Part B is split into its own feature directory,
-`room-list-screen`, when Part A's PR opens (see `tasks.md`, T7), so that Part A's PR carries no scenario whose steps need
-the unbuilt screen.
+This feature is the API part: the list query, the stream, the contracts and the load step (`RLS-`). It needs nothing and merges
+alone, so `open-rooms` and `stream-budget` can start. The list screen on the site uses the components of
+`design-system` and is its own feature, `room-list-screen`, split off in this feature's T12 so that this PR carries no
+scenario whose steps need the unbuilt screen.
 
 ## Out of scope
 
-| Out of scope                                                              | Why / who                                                              |
-| ------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| Creating a room from the list, the direct join, tags, slots that reopen   | `open-rooms` (FR-37, FR-26); this feature only lists what exists       |
-| Quick match, the ready check over the list                                | `quick-match` (FR-06, FR-07, FR-12); here the button is an entry point |
-| Rooms spotted in game (rows with `origin: spotted`), the sightings switch | F4 (FR-33…FR-36, ADR 039/040, Proposed); only the `origin` field       |
-| A public, signed-out view; a region filter; a light theme                 | brief, "Out of scope"                                                  |
-| Cutting the stream's bytes elsewhere (the other 416,567 → 125,000)        | `stream-budget`; this feature only keeps the target reachable          |
-| Free text, tags and the host's name in a row                              | open-rooms (tags), F6 (moderation); no personal data in a row          |
-| Tuning the account's region from the profile                              | `profile` (see Decisions, D-02)                                        |
+| Out of scope                                                                               | Why / who                                                              |
+| ------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------- |
+| The list screen: rows, filters, fit badge, empty state, live update, i18n, keyboard, phone | `room-list-screen` (FR-25, NFR-12, NFR-13)                             |
+| Creating a room from the list, the direct join, tags, slots that reopen                    | `open-rooms` (FR-37, FR-26); this feature only lists what exists       |
+| Quick match, the ready check over the list                                                 | `quick-match` (FR-06, FR-07, FR-12); here the button is an entry point |
+| Rooms spotted in game (rows with `origin: spotted`), the sightings switch                  | F4 (FR-33…FR-36, ADR 039/040, Proposed); only the `origin` field       |
+| A public, signed-out view; a region filter; a light theme                                  | brief, "Out of scope"                                                  |
+| Cutting the stream's bytes elsewhere (the other 416,567 → 125,000)                         | `stream-budget`; this feature only keeps the target reachable          |
+| Free text, tags and the host's name in a row                                               | open-rooms (tags), F6 (moderation); no personal data in a row          |
+| Tuning the account's region from the profile                                               | `profile` (see Decisions, D-02)                                        |
 
 ## Requirements
-
-### Part A — API, stream, contracts, load (`RLS-`)
 
 - **RLS-01** — WHEN a room opens from a match THEN Lobby Room SHALL keep on the room the match's region, ladder and era
   and the room's capacity (2, 4 or 6 for PvP by format; 8 for leveling). A room opened before this change has none of
@@ -90,25 +85,6 @@ the unbuilt screen.
   keep 100 or more players with 0 errors. The list SHALL cost at most 15,000 bytes per listed player-hour with 10 open
   rooms changing 6 times an hour each (`design.md § Bytes`).
 
-### Part B — the list screen (`RLU-`), delivered as `room-list-screen`
-
-- **RLU-01** — WHEN a signed-in player opens the site THEN the room list SHALL be the screen they land on, in the page
-  shell with the agent status and the profile chip.
-- **RLU-02** — Each row SHALL show the origin mark, the game name, the activity, the difficulty, the ladder and core, the
-  era, the stage and the slots taken of the capacity, and SHALL show a full or not-joinable room as such.
-- **RLU-03** — The screen SHALL offer the filters origin, activity, difficulty, ladder and core, "only rooms with a free
-  slot" and "only rooms my character can join", and SHALL show the rooms that match all of them as the stream changes.
-- **RLU-04** — The screen SHALL show, per row, whether the active character fits, with the reason when it does not,
-  and SHALL show it for the same rule as RLS-07 on rows that arrive from the stream.
-- **RLU-05** — WHEN no room matches THEN the screen SHALL show the empty state with its two calls, "Create a room" and
-  "Quick match", which here are entry points the `open-rooms` and `quick-match` features connect; until they merge the
-  two buttons are disabled with their reason shown.
-- **RLU-06** — The screen SHALL follow the stream: the snapshot replaces the list, each `rooms.changed` applies only when
-  its `seq` is higher than the snapshot's, and a reconnect takes a new snapshot.
-- **RLU-07** — Every string of the screen SHALL exist in English and pt-BR.
-- **RLU-08** — The screen SHALL be operable by keyboard alone, and at 390 px wide SHALL not scroll sideways except the
-  room table inside its own box (NFR-13).
-
 ## Sources
 
 | ID     | Source                                                                                                                       |
@@ -131,14 +107,6 @@ the unbuilt screen.
 | RLS-16 | AGENTS.md rule 10; `docs/engineering/telemetry.md`                                                                           |
 | RLS-17 | AGENTS.md rule 2; ADR 020; ADR 039 (decision 5)                                                                              |
 | RLS-18 | NFR-14; brief exit criterion "Load (NFR-14)" (the nightly's journey includes the list; 125,000 target); AD-186               |
-| RLU-01 | FR-25; brief exit criterion "The room list is the main screen"; ADR 041; canvas 03                                           |
-| RLU-02 | FR-25; FR-35 (origin mark); canvas 03; ADR 041                                                                               |
-| RLU-03 | FR-25                                                                                                                        |
-| RLU-04 | FR-25; RLS-07                                                                                                                |
-| RLU-05 | FR-25; brief ("the empty state with its two calls"; entry points only); canvas 03                                            |
-| RLU-06 | NFR-01; RLS-14                                                                                                               |
-| RLU-07 | NFR-12; AGENTS.md rule 9                                                                                                     |
-| RLU-08 | NFR-13; ADR 041; brief exit criterion "Identity and design system"                                                           |
 
 ## Requirement Traceability
 
@@ -162,14 +130,6 @@ the unbuilt screen.
 | RLS-16         | Telemetry                 | unit tests with an in-memory span exporter + counter via `reader.collect()` (no scenario) |
 | RLS-17         | Contracts first           | `pnpm contracts:check` + `openapi.int.test.ts` (no scenario)                              |
 | RLS-18         | Load                      | `pnpm test:load` summary + `full-summary.check.mjs` + the nightly (no scenario)           |
-| RLU-01         | Main screen               | component test + acceptance `@RLU-01`                                                     |
-| RLU-02         | Row                       | component tests + acceptance `@RLU-02`                                                    |
-| RLU-03         | Filters on screen         | component tests + acceptance `@RLU-03`                                                    |
-| RLU-04         | Fit badge                 | component tests + shared case table + acceptance `@RLU-04`                                |
-| RLU-05         | Empty state               | component test + acceptance `@RLU-05`                                                     |
-| RLU-06         | Live                      | reducer unit tests + acceptance `@RLU-06 @NFR-01`                                         |
-| RLU-07         | Language                  | i18n key test (en and pt-BR have the same keys) + acceptance `@RLU-07`                    |
-| RLU-08         | Keyboard and phone        | Playwright viewport check + keyboard test + acceptance `@RLU-08 @NFR-13`                  |
 
 ## Decisions (conservative defaults; ★ = the maintainer should see it)
 
@@ -190,10 +150,6 @@ the unbuilt screen.
   for rows from the stream; both run one shared case table (`design.md § Fit`).
 - **D-05 A room carries its activity as the glossary names it.** A PvP room is stored with activity `pvp`; the list
   derives `duel1v1`, `duel2v2` or `arena6` from its capacity (2, 4, 6). No stored value changes.
-- **D-06 ★ The origin filter shows "All" and "D2RMM rooms" in F3**; "Spotted in game" is added by F4. The contract and the
-  query accept `spotted` already (empty answer), so F4 changes no route.
-- **D-07 Rows have no tags, host or age yet.** Tags are `open-rooms'`, the host and the age are not in FR-25; adding a
-  field later is additive.
 - **D-08 Streamed changes are not per recipient.** The stream sends room facts; each player's fit is computed from the room
   and their own character (D-04), so one event serves every watcher of a region.
 - **D-09 The list stream is opt-in per stream (`rooms=1`).** A player inside a room or in game does not pay for the

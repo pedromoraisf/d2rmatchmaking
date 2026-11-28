@@ -7,15 +7,12 @@ a route task runs the whole API integration suite; committed migrations never ed
 `acceptance.feature` not edited to pass; no game screenshot; no mutation in any gate (rule 12, ADR 029). Prefix Node
 commands with `PATH=/opt/node26/bin:$PATH`; Docker for integration (`DOCKER_CONFIG=<dir holding {}>`).
 
-**Two parts.** **Part A** (batches 1 and 2, `RLS-`) is the API, the stream, the contracts and the load step: it needs
-nothing and merges alone, so `open-rooms` and `stream-budget` can start. **Part B** (batch 3, `RLU-`) is the site screen
-on `design-system`'s components; it starts only when the orchestrator says those components merged. **T12 splits Part B
-off** into the feature `room-list-screen` (its own spec, `acceptance.feature`, tasks and branch
-`feat/F3-room-list-screen`), so Part A's PR carries no scenario whose steps need the unbuilt screen. After T12 this file
-holds Part A only and `pnpm phase:status` reads `room-list` as `done` once Part A merges and `room-list-screen` as its own
-discovered feature (its spec says `**Phase**: F3`).
+This file is the API part (`RLS-`): it needs nothing and merges alone, so `open-rooms` and `stream-budget` can start. The site
+screen (`RLU-`) is its own feature, `room-list-screen`, split off here by T12 (its spec, scenarios and tasks), so this PR
+carries no scenario whose steps need the unbuilt screen. T12 runs before T10: playwright-bdd fails generation on a scenario with
+no step, so the acceptance gate of T10 needs the screen's scenarios out of this feature's file.
 
-## Part A — Batch 1: facts, contract, query
+## Batch 1: facts, contract, query
 
 - [x] T1 — Domain: `LobbyRoom` keeps `region`, `ladder`, `era`, `capacity` (restored as optional); `room-listing.ts`
       (`listingOf`, `activityOf`, `acceptsJoin`, the FR-26 stage rule); `room-fit.ts` (`fitOf`, every reason in order);
@@ -43,7 +40,7 @@ discovered feature (its spec says `**Phase**: F3`).
       `reader.collect()`; no name or id of a person in any attribute — gate:
       `PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/api exec vitest run src && PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/telemetry exec vitest run`
 
-## Part A — Batch 2: stream, acceptance, load, split
+## Batch 2: stream, acceptance, load, split
 
 - [x] T7 — `ListingProjector`: dirty map, one flush per 1 s window on the injected `Scheduler`, per-region `seq`,
       `sent` map, `added`/`changed`/`removed` with the reason, snapshots on the same serialised queue; transient bus
@@ -60,7 +57,7 @@ discovered feature (its spec says `**Phase**: F3`).
       them, frame bytes sampled with `frameBytes`) and `docs/domain/events.md` and the glossary move the room-list
       terms from "Proposed" to in force — gate:
       `PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/api exec vitest run src && PATH=/opt/node26/bin:$PATH pnpm exec prettier --check docs/engineering/stream-events.md docs/domain`
-- [ ] T10 — Acceptance steps for every `@RLS-` scenario in `tests/acceptance/steps/room-list.steps.ts` (the stack's
+- [x] T10 — Acceptance steps for every `@RLS-` scenario in `tests/acceptance/steps/room-list.steps.ts` (the stack's
       fake clock, a test control that seeds rooms and moves their members, the stream read as a client); scenarios not
       edited — gate:
       `PATH=/opt/node26/bin:$PATH pnpm exec turbo run test:acceptance -- --grep @RLS-`
@@ -69,34 +66,10 @@ discovered feature (its spec says `**Phase**: F3`).
       by event type and the list's bytes per player-hour; `full-summary.check.mjs` checks the 15,000 ceiling (RLS-18);
       the PR states bytes per player-hour before and after — gate:
       `DOCKER_CONFIG=<empty-config-dir> PATH=/opt/node26/bin:$PATH pnpm test:load:smoke && PATH=/opt/node26/bin:$PATH pnpm test:load && node --test scripts/load/check/full-summary.check.mjs`
-- [ ] T12 — Split Part B off: create `.specs/features/room-list-screen/` with `spec.md` (header
-      `**Phase**: F3`, the `RLU-` requirements, their sources and decisions D-06, D-07, D-09 moved verbatim), its
-      `acceptance.feature` (the `@RLU-` scenarios, moved verbatim), `design.md § Site` and the batch below as its
-      `tasks.md`; remove them from this feature's spec, scenarios and tasks; `room-list` keeps only `RLS-`. A scenario
-      moves, it is never edited — gate:
+- [x] T12 — Split the screen off (done before T10): `.specs/features/room-list-screen/` holds the `RLU-` requirements,
+      their sources, decisions D-06 and D-07, the design notes, `tasks.md` (T1–T7, the old T13–T19) and the scenarios as
+      `acceptance.draft.feature` (moved unchanged; the name keeps playwright-bdd from reading them before their steps exist);
+      this feature keeps `RLS-` only — gate:
       `PATH=/opt/node26/bin:$PATH pnpm specs:check && PATH=/opt/node26/bin:$PATH pnpm phase:status`
 
-After T12 the PR of Part A opens. The security reviewer reads the route, the stream flag and the region lookup.
-
-## Part B — Batch 3 (moves to `room-list-screen`; starts when the orchestrator says `design-system` merged)
-
-- [ ] T13 — Reducer `room-list-state.ts` (`snapshot`, `changed`, `seq` rule), selectors for the filters, `room-fit.ts` mirror
-      run against `room-fit-cases.json`; unit tests — gate:
-      `PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/web exec vitest run src/features/room-list`
-- [ ] T14 — Stream: `openSiteStream` takes `rooms: boolean`; the site reopens the stream when the player enters or leaves
-      the list screen (resume by `Last-Event-ID`); `App` lands a signed-in player on the list; tests (fake stream,
-      reconnect gets a new snapshot) — gate:
-      `PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/web exec vitest run src/app src/shared && PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/web lint`
-- [ ] T15 — `RoomListScreen`, `RoomRow`, `RoomFilters` from `design-system` components and tokens, fit badge with its reason,
-      "not joinable now" rows; component tests including keyboard use — gate:
-      `PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/web exec vitest run src/features/room-list && PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/web lint`
-- [ ] T16 — Empty state with its two calls as disabled entry points and their reason; tests — gate:
-      `PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/web exec vitest run src/features/room-list`
-- [ ] T17 — i18n: every string in English and pt-BR with a key-parity test — gate:
-      `PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/web exec vitest run src/shared`
-- [ ] T18 — Restyle to canvas artboard 03 on the tokens; 390 px viewport check and contrast tests of the design system — gate:
-      `PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/web lint && PATH=/opt/node26/bin:$PATH pnpm exec turbo run test:acceptance -- --grep @NFR-13`
-- [ ] T19 — Acceptance steps for every `@RLU-` scenario; scenarios not edited — gate:
-      `PATH=/opt/node26/bin:$PATH pnpm exec turbo run test:acceptance -- --grep @RLU-`
-
-Part A: 12 tasks (batch 1: T1–T6, batch 2: T7–T12). Part B: 7 tasks (batch 3: T13–T19).
+After T10 and T11 the PR opens. The security reviewer reads the route, the stream flag and the region lookup.
