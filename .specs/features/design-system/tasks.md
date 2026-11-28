@@ -131,5 +131,5 @@ Rules:
 - [x] T34 — The usage guide `docs/engineering/design-system.md` (tokens, components, stories, tests, how baselines are produced from the PR artifact, the
       no-styling-around rule, the legacy list), a pointer in `docs/engineering/testing.md`, the commands in `AGENTS.md`, and a
       harness test that the guide names every package script (DSY-18). Gate: `node --test "scripts/test/design-guide.test.mjs" && pnpm format:check`
-- [ ] T35 — Final gate: everything CI runs for the package and the site, `node scripts/acceptance-check.mjs design-system`,
+- [x] T35 — Final gate: everything CI runs for the package and the site, `node scripts/acceptance-check.mjs design-system`,
       `pnpm specs:check`, then push. Gate: `pnpm check`
