@@ -2,6 +2,7 @@ import type { CharacterClassName, RoomStage, Transaction } from '../../../shared
 import type { GameDifficulty } from '../domain/game-name.ts';
 import type { LobbyRoom } from '../domain/lobby-room.ts';
 import type { Observation } from '../domain/observation.ts';
+import type { FitCharacter } from '../domain/room-fit.ts';
 import type { RoomListing } from '../domain/room-listing.ts';
 
 export interface LobbyRoomRepository {
@@ -88,4 +89,18 @@ export interface RoomMetrics {
 export interface RoomListReader {
   /** The live platform rooms of a region that have a free slot, oldest first, as list rows. */
   listLive(region: 'americas' | 'europe' | 'asia'): Promise<RoomListing[]>;
+}
+
+/** The region of an account's room list (room-list D-02). Implemented in `main/` over Identity. */
+export interface AccountRegions {
+  /** The account's region, or null when the account does not exist. */
+  regionOf(accountId: string): Promise<'americas' | 'europe' | 'asia' | null>;
+}
+
+/**
+ * The facts of the player's character that decide whether it fits a room (room-list D-03, D-04). Implemented in `main/`
+ * over Identity. Null when the account holds no such character.
+ */
+export interface CharacterEligibility {
+  characterOf(accountId: string, characterId: string): Promise<FitCharacter | null>;
 }

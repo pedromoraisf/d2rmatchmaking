@@ -29,7 +29,7 @@ discovered feature (its spec says `**Phase**: F3`).
 - [x] T3 — Contracts: `RoomListRow`, `RoomOrigin`, `Fit`, the `GET /v1/rooms` query and answer, `rooms.snapshot` and
       `rooms.changed`, `region` on `GET /v1/me`; schema tests; OpenAPI and AsyncAPI regenerated and committed — gate:
       `PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/contracts exec vitest run && PATH=/opt/node26/bin:$PATH pnpm contracts:openapi && git add packages/contracts && PATH=/opt/node26/bin:$PATH pnpm contracts:check`
-- [ ] T4 — Application: `listRooms` (region, filters, `freeSlot`, `joinable`, 401/400/404 outcomes as results),
+- [x] T4 — Application: `listRooms` (region, filters, `freeSlot`, `joinable`, 401/400/404 outcomes as results),
       `snapshot(region)`; ports `RoomListReader`, `CharacterEligibility`, `AccountRegions`; `main/` wiring over Identity
       and Matchmaking's public exports (`checkEntry`, `LEVEL_FLOORS` added to its `index.ts`); unit tests with fakes
       (every filter alone and combined, a fit case from the shared table) — gate:

@@ -153,3 +153,53 @@ function unlistedReasonOf(record: ListableRecord): UnlistedReason | null {
 export function unlistedReason(room: LobbyRoom): UnlistedReason | null {
   return unlistedReasonOf(recordOf(room));
 }
+
+/** The row as the wire carries it: the listing without its region, which the answer and the stream name once (RLS-10). */
+export type RoomRowFacts = Omit<RoomListing, 'region'>;
+
+/** A listing as a row: facts and counts only. Copies field by field so nothing added to the listing reaches the wire. */
+export function rowOf(listing: RoomListing): RoomRowFacts {
+  return {
+    id: listing.id,
+    origin: listing.origin,
+    gameName: listing.gameName,
+    activity: listing.activity,
+    difficulty: listing.difficulty,
+    ladder: listing.ladder,
+    core: listing.core,
+    era: listing.era,
+    stage: listing.stage,
+    members: listing.members,
+    capacity: listing.capacity,
+  };
+}
+
+/** What a request may filter by (RLS-05); a field left out filters nothing. */
+export interface RoomFilters {
+  readonly origin?: 'platform' | 'spotted';
+  readonly activity?: ListedActivity;
+  readonly difficulty?: GameDifficulty;
+  readonly ladder?: 'ladder' | 'non-ladder';
+  readonly core?: 'softcore' | 'hardcore';
+}
+
+/** Whether the row matches every filter given (RLS-05). In F3 every row is `platform`, so `spotted` matches none (RLS-09). */
+export function matchesFilters(listing: RoomListing, filters: RoomFilters): boolean {
+  return (
+    (filters.origin === undefined || listing.origin === filters.origin) &&
+    (filters.activity === undefined || listing.activity === filters.activity) &&
+    (filters.difficulty === undefined || listing.difficulty === filters.difficulty) &&
+    (filters.ladder === undefined || listing.ladder === filters.ladder) &&
+    (filters.core === undefined || listing.core === filters.core)
+  );
+}
+
+/** Whether a listed room takes a join now (RLS-06), from its row. */
+export function listingAcceptsJoin(listing: RoomListing): boolean {
+  return acceptsJoin({
+    mode: modeOfActivity(listing.activity),
+    stage: listing.stage,
+    members: listing.members,
+    capacity: listing.capacity,
+  });
+}
