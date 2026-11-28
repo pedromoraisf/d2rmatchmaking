@@ -23,6 +23,10 @@ being true.
   playwright-bdd runs with `missingSteps: 'fail-on-gen'`, so a spec committed to `phase/F1` before its steps would
   fail generation in every other PR's acceptance run (found before the first F1 dispatch).
 
+- **After the last edit to a step file, run `bddgen` over the whole suite and the feature's scenarios again before the
+  commit.** Why: a fixtures argument renamed to quiet ESLint (`_fixtures` instead of a destructuring pattern) after the
+  scenario had passed broke generation for every feature, and only CI saw it (#223, 2026-11-28).
+
 - **In a fresh worktree, build the agent window once (`pnpm --filter @d2rmm/agent build`) before pushing.** Why: the
   pre-push `cargo clippy` needs `apps/agent/dist` (Tauri `frontendDist`) and fails without it, which looks like a code
   failure (characters, Batch 1).

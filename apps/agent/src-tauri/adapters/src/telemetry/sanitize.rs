@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use opentelemetry::trace::Status;
 use opentelemetry::{Array, KeyValue, Value};
+use opentelemetry_sdk::Resource;
 use opentelemetry_sdk::error::OTelSdkResult;
 use opentelemetry_sdk::trace::{SpanData, SpanEvents, SpanExporter, SpanLinks};
 
@@ -337,6 +338,25 @@ impl<E: SpanExporter> SpanExporter for SanitizingExporter<E> {
     fn shutdown_with_timeout(&self, timeout: Duration) -> OTelSdkResult {
         self.inner.shutdown_with_timeout(timeout)
     }
+
+    /// Hands the wrapped exporter the resource with only the allowed keys (ATF-01, ATF-02). The provider calls this on its
+    /// processors, and the agent's own queue and export loop sit outside that path, so the composition calls it directly;
+    /// without it every batch leaves with an empty resource and no `service.name`.
+    fn set_resource(&mut self, resource: &Resource) {
+        self.inner.set_resource(&allowed_resource(resource));
+    }
+}
+
+/// The resource reduced to the five allowed keys (`sanitize_resource_key`).
+fn allowed_resource(resource: &Resource) -> Resource {
+    Resource::builder_empty()
+        .with_attributes(
+            resource
+                .iter()
+                .filter(|(key, _)| sanitize_resource_key(key.as_str()))
+                .map(|(key, value)| KeyValue::new(key.clone(), value.clone())),
+        )
+        .build()
 }
 
 #[cfg(test)]
@@ -351,6 +371,7 @@ mod tests {
     use std::sync::{Arc, Mutex};
 
     use opentelemetry::{Array, InstrumentationScope, KeyValue, Value};
+    use opentelemetry_sdk::Resource;
     use opentelemetry_sdk::error::OTelSdkResult;
     use opentelemetry_sdk::trace::{SpanData, SpanEvents, SpanExporter, SpanLinks};
 
@@ -366,9 +387,13 @@ mod tests {
 
     /// Keeps what it is given, so a test reads the batch the wrapped exporter received.
     #[derive(Debug, Clone, Default)]
-    struct Recording(Arc<Mutex<Vec<SpanData>>>);
+    struct Recording(Arc<Mutex<Vec<SpanData>>>, Arc<Mutex<Option<Resource>>>);
 
     impl SpanExporter for Recording {
+        fn set_resource(&mut self, resource: &Resource) {
+            *self.1.lock().expect("the recorded resource") = Some(resource.clone());
+        }
+
         fn export(&self, batch: Vec<SpanData>) -> impl Future<Output = OTelSdkResult> + Send {
             self.0.lock().expect("the recording").extend(batch);
             async { Ok(()) }
@@ -1307,5 +1332,49 @@ mod tests {
             assert_eq!(kept.len(), 1, "{key}");
             assert_eq!(kept[0].value, Value::from(text), "{key}");
         }
+    }
+
+    #[test]
+    fn only_the_five_allowed_resource_keys_reach_the_wrapped_exporter() {
+        let recorded = Recording::default();
+        let mut exporter = SanitizingExporter::new(recorded.clone(), TelemetryTier::Production);
+        let resource = Resource::builder_empty()
+            .with_attributes([
+                KeyValue::new("service.name", "d2rmm-agent"),
+                KeyValue::new("service.version", "1.2.3"),
+                KeyValue::new("deployment.environment", "staging"),
+                KeyValue::new("d2r.agent.version", "1.2.3"),
+                KeyValue::new("d2r.telemetry.tier", "full"),
+                KeyValue::new("host.name", "DESKTOP-PLAYER"),
+                KeyValue::new("process.pid", 4242_i64),
+                KeyValue::new("process.executable.path", "C:\\Users\\player\\agent.exe"),
+            ])
+            .build();
+        exporter.set_resource(&resource);
+        let received = recorded
+            .1
+            .lock()
+            .expect("the recorded resource")
+            .clone()
+            .expect("the wrapped exporter received a resource");
+        let mut keys: Vec<String> = received
+            .iter()
+            .map(|(key, _)| key.as_str().to_string())
+            .collect();
+        keys.sort();
+        assert_eq!(
+            keys,
+            [
+                "d2r.agent.version",
+                "d2r.telemetry.tier",
+                "deployment.environment",
+                "service.name",
+                "service.version"
+            ]
+        );
+        assert_eq!(
+            received.get(&opentelemetry::Key::new("service.name")),
+            Some(Value::from("d2rmm-agent"))
+        );
     }
 }
