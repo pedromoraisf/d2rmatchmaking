@@ -55,7 +55,7 @@ Rules:
       padded id and select on `resource.service.name = "d2rmm-agent"`; the agent term and the share are recomputed from the
       T12 counts at the production decision (≈ 5,800 bytes per player-hour, share ≈ 1.16 with the API); the proof queries of
       `spec.md` are copied in. Gate: `pnpm exec prettier --check docs/engineering/telemetry.md .specs/features/agent-telemetry-fix && pnpm specs:check`
-- [ ] T8 — Whole-feature gate (all ATF): the agent crates and the harness. Gate:
+- [x] T8 — Whole-feature gate (all ATF): the agent crates and the harness. Gate:
       `cargo nextest run -p d2rmm-agent-domain -p d2rmm-agent-core -p d2rmm-agent-adapters --lib && cargo clippy --all-targets -- -D warnings && pnpm test:harness`
 
 ## Checklist for the maintainer (settings that must exist)
