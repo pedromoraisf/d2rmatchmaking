@@ -12,3 +12,4 @@ export { TableCell, type TableCellProps } from './table/TableCell.tsx';
 export { TableRow, type TableRowProps } from './table/TableRow.tsx';
 export { Select, type SelectProps } from './select/Select.tsx';
 export { Switch, type SwitchProps } from './switch/Switch.tsx';
+export { Dialog, type DialogProps } from './dialog/Dialog.tsx';
