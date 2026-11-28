@@ -16,6 +16,13 @@ export const D2R_READY_CHECK_OUTCOME = 'd2r.ready_check.outcome';
 export const D2R_ROOM_RUN = 'd2r.room.run';
 export const D2R_ROOM_ACTIVITY = 'd2r.room.activity';
 
+// The room list (room-list RLS-16): the region of a list (a glossary value), how many rows a query or a window carried, which kind
+// of change a window sent, and whether a query had filters. Bounded values; no id of a person, no game name.
+export const D2R_REGION = 'd2r.region';
+export const D2R_ROOM_LIST_ROWS = 'd2r.room_list.rows';
+export const D2R_ROOM_LIST_CHANGE = 'd2r.room_list.change';
+export const D2R_ROOM_LIST_FILTERED = 'd2r.room_list.filtered';
+
 // Ids a journey is followed by (ADR 037, OBT-03): UUIDs only, in both tiers. They are span attributes, never metric labels.
 export const D2R_ACCOUNT_ID = 'd2r.account.id';
 export const D2R_AGENT_ID = 'd2r.agent.id';

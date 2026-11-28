@@ -1,4 +1,5 @@
-import { err, ok, withSpan, type Result } from '../../../shared-kernel/index.ts';
+import { D2R_REGION, D2R_ROOM_LIST_FILTERED, D2R_ROOM_LIST_ROWS } from '@d2rmm/telemetry';
+import { annotateActiveSpan, err, ok, withSpan, type Result } from '../../../shared-kernel/index.ts';
 import { fitOf, type Fit, type LevelFloors } from '../domain/room-fit.ts';
 import {
   listingAcceptsJoin,
@@ -53,7 +54,7 @@ export function createRoomListUseCases(deps: RoomListDeps): RoomListUseCases {
       withSpan(
         'lobby.room-list.query',
         {
-          'd2r.room_list.filtered':
+          [D2R_ROOM_LIST_FILTERED]:
             Object.values(request.filters).some((value) => value !== undefined) ||
             request.characterId !== undefined,
         },
@@ -99,10 +100,15 @@ export function createRoomListUseCases(deps: RoomListDeps): RoomListUseCases {
             })
             .filter((row) => filters.freeSlot !== true || row.acceptsJoin)
             .filter((row) => filters.joinable !== true || row.fit?.ok === true);
+          annotateActiveSpan({ [D2R_REGION]: region, [D2R_ROOM_LIST_ROWS]: rooms.length });
           return ok({ region, rooms });
         },
       ),
     snapshot: (region) =>
-      withSpan('lobby.room-list.snapshot', { 'd2r.region': region }, () => deps.reader.listLive(region)),
+      withSpan('lobby.room-list.snapshot', { [D2R_REGION]: region }, async () => {
+        const rows = await deps.reader.listLive(region);
+        annotateActiveSpan({ [D2R_ROOM_LIST_ROWS]: rows.length });
+        return rows;
+      }),
   };
 }

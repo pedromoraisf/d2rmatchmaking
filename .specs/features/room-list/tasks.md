@@ -38,7 +38,7 @@ discovered feature (its spec says `**Phase**: F3`).
       `GET /v1/me` region; whole API integration suite incl. `openapi.int.test.ts`, 401, `region` refused, `characterId`
       of another player 404; contracts regenerated and committed — gate:
       `DOCKER_CONFIG=<empty-config-dir> PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/api exec vitest run -c vitest.integration.config.ts && PATH=/opt/node26/bin:$PATH pnpm contracts:check && PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/api typecheck`
-- [ ] T6 — Telemetry of the query: span `lobby.room-list.query`, `lobby.room-list.snapshot`, counter
+- [x] T6 — Telemetry of the query: span `lobby.room-list.query`, `lobby.room-list.snapshot`, counter
       `d2r.room_list.changes` (added to the AD-087 list and the dashboard panels); tests with an in-memory exporter and
       `reader.collect()`; no name or id of a person in any attribute — gate:
       `PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/api exec vitest run src && PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/telemetry exec vitest run`

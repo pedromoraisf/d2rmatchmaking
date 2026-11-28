@@ -104,3 +104,9 @@ export interface AccountRegions {
 export interface CharacterEligibility {
   characterOf(accountId: string, characterId: string): Promise<FitCharacter | null>;
 }
+
+/** The room list's metric (room-list RLS-16): changes sent to watchers, by kind. The OpenTelemetry adapter lives in `adapters/telemetry`. */
+export interface RoomListMetrics {
+  /** `count` rooms were sent as `kind` in one window (`d2r.room_list.changes`). */
+  changes(kind: 'added' | 'changed' | 'removed', count: number): void;
+}

@@ -18,6 +18,10 @@ import {
   D2R_QUEUE_MODE,
   D2R_ROOM_ACTIVITY,
   D2R_ROOM_ID,
+  D2R_REGION,
+  D2R_ROOM_LIST_CHANGE,
+  D2R_ROOM_LIST_FILTERED,
+  D2R_ROOM_LIST_ROWS,
   D2R_ROOM_RUN,
   D2R_ROOM_STAGE,
   D2R_STREAM_KIND,
@@ -51,6 +55,17 @@ describe('standardized d2r attributes', () => {
       roomRun: 'd2r.room.run',
       roomActivity: 'd2r.room.activity',
     });
+  });
+});
+
+describe('room list attributes (room-list RLS-16)', () => {
+  it('names the region, the rows, the kind of change and whether a query was filtered', () => {
+    expect([D2R_REGION, D2R_ROOM_LIST_ROWS, D2R_ROOM_LIST_CHANGE, D2R_ROOM_LIST_FILTERED]).toStrictEqual([
+      'd2r.region',
+      'd2r.room_list.rows',
+      'd2r.room_list.change',
+      'd2r.room_list.filtered',
+    ]);
   });
 });
 

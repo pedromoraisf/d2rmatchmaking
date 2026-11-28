@@ -15,4 +15,6 @@ export const INSTRUMENT_NAMES = {
   readyCheckResolved: 'd2r.ready_check.resolved',
   roomFinalStage: 'd2r.room.final_stage',
   roomTimeToActive: 'd2r.room.time_to_active',
+  // The room list's changes sent, by kind (room-list RLS-16).
+  roomListChanges: 'd2r.room_list.changes',
 } as const;
