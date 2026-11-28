@@ -156,6 +156,15 @@ describe('Postgres RoomListReader (RLS-01, RLS-02, RLS-04)', () => {
     expect(await reader.listLive('americas')).toEqual([]);
   });
 
+  it('never lists a room older than migration 0012, which has no capacity', async () => {
+    const payload = match();
+    const room = await open(payload);
+    await leave(room, payload.members[7]?.accountId ?? '');
+    await database.pool.query('update lobby.rooms set capacity = null where id = $1', [room.id]);
+
+    expect(await reader.listLive('americas')).toEqual([]);
+  });
+
   it('lists the oldest room first', async () => {
     const newer = match();
     const older = match({ activity: 'chaos' });
