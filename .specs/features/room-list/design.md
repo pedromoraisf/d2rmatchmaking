@@ -117,14 +117,14 @@ list with a dashboard panel. The route and the hub reuse the existing request an
 
 ## Bytes: what a listed player costs
 
-Measured with `frameBytes`-style framing on a sample (UUID ids, `mmbaalh-12`): a full row is **235 bytes**; `changed`
-entries about 75; `removed` about 55; `rooms.snapshot` is 83 bytes empty and about 83 + 235 × N; a `rooms.changed` frame adds
+Measured with `frameBytes`-style framing on a sample (UUID ids, `mmbaalh-12`): a full row is **218 bytes** (measured from the hub's framing); `changed`
+entries about 75; `removed` about 55; `rooms.snapshot` is 85 bytes empty and about 85 + 218 × N; a `rooms.changed` frame adds
 about 110 bytes of framing and `seq`. A player watching the list pays for nothing else: no per-player event, and keep-alive
 comments are already counted elsewhere.
 
 | Assumption (per listed player-hour)                                                                 | Bytes                              |
 | --------------------------------------------------------------------------------------------------- | ---------------------------------- |
-| 10 open rooms, one snapshot at each of 1.5 connects an hour                                         | 83 + 2,350 = ~2,430 × 1.5 = ~3,650 |
+| 10 open rooms, one snapshot at each of 1.5 connects an hour                                         | 85 + 2,180 = ~2,270 × 1.5 = ~3,400 |
 | 10 rooms × 6 changes an hour = 60 changes; 1 s window, 1.3 per frame ≈ 46 frames × (110 + 75 × 1.3) | ~9,500                             |
 | **Total at 10 open rooms**                                                                          | **~13,000 (10.5 % of 125,000)**    |
 | Same at 20 open rooms (snapshot doubles, changes double)                                            | ~26,000 (21 %)                     |

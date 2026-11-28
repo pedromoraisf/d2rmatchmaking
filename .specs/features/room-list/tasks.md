@@ -55,7 +55,7 @@ discovered feature (its spec says `**Phase**: F3`).
       unchanged; stream-hub integration tests (watching, not watching, other region, reconnect gets a new snapshot, 5-stream
       cap unaffected); contracts regenerated — gate:
       `DOCKER_CONFIG=<empty-config-dir> PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/api exec vitest run -c vitest.integration.config.ts && PATH=/opt/node26/bin:$PATH pnpm contracts:check && PATH=/opt/node26/bin:$PATH pnpm arch`
-- [ ] T9 — Telemetry of the flush: span `lobby.room-list.flush`, counter increments by kind, the hub's delivery span
+- [x] T9 — Telemetry of the flush: span `lobby.room-list.flush`, counter increments by kind, the hub's delivery span
       unchanged; tests; `docs/engineering/stream-events.md` gains `rooms.snapshot` and `rooms.changed` (fields, who reads
       them, frame bytes sampled with `frameBytes`) and `docs/domain/events.md` and the glossary move the room-list
       terms from "Proposed" to in force — gate:
