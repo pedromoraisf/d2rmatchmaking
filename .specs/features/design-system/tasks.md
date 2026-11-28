@@ -43,7 +43,7 @@ Rules:
 - [x] T5 — Write the contrast helper and test: parse `tokens.css`, compute WCAG ratios, check every manifest pair
       (4.5 text, 3 large text and marks), and a test that fails when a component's CSS uses a colour token its manifest
       does not cover; first manifest is the page background pairs (DSY-04). Gate: `pnpm --filter @d2rmm/design-system test`
-- [x] T6 — Put the package under the repository's normal runs: the i18n literal-string lint rule covers the package's `.tsx`
+- [x] T6 — Put the package under the repository's normal runs: the i18n literal-string lint rule covers the package's `.tsx` through its own `eslint.config.mjs` (the pinned shared preset stays untouched)
       (stories and tests excepted; a scope added, none relaxed), and turbo's `lint`, `typecheck` and `test` tasks run the
       workspace (DSY-05). Gate: `pnpm lint && pnpm typecheck`
 - [x] T7 — Batch 1 gate: run everything Batch 1 touched together, regenerate nothing, and push. Gate: `pnpm test:harness && pnpm arch && pnpm format:check`

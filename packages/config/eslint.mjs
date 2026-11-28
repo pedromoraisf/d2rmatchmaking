@@ -72,10 +72,9 @@ export default tseslint.config(
     },
   },
   {
-    // The site, the agent window and the design system render translated or passed-in strings only: a literal in JSX is a
-    // missing i18n key (NFR-12, AWS-37, AGS-31; DSY-05 for the package, whose stories and tests may hold sample text).
-    files: ['apps/web/src/**/*.tsx', 'apps/agent/src/**/*.tsx', 'packages/design-system/src/**/*.tsx'],
-    ignores: ['packages/design-system/src/**/*.stories.tsx', 'packages/design-system/src/**/*.test.tsx'],
+    // The site and the agent window render translated strings only: a literal in JSX is a missing i18n key
+    // (NFR-12, AWS-37, AGS-31).
+    files: ['apps/web/src/**/*.tsx', 'apps/agent/src/**/*.tsx'],
     plugins: { i18next },
     rules: { 'i18next/no-literal-string': ['error', { mode: 'jsx-only' }] },
   },

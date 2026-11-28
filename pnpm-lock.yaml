@@ -349,6 +349,9 @@ importers:
       eslint:
         specifier: ^10.15.0
         version: 10.15.0
+      eslint-plugin-i18next:
+        specifier: ^6.1.5
+        version: 6.1.5
       jsdom:
         specifier: ^31.0.1
         version: 31.0.1
