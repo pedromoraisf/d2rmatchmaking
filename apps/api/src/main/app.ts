@@ -27,7 +27,13 @@ import { PostgresRoomTraceContexts } from '../modules/lobby-room/adapters/postgr
 import type { LobbyDatabase } from '../modules/lobby-room/adapters/postgres/schema.ts';
 import { OtelRoomMetrics } from '../modules/lobby-room/adapters/telemetry/otel-room-metrics.ts';
 import { spanDetailFor } from './span-detail.ts';
-import { createLobbyRoomUseCases, createRoomListUseCases } from '../modules/lobby-room/index.ts';
+import {
+  createListingProjector,
+  createLobbyRoomUseCases,
+  createRoomListUseCases,
+  rowOf,
+} from '../modules/lobby-room/index.ts';
+import { OtelRoomListMetrics } from '../modules/lobby-room/adapters/telemetry/otel-room-list-metrics.ts';
 import { createRegionOf } from '../modules/identity/index.ts';
 import { openRoomForMatch } from './match-formed.ts';
 import { matchmakingRoutes } from '../modules/matchmaking/adapters/http/routes.ts';
@@ -357,6 +363,41 @@ export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
       await openRoomForMatch(lobby, event.event.payload, app.log);
     }
   });
+  const roomListReader = new PostgresRoomListReader(db as unknown as Kysely<LobbyDatabase>);
+  const regionOf = createRegionOf({ accounts: accountRepository });
+  // The room list's changes: a durable room event marks its room, and one window a second sends what changed as a single
+  // transient event per region, which the hub gives to the streams watching that region (room-list RLS-12 … RLS-15).
+  const roomListProjector = createListingProjector({
+    rooms: new PostgresLobbyRoomRepository(db as unknown as Kysely<LobbyDatabase>, clock),
+    reader: roomListReader,
+    publish: (event) => bus.publish({ kind: 'transient', event }),
+    clock,
+    scheduler,
+    metrics: new OtelRoomListMetrics(metrics.getMeter(APP_METER_NAME)),
+    onError: () => {
+      app.log.error(
+        'a room list window failed on the database; its rooms are looked at again in the next window',
+      );
+    },
+  });
+  for (const type of [
+    'RoomAssignmentChanged',
+    'RoomStageChanged',
+    'RoomMemberChanged',
+    'RoomRunOpened',
+  ] as const) {
+    bus.subscribe(type, (event) => {
+      const { event: domain } = event;
+      if (
+        domain.type === 'RoomAssignmentChanged' ||
+        domain.type === 'RoomStageChanged' ||
+        domain.type === 'RoomMemberChanged' ||
+        domain.type === 'RoomRunOpened'
+      ) {
+        roomListProjector.markDirty(domain.payload.roomId);
+      }
+    });
+  }
   const hub = new StreamHub({
     db: db as unknown as Kysely<PlatformDatabase>,
     bus,
@@ -365,6 +406,13 @@ export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
     scheduler,
     log: app.log,
     meter: metrics.getMeter(APP_METER_NAME),
+    roomList: {
+      regionOf,
+      snapshot: async (region) => {
+        const snapshot = await roomListProjector.snapshot(region);
+        return { seq: snapshot.seq, rooms: snapshot.rooms.map(rowOf) };
+      },
+    },
   });
   hub.subscribe();
   // A host whose agent has a stream open receives `room.assigned` live: the room waits for the host (LBR-02). An agent
@@ -382,8 +430,8 @@ export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
 
   // The room list (room-list RLS-02 … RLS-09): the rooms of the player's region, read from Postgres in one statement.
   const roomList = createRoomListUseCases({
-    reader: new PostgresRoomListReader(db as unknown as Kysely<LobbyDatabase>),
-    regions: { regionOf: createRegionOf({ accounts: accountRepository }) },
+    reader: roomListReader,
+    regions: { regionOf },
     characters: { characterOf: characters.characterOf },
     floors: LEVEL_FLOORS,
   });

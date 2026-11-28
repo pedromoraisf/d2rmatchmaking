@@ -50,7 +50,7 @@ discovered feature (its spec says `**Phase**: F3`).
       event `RoomListingChanged`; unit tests on a fake clock (join-and-leave sends nothing, one room once per window,
       boundary 0.999 s / 1.000 s, `seq` rises by one, snapshot between two flushes) — gate:
       `PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/api exec vitest run src/modules/lobby-room`
-- [ ] T8 — Stream hub and projection: `rooms=1` on a site stream (ignored on an agent stream), snapshot as the first event,
+- [x] T8 — Stream hub and projection: `rooms=1` on a site stream (ignored on an agent stream), snapshot as the first event,
       `RoomListingChanged` to watching streams of its region only, nothing computed or sent for the others, resume replay
       unchanged; stream-hub integration tests (watching, not watching, other region, reconnect gets a new snapshot, 5-stream
       cap unaffected); contracts regenerated — gate:
