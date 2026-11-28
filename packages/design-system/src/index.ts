@@ -10,3 +10,5 @@ export { Progress, type ProgressProps } from './progress/Progress.tsx';
 export { TableBox, type TableBoxProps } from './table/TableBox.tsx';
 export { TableCell, type TableCellProps } from './table/TableCell.tsx';
 export { TableRow, type TableRowProps } from './table/TableRow.tsx';
+export { Select, type SelectProps } from './select/Select.tsx';
+export { Switch, type SwitchProps } from './switch/Switch.tsx';
