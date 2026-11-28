@@ -45,7 +45,7 @@ discovered feature (its spec says `**Phase**: F3`).
 
 ## Part A — Batch 2: stream, acceptance, load, split
 
-- [ ] T7 — `ListingProjector`: dirty map, one flush per 1 s window on the injected `Scheduler`, per-region `seq`,
+- [x] T7 — `ListingProjector`: dirty map, one flush per 1 s window on the injected `Scheduler`, per-region `seq`,
       `sent` map, `added`/`changed`/`removed` with the reason, snapshots on the same serialised queue; transient bus
       event `RoomListingChanged`; unit tests on a fake clock (join-and-leave sends nothing, one room once per window,
       boundary 0.999 s / 1.000 s, `seq` rises by one, snapshot between two flushes) — gate:

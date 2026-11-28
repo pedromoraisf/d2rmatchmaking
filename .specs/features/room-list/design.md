@@ -86,11 +86,11 @@ the projector.
 Map<roomId, {region, members, stage}>`, bounded by the rooms listed; rebuilt empty at start and by the first flush).
 2. A flush, serialised on one queue with snapshots: takes `seq = ++counter[region]`, reads each dirty room (one
    `findById` each, or one `IN` query), and compares with `sent`: new in the list → `added`; listed before and now
-   different in `members` or `stage` → `changed`; listed before and no longer (full, closed, expired) → `removed` with
+   different in `members` or `stage` only → `changed`; different in any other fact (a new run's game name) → `added` again, which the client takes as a replacement; listed before and no longer (full, closed, expired) → `removed` with
    the reason; equal → nothing. An empty result sends nothing and gives the `seq` back.
 3. A flush publishes one **transient** bus event `RoomListingChanged {region, seq, added, changed, removed}` per
    region touched. The hub projects it to every watching site stream of that region (§ Stream hub).
-4. A snapshot is a job on the same queue: it takes the region's current `seq` and reads `listLive` between two flushes,
+4. A snapshot is a job on the same queue: it first sends what is waiting for its window, then it takes the region's current `seq` and reads `listLive` between two flushes,
    so its rows include every event with a `seq` at or below the one it carries, and none above it (RLS-14). The site
    applies an event only if its `seq` is greater than its snapshot's.
 

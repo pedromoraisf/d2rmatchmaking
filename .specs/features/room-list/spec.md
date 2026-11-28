@@ -72,9 +72,10 @@ the unbuilt screen.
   every watching site stream of that region SHALL receive one `rooms.changed` within 2 s of the change (NFR-01). Changes
   inside one second SHALL leave in one event, a room that changed several times appearing once with its last state, and a
   change that leaves a row as the stream last showed it SHALL send nothing.
-- **RLS-13** — A `rooms.changed` event SHALL carry `seq`, the full rows of rooms that entered the list (`added`), for a room
-  already listed only `id`, `members` and `stage` (`changed`), and for a room that left only `id` and `reason`
-  (`removed`; `full`, `closed` or `expired`).
+- **RLS-13** — A `rooms.changed` event SHALL carry `seq`, the full rows of rooms that entered the list or whose facts
+  other than the count and the stage changed, such as the game name of a new run (`added`), for a room already listed only
+  `id`, `members` and `stage` (`changed`), and for a room that left only `id` and `reason` (`removed`; `full`, `closed` or
+  `expired`). A client puts an `added` row in place of any it holds with that `id`.
 - **RLS-14** — The `seq` of a region's events SHALL rise by one for each `rooms.changed` the process sends, and a snapshot
   SHALL carry the `seq` of the last event its rows already include, so a client applies an event only when its `seq` is
   higher than its snapshot's.

@@ -9,6 +9,12 @@ export type {
   RecordObservationError,
   RoomSnapshot,
 } from './application/lobby-room-use-cases.ts';
+export { createListingProjector, LISTING_WINDOW_MS } from './application/listing-projector.ts';
+export type {
+  ListingProjector,
+  ListingProjectorDeps,
+  ListSnapshot,
+} from './application/listing-projector.ts';
 export { createRoomListUseCases } from './application/room-list-use-cases.ts';
 export type {
   ListedRoomRow,
