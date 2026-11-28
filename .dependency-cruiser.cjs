@@ -95,6 +95,14 @@ module.exports = {
       to: { path: '^(apps|packages/(telemetry|config))/' },
     },
     {
+      name: 'design-system-is-leaf',
+      comment:
+        'packages/design-system is consumed by the site and the agent window (ADR 041); it imports nothing from apps/ or another workspace package.',
+      severity: 'error',
+      from: { path: '^packages/design-system/', pathNot: TESTS },
+      to: { path: '^(apps|packages/(?!design-system/))' },
+    },
+    {
       name: 'apps-do-not-import-each-other',
       severity: 'error',
       from: { path: '^apps/([^/]+)/' },
