@@ -48,6 +48,10 @@ export class PostgresLobbyRoomRepository implements LobbyRoomRepository {
         created_at: room.createdAt,
         awaiting_since: room.awaitingSince,
         closed_at: null,
+        region: room.listing?.region ?? null,
+        ladder: room.listing?.ladder ?? null,
+        era: room.listing?.era ?? null,
+        capacity: room.listing?.capacity ?? null,
       })
       .execute();
     await executor
@@ -216,6 +220,10 @@ export class PostgresLobbyRoomRepository implements LobbyRoomRepository {
       gameName: gameName.value,
       awaitingSince: row.awaiting_since,
       createdAt: row.created_at,
+      listing:
+        row.region !== null && row.ladder !== null && row.era !== null && row.capacity !== null
+          ? { region: row.region, ladder: row.ladder, era: row.era, capacity: row.capacity }
+          : null,
       members: members.map((member) => ({
         accountId: member.account_id,
         characterId: member.character_id,

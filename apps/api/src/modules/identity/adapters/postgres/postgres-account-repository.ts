@@ -10,6 +10,7 @@ interface AccountRow {
   readonly display_name: string;
   readonly test_key: string | null;
   readonly bnet_sub: string | null;
+  readonly region: 'americas' | 'europe' | 'asia';
 }
 
 /**
@@ -17,7 +18,7 @@ interface AccountRow {
  * none.
  */
 function toAccount(row: AccountRow): Account {
-  const base = { id: row.id, battletag: row.battletag, displayName: row.display_name };
+  const base = { id: row.id, battletag: row.battletag, displayName: row.display_name, region: row.region };
   const withTestKey = row.test_key === null ? base : { ...base, testKey: row.test_key };
   return row.bnet_sub === null ? withTestKey : { ...withTestKey, bnetSub: row.bnet_sub };
 }
@@ -35,7 +36,7 @@ export class PostgresAccountRepository implements AccountRepository {
   async findTestAccount(testKey: string): Promise<Account | null> {
     const row = await this.#db
       .selectFrom('identity.accounts')
-      .select(['id', 'battletag', 'display_name', 'test_key', 'bnet_sub'])
+      .select(['id', 'battletag', 'display_name', 'test_key', 'bnet_sub', 'region'])
       .where('test_key', '=', testKey)
       .executeTakeFirst();
     return row === undefined ? null : toAccount(row);
@@ -44,7 +45,7 @@ export class PostgresAccountRepository implements AccountRepository {
   async findById(accountId: string): Promise<Account | null> {
     const row = await this.#db
       .selectFrom('identity.accounts')
-      .select(['id', 'battletag', 'display_name', 'test_key', 'bnet_sub'])
+      .select(['id', 'battletag', 'display_name', 'test_key', 'bnet_sub', 'region'])
       .where('id', '=', accountId)
       .executeTakeFirst();
     return row === undefined ? null : toAccount(row);
@@ -67,7 +68,7 @@ export class PostgresAccountRepository implements AccountRepository {
   async findByBnetSub(bnetSub: string): Promise<Account | null> {
     const row = await this.#db
       .selectFrom('identity.accounts')
-      .select(['id', 'battletag', 'display_name', 'test_key', 'bnet_sub'])
+      .select(['id', 'battletag', 'display_name', 'test_key', 'bnet_sub', 'region'])
       .where('bnet_sub', '=', bnetSub)
       .executeTakeFirst();
     return row === undefined ? null : toAccount(row);

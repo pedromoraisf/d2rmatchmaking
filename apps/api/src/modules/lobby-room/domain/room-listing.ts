@@ -1,6 +1,6 @@
 import type { RoomStage } from '../../../shared-kernel/index.ts';
 import type { GameDifficulty } from './game-name.ts';
-import type { LobbyRoom } from './lobby-room.ts';
+import type { LobbyRoom, RoomListingFacts } from './lobby-room.ts';
 
 /** The activities a list row names: the glossary's, in leveling and PvP (RLS-05). */
 export const LISTED_ACTIVITIES = [
@@ -82,40 +82,74 @@ export interface RoomListing {
   readonly capacity: number;
 }
 
+/** What a stored room says about itself: enough to build its row without loading its members. */
+export interface ListableRecord {
+  readonly id: string;
+  readonly mode: 'pvp' | 'leveling';
+  readonly activity: string;
+  readonly difficulty: GameDifficulty;
+  readonly stage: RoomStage;
+  readonly gameName: string;
+  /** The members still in the room. */
+  readonly members: number;
+  readonly facts: RoomListingFacts | null;
+}
+
 /**
- * The row of a room, or null when it is not listed: it has no listing facts (RLS-01), it has ended, it has no free slot,
- * or its activity is not one the list names.
+ * The row of a stored room, or null when it is not listed: it has no listing facts (RLS-01), it has ended, it has no
+ * free slot, or its activity is not one the list names.
  */
-export function listingOf(room: LobbyRoom): RoomListing | null {
-  const facts = room.listing;
-  if (facts === null || unlistedReason(room) !== null) {
+export function listingOfRecord(record: ListableRecord): RoomListing | null {
+  const facts = record.facts;
+  if (facts === null || unlistedReasonOf(record) !== null) {
     return null;
   }
-  const activity = activityOf(room.mode, room.activity, facts.capacity);
+  const activity = activityOf(record.mode, record.activity, facts.capacity);
   if (activity === null) {
     return null;
   }
   return {
-    id: room.id,
+    id: record.id,
     origin: 'platform',
     region: facts.region,
-    gameName: room.gameName.value,
+    gameName: record.gameName,
     activity,
-    difficulty: room.difficulty,
+    difficulty: record.difficulty,
     ladder: facts.ladder.endsWith('-ladder') ? 'ladder' : 'non-ladder',
     core: facts.ladder.startsWith('hc') ? 'hardcore' : 'softcore',
     era: facts.era,
-    stage: room.stage,
-    members: room.members.length,
+    stage: record.stage,
+    members: record.members,
     capacity: facts.capacity,
   };
 }
 
+function recordOf(room: LobbyRoom): ListableRecord {
+  return {
+    id: room.id,
+    mode: room.mode,
+    activity: room.activity,
+    difficulty: room.difficulty,
+    stage: room.stage,
+    gameName: room.gameName.value,
+    members: room.members.length,
+    facts: room.listing,
+  };
+}
+
+/** The row of a room, or null when it is not listed (see `listingOfRecord`). */
+export function listingOf(room: LobbyRoom): RoomListing | null {
+  return listingOfRecord(recordOf(room));
+}
+
+function unlistedReasonOf(record: ListableRecord): UnlistedReason | null {
+  if (record.stage === 'closed' || record.stage === 'expired') {
+    return record.stage;
+  }
+  return record.facts !== null && record.members >= record.facts.capacity ? 'full' : null;
+}
+
 /** Why the room is not listed although it has listing facts: it ended or it is full. Null while it is listed. */
 export function unlistedReason(room: LobbyRoom): UnlistedReason | null {
-  if (room.stage === 'closed' || room.stage === 'expired') {
-    return room.stage;
-  }
-  const facts = room.listing;
-  return facts !== null && room.members.length >= facts.capacity ? 'full' : null;
+  return unlistedReasonOf(recordOf(room));
 }

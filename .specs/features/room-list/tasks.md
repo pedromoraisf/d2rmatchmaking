@@ -22,7 +22,7 @@ discovered feature (its spec says `**Phase**: F3`).
       the shared case table `packages/contracts/fixtures/room-fit-cases.json`; unit tests on each rule and boundary
       (7/8 and 8/8 members, PvP `active`, each fit reason alone and together) — gate:
       `PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/api exec vitest run src/modules/lobby-room/domain`
-- [ ] T2 — Data: migration `0012_room_listing` (room facts nullable, listed index, `identity.accounts.region` default
+- [x] T2 — Data: migration `0012_room_listing` (room facts nullable, listed index, `identity.accounts.region` default
       `americas`); `onMatchFormed` writes the facts; Identity exports `regionOf`; Postgres reader `listLive(region)`; unit
       and integration tests (insert, restore, null facts never listed, region default) — gate:
       `PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/api exec vitest run && DOCKER_CONFIG=<empty-config-dir> PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/api exec vitest run -c vitest.integration.config.ts`

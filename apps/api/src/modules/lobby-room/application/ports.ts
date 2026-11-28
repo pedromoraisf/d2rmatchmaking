@@ -2,6 +2,7 @@ import type { CharacterClassName, RoomStage, Transaction } from '../../../shared
 import type { GameDifficulty } from '../domain/game-name.ts';
 import type { LobbyRoom } from '../domain/lobby-room.ts';
 import type { Observation } from '../domain/observation.ts';
+import type { RoomListing } from '../domain/room-listing.ts';
 
 export interface LobbyRoomRepository {
   insert(tx: Transaction, room: LobbyRoom): Promise<void>;
@@ -81,4 +82,10 @@ export interface RoomMetrics {
   finalStage(stage: 'closed' | 'expired', difficulty: GameDifficulty, mode: 'pvp' | 'leveling'): void;
   /** The seconds a room took from opening to its first `active` (`d2r.room.time_to_active`). */
   timeToActive(difficulty: GameDifficulty, mode: 'pvp' | 'leveling', seconds: number): void;
+}
+
+/** The rooms the list shows, read in one statement (room-list design.md § Data). Implemented over Postgres. */
+export interface RoomListReader {
+  /** The live platform rooms of a region that have a free slot, oldest first, as list rows. */
+  listLive(region: 'americas' | 'europe' | 'asia'): Promise<RoomListing[]>;
 }
