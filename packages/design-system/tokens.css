@@ -121,14 +121,23 @@
   --color-muted: #a89c88;
   --color-gold: #e3b866;
   --color-gold-bright: #f6dfa6;
+  --color-gold-deep: #b8873a;
   --color-ember: #ff6a2b;
   --color-verified: #7bd88f;
 
   /* colour: calls to action */
   --color-blood: #c8281e;
+  --color-blood-mid: #b9251b;
   --color-blood-deep: #8f1c14;
   --color-blood-dark: #3a0d0b;
   --color-on-gold: #070504;
+  --gradient-gold: linear-gradient(
+    180deg,
+    var(--color-gold-bright) 0%,
+    var(--color-gold) 45%,
+    var(--color-gold-deep) 100%
+  );
+  --gradient-blood: linear-gradient(180deg, var(--color-blood-mid) 0%, var(--color-blood-deep) 100%);
 
   /* colour: roles (components use these, never the palette names above) */
   --color-text: var(--color-bone);
@@ -185,6 +194,14 @@
   --focus-ring-width: 2px;
   --focus-ring-offset: 2px;
   --chamfer: 10px;
+  --chamfer-shape: polygon(
+    var(--chamfer) 0,
+    100% 0,
+    100% calc(100% - var(--chamfer)),
+    calc(100% - var(--chamfer)) 100%,
+    0 100%,
+    0 var(--chamfer)
+  );
 
   /* breakpoints: custom properties cannot be used in a media query, so the components repeat these values and
      src/breakpoints.ts exports them; a test keeps the three in step */
