@@ -18,7 +18,8 @@
     "test": "vitest run --passWithNoTests",
     "sync-fonts": "node scripts/sync-fonts.mjs",
     "storybook": "storybook dev -p 6006",
-    "storybook:build": "storybook build -o storybook-static"
+    "storybook:build": "storybook build -o storybook-static",
+    "test:stories": "vitest run --config vitest.storybook.config.ts"
   },
   "devDependencies": {
     "@d2rmm/config": "workspace:*",
@@ -27,6 +28,7 @@
     "@fontsource/saira-condensed": "^5.3.0",
     "@storybook/addon-a11y": "^10.6.9",
     "@storybook/addon-docs": "^10.6.9",
+    "@storybook/addon-vitest": "^10.6.9",
     "@storybook/react-vite": "^10.6.9",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
@@ -34,9 +36,12 @@
     "@types/node": "^26.6.6",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
+    "@vitest/browser": "5.1.1",
+    "@vitest/browser-playwright": "5.1.1",
     "eslint": "^10.15.0",
     "eslint-plugin-i18next": "^6.1.5",
     "jsdom": "^31.0.1",
+    "playwright": "~1.65.1",
     "storybook": "^10.6.9",
     "typescript": "^5.9.3",
     "vite": "^8.3.8",

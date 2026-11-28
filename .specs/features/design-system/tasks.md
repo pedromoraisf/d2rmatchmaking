@@ -84,7 +84,7 @@ Rules:
 
 ## Batch 4 — story tests, snapshots, workflow and publishing (PR 2)
 
-- [ ] T21 — Story tests: `addon-vitest` project with Chromium, axe violations failing, every `play` function run; fix what it finds
+- [x] T21 — Story tests: `addon-vitest` project with Chromium, axe violations failing, every `play` function run; fix what it finds
       (DSY-12). Gate: `pnpm --filter @d2rmm/design-system test:stories`
 - [ ] T22 — Visual snapshots: Playwright config over the static build, one screenshot per story at desktop and 390 px; the
       spec compares to `visual/__screenshots__` and always writes the actual screenshots to an output folder, failing with
