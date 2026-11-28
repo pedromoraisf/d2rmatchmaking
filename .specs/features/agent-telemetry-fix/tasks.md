@@ -25,8 +25,10 @@ Rules:
       five. Gate: `cargo nextest run -p d2rmm-agent-adapters --lib telemetry`
 - [x] T2 — Trace id width (ATF-03): unit tests that a trace id `00a1b2c3d4e5f60718293a4b5c6d7e8f` (and one with all but
       the last digit zero) gives a 32-digit `traceparent` through `traceparent_for`, and a 16-byte id with the same value
-      in the exported `SpanData`; extend `adapters/tests/telemetry.rs` with the span-to-traceparent case. No production
-      line changes unless a test fails (then stop and report). Gate: `cargo nextest run -p d2rmm-agent-adapters --test telemetry --lib telemetry`
+      in the exported `SpanData`, and the OTLP request through a local server (`adapters/extra-tests/trace_id_width.rs`, a
+      new file there because `adapters/tests/` takes no new test file), which also proves ATF-01 and ATF-02 on the wire
+      with a polluted resource. No production
+      line changes unless a test fails (then stop and report). Gate: `cargo nextest run -p d2rmm-agent-adapters --test trace_id_width --test telemetry --lib telemetry`
 - [x] T3 — The decision (ATF-06, ATF-07, ATF-08, ATF-09): in `adapters/src/telemetry/tier.rs`, a pure
       `SpanClass` (`Vision`, `RoomPath`, `Other`), `class_of(name)` over the allow-list of the spec (deny by default) and
       `span_ratio(tier, name, production_ratio) -> f64` (full: 1.0 for every name; production: 0.01 vision, the
