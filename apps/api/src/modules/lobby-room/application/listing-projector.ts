@@ -23,12 +23,20 @@ export interface ListingProjectorDeps {
   readonly clock: Clock;
   readonly scheduler: Scheduler;
   readonly metrics: RoomListMetrics;
-  /** Where a failed window is reported; the window's rooms are marked again and leave in the next one. */
+  /** Where a failed window is reported. What it could not send is looked at again in the next window, with the same difference. */
   readonly onError: (error: unknown) => void;
   readonly windowMs?: number;
 }
 
 /** The list of a region at one point of its sequence (RLS-11, RLS-14). */
+interface Pending {
+  readonly bucket: Bucket;
+  /** What `sent` holds for each room once the region's event is published: its new row, or nothing for a room that left. */
+  readonly updates: Map<string, { readonly region: Region; readonly row: RoomRowFacts } | null>;
+  /** The rooms this event is about: marked again if it cannot be sent. */
+  readonly ids: Set<string>;
+}
+
 interface Bucket {
   readonly added: RoomRowFacts[];
   readonly changed: { id: string; members: number; stage: RoomRowFacts['stage'] }[];
@@ -96,58 +104,92 @@ export function createListingProjector(deps: ListingProjectorDeps): ListingProje
   const flush = async (): Promise<void> => {
     const ids = [...dirty];
     dirty.clear();
+    // What each region will send and what `sent` becomes once it has been sent. Nothing is committed to `sent` or to `seqOf`
+    // until the region's event is published, so a window that fails is computed again from what the watchers hold.
+    const pending = new Map<Region, Pending>();
+    const pendingOf = (region: Region): Pending => {
+      const existing = pending.get(region);
+      if (existing !== undefined) {
+        return existing;
+      }
+      const created: Pending = {
+        bucket: { added: [], changed: [], removed: [] },
+        updates: new Map(),
+        ids: new Set(),
+      };
+      pending.set(region, created);
+      return created;
+    };
     try {
       await seed(new Set(ids));
-      const buckets = new Map<Region, Bucket>();
-      const bucket = (region: Region): Bucket => {
-        const existing = buckets.get(region);
-        if (existing !== undefined) {
-          return existing;
-        }
-        const created: Bucket = { added: [], changed: [], removed: [] };
-        buckets.set(region, created);
-        return created;
-      };
       for (const id of ids) {
         const room = await deps.rooms.findById(id);
         const previous = sent.get(id);
         const listing = room === null ? null : listingOf(room);
         if (listing !== null) {
           const row = rowOf(listing);
+          const region = pendingOf(listing.region);
           if (previous === undefined || !sameFacts(previous.row, row)) {
-            bucket(listing.region).added.push(row);
+            region.bucket.added.push(row);
           } else if (previous.row.members !== row.members || previous.row.stage !== row.stage) {
-            bucket(listing.region).changed.push({ id, members: row.members, stage: row.stage });
+            region.bucket.changed.push({ id, members: row.members, stage: row.stage });
           } else {
             continue;
           }
-          sent.set(id, { region: listing.region, row });
+          region.updates.set(id, { region: listing.region, row });
+          region.ids.add(id);
         } else if (previous !== undefined) {
           const reason = room === null ? 'closed' : (unlistedReason(room) ?? 'closed');
-          bucket(previous.region).removed.push({ id, reason });
-          sent.delete(id);
+          const region = pendingOf(previous.region);
+          region.bucket.removed.push({ id, reason });
+          region.updates.set(id, null);
+          region.ids.add(id);
         }
-      }
-      for (const [region, payload] of buckets) {
-        const total = payload.added.length + payload.changed.length + payload.removed.length;
-        if (total === 0) {
-          continue;
-        }
-        const seq = (seqOf.get(region) ?? 0) + 1;
-        await withSpan('lobby.room-list.flush', { [D2R_REGION]: region, [D2R_ROOM_LIST_ROWS]: total }, () =>
-          deps.publish({ type: 'RoomListingChanged', payload: { region, seq, ...payload } }),
-        );
-        seqOf.set(region, seq);
-        deps.metrics.changes('added', payload.added.length);
-        deps.metrics.changes('changed', payload.changed.length);
-        deps.metrics.changes('removed', payload.removed.length);
       }
     } catch (error) {
+      // Nothing was sent or committed: every room of the window is looked at again.
       for (const id of ids) {
         dirty.add(id);
       }
       deps.onError(error);
       schedule();
+      return;
+    }
+    const regions = [...pending.keys()];
+    for (const [position, region] of regions.entries()) {
+      const { bucket, updates } = pending.get(region) as Pending;
+      const total = bucket.added.length + bucket.changed.length + bucket.removed.length;
+      if (total === 0) {
+        continue;
+      }
+      const seq = (seqOf.get(region) ?? 0) + 1;
+      try {
+        await withSpan('lobby.room-list.flush', { [D2R_REGION]: region, [D2R_ROOM_LIST_ROWS]: total }, () =>
+          deps.publish({ type: 'RoomListingChanged', payload: { region, seq, ...bucket } }),
+        );
+      } catch (error) {
+        // This region and the ones after it were not sent: their rooms come back with the same difference and the same next
+        // `seq`. The regions before it were sent and are committed below, so they are not sent twice.
+        for (const later of regions.slice(position)) {
+          for (const id of (pending.get(later) as Pending).ids) {
+            dirty.add(id);
+          }
+        }
+        deps.onError(error);
+        schedule();
+        return;
+      }
+      seqOf.set(region, seq);
+      for (const [id, update] of updates) {
+        if (update === null) {
+          sent.delete(id);
+        } else {
+          sent.set(id, update);
+        }
+      }
+      deps.metrics.changes('added', bucket.added.length);
+      deps.metrics.changes('changed', bucket.changed.length);
+      deps.metrics.changes('removed', bucket.removed.length);
     }
   };
 

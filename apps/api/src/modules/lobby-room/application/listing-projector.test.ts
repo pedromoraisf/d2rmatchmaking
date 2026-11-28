@@ -52,7 +52,13 @@ function without(room: LobbyRoom, accountId: string): LobbyRoom {
   return left.value.room;
 }
 
-async function setup(initial: LobbyRoom[] = [], options: { failReads?: { count: number } } = {}) {
+async function setup(
+  initial: LobbyRoom[] = [],
+  options: {
+    failReads?: { count: number };
+    failPublish?: { count: number; region?: 'americas' | 'europe' | 'asia' };
+  } = {},
+) {
   const clock = new FakeClock(START);
   const scheduler = new FakeScheduler(clock);
   const store = new Map<string, LobbyRoom>(initial.map((room) => [room.id, room]));
@@ -80,6 +86,15 @@ async function setup(initial: LobbyRoom[] = [], options: { failReads?: { count: 
         ),
     },
     publish: (event) => {
+      const failing = options.failPublish;
+      if (
+        failing !== undefined &&
+        failing.count > 0 &&
+        (failing.region === undefined || failing.region === event.payload.region)
+      ) {
+        failing.count -= 1;
+        return Promise.reject(new Error('the bus is down'));
+      }
       published.push(event.payload);
       return Promise.resolve();
     },
@@ -363,5 +378,89 @@ describe('the counter and a failure (RLS-16)', () => {
 
     await advance(LISTING_WINDOW_MS);
     expect(published[0]?.added.map((row) => row.id)).toEqual(['room-1']);
+  });
+});
+
+describe('a window that fails loses nothing (architecture review of #225)', () => {
+  it('(a) a room that cannot be read is sent in the next window', async () => {
+    const { projector, store, published, errors, advance } = await setup([], { failReads: { count: 1 } });
+    const room = without(open('room-1'), 'account-8');
+    store.set(room.id, room);
+    projector.markDirty(room.id);
+    await advance(LISTING_WINDOW_MS);
+    expect(errors).toHaveLength(1);
+
+    // The room was listed and then changes: the retry must still say what the watchers do not hold.
+    await advance(LISTING_WINDOW_MS);
+    store.set(room.id, without(room, 'account-7'));
+    projector.markDirty(room.id);
+    await advance(LISTING_WINDOW_MS);
+
+    expect(published.map((event) => [event.seq, event.added.length, event.changed.length])).toEqual([
+      [1, 1, 0],
+      [2, 0, 1],
+    ]);
+  });
+
+  it('(a) a read that fails half way through the window sends the rooms read before it', async () => {
+    const { projector, store, published, advance } = await setup([], { failReads: { count: 0 } });
+    const first = without(open('room-1'), 'account-8');
+    const second = without(open('room-2'), 'account-8');
+    store.set(first.id, first);
+    store.set(second.id, second);
+    projector.markDirty('room-1');
+    projector.markDirty('room-2');
+    // The second read fails once; the first room was already compared.
+    let reads = 0;
+    const original = store.get.bind(store);
+    store.get = (id: string) => {
+      reads += 1;
+      if (reads === 2) {
+        throw new Error('database down');
+      }
+      return original(id);
+    };
+    await advance(LISTING_WINDOW_MS);
+    await advance(LISTING_WINDOW_MS);
+
+    expect(published).toHaveLength(1);
+    expect(published[0]?.added.map((row) => row.id).sort()).toEqual(['room-1', 'room-2']);
+  });
+
+  it('(b) a publish that fails is sent again with the same seq, no gap and no duplicate', async () => {
+    const { projector, store, published, errors, advance } = await setup([], { failPublish: { count: 1 } });
+    const room = without(open('room-1'), 'account-8');
+    store.set(room.id, room);
+    projector.markDirty(room.id);
+
+    await advance(LISTING_WINDOW_MS);
+    expect(errors).toHaveLength(1);
+    expect(published).toEqual([]);
+    await advance(LISTING_WINDOW_MS);
+
+    expect(published.map((event) => event.seq)).toEqual([1]);
+    expect(published[0]?.added.map((row) => row.id)).toEqual(['room-1']);
+  });
+
+  it('(c) two regions, the second publish fails: the first is not sent twice and the second arrives next window', async () => {
+    const { projector, store, published, errors, advance } = await setup([], {
+      failPublish: { count: 1, region: 'europe' },
+    });
+    const americas = without(open('room-a'), 'account-8');
+    const europe = without(open('room-e', { region: 'europe' }), 'account-8');
+    store.set(americas.id, americas);
+    store.set(europe.id, europe);
+    projector.markDirty('room-a');
+    projector.markDirty('room-e');
+
+    await advance(LISTING_WINDOW_MS);
+    expect(errors).toHaveLength(1);
+    expect(published.map((event) => event.region)).toEqual(['americas']);
+    await advance(LISTING_WINDOW_MS);
+
+    expect(published.map((event) => [event.region, event.seq])).toEqual([
+      ['americas', 1],
+      ['europe', 1],
+    ]);
   });
 });
