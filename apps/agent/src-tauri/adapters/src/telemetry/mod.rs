@@ -20,7 +20,7 @@ use opentelemetry_otlp::{RetryPolicy, WithExportConfig, WithHttpConfig};
 use opentelemetry_sdk::Resource;
 use opentelemetry_sdk::error::OTelSdkResult;
 use opentelemetry_sdk::propagation::TraceContextPropagator;
-use opentelemetry_sdk::trace::{ParentBasedSampler, Sampler, SdkTracerProvider};
+use opentelemetry_sdk::trace::{ParentBasedSampler, Sampler, SdkTracerProvider, SpanExporter};
 use tracing::{Level, Span};
 use tracing_opentelemetry::OpenTelemetrySpanExt;
 use tracing_subscriber::filter::Targets;
@@ -100,13 +100,10 @@ pub fn init(mode: Mode, export: Option<ExportConfig>) -> Result<TelemetryGuard, 
     let mut export_task = None;
     if let Some(config) = export {
         let queue: SpanQueue = Arc::new(Mutex::new(BoundedQueue::new(SPAN_QUEUE_CAPACITY)));
-        let exporter = span_exporter(&config)?;
+        let resource = agent_resource(&config.agent_version, &config.environment, config.tier);
+        let exporter = with_resource(span_exporter(&config)?, &resource);
         builder = builder
-            .with_resource(agent_resource(
-                &config.agent_version,
-                &config.environment,
-                config.tier,
-            ))
+            .with_resource(resource)
             .with_sampler(agent_sampler(config.ratio))
             .with_span_processor(DropOldestProcessor::new(
                 Arc::clone(&queue),
@@ -148,6 +145,13 @@ fn span_exporter(
         .with_retry_policy(RetryPolicy::disabled())
         .build()?;
     Ok(SanitizingExporter::new(exporter, config.tier))
+}
+
+/// Gives the exporter its resource. The export loop owns the exporter outside the provider's processors, so the provider
+/// never hands it one (ATF-01): without this every batch leaves with an empty resource and no `service.name`.
+fn with_resource<E: SpanExporter>(mut exporter: E, resource: &Resource) -> E {
+    exporter.set_resource(resource);
+    exporter
 }
 
 /// The runtime of the export task: the caller's when it runs inside one, otherwise a thread of its own, so the app starts
@@ -247,7 +251,7 @@ mod tests {
     use opentelemetry_sdk::trace::{SamplingDecision, ShouldSample};
     use serde_json::Value as Json;
 
-    use super::{LogGate, TelemetryTier, agent_resource, agent_sampler, sanitize};
+    use super::{LogGate, TelemetryTier, agent_resource, agent_sampler, sanitize, with_resource};
 
     /// The vector every sender reads (AD-100), inside this crate so mutation runs copy it with the crate.
     const SAMPLER_VECTOR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/test-vectors/sampler.json");
@@ -288,6 +292,35 @@ mod tests {
                 key.as_str()
             );
         }
+    }
+
+    /// Keeps the resource it is given, as the OTLP exporter does for its requests.
+    #[derive(Debug, Default)]
+    struct KeepsResource(Option<opentelemetry_sdk::Resource>);
+
+    impl opentelemetry_sdk::trace::SpanExporter for KeepsResource {
+        async fn export(
+            &self,
+            _batch: Vec<opentelemetry_sdk::trace::SpanData>,
+        ) -> opentelemetry_sdk::error::OTelSdkResult {
+            Ok(())
+        }
+
+        fn set_resource(&mut self, resource: &opentelemetry_sdk::Resource) {
+            self.0 = Some(resource.clone());
+        }
+    }
+
+    #[test]
+    fn the_exporter_is_given_the_agent_resource_with_its_service_name() {
+        let resource = agent_resource("1.2.3", "staging", TelemetryTier::Full);
+        let exporter = with_resource(KeepsResource::default(), &resource);
+        let given = exporter.0.expect("the exporter was given a resource");
+        assert_eq!(
+            given.get(&Key::new("service.name")),
+            Some(Value::from("d2rmm-agent"))
+        );
+        assert_eq!(given.len(), 5);
     }
 
     #[test]

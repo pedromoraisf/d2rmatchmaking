@@ -18,7 +18,7 @@ Rules:
 
 ## Batch 1 — the resource, the width of the id, the decision and the docs
 
-- [ ] T1 — Resource (ATF-01, ATF-02): `SanitizingExporter::set_resource` forwards the resource to the inner exporter keeping
+- [x] T1 — Resource (ATF-01, ATF-02): `SanitizingExporter::set_resource` forwards the resource to the inner exporter keeping
       only `sanitize_resource_key` keys; `init` calls `set_resource(&agent_resource(...))` on the exporter before spawning
       the export task. Unit test: a recording exporter behind the sanitizer receives a resource with the five keys
       (`service.name` = `d2rmm-agent`) when the provider resource also holds `host.name` and `process.pid`, and only the
