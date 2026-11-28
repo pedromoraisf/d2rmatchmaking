@@ -40,7 +40,7 @@ Rules:
       `scripts/design/token-legacy.json`, with unit tests over drawn fixtures (raw hex, `rgb()`, named colour,
       `font-family`, inline style in TSX; a clean listed file; a new offender; a longer list), and wire it into
       `lint:root` (DSY-03). Gate: `node --test "scripts/test/design-tokens.test.mjs" && node scripts/design/check-tokens.mjs && pnpm lint:root`
-- [ ] T5 — Write the contrast helper and test: parse `tokens.css`, compute WCAG ratios, check every manifest pair
+- [x] T5 — Write the contrast helper and test: parse `tokens.css`, compute WCAG ratios, check every manifest pair
       (4.5 text, 3 large text and marks), and a test that fails when a component's CSS uses a colour token its manifest
       does not cover; first manifest is the page background pairs (DSY-04). Gate: `pnpm --filter @d2rmm/design-system test`
 - [ ] T6 — Make the contrast and token checks part of the repository's normal runs: the package's `lint`, the turbo `lint`
