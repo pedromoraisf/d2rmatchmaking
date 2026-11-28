@@ -179,3 +179,23 @@ export function checkAgainstLegacy(offenders, legacy) {
   }
   return errors;
 }
+
+/**
+ * The legacy list against the list on the base branch: a file may leave it, never join it, and the ceiling never rises. The
+ * ceiling inside the file is not enough on its own, because one edit raises both (DSY-03).
+ * @param {{ ceiling: number, files: string[] }} legacy
+ * @param {{ ceiling: number, files: string[] }} base
+ * @returns {string[]} errors
+ */
+export function checkAgainstBase(legacy, base) {
+  const errors = [];
+  const before = new Set(base.files);
+  for (const file of legacy.files) {
+    if (!before.has(file))
+      errors.push(`${file} joined the legacy list; it is not on the base's list. The list only shrinks.`);
+  }
+  if (legacy.ceiling > base.ceiling) {
+    errors.push(`the legacy ceiling rose from ${base.ceiling} to ${legacy.ceiling}; it only goes down.`);
+  }
+  return errors;
+}

@@ -61,6 +61,15 @@ test('unit runs the package checks and both harness checks; stories runs the sto
   assert.match(stories, /test:stories/u);
 });
 
+test('on a pull request unit compares the legacy list with the base branch it fetches by name, with no default that passes', () => {
+  const step = stepsOf('unit').find((s) => s.name === 'The legacy token list did not grow');
+  assert.ok(step, 'a step compares the list with the base');
+  assert.equal(step.if, "github.event_name == 'pull_request'");
+  assert.equal(step.env.BASE_REF, '${{ github.base_ref }}');
+  assert.match(step.run, /git fetch --no-tags --depth=1 origin/u);
+  assert.match(step.run, /check-tokens\.mjs --base "origin\/\$\{BASE_REF\}"/u);
+});
+
 test('visual builds Storybook, compares, and always uploads the screenshots as visual-actual', () => {
   const visual = runs('visual').join('\n');
   assert.match(visual, /storybook:build/u);

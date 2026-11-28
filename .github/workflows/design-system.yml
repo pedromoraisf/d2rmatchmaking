@@ -56,6 +56,15 @@ jobs:
       - run: pnpm --filter @d2rmm/design-system test
       - run: node scripts/design/check-tokens.mjs
       - run: node scripts/design/check-stories.mjs
+      # The legacy list of raw colours only shrinks (DSY-03): compare it with the pull request's base. The checkout is
+      # shallow, so the base branch is fetched by name; if it cannot be read the check fails, it never passes silently.
+      - name: The legacy token list did not grow
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          git fetch --no-tags --depth=1 origin "+refs/heads/${BASE_REF}:refs/remotes/origin/${BASE_REF}"
+          node scripts/design/check-tokens.mjs --base "origin/${BASE_REF}"
 
   stories:
     # Every story renders in Chromium, runs its play function and is checked by axe; a violation fails (DSY-12).
@@ -94,7 +103,8 @@ jobs:
 
   visual:
     # One screenshot of every story, at 1280 and 390 px, against the committed baselines (DSY-13). The screenshots the run
-    # took are uploaded whatever the result: the first baselines are taken from `visual-actual`.
+    # took are uploaded whatever the result: the first baselines are taken from `visual-actual`. A missing baseline is a
+    # failure, never a pass: this job is red until the baselines are committed, and it is not part of what ci.yml requires.
     name: visual
     runs-on: ubuntu-latest
     timeout-minutes: 30

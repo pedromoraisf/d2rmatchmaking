@@ -105,10 +105,26 @@ Rules:
       link and that nothing new is configured (DSY-15). Gate: `node --test "scripts/test/delivery-scripts.test.mjs" && pnpm exec prettier --check docs/engineering/delivery.md`
 - [x] T26 — Batch 4 gate: all package jobs together as CI runs them, then push. Gate: `pnpm --filter @d2rmm/design-system test && pnpm --filter @d2rmm/design-system test:stories && pnpm test:harness && pnpm format:check`
 
+- [x] T27 — Pin the legacy token list outside the file a PR edits: `check-tokens.mjs --base <ref>` compares it with the list on
+      the base branch (a file that joined it or a ceiling that rose fails; an unreadable ref fails, never passes), the
+      `unit` job fetches the base by name in its shallow checkout, with a fixture test for "list grew" (reviewer note A,
+      DSY-03). Gate: `node --test "scripts/test/design-tokens.test.mjs" "scripts/test/design-system-workflow.test.mjs"`
+- [ ] T28 — Anchor the leaf rule's config exemption to the package root and drop the `.storybook` and test exemptions, so
+      stories and tests cannot import `apps/`; arch fixtures for a `src/**/x.config.ts` and a story importing `apps/` (reviewer
+      note B, DSY-17). Gate: `node --test "scripts/test/design-system-arch.test.mjs" && pnpm arch`
+- [ ] T29 — Close the token checker's blind spots: scan `.storybook/` and do not skip a folder for being named `test` or
+      `fixtures`; fixtures prove it (reviewer note C, DSY-03). Gate: `node --test "scripts/test/design-tokens.test.mjs" && node scripts/design/check-tokens.mjs`
+- [ ] T30 — Contrast coverage: a negative test (an uncovered colour token in a component CSS fails), the match also reads
+      `var(--color-x, fallback)`, and every `decorative` entry carries a non-empty reason (reviewer note D, DSY-04). Gate: `pnpm --filter @d2rmm/design-system test`
+- [ ] T31 — Note in `design.md` "As built" that `--mono` resolves to Saira Condensed (not monospaced) on the legacy screens until
+      their features restyle them; the site-shell spec is not edited (reviewer note E). Gate: `pnpm exec prettier --check .specs/features/design-system/design.md`
+- [ ] T32 — Allow `packages/design-system/visual/__screenshots__/` in `scripts/check-images.mjs` (that directory only, the capture-name
+      rule kept), with fixture tests; the maintainer's answer, 2026-11-28: "Aceito o recomendado" (rule 4). Gate: `node --test "scripts/test/check-images.test.mjs" && node scripts/check-images.mjs`
+
 ## Batch 5 — guide and final gate (PR 2)
 
-- [ ] T27 — The usage guide `docs/engineering/design-system.md` (tokens, components, stories, tests, how baselines are produced from the PR artifact, the
+- [ ] T33 — The usage guide `docs/engineering/design-system.md` (tokens, components, stories, tests, how baselines are produced from the PR artifact, the
       no-styling-around rule, the legacy list), a pointer in `docs/engineering/testing.md`, the commands in `AGENTS.md`, and a
       harness test that the guide names every package script (DSY-18). Gate: `node --test "scripts/test/design-guide.test.mjs" && pnpm format:check`
-- [ ] T28 — Final gate: everything CI runs for the package and the site, `node scripts/acceptance-check.mjs design-system`,
+- [ ] T34 — Final gate: everything CI runs for the package and the site, `node scripts/acceptance-check.mjs design-system`,
       `pnpm specs:check`, then push. Gate: `pnpm check`
