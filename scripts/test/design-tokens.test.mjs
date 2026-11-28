@@ -61,6 +61,7 @@ test('an inline style in TSX with a raw colour or font is refused', () => {
 test('a token reference, an id selector and a comment in TSX pass', () => {
   const tsx = `
     const s = { color: 'var(--color-text)', fontFamily: 'var(--font-body)' };
+    const sample = { fontFamily: token };
     const el = document.querySelector('#root');
     const ids = ['#a-b-c-d-e'];
     // color: '#fff'

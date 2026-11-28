@@ -50,7 +50,7 @@ Rules:
 
 ## Batch 2 — Storybook, components and their stories
 
-- [ ] T8 — Storybook scaffold (`.storybook/main.ts`, `preview.ts` importing `tokens.css`, dark background), the four token
+- [x] T8 — Storybook scaffold (`.storybook/main.ts`, `preview.ts` importing `tokens.css`, dark background), the four token
       documentation pages whose values are read from `tokens.css`, and `storybook:build` (DSY-10). Gate: `pnpm --filter @d2rmm/design-system storybook:build`
 - [ ] T9 — Harness check `scripts/design/check-stories.mjs`: every name exported by `src/index.ts` has a `.stories.tsx`,
       every token group has a page; unit tests with drawn fixtures; wired into `test:harness` (DSY-14). Gate: `node --test "scripts/test/design-stories-check.test.mjs" && node scripts/design/check-stories.mjs`

@@ -1,0 +1,21 @@
+import { Meta } from '@storybook/addon-docs/blocks';
+import { TokenTable } from './TokenTable';
+
+<Meta title="Foundations/Type" />
+
+# Type
+
+Cinzel for display, Alegreya Sans for body, Saira Condensed for numbers and tags. All three are SIL OFL, self-hosted and
+subset to Latin, so nothing is requested from a font host. Display capitals are applied by CSS, never typed in capitals.
+
+## Families
+
+<TokenTable prefixes={['--font-']} kind="type" />
+
+## Scale
+
+<TokenTable prefixes={['--text-']} kind="type" />
+
+## Weights, leading and tracking
+
+<TokenTable prefixes={['--weight-', '--leading-', '--tracking-']} kind="plain" />

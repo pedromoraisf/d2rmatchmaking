@@ -1,0 +1,14 @@
+import { Meta } from '@storybook/addon-docs/blocks';
+import { TokenTable } from './TokenTable';
+
+<Meta title="Foundations/Colour" />
+
+# Colour
+
+One dark theme (ADR 041). The palette is the identity approved on 2026-11-28; components use the **role** tokens
+(`--color-text`, `--color-surface-panel`, …), never a palette name. Every text and mark pair a component uses passes AA:
+4.5:1 for text, 3:1 for large text and marks (the contrast tests read these same values).
+
+## Palette and roles
+
+<TokenTable prefixes={['--color-']} kind="colour" />

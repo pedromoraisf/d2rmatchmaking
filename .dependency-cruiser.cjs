@@ -164,7 +164,10 @@ module.exports = {
   options: {
     doNotFollow: { path: 'node_modules' },
     exclude: {
-      path: ['(^|/)(dist|coverage|target|reports|\\.features-gen)/', '\\.claude/skills/tlc-spec-driven/'],
+      path: [
+        '(^|/)(dist|coverage|target|reports|storybook-static|\\.features-gen)/',
+        '\\.claude/skills/tlc-spec-driven/',
+      ],
     },
     tsPreCompilationDeps: true,
     combinedDependencies: true,

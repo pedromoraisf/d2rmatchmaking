@@ -4,6 +4,7 @@ import i18next from 'eslint-plugin-i18next';
 import base from '@d2rmm/config/eslint';
 
 export default [
+  { ignores: ['storybook-static/**'] },
   ...base,
   {
     files: ['src/**/*.tsx'],

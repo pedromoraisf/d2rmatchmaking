@@ -78,7 +78,7 @@ export function findInScript(text) {
     for (const lit of line.matchAll(/(['"`])((?:\\.|(?!\1).)*)\1/g)) {
       if (COLOUR_AT.test(lit[2]) || FUNCTION_COLOUR.test(lit[2])) finding('colour', lit[0]);
     }
-    if (/\bfontFamily\s*:\s*(?!\s|['"`]?var\()/.test(line)) finding('font-family', line);
+    if (/\bfontFamily\s*:\s*['"`](?!\s*var\()/.test(line)) finding('font-family', line);
     const named = /\b(?:color|background(?:Color)?|borderColor|fill|stroke)\s*:\s*['"`]([a-z]+)['"`]/i.exec(
       line,
     );
