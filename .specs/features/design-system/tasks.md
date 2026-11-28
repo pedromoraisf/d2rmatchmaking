@@ -36,7 +36,7 @@ Rules:
       `@font-face` blocks in `tokens.css` and `scripts/sync-fonts.mjs`; test that the folder holds only those files and
       licences, that every `@font-face` URL exists, and that no file names a third-party host (DSY-02). Gate:
       `pnpm --filter @d2rmm/design-system test && pnpm --filter @d2rmm/web exec vitest run src/app/no-external-fonts.test.ts && node scripts/check-images.mjs`
-- [ ] T4 — Write the token checker (`scripts/lib/design-tokens.mjs`, `scripts/design/check-tokens.mjs`) and
+- [x] T4 — Write the token checker (`scripts/lib/design-tokens.mjs`, `scripts/design/check-tokens.mjs`) and
       `scripts/design/token-legacy.json`, with unit tests over drawn fixtures (raw hex, `rgb()`, named colour,
       `font-family`, inline style in TSX; a clean listed file; a new offender; a longer list), and wire it into
       `lint:root` (DSY-03). Gate: `node --test "scripts/test/design-tokens.test.mjs" && node scripts/design/check-tokens.mjs && pnpm lint:root`
