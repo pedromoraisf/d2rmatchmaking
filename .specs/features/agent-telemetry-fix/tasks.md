@@ -38,7 +38,7 @@ Rules:
       `apps/agent/src-tauri/{core,adapters,src}` and requires each to be in the room-path list, the vision prefix or an
       explicit `other` list kept beside `class_of`; a fixture proves the test fails for an unlisted name. Add to
       `scripts/test/agent-source-rules.test.mjs`. Gate: `node --test scripts/test/agent-source-rules.test.mjs`
-- [ ] T5 — The sampler (ATF-07, ATF-08, ATF-10, ATF-11): `ChannelSampler` implementing `ShouldSample` in
+- [x] T5 — The sampler (ATF-07, ATF-08, ATF-10, ATF-11): `ChannelSampler` implementing `ShouldSample` in
       `adapters/src/telemetry/mod.rs`, replacing `agent_sampler` in `init`: a span with a local parent follows its
       parent's sampled flag; a root or a remote parent is sampled by `TraceIdRatioBased(span_ratio(...))`, a ratio of 0
       never. `ExportConfig` keeps `ratio` as the production ratio and gains nothing from the environment; `app.rs` passes

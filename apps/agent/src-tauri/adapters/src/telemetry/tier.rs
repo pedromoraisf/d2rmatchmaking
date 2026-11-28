@@ -99,7 +99,12 @@ pub fn class_of(name: &str) -> SpanClass {
 /// The full tier exports every span; production exports vision spans at `VISION_RATIO`, room-path spans at
 /// `production_ratio` and nothing else (0.0).
 pub fn span_ratio(tier: TelemetryTier, name: &str, production_ratio: f64) -> f64 {
-    match (tier, class_of(name)) {
+    class_ratio(tier, class_of(name), production_ratio)
+}
+
+/// [`span_ratio`] for a class already known.
+pub fn class_ratio(tier: TelemetryTier, class: SpanClass, production_ratio: f64) -> f64 {
+    match (tier, class) {
         (TelemetryTier::Full, _) => 1.0,
         (TelemetryTier::Production, SpanClass::Vision) => VISION_RATIO,
         (TelemetryTier::Production, SpanClass::RoomPath) => production_ratio,

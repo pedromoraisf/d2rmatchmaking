@@ -14,13 +14,15 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use opentelemetry::trace::TracerProvider as _;
-use opentelemetry::{KeyValue, global};
+use opentelemetry::trace::{Link, SpanKind, TraceId, TracerProvider as _};
+use opentelemetry::{Context, KeyValue, global};
 use opentelemetry_otlp::{RetryPolicy, WithExportConfig, WithHttpConfig};
 use opentelemetry_sdk::Resource;
 use opentelemetry_sdk::error::OTelSdkResult;
 use opentelemetry_sdk::propagation::TraceContextPropagator;
-use opentelemetry_sdk::trace::{ParentBasedSampler, Sampler, SdkTracerProvider, SpanExporter};
+use opentelemetry_sdk::trace::{
+    ParentBasedSampler, Sampler, SamplingResult, SdkTracerProvider, ShouldSample, SpanExporter,
+};
 use tracing::{Level, Span};
 use tracing_opentelemetry::OpenTelemetrySpanExt;
 use tracing_subscriber::filter::Targets;
@@ -32,7 +34,7 @@ use queue::{BoundedQueue, SPAN_QUEUE_CAPACITY};
 use relay_client::{HeaderSource, RelayHttpClient};
 use sanitize::SanitizingExporter;
 pub use switch::{DiagnosticsSwitch, FileDiagnosticsStore};
-pub use tier::{TelemetryTier, ratio_of, tier_of};
+pub use tier::{SpanClass, TelemetryTier, class_of, class_ratio, ratio_of, span_ratio, tier_of};
 
 const INSTRUMENTATION_SCOPE: &str = "d2rmm-agent";
 /// The `service.name` of every agent span.
@@ -104,7 +106,7 @@ pub fn init(mode: Mode, export: Option<ExportConfig>) -> Result<TelemetryGuard, 
         let exporter = with_resource(span_exporter(&config)?, &resource);
         builder = builder
             .with_resource(resource)
-            .with_sampler(agent_sampler(config.ratio))
+            .with_sampler(ChannelSampler::new(config.tier, config.ratio))
             .with_span_processor(DropOldestProcessor::new(
                 Arc::clone(&queue),
                 config.switch.clone(),
@@ -210,6 +212,48 @@ pub fn agent_sampler(ratio: f64) -> ParentBasedSampler {
         .with_remote_parent_not_sampled(Sampler::TraceIdRatioBased(ratio))
 }
 
+/// The agent's sampler by span class (ATF-07 to ATF-10): a span with a local parent follows its parent, so a trace is whole;
+/// a root, or a span with a remote parent, is sampled by the ratio rule of its name's class in this tier (`span_ratio`):
+/// every span in the full tier; in production vision spans at 1 %, room-path spans at the production ratio and no other
+/// span. One `agent_sampler` per class, built once, so the shared ratio rule (AD-100) is the one that decides.
+#[derive(Debug, Clone)]
+pub struct ChannelSampler {
+    vision: ParentBasedSampler,
+    room_path: ParentBasedSampler,
+    other: ParentBasedSampler,
+}
+
+impl ChannelSampler {
+    /// `production_ratio` is the room-path ratio of the production tier; the full tier ignores it.
+    pub fn new(tier: TelemetryTier, production_ratio: f64) -> Self {
+        let of = |class| agent_sampler(class_ratio(tier, class, production_ratio));
+        Self {
+            vision: of(SpanClass::Vision),
+            room_path: of(SpanClass::RoomPath),
+            other: of(SpanClass::Other),
+        }
+    }
+}
+
+impl ShouldSample for ChannelSampler {
+    fn should_sample(
+        &self,
+        parent_context: Option<&Context>,
+        trace_id: TraceId,
+        name: &str,
+        span_kind: &SpanKind,
+        attributes: &[KeyValue],
+        links: &[Link],
+    ) -> SamplingResult {
+        let sampler = match class_of(name) {
+            SpanClass::Vision => &self.vision,
+            SpanClass::RoomPath => &self.room_path,
+            SpanClass::Other => &self.other,
+        };
+        sampler.should_sample(parent_context, trace_id, name, span_kind, attributes, links)
+    }
+}
+
 /// Lets one error through per window, so a dead relay costs one log line a minute. Pure: the caller passes the instant.
 #[derive(Debug, Clone, Copy)]
 pub struct LogGate {
@@ -251,7 +295,10 @@ mod tests {
     use opentelemetry_sdk::trace::{SamplingDecision, ShouldSample};
     use serde_json::Value as Json;
 
-    use super::{LogGate, TelemetryTier, agent_resource, agent_sampler, sanitize, with_resource};
+    use super::{
+        ChannelSampler, LogGate, TelemetryTier, agent_resource, agent_sampler, sanitize,
+        with_resource,
+    };
 
     /// The vector every sender reads (AD-100), inside this crate so mutation runs copy it with the crate.
     const SAMPLER_VECTOR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/test-vectors/sampler.json");
@@ -366,5 +413,132 @@ mod tests {
             "the next minute logs again"
         );
         assert!(!gate.allow(start + Duration::from_secs(61)));
+    }
+
+    /// A trace id the ratio rule drops at 0.5 and at 0.05 (the shared vector), and one it keeps at 0.5 and at 0.05.
+    const DROPPED: &str = "4bf92f3577b34da6a3ce929d0e0e4736";
+    const KEPT: &str = "00000000000000000000000000000001";
+
+    fn decision(sampler: &ChannelSampler, name: &str, id: &str) -> SamplingDecision {
+        sampler
+            .should_sample(
+                None,
+                TraceId::from_hex(id).expect("a trace id"),
+                name,
+                &SpanKind::Internal,
+                &[],
+                &[],
+            )
+            .decision
+    }
+
+    #[test]
+    fn the_full_tier_samples_every_root_span() {
+        let sampler = ChannelSampler::new(TelemetryTier::Full, 0.1);
+        for name in [
+            "agent.vision.read",
+            "agent.run.confirm",
+            "agent.heartbeat",
+            "agent.new",
+        ] {
+            assert_eq!(
+                decision(&sampler, name, DROPPED),
+                SamplingDecision::RecordAndSample,
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn production_samples_vision_at_one_percent_and_the_room_path_at_its_ratio() {
+        let sampler = ChannelSampler::new(TelemetryTier::Production, 0.5);
+        // KEPT has the lowest trace bits: sampled at any ratio above zero. DROPPED is above 1 % and above 50 %.
+        assert_eq!(
+            decision(&sampler, "agent.vision.read", KEPT),
+            SamplingDecision::RecordAndSample
+        );
+        assert_eq!(
+            decision(&sampler, "agent.vision.read", DROPPED),
+            SamplingDecision::Drop
+        );
+        assert_eq!(
+            decision(&sampler, "agent.run.confirm", KEPT),
+            SamplingDecision::RecordAndSample
+        );
+        assert_eq!(
+            decision(&sampler, "agent.run.confirm", DROPPED),
+            SamplingDecision::Drop
+        );
+        // A trace id at 30 %: kept by the room path at 0.5, dropped by vision at 0.01.
+        let thirty = "00000000000000004cccccccccccccc0";
+        assert_eq!(
+            decision(&sampler, "agent.run.confirm", thirty),
+            SamplingDecision::RecordAndSample
+        );
+        assert_eq!(
+            decision(&sampler, "agent.vision.read", thirty),
+            SamplingDecision::Drop
+        );
+    }
+
+    #[test]
+    fn production_exports_no_other_span_whatever_the_trace_id() {
+        let sampler = ChannelSampler::new(TelemetryTier::Production, 1.0);
+        for name in [
+            "agent.heartbeat",
+            "agent.http.heartbeat",
+            "agent.config.fetch",
+            "agent.unknown",
+            "",
+        ] {
+            for id in [KEPT, DROPPED] {
+                assert_eq!(
+                    decision(&sampler, name, id),
+                    SamplingDecision::Drop,
+                    "{name:?} {id}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_span_with_a_local_parent_follows_its_parent() {
+        use opentelemetry::Context;
+        use opentelemetry::trace::{SpanContext, SpanId, TraceContextExt, TraceFlags, TraceState};
+        let parent = |flags| {
+            Context::new().with_remote_span_context(SpanContext::new(
+                TraceId::from_hex(KEPT).expect("a trace id"),
+                SpanId::from_bytes([0, 0, 0, 0, 0, 0, 0, 9]),
+                flags,
+                false,
+                TraceState::default(),
+            ))
+        };
+        let sampler = ChannelSampler::new(TelemetryTier::Production, 1.0);
+        let child = |context: &Context, name: &str| {
+            sampler
+                .should_sample(
+                    Some(context),
+                    TraceId::from_hex(KEPT).expect("a trace id"),
+                    name,
+                    &SpanKind::Internal,
+                    &[],
+                    &[],
+                )
+                .decision
+        };
+        // A sampled local parent keeps a child the name's class would drop; an unsampled one drops a vision child.
+        assert_eq!(
+            child(&parent(TraceFlags::SAMPLED), "agent.heartbeat"),
+            SamplingDecision::RecordAndSample
+        );
+        assert_eq!(
+            child(&parent(TraceFlags::default()), "agent.vision.read"),
+            SamplingDecision::Drop
+        );
+        assert_eq!(
+            child(&parent(TraceFlags::default()), "agent.run.confirm"),
+            SamplingDecision::Drop
+        );
     }
 }
