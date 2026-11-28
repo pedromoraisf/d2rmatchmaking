@@ -50,6 +50,9 @@ importers:
 
   apps/agent:
     dependencies:
+      '@d2rmm/design-system':
+        specifier: workspace:*
+        version: link:../../packages/design-system
       '@tauri-apps/api':
         specifier: ^2.12.4
         version: 2.12.4

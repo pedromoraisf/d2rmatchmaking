@@ -71,7 +71,7 @@ Rules:
       green (DSY-16, DSY-08). Gate: `pnpm --filter @d2rmm/web exec vitest run && node scripts/design/check-tokens.mjs && pnpm --filter @d2rmm/web typecheck`
 - [x] T16 — Drop the `@fontsource/*` runtime dependencies of `apps/web` now that `tokens.css` declares the fonts; the font
       and external-host tests stay green (DSY-02). Gate: `pnpm --filter @d2rmm/web exec vitest run src/app && pnpm --filter @d2rmm/web build`
-- [ ] T17 — Make the package consumable by the agent: workspace dependency in `apps/agent`, a jsdom test rendering a package
+- [x] T17 — Make the package consumable by the agent: workspace dependency in `apps/agent`, a jsdom test rendering a package
       `Button`, `vite build` resolving it, no import in the agent's `main.tsx`; test that importing the package touches
       neither `window` nor `document` (DSY-17). Gate: `pnpm --filter @d2rmm/agent exec vitest run && pnpm --filter @d2rmm/agent build && pnpm arch`
 - [ ] T18 — Step definitions in `tests/acceptance/steps/design-system.steps.ts` for the scenarios (reduced motion, fonts and
