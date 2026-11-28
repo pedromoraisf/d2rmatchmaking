@@ -70,6 +70,13 @@ describe("a component's CSS uses only colour tokens its manifest covers (DSY-04)
     manifests.map(({ file, manifest }) => [file.replace(/\/contrast\.ts$/, ''), manifest]),
   );
 
+  it('finds the stylesheets it checks under src (none yet is fine; a stray folder without a manifest is not)', () => {
+    const folders = modules(srcDir).map(
+      (file) => `./${relative(srcDir, file).split('/').slice(0, -1).join('/')}`,
+    );
+    for (const folder of folders) expect(byFolder.has(folder), `${folder} has no contrast.ts`).toBe(true);
+  });
+
   it.each(modules(srcDir).map((file) => ({ file, rel: relative(srcDir, file) })))('$rel', ({ file, rel }) => {
     const folder = `./${rel.split('/').slice(0, -1).join('/')}`;
     const manifest = byFolder.get(folder);
