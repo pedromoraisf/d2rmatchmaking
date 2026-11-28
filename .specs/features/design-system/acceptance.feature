@@ -31,7 +31,7 @@ Feature: The site wears the official design system
   Scenario: The site's fonts come from the site itself
     Given "Alice" is signed in and has a paired agent that is online
     When Alice opens the site
-    Then the headings, the body text and the numbers are drawn in the three official families
+    Then the headings, the body text and the numbers use the three official families
     And every font file was served by the site's own origin
     And no request went to another origin
 
@@ -39,7 +39,7 @@ Feature: The site wears the official design system
   Scenario: The whole header works from the keyboard
     Given "Alice" is signed in and has a paired agent that is online
     When Alice opens the site and presses Tab repeatedly
-    Then the focus visits the skip link, the Open rooms entry, the agent status and the profile chip, in that order
+    Then the focus visits the skip link, the Open rooms entry and the account controls, in that order
     And each focused control shows a focus ring
     And pressing Enter on the skip link moves the focus to the page's main content
 
@@ -48,7 +48,7 @@ Feature: The site wears the official design system
     Given "Alice" is signed in and has a paired agent that is online
     And Alice reads the site in <language>
     When Alice opens the site
-    Then the header shows "<open rooms>", the agent state and Alice's profile chip
+    Then the header shows "<open rooms>", the agent state and Alice's account
     And the header has no Ranking entry
 
     Examples:

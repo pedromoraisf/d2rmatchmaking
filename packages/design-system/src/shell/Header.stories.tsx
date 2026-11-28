@@ -85,7 +85,13 @@ export const PtBr: Story = {
 export const Phone: Story = {
   decorators: [
     (Story) => (
-      <div style={{ width: '24.375rem', border: 'var(--border-width) dashed var(--color-border)' }}>
+      <div
+        style={{
+          boxSizing: 'border-box',
+          width: '24.375rem',
+          border: 'var(--border-width) dashed var(--color-border)',
+        }}
+      >
         <Story />
       </div>
     ),

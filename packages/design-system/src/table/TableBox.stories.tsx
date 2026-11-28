@@ -26,6 +26,8 @@ const rows = (names: string[]) =>
 const meta = {
   title: 'Components/TableBox',
   component: TableBox,
+  // Padded, not centered: a centered canvas shrink-wraps its content, and a table must be given the width of the screen.
+  parameters: { layout: 'padded' },
   args: {
     label: 'Open rooms',
     columns: 3,
@@ -34,7 +36,7 @@ const meta = {
   },
   decorators: [
     (Story) => (
-      <div style={{ width: '40rem', maxWidth: '100vw' }}>
+      <div style={{ width: 'min(40rem, 100%)' }}>
         <Story />
       </div>
     ),
@@ -95,7 +97,7 @@ export const PtBr: Story = {
 export const Phone: Story = {
   decorators: [
     (Story) => (
-      <div style={{ width: '22rem' }}>
+      <div style={{ width: 'min(22rem, 100%)' }}>
         <Story />
       </div>
     ),

@@ -74,10 +74,10 @@ Rules:
 - [x] T17 — Make the package consumable by the agent: workspace dependency in `apps/agent`, a jsdom test rendering a package
       `Button`, `vite build` resolving it, no import in the agent's `main.tsx`; test that importing the package touches
       neither `window` nor `document` (DSY-17). Gate: `pnpm --filter @d2rmm/agent exec vitest run && pnpm --filter @d2rmm/agent build && pnpm arch`
-- [ ] T18 — Step definitions in `tests/acceptance/steps/design-system.steps.ts` for the scenarios (reduced motion, fonts and
+- [x] T18 — Step definitions in `tests/acceptance/steps/design-system.steps.ts` for the scenarios (reduced motion, fonts and
       origins, keyboard order, header in two languages, 390 px, sign-in state); first commit of `acceptance.feature` to
       the PR if it is not already there (DSY-01, DSY-02, DSY-06, DSY-08, DSY-09, DSY-16). Gate: `pnpm exec turbo run test:acceptance -- --grep @DSY-`
-- [ ] T19 — A Playwright viewport check of the site shell at 390 px inside the acceptance steps (header visible, no
+- [x] T19 — A Playwright viewport check of the site shell at 390 px inside the acceptance steps (header visible, no
       horizontal scroll, the room-table box rule left to `room-list`) and the Storybook 390 px stories reviewed against
       it (DSY-09). Gate: `pnpm exec turbo run test:acceptance -- --grep "@DSY-09"`
 - [ ] T20 — Batch 3 gate: the whole repository as CI runs it before PR 1, then push. Gate: `pnpm check`
