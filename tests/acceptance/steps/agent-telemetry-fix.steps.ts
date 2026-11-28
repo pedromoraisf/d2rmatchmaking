@@ -56,7 +56,8 @@ When(
 
 Then(
   /^the backend returns the trace "([0-9a-f]{32})" within 30 seconds$/,
-  async (_fixtures, traceId: string) => {
+  async ({ world }, traceId: string) => {
+    expect(world.site.api, 'the traced stack of this scenario is running').toBeDefined();
     const running = await startedBackend();
     expect(running, 'the telemetry backend of this worker').toBeDefined();
     const trace = await readTrace(running?.queryUrl ?? '', traceId);
