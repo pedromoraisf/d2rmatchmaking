@@ -1,6 +1,7 @@
 // The room list through the whole app (room-list RLS-11 … RLS-15): a durable room event on the bus marks its room, a window
 // of one second sends one `rooms.changed`, and the stream that opened with `rooms=1` gets it after its snapshot.
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { Writable } from 'node:stream';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
@@ -229,5 +230,22 @@ describe('the room list through the app', () => {
     await new Promise((resolve) => setTimeout(resolve, 50));
 
     await expect(stream.next()).rejects.toThrow(/no frame/);
+  });
+
+  it('a site stream opened with the address the load journey builds starts with the list (RLS-18)', async () => {
+    // The k6 journey opens `BASE + '/v1/stream?rooms=1'`; read the address from the script, so the two cannot drift apart.
+    const script = readFileSync(
+      new URL('../../../../../scripts/load/k6/journey.mjs', import.meta.url),
+      'utf8',
+    );
+    const address = /BASE \+ '(\/v1\/stream\?[^']*)'/.exec(script)?.[1];
+    expect(address, 'the journey opens a stream with a query').toBeDefined();
+    const cookie = await signIn();
+
+    const stream = await openStream(cookie, (address ?? '').replace('/v1/stream', ''));
+
+    const first = await stream.next();
+    expect(first.event).toBe('rooms.snapshot');
+    expect(JSON.stringify(first.data).length).toBeGreaterThan(0);
   });
 });

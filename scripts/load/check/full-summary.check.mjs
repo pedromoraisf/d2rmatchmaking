@@ -10,6 +10,7 @@ import os from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
+import { SNAPSHOT_CONNECTS_PER_HOUR, snapshotFrameBytes } from '../lib/listed-rooms.mjs';
 import { profileFor } from '../lib/profile.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
@@ -137,16 +138,17 @@ test('the top-level numbers are named, and the rooms and bytes are measured', ()
 test('the room list is watched and costs at most 15,000 bytes a player-hour (room-list RLS-18)', () => {
   const perHour = summary.bytesByEventPerPlayerHour;
   assert.ok(perHour !== null && perHour !== undefined, 'the summary says the bytes of each event type');
-  const snapshot = perHour.site['rooms.snapshot'];
   const changed = perHour.site['rooms.changed'];
+  // The changes arrive in the measuring window: the run changes a listed room every minute. The snapshot arrives when a stream
+  // connects, during the ramp and outside the window, so its cost is one snapshot times the connects an hour a player makes.
   assert.ok(
-    snapshot > 0,
-    `every site stream opened with the list (rooms.snapshot ${snapshot} B a player-hour)`,
+    changed > 0,
+    `the list changed while the players watched it (rooms.changed ${changed} B a player-hour)`,
   );
-  assert.ok(changed >= 0, 'the changes of the list are counted');
+  const snapshot = snapshotFrameBytes() * SNAPSHOT_CONNECTS_PER_HOUR;
   assert.ok(
     snapshot + changed <= MAX_LIST_BYTES_PER_PLAYER_HOUR,
-    `the list costs ${snapshot + changed} bytes a player-hour, at most ${MAX_LIST_BYTES_PER_PLAYER_HOUR}`,
+    `the list costs ${changed} B of changes and about ${Math.round(snapshot)} B of snapshots a player-hour, at most ${MAX_LIST_BYTES_PER_PLAYER_HOUR}`,
   );
 });
 

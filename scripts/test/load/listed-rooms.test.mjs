@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import {
   CHURN_EVERY_MS,
@@ -8,6 +9,8 @@ import {
   memberIdOf,
   roomIdOf,
   seedSql,
+  SNAPSHOT_CONNECTS_PER_HOUR,
+  snapshotFrameBytes,
 } from '../../load/lib/listed-rooms.mjs';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -87,4 +90,18 @@ test('every change is announced with the members the room has after it', () => {
 test('no statement carries a secret, a token or a name', () => {
   const text = `${seedSql()}\n${churnSql(0)}`;
   assert.doesNotMatch(text, /password|token|secret|cookie|bearer|battletag/iu);
+});
+
+test('a stream takes the list at connect, outside the measuring window, so its cost is modelled (room-list RLS-18)', () => {
+  // The journey connects every stream during the ramp (windowOf: 'other'), so `rooms.snapshot` has no bytes in the window; the
+  // check adds the size of one snapshot times the connects an hour instead of reading a zero.
+  const journey = readFileSync(new URL('../../load/k6/journey.mjs', import.meta.url), 'utf8');
+  assert.match(journey, /waitUntil\(\(RAMP_MS \* index\) \/ COUNT\)/, 'a stream opens at its ramp offset');
+  const window = readFileSync(new URL('../../load/lib/profile.mjs', import.meta.url), 'utf8');
+  assert.match(window, /RAMP_SECONDS \+ windowStartInHold/, 'the window starts after the ramp');
+  assert.equal(SNAPSHOT_CONNECTS_PER_HOUR, 1.5);
+  const ten = snapshotFrameBytes(10);
+  assert.ok(ten > 2000 && ten < 2600, `ten rooms are about 2.3 KB on the wire (${ten})`);
+  assert.ok(snapshotFrameBytes(20) > ten, 'more rooms, more bytes');
+  assert.ok(ten * SNAPSHOT_CONNECTS_PER_HOUR < 15_000, 'the snapshots alone are well inside the ceiling');
 });

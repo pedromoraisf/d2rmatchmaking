@@ -21,6 +21,38 @@ const PRESENT = 3;
 /** The member whose arrival and departure is the change. */
 const CHANGING = PRESENT + 1;
 
+import { frameBytes } from './journey-state.mjs';
+
+/**
+ * How many times an hour a player's stream connects and takes the list: the first connect and a reconnect now and then
+ * (`room-list/design.md § Bytes`). The journey connects once per step, during the ramp and outside the measuring window, so the
+ * window holds no `rooms.snapshot`: its cost is the size of one snapshot times this, not a measured count.
+ */
+export const SNAPSHOT_CONNECTS_PER_HOUR = 1.5;
+
+/** The row of the n-th listed room as the stream sends it (what `seedSql` makes). */
+function rowOf(index) {
+  return {
+    id: roomIdOf(index),
+    origin: 'platform',
+    gameName: gameNameOf(index),
+    activity: 'baal',
+    difficulty: 'hell',
+    ladder: 'ladder',
+    core: 'softcore',
+    era: 'lod',
+    stage: 'formed',
+    members: PRESENT,
+    capacity: MEMBERS,
+  };
+}
+
+/** The bytes of the `rooms.snapshot` frame a stream takes on connect with `count` rooms listed, as the journey counts a frame. */
+export function snapshotFrameBytes(count = LISTED_ROOMS) {
+  const rooms = Array.from({ length: count }, (_, offset) => rowOf(offset + 1));
+  return frameBytes('rooms.snapshot', JSON.stringify({ region: 'americas', seq: 0, rooms }));
+}
+
 const pad = (value, width) => String(value).padStart(width, '0');
 
 /** The id of the n-th listed room: fixed, so a second seed of the same run adds nothing. */
