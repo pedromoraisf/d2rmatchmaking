@@ -1,6 +1,6 @@
 # Agent Telemetry Fix Specification
 
-**Approved**: 2026-11-28 - user: "Aprovo tudo" (the phase brief of F3, input 6, option (a); the brief covers every spec of the phase)
+**Phase**: F3 (covered by the brief's approval, ADR 029) · **Size**: Small · **Security review**: yes (agent telemetry export)
 
 ## Problem Statement
 
