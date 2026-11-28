@@ -164,9 +164,29 @@ Then("pressing Enter on the skip link moves the focus to the page's main content
   await expect(page.getByRole('main'), 'the main content has the focus').toBeFocused();
 });
 
-// DSY-08: the header in the player's language.
-Given(/^(\w+) reads the site in (English|Portuguese)$/, ({ world }, _name: string, language: string) => {
+// DSY-08: the header in the player's language. The shared "opens the site" step waits for the English "Signed in as ..."; the
+// site speaks Portuguese here, so this step opens it with the browser's language set and waits for the signed-in state
+// by what is the same in both languages: the sign-out control in the header (role button, "Sign out" or "Sair").
+When(/^(\w+) opens the site in (English|Portuguese)$/, async ({ world }, name: string, language: string) => {
   world.locale = LANGUAGES[language];
+  const session = await world.sessionOf(name);
+  const visitor = await world.newVisitor();
+  const previous = world.pendingSessionCookie;
+  world.pendingSessionCookie = session;
+  try {
+    await world.openSite(visitor);
+  } finally {
+    world.pendingSessionCookie = previous;
+  }
+  await expect(
+    visitor.page.getByRole('banner').getByRole('button', { name: /^(Sign out|Sair)$/u }),
+    `"${name}" is signed in`,
+  ).toBeVisible();
+  await expect(visitor.page.locator('html'), 'the page language').toHaveAttribute(
+    'lang',
+    language === 'English' ? /^en/u : /^pt/u,
+  );
+  world.player(name).visitor = visitor;
 });
 
 Then(
