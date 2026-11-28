@@ -42,7 +42,7 @@ pub struct CharacterFixture {
 }
 
 /// The screens `draw-fixture characters` writes. The sidecars are committed next to them.
-pub const CHARACTER_FIXTURES: [CharacterFixture; 8] = [
+pub const CHARACTER_FIXTURES: [CharacterFixture; 10] = [
     CharacterFixture {
         file: "select-normal",
         selected: Some(0),
@@ -81,6 +81,17 @@ pub const CHARACTER_FIXTURES: [CharacterFixture; 8] = [
     CharacterFixture {
         file: "menu",
         selected: None,
+        dimmed: &[],
+    },
+    // pt-br-select-screen: the Brazilian client's selection screen and popup, drawn with the words of `resources/lang/pt-BR.json`.
+    CharacterFixture {
+        file: "select-pt-br",
+        selected: Some(0),
+        dimmed: &[],
+    },
+    CharacterFixture {
+        file: "select-pt-br-difficulty",
+        selected: Some(0),
         dimmed: &[],
     },
 ];

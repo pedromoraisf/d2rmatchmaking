@@ -41,6 +41,8 @@ fn the_fixtures_cover_every_mode_of_the_scenarios() {
             "select-with-hud-text",
             "in-game-window-with-title-bar",
             "in-game-wrong-size-frame",
+            "select-pt-br-window",
+            "select-pt-br-fullscreen",
         ]
     );
 }
@@ -88,7 +90,7 @@ fn every_frame_is_1920_wide_and_the_heights_are_those_of_the_modes() {
     assert_eq!(
         heights,
         [
-            1056, 1080, 1056, 1080, 1056, 1080, 1080, 1920, 1080, 1111, 1056
+            1056, 1080, 1056, 1080, 1056, 1080, 1080, 1920, 1080, 1111, 1056, 1056, 1080
         ]
     );
     let gold = screen_sidecar("select-with-hud-text").expect("sidecar");

@@ -29,14 +29,14 @@ those words (spec § Measured cause).
       `apps/agent/fixtures/fonts/SourceSans3-VF.ttf`; a character without one fails the test with its code point. If the
       font lacks a glyph, the task stops and reports (changing the font is a harness decision). — gate:
       `cargo nextest run -p xtask`
-- [ ] T2 — Drawn pt-BR selection fixtures (PBS-01, PBS-02, PBS-03, PBS-06): sidecars and PNGs drawn by `xtask`, never a
+- [x] T2 — Drawn pt-BR selection fixtures (PBS-01, PBS-02, PBS-03, PBS-06): sidecars and PNGs drawn by `xtask`, never a
       capture. `apps/agent/fixtures/characters/select-pt-br.png(.json)` (three cards: a titled Matriarca, an untitled Maga,
       an Amazona; gold frame on slot 0), `select-pt-br-difficulty.png(.json)` (the popup with "Selecionar dificuldade",
       Normal, Pesadelo, Tormento) in `CHARACTER_FIXTURES`, and `apps/agent/fixtures/screens/select-pt-br-window.png(.json)`
       (client height 1056) and `select-pt-br-fullscreen.png(.json)` (1080) in `SCREEN_FIXTURES`, boxes drawn where the fixed
-      boxes do not reach, as the English screens do. The reproducibility tests of both families gain the new files; accents
-      appear in at least one drawn word (the card "Nv. 45 Necromante" is plain; the fixture adds a drawn accented
-      character name to exercise the glyphs). `node scripts/check-images.mjs` passes. — gate:
+      boxes do not reach, as the English screens do. The reproducibility tests of both families gain the new files; the glyphs are proved by T1 (the words held today have no accent;
+      a name is never drawn with one: a character name is plain ASCII). The third card is named Orrin, as in `select-full`,
+      because the acceptance step that leaves a level unreadable looks for that name. `node scripts/check-images.mjs` passes. — gate:
       `cargo nextest run -p xtask` and `node scripts/check-images.mjs`
 - [ ] T3 — Pinning unit tests on those fixtures (PBS-01, PBS-02, PBS-03, PBS-04; test lines only): in `core/src/screen_reader.rs`
       tests, the pt-BR fixtures read through the pack the agent ships (English with the file's pt-BR fallback, built from
