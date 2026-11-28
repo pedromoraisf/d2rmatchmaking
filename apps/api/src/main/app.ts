@@ -18,6 +18,8 @@ import { z } from 'zod';
 import type { AgentsPort } from '../modules/agents/index.ts';
 import { agentsRoutes } from '../modules/agents/adapters/http/routes.ts';
 import { lobbyRoomRoutes } from '../modules/lobby-room/adapters/http/routes.ts';
+import { roomListRoutes } from '../modules/lobby-room/adapters/http/room-list-routes.ts';
+import { PostgresRoomListReader } from '../modules/lobby-room/adapters/postgres/postgres-room-list-reader.ts';
 import { PostgresGameNameSequence } from '../modules/lobby-room/adapters/postgres/postgres-game-name-sequence.ts';
 import { PostgresLobbyRoomRepository } from '../modules/lobby-room/adapters/postgres/postgres-lobby-room-repository.ts';
 import { PostgresObservationRepository } from '../modules/lobby-room/adapters/postgres/postgres-observation-repository.ts';
@@ -25,7 +27,8 @@ import { PostgresRoomTraceContexts } from '../modules/lobby-room/adapters/postgr
 import type { LobbyDatabase } from '../modules/lobby-room/adapters/postgres/schema.ts';
 import { OtelRoomMetrics } from '../modules/lobby-room/adapters/telemetry/otel-room-metrics.ts';
 import { spanDetailFor } from './span-detail.ts';
-import { createLobbyRoomUseCases } from '../modules/lobby-room/index.ts';
+import { createLobbyRoomUseCases, createRoomListUseCases } from '../modules/lobby-room/index.ts';
+import { createRegionOf } from '../modules/identity/index.ts';
 import { openRoomForMatch } from './match-formed.ts';
 import { matchmakingRoutes } from '../modules/matchmaking/adapters/http/routes.ts';
 import { queueRoutes } from '../modules/matchmaking/adapters/http/queue-routes.ts';
@@ -37,7 +40,11 @@ import { PostgresPenaltyStore } from '../modules/matchmaking/adapters/postgres/p
 import type { MatchmakingDatabase } from '../modules/matchmaking/adapters/postgres/schema.ts';
 import { JOIN_LIMIT } from '../modules/matchmaking/domain/queue-limits.ts';
 import { OtelQueueMetrics } from '../modules/matchmaking/adapters/telemetry/otel-queue-metrics.ts';
-import { createMatchmakingUseCases, createQueueUseCases } from '../modules/matchmaking/index.ts';
+import {
+  LEVEL_FLOORS,
+  createMatchmakingUseCases,
+  createQueueUseCases,
+} from '../modules/matchmaking/index.ts';
 import { MemoryAgentConfigSource } from '../modules/agents/adapters/memory/memory-agent-config-source.ts';
 import { MemoryAgentTokenCache } from '../modules/agents/adapters/memory/memory-agent-token-cache.ts';
 import { MemoryPresenceStore } from '../modules/agents/adapters/memory/memory-presence-store.ts';
@@ -262,9 +269,10 @@ export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
         });
 
   const spanDetail = spanDetailFor(config.telemetryTier);
+  const accountRepository = new PostgresAccountRepository(db as unknown as Kysely<IdentityDatabase>, clock);
   const identity = createIdentityUseCases({
     spanDetail,
-    accounts: new PostgresAccountRepository(db as unknown as Kysely<IdentityDatabase>, clock),
+    accounts: accountRepository,
     sessions: new PostgresSessionRepository(db as unknown as Kysely<IdentityDatabase>),
     hasher,
     clock,
@@ -372,6 +380,13 @@ export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
     }
   });
 
+  // The room list (room-list RLS-02 … RLS-09): the rooms of the player's region, read from Postgres in one statement.
+  const roomList = createRoomListUseCases({
+    reader: new PostgresRoomListReader(db as unknown as Kysely<LobbyDatabase>),
+    regions: { regionOf: createRegionOf({ accounts: accountRepository }) },
+    characters: { characterOf: characters.characterOf },
+    floors: LEVEL_FLOORS,
+  });
   // The queue (QUE-01 … QUE-16): in memory (ADR 006). Its ports are the public methods of the other modules and the hub.
   const queueStore = new MemoryQueueStore();
   const joinLimits = new MemoryJoinLimitStore(JOIN_LIMIT);
@@ -544,6 +559,7 @@ export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
     done();
   });
   lobbyRoomRoutes(app, { useCases: lobby, guards: { ...guards, limitObservations: observationLimit.guard } });
+  roomListRoutes(app, { useCases: roomList, guards });
   matchmakingRoutes(app, { useCases: matchmaking, guards, stagingEndpoints: config.stagingEndpoints });
   queueRoutes(app, { useCases: queue, guards });
   readyCheckRoutes(app, { useCases: queue, guards });

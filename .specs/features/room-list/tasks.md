@@ -34,7 +34,7 @@ discovered feature (its spec says `**Phase**: F3`).
       and Matchmaking's public exports (`checkEntry`, `LEVEL_FLOORS` added to its `index.ts`); unit tests with fakes
       (every filter alone and combined, a fit case from the shared table) — gate:
       `PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/api exec vitest run src/modules && PATH=/opt/node26/bin:$PATH pnpm arch`
-- [ ] T5 — Route `GET /v1/rooms` (session guard, strict query schema, `no-store`), the row mapper (counts only, RLS-10),
+- [x] T5 — Route `GET /v1/rooms` (session guard, strict query schema, `no-store`), the row mapper (counts only, RLS-10),
       `GET /v1/me` region; whole API integration suite incl. `openapi.int.test.ts`, 401, `region` refused, `characterId`
       of another player 404; contracts regenerated and committed — gate:
       `DOCKER_CONFIG=<empty-config-dir> PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/api exec vitest run -c vitest.integration.config.ts && PATH=/opt/node26/bin:$PATH pnpm contracts:check && PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/api typecheck`

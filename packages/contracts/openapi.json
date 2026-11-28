@@ -3056,6 +3056,375 @@
         }
       }
     },
+    "/v1/rooms": {
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "platform",
+                "spotted"
+              ]
+            },
+            "in": "query",
+            "name": "origin",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "baal",
+                "chaos",
+                "cows",
+                "tz",
+                "heralds",
+                "duel1v1",
+                "duel2v2",
+                "arena6"
+              ]
+            },
+            "in": "query",
+            "name": "activity",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "normal",
+                "nightmare",
+                "hell"
+              ]
+            },
+            "in": "query",
+            "name": "difficulty",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ladder",
+                "non-ladder"
+              ]
+            },
+            "in": "query",
+            "name": "ladder",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "softcore",
+                "hardcore"
+              ]
+            },
+            "in": "query",
+            "name": "core",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true"
+              ]
+            },
+            "in": "query",
+            "name": "freeSlot",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true"
+              ]
+            },
+            "in": "query",
+            "name": "joinable",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "in": "query",
+            "name": "characterId",
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "region": {
+                      "type": "string",
+                      "enum": [
+                        "americas",
+                        "europe",
+                        "asia"
+                      ]
+                    },
+                    "rooms": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 64
+                          },
+                          "origin": {
+                            "type": "string",
+                            "enum": [
+                              "platform",
+                              "spotted"
+                            ]
+                          },
+                          "gameName": {
+                            "type": "string",
+                            "maxLength": 64,
+                            "pattern": "^mm[a-z]+-\\d+$"
+                          },
+                          "activity": {
+                            "type": "string",
+                            "enum": [
+                              "baal",
+                              "chaos",
+                              "cows",
+                              "tz",
+                              "heralds",
+                              "duel1v1",
+                              "duel2v2",
+                              "arena6"
+                            ]
+                          },
+                          "difficulty": {
+                            "type": "string",
+                            "enum": [
+                              "normal",
+                              "nightmare",
+                              "hell"
+                            ]
+                          },
+                          "ladder": {
+                            "type": "string",
+                            "enum": [
+                              "ladder",
+                              "non-ladder"
+                            ]
+                          },
+                          "core": {
+                            "type": "string",
+                            "enum": [
+                              "softcore",
+                              "hardcore"
+                            ]
+                          },
+                          "era": {
+                            "type": "string",
+                            "enum": [
+                              "classic",
+                              "lod",
+                              "rotw"
+                            ]
+                          },
+                          "stage": {
+                            "type": "string",
+                            "enum": [
+                              "formed",
+                              "awaiting_host",
+                              "created",
+                              "active",
+                              "closed",
+                              "expired"
+                            ]
+                          },
+                          "members": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 8
+                          },
+                          "capacity": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 8
+                          },
+                          "acceptsJoin": {
+                            "type": "boolean"
+                          },
+                          "fit": {
+                            "oneOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "ok": {
+                                    "type": "boolean",
+                                    "enum": [
+                                      true
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "ok"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "ok": {
+                                    "type": "boolean",
+                                    "enum": [
+                                      false
+                                    ]
+                                  },
+                                  "reasons": {
+                                    "minItems": 1,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "enum": [
+                                        "undeclared-character",
+                                        "difficulty-locked",
+                                        "below-floor",
+                                        "ladder-mismatch",
+                                        "era-mismatch"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "ok",
+                                  "reasons"
+                                ],
+                                "additionalProperties": false
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "origin",
+                          "gameName",
+                          "activity",
+                          "difficulty",
+                          "ladder",
+                          "core",
+                          "era",
+                          "stage",
+                          "members",
+                          "capacity",
+                          "acceptsJoin"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "region",
+                    "rooms"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    "fields": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    "fields": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    "fields": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/staging/match-formed": {
       "post": {
         "requestBody": {

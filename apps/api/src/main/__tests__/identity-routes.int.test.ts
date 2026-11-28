@@ -153,7 +153,11 @@ describe('identity routes', () => {
     const response = await app.app.inject({ method: 'GET', url: '/v1/me', headers: { cookie } });
 
     expect(response.statusCode).toBe(200);
-    expect(response.json()).toEqual({ accountId: signedIn.json().accountId, displayName: 'PlayerOne' });
+    expect(response.json()).toEqual({
+      accountId: signedIn.json().accountId,
+      displayName: 'PlayerOne',
+      region: 'americas',
+    });
   });
 
   it('answers 404 on the Battle.net login and reports bnetSignIn false without credentials', async () => {
