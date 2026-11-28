@@ -5,7 +5,7 @@ signed-in player opens the list of open rooms, filters it, creates a room or joi
 match; the room, in-game and profile screens follow the design canvas. In parallel the agent learns to read the D2R
 game-search screen, sending nothing yet, so that F4 (rooms spotted in game) only has to list what is read.
 **Roadmap**: .specs/phases/ROADMAP.md#f3
-**Status**: DRAFT — waiting for the maintainer's answers below and the approval line
+**Status**: APPROVED — 2026-11-28
 
 ## How F3 runs
 
@@ -70,11 +70,15 @@ Every item needs a proof in the phase review.
       snapshots run in CI; the static Storybook is published with the staging site; a usage guide is in
       `docs/engineering/design-system.md`. Proof: the Storybook link, the CI job, and a harness check that every
       exported component has stories.
-- [ ] **The desktop agent's window follows artboard 08.** One fixed 380 × 540 window on the shared design system
-      that shows one state at a time: first run (capture terms), pairing code, connected, ready check, joining,
-      presence confirmed, settings, and what needs attention (updating, cannot read, offline). English and pt-BR.
-      Proof: stories of each state, the window's component tests, the Windows build's `--self-check`, and the
-      maintainer's look at the preview installer.
+- [ ] **The desktop agent's window follows artboard 08b.** One fixed 320 × 440 window on the shared design system:
+      the mascot in the middle, one status line and one link out to the site, in six states (pair this PC with its
+      code, connected, ready check, joining with the game name, presence confirmed, needs attention), plus the
+      capture terms as a first-run screen taken from artboard 08. The ready check, settings and the full terms open on
+      the site; the accept hotkey keeps working in the game. English and pt-BR. **Diagnostics by build channel**: the
+      diagnostics panel (what the agent reads: screen, capture mode, readings) is in the window and open by default
+      in preview and staging builds, and is not compiled into the production build at all. Proof: stories of each
+      state, the window's component tests, a source-rule test that the production build has no diagnostics panel, the
+      Windows build's `--self-check`, and the maintainer's look at the preview installer.
 - [ ] **The game-search screen is read (FR-33).** On the maintainer's real prints, in English and pt-BR clients,
       windowed and full screen, the agent recognises the game-search screen and reads the rows of the game list (name,
       player count), the selected game's details, and the game's answer to a join attempt (does not exist, full,
@@ -94,20 +98,25 @@ Every item needs a proof in the phase review.
 
 ## Features
 
-| Feature               | Size    | Depends on                 | Parallel | Canvas  | Covers                                                 |
-| --------------------- | ------- | -------------------------- | -------- | ------- | ------------------------------------------------------ |
-| `pt-br-select-screen` | Small   | two pt-BR prints (input 7) | first    | —       | FR-02 (regression)                                     |
-| `agent-telemetry-fix` | Small   | —                          | yes      | —       | NFR-09 (F2 carry-over)                                 |
-| `design-system`       | Large   | ADR 041 accepted           | first    | 01      | NFR-12, NFR-13                                         |
-| `game-search-reading` | Complex | the real prints (input 1)  | yes      | —       | FR-33, NFR-02, NFR-03, NFR-04                          |
-| `room-list`           | Large   | — (site: `design-system`)  | yes      | 03      | FR-25, NFR-01, NFR-14                                  |
-| `open-rooms`          | Large   | `room-list`                | after it | 03, 03b | FR-37, FR-26, FR-14, FR-15, FR-31, FR-08, FR-09, FR-32 |
-| `quick-match`         | Medium  | `open-rooms`               | after it | 03, 04  | FR-06, FR-07, FR-12, FR-13                             |
-| `room-screens`        | Medium  | `design-system`            | yes      | 03b, 05 | FR-18, FR-15, FR-16, FR-17                             |
-| `profile`             | Medium  | `design-system`            | yes      | 07      | FR-02, FR-04, FR-05                                    |
-| `site-home`           | Medium  | `design-system`            | yes      | 02      | FR-01, FR-03, FR-29 (entry points)                     |
-| `agent-window`        | Medium  | `design-system`            | yes      | 08      | FR-03, FR-05, FR-12, NFR-12                            |
-| `stream-budget`       | Medium  | `room-list`                | after it | —       | NFR-14                                                 |
+| Feature             | Size    | Depends on    | Parallel | Canvas  | Covers                                                 |
+| ------------------- | ------- | ------------- | -------- | ------- | ------------------------------------------------------ |
+| pt-br-select-screen | Small   | —             | first    | —       | FR-02 (regression)                                     |
+| agent-telemetry-fix | Small   | —             | yes      | —       | NFR-09 (F2 carry-over)                                 |
+| design-system       | Large   | —             | first    | 01      | NFR-12, NFR-13                                         |
+| game-search-reading | Complex | —             | yes      | —       | FR-33, NFR-02, NFR-03, NFR-04                          |
+| room-list           | Large   | —             | yes      | 03      | FR-25, NFR-01, NFR-14                                  |
+| open-rooms          | Large   | room-list     | after it | 03, 03b | FR-37, FR-26, FR-14, FR-15, FR-31, FR-08, FR-09, FR-32 |
+| quick-match         | Medium  | open-rooms    | after it | 03, 04  | FR-06, FR-07, FR-12, FR-13                             |
+| room-screens        | Medium  | design-system | yes      | 03b, 05 | FR-18, FR-15, FR-16, FR-17                             |
+| profile             | Medium  | design-system | yes      | 07      | FR-02, FR-04, FR-05                                    |
+| site-home           | Medium  | design-system | yes      | 02      | FR-01, FR-03, FR-29 (entry points)                     |
+| agent-window        | Medium  | design-system | yes      | 08b     | FR-03, FR-05, FR-12, NFR-12                            |
+| stream-budget       | Medium  | room-list     | after it | —       | NFR-14                                                 |
+
+The "Depends on" column names features only (`pnpm phase:status` reads it). Two features also wait for the
+maintainer's prints before their reading work starts: `pt-br-select-screen` (input 7) and `game-search-reading`
+(input 1); their spec and drawn fixtures can start earlier. The site part of `room-list` uses `design-system`; its API
+part does not.
 
 Primary in F3 (roadmap): FR-25, FR-26, FR-33, FR-37. The other requirements were proved in F1 or F2; F3 revises their
 wording or their interface (AD-180…AD-182) and its review proves the revised behaviour.
@@ -142,10 +151,15 @@ What each feature is:
 - **`profile`**: characters, ladder and era, agent status and re-pairing, language switcher, the hotkey.
 - **`site-home`**: the landing page with original hero art, the non-affiliation notice, sign-in, the agent download
   and the pairing steps (J4) in the new identity.
-- **`agent-window`**: the desktop agent's window rebuilt from artboard 08
-  (`docs/design/canvas/project/Agent.dc.html`) on the design system: one state at a time, a custom title bar, a
-  footer with the account, the version and the settings. It changes what the window shows, not what the agent reads
-  or sends (rule 5). The window's size changes from 420 × 320 to 380 × 540.
+- **`agent-window`**: the desktop agent's window rebuilt from artboard 08b
+  (`docs/design/canvas/project/AgentLean.dc.html`) on the design system: the mascot, one status line, one link out,
+  and a footer with Settings, Terms and the version; the first-run capture terms come from artboard 08
+  (`Agent.dc.html`), because consent is given in the agent before it captures (NFR-05). It changes what the window
+  shows, not what the agent reads or sends (rule 5). The window's size changes from 420 × 320 to 320 × 440. The
+  diagnostics panel exists only in preview and staging builds, open by default; the production build is compiled
+  without it (a build-time switch from the channel the delivery platform already sets, never a runtime setting). The
+  "send diagnostics" choice of ADR 037 is a different thing and does not change: it stays reachable from the tray
+  menu.
 - **`stream-budget`**: the cuts that bring bytes per player-hour to the target, with the list in the load journey.
 
 Order of dispatch: `design-system` and `room-list` (API part) first; `pt-br-select-screen` and `game-search-reading`
@@ -156,17 +170,18 @@ as soon as their prints arrive; then the screens and `agent-window` in parallel,
 Each is drawn by its feature from the tokens and components, described in the PR with a screenshot, and listed in
 `decisions.md` for the review.
 
-| Not designed                                                   | Feature                                                            |
-| -------------------------------------------------------------- | ------------------------------------------------------------------ |
-| The form to create a room (activity, difficulty, tags)         | `open-rooms`                                                       |
-| The quick-match step for format, rules, role and minimum level | `quick-match`                                                      |
-| Room states: expired, closed, left, host changed               | `room-screens`                                                     |
-| Sign-in, agent download and pairing in the new identity        | `site-home`                                                        |
-| Phone layouts beyond wrapping                                  | each screen's feature, on `design-system`'s breakpoints            |
-| The desktop agent's window in the new identity                 | drawn on 2026-11-28 as artboard 08; built by `agent-window`        |
-| The agent's tray menu and its capture-terms full text screen   | `agent-window`                                                     |
-| The detail view of a spotted room                              | F4 (`spotted-list`); not in F3                                     |
-| The sightings switch on the profile                            | F4 (`sighting-consent`); `profile` leaves its place in Preferences |
+| Not designed                                                    | Feature                                                                |
+| --------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| The form to create a room (activity, difficulty, tags)          | `open-rooms`                                                           |
+| The quick-match step for format, rules, role and minimum level  | `quick-match`                                                          |
+| Room states: expired, closed, left, host changed                | `room-screens`                                                         |
+| Sign-in, agent download and pairing in the new identity         | `site-home`                                                            |
+| Phone layouts beyond wrapping                                   | each screen's feature, on `design-system`'s breakpoints                |
+| The desktop agent's window in the new identity                  | drawn on 2026-11-28 as artboards 08 and 08b; `agent-window` builds 08b |
+| The agent's diagnostics panel (preview and staging builds only) | `agent-window`                                                         |
+| The agent's tray menu and its capture-terms full text screen    | `agent-window`                                                         |
+| The detail view of a spotted room                               | F4 (`spotted-list`); not in F3                                         |
+| The sightings switch on the profile                             | F4 (`sighting-consent`); `profile` leaves its place in Preferences     |
 
 ## Decisions already taken
 
@@ -192,6 +207,17 @@ Each is drawn by its feature from the tokens and components, described in the PR
   only what is needed, in the style of the Gamers Club client (maintainer, 2026-11-28: "Quero que seja feito o
   design system de forma oficial mesmo, com storybook e etc. Também quero que nessa fase tenhamos um layout legal
   (seguindo o estilo) do agente."). Artboard 08 was drawn for it and added to the canvas.
+- The agent window is the lean one, artboard 08b (maintainer, 2026-11-28: "Perfeito. Gostei dessa versao nova"), with
+  the first-run capture terms of artboard 08 as recommended in input 8.
+- Diagnostics are available by default in preview builds and removed from the production build (maintainer,
+  2026-11-28: "o diagnostico fica disponível por padrao nas versoes preview. A versao de produção remove o
+  diagnostico na hora"). Read as the diagnostics panel of the agent window; the telemetry choice of ADR 037 is
+  untouched.
+- "Aprovo tudo" (maintainer, 2026-11-28) answers the inputs below with their recommendations: ADR 041 is accepted
+  (input 2); 125,000 bytes stays an exit criterion (3); the game-search ratchet metrics are added after the first
+  green run (4); the hero is drawn in code around the mascot (5); production exports only the agent's room-path spans
+  and samples vision spans at 1 % (6); the agent window is 08b with the terms screen (8). The prints (inputs 1 and 7)
+  are still to come. ADR 039 and ADR 040 stay Proposed until the F4 kickoff, as input 2 says.
 - The 125,000 bytes per player-hour target that F2 deferred is an F3 exit criterion (AD-186; F2 brief Revision 4).
 - Mutation only in the nightly; zero wrong readings before correct readings; no real print in the repository.
 - Field validation on the game PC is kept short: the maintainer validates journeys on staging with the staging bots,
@@ -246,4 +272,4 @@ Each is drawn by its feature from the tokens and components, described in the PR
 
 ## Approval
 
-<!-- **Approved**: <date> - user: "<maintainer's words>" -->
+**Approved**: 2026-11-28 - user: "Aprovo tudo"

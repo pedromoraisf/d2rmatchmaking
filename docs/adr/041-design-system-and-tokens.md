@@ -1,6 +1,6 @@
 # ADR 041 — Design system and tokens in `apps/web`
 
-**Status**: Proposed
+**Status**: Accepted (maintainer, 2026-11-28: "Aprovo tudo", answering the F3 brief's request to accept this ADR)
 **Date**: 2026-11-28
 **Deciders**: maintainer
 **Supersedes**: none
@@ -46,8 +46,8 @@ React UI that should look like the site.
    screen with tokens and components and never paste the canvas's inline styles. Where the canvas and a requirement
    disagree, the requirement wins and the difference is written in the PR.
 5. **The agent window uses the same system** through a shared package (`packages/design-system`: tokens, fonts and
-   the components both UIs use), so the two cannot drift. Its redesign follows artboard 08 of the canvas
-   (`docs/design/canvas/project/Agent.dc.html`) and is a feature of its own.
+   the components both UIs use), so the two cannot drift. Its redesign follows artboard 08b of the canvas
+   (`docs/design/canvas/project/AgentLean.dc.html`) and is a feature of its own.
 6. **Brand assets**: the mascot and logo are the project's own drawings; their vector masters are in
    `docs/brand/logo/svg` and the site and the agent build their images from those. No Blizzard logo, font or game art
    is used; the hero is original art, and the three canvas assets made from official class art

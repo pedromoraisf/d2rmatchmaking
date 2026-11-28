@@ -1670,6 +1670,26 @@ AD-178…AD-186 record the replanning of 2026-11-28 (ORQ012). The proposal, with
 - **Date**: 2026-11-28
 - **Status**: active (pending the F3 brief approval)
 
+The F3 brief was approved on 2026-11-28 ("Aprovo tudo"), which confirms AD-178, AD-179, AD-183, AD-184 and AD-186.
+
+### AD-187
+
+- **Decision**: the design system is an official product of the repository: `packages/design-system` (tokens, self-hosted fonts, components shared by the site and the agent), documented and tested in Storybook, published with the staging site.
+- **Reason**: see [ADR 041](../docs/adr/041-design-system-and-tokens.md) — Design system and tokens; maintainer, 2026-11-28: "Quero que seja feito o design system de forma oficial mesmo, com storybook e etc." and "Aprovo tudo".
+- **Trade-off**: see ADR 041 § Consequences
+- **Scope**: project
+- **Date**: 2026-11-28
+- **Status**: active
+
+### AD-188
+
+- **Decision**: the desktop agent's window is the lean artboard 08b (320 × 440: the mascot, one status line, one link out to the site), with the capture terms as a first-run screen. Its diagnostics panel is in preview and staging builds, open by default, and is not compiled into the production build. The "send diagnostics" telemetry choice of ADR 037 does not change (assumed reading of "diagnóstico", in the F3 `decisions.md`).
+- **Reason**: maintainer, 2026-11-28: "Perfeito. Gostei dessa versao nova" and "o diagnostico fica disponível por padrao nas versoes preview. A versao de produção remove o diagnostico na hora".
+- **Trade-off**: a production player cannot see what the agent reads; support asks for a preview build. Reversal: a build flag.
+- **Scope**: agent / F3 `agent-window`
+- **Date**: 2026-11-28
+- **Status**: active
+
 ## Handoff
 
 - **Feature**: agent-skeleton (Execute next)

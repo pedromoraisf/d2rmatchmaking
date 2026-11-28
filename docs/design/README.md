@@ -24,8 +24,8 @@ these files; they are a record, not a build input.
 | `Agent.dc.html`   | 08 Desktop agent: the eight states of its 380 × 540 window (added by the orchestrator on 2026-11-28, canvas version `1795901497-4538`) |
 
 `AgentLean.dc.html` is 08b, a second proposal for the desktop agent (canvas version `1795902056-e789`): a 320 × 440
-window with the mascot, one status line and one link out to the site. The maintainer chooses between 08 and 08b
-before `agent-window` starts.
+window with the mascot, one status line and one link out to the site. The maintainer chose 08b on 2026-11-28 ("Gostei dessa versao
+nova"); 08 is kept, and its first-run capture terms screen is built with 08b.
 
 `canvas/variants/Home.with-video.dc.html` is the Home with a `<video>` in the hero instead of the still image and the
 animated overlay. It was never published.
