@@ -57,7 +57,7 @@ those words (spec § Measured cause).
       `Unknown`. `scripts/agent/ocr-check.mjs` and its test need no change (the files are optional). — gate:
       `cargo nextest run -p d2rmm-agent --lib ocr_check` and
       `node --test scripts/test/agent-ocr-check.test.mjs`
-- [ ] T5 — `ocr-variations` learns the pt-BR selection prints (PBS-05; `src/ocr_variations/outcome.rs`, `run.rs`): the
+- [x] T5 — `ocr-variations` learns the pt-BR selection prints (PBS-05; `src/ocr_variations/outcome.rs`, `run.rs`): the
       classification of `maintainer-select-pt-screen.png` and `maintainer-select-pt-difficulty.png` against the same table as
       T4, read with the shipped pack with the pt-BR pack first for a pt print (Decision 2, so one OCR pass per variation); the
       report lists them per print like the English ones; unknown names stay `unknown-screenshot`. Tests that fail today: the
