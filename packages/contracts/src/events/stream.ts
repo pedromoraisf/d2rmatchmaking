@@ -143,9 +143,17 @@ export const RoomsChangedEvent = z.object({
   type: z.literal('rooms.changed'),
   data: z.object({
     seq: z.number().int().min(1),
-    added: z.array(RoomRow),
+    added: z
+      .array(RoomRow)
+      .describe(
+        'An upsert by id: the client puts each row in place of the one it holds with that id, or adds it.',
+      ),
     changed: z.array(RoomChange),
-    removed: z.array(RoomRemoval),
+    removed: z
+      .array(RoomRemoval)
+      .describe(
+        'A removal by id: an id the client does not hold is ignored (a snapshot may already lack it).',
+      ),
   }),
 });
 export type RoomsChangedEvent = z.infer<typeof RoomsChangedEvent>;

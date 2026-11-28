@@ -75,7 +75,8 @@ sizes).
 
 A stream opened with `?rooms=1` pays for the list; one opened without it, and every agent stream, pays nothing (RLS-11, RLS-15). The
 list is a snapshot on connect and then one `rooms.changed` per region per one-second window (RLS-12), never one event per change:
-a room that changes several times in a window appears once, and a window that leaves every room as it was sends nothing. Both events
+a room that changes several times in a window appears once, and a window that leaves every room as it was sends nothing. `added` is an upsert by `id` and a `removed` id the client does not hold is ignored: a snapshot can already include a change that is sent again
+later. Both events
 are transient, never in the outbox, and a reconnect takes a new snapshot. The rows carry facts and counts only, no account, name or
 member list (RLS-10). At 10 open rooms changing 6 times an hour each, a listed player costs about 12,000 bytes an hour (design.md § Bytes).
 
