@@ -94,7 +94,7 @@ Rules:
       Blocked on the baselines only: `check-images` refuses a PNG under `packages/design-system/visual/` (reported; the
       allowed directories are the maintainer's). The harness itself is gated by listing 95 stories × 2 viewports.
       Gate: `pnpm --filter @d2rmm/design-system test:visual:list`
-- [ ] T23 — Workflow `.github/workflows/design-system.yml` (jobs `unit`, `stories`, `visual`, `build-storybook`; SHA-pinned
+- [x] T23 — Workflow `.github/workflows/design-system.yml` (jobs `unit`, `stories`, `visual`, `build-storybook`; SHA-pinned
       actions, read-only permissions; `visual` runs on `pull_request`, always uploads the screenshots it took as artifact
       `visual-actual` and the diffs on failure; an `update-baselines` dispatch input for after the phase merges) with a
       workflow test next to `ci-workflow.test.mjs` (DSY-12, DSY-13). Gate: `node --test "scripts/test/design-system-workflow.test.mjs" && pnpm format:check`

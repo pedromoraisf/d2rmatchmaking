@@ -27,7 +27,8 @@ for (const { id } of stories) {
     mkdirSync(dirname(actual), { recursive: true });
     await page.screenshot({ path: actual, animations: 'disabled', caret: 'hide' });
     const baseline = info.snapshotPath(`${id}.png`);
-    if (!existsSync(baseline)) {
+    // `--update-snapshots` writes the baselines (a dispatch of the workflow, after the phase merges); otherwise a missing one fails.
+    if (info.config.updateSnapshots === 'none' && !existsSync(baseline)) {
       throw new Error(
         `No baseline for "${id}" (${info.project.name}). The first baselines come from the "visual-actual" artifact of the ` +
           'pull request run; see docs/engineering/design-system.md. This run saved its screenshot in visual/actual/.',
