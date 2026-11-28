@@ -46,8 +46,7 @@ Feature: The site wears the official design system
   @DSY-08 @FR-01 @NFR-12 @web
   Scenario Outline: The header offers the product's entries in the player's language
     Given "Alice" is signed in and has a paired agent that is online
-    And Alice reads the site in <language>
-    When Alice opens the site
+    When Alice opens the site in <language>
     Then the header shows "<open rooms>", the agent state and Alice's account
     And the header has no Ranking entry
 
