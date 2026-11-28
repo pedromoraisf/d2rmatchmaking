@@ -139,6 +139,8 @@ glyph coverage and the geometry, never that the real client says those words.
 - A client language other than English and pt-BR; a third pack is a new feature (CHR-08 keeps one data file per language).
 - Changing the remote configuration's schema or adding `phrases` keys (`packages/contracts` is held by `room-list`).
   Changing served **values** is allowed but cannot reach the selection screen's words (cause 5).
+  Selection-screen phrases in the remote configuration are a follow-up after `room-list` releases `packages/contracts`, and
+  only if Part 2's diagnosis says a phrase is the cause (orchestrator, 2026-11-28).
 - Raising `.quality-baseline.json` after the pt-BR prints are in (the maintainer's decision, rule 4), the per-print
   budget of `ocr-variations`, and any change to the capture, the cascade or the OCR engine's language.
 - Reading the screen of a client whose Windows has no en-US OCR language (unchanged: `NoOcrEngine`).
