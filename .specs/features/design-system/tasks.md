@@ -128,7 +128,7 @@ Rules:
 - [x] T33 — Assert on the built Storybook that no request leaves the origin: nothing it loads names another host, and the only
       font files are the three families' and Storybook's own Nunito Sans (a fourth family fails); orchestrator note, DSY-02,
       DSY-15. Gate: `node --test "scripts/test/site-artifact.test.mjs" && node scripts/delivery/site-artifact.mjs apps/web/dist`
-- [ ] T34 — The usage guide `docs/engineering/design-system.md` (tokens, components, stories, tests, how baselines are produced from the PR artifact, the
+- [x] T34 — The usage guide `docs/engineering/design-system.md` (tokens, components, stories, tests, how baselines are produced from the PR artifact, the
       no-styling-around rule, the legacy list), a pointer in `docs/engineering/testing.md`, the commands in `AGENTS.md`, and a
       harness test that the guide names every package script (DSY-18). Gate: `node --test "scripts/test/design-guide.test.mjs" && pnpm format:check`
 - [ ] T35 — Final gate: everything CI runs for the package and the site, `node scripts/acceptance-check.mjs design-system`,
