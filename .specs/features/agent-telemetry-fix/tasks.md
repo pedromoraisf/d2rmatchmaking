@@ -46,7 +46,7 @@ Rules:
       full-tier room-path name): production vision at 1 % over a table of ids, room path at 10 %, `agent.heartbeat` never,
       full tier always, a sampled and an unsampled local parent. The diagnostics-switch source rule stays green.
       Gate: `cargo nextest run -p d2rmm-agent-adapters --lib telemetry && cargo clippy -p d2rmm-agent-adapters --all-targets -- -D warnings && node --test scripts/test/agent-source-rules.test.mjs scripts/test/telemetry-tier-source.test.mjs`
-- [ ] T6 — Acceptance steps for `@ATF-04` (ATF-04): the steps of `acceptance.feature` (a staging API, the local backend,
+- [x] T6 — Acceptance steps for `@ATF-04` (ATF-04): the steps of `acceptance.feature` (a staging API, the local backend,
       an OTLP/protobuf or JSON batch with the given trace id posted to the relay with an agent token, the trace read by
       its 32-digit id, lessons: read by id, not by search). Traced scenarios run alone with one worker.
       Gate: `pnpm exec turbo run test:acceptance -- --grep @ATF- --workers=1 --trace off` and `pnpm acceptance:check`

@@ -15,7 +15,7 @@ Feature: A trace id that starts with zeros survives the relay
   The agent's trace ids are 32 hex digits. Tempo's search prints some of them shorter, but the backend keeps the whole id,
   and the relay forwards the agent's batch without changing it.
 
-  @ATF-04 @NFR-09 @slow @api
+  @ATF-04 @NFR-09 @slow @web
   Scenario: A batch whose trace id starts with zeros is read back by its 32-digit id
     Given the telemetry backend is running locally
     And the API runs as "staging"
