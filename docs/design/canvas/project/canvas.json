@@ -79,6 +79,13 @@
       "title": "03b · Room (after Join or Accept)",
       "expand": "fill",
       "is_interactive": true
+    },
+    "Agent.dc.html": {
+      "x": 4560,
+      "y": 1820,
+      "w": 1800,
+      "h": 1440,
+      "title": "08 · Desktop agent (window states)"
     }
   },
   "order": [
@@ -89,7 +96,8 @@
     "Match.dc.html",
     "InGame.dc.html",
     "Ranking.dc.html",
-    "Profile.dc.html"
+    "Profile.dc.html",
+    "Agent.dc.html"
   ],
   "notes": {},
   "designSystems": []

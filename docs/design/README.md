@@ -11,16 +11,17 @@ these files; they are a record, not a build input.
 
 ## Artboards
 
-| File              | Screen                                                                   |
-| ----------------- | ------------------------------------------------------------------------ |
-| `Main.dc.html`    | 01 Brand board: mascot, variations, palette, type                        |
-| `Home.dc.html`    | 02 Home (landing)                                                        |
-| `Rooms.dc.html`   | 03 Open rooms with filters: D2RMM rooms and rooms spotted in game        |
-| `Room.dc.html`    | 03b Room, after Join or after accepting a quick match                    |
-| `Match.dc.html`   | 04 Ready check, quick match only (mounts `Rooms.dc.html` blurred behind) |
-| `InGame.dc.html`  | 05 In game: a run in progress                                            |
-| `Ranking.dc.html` | 06 Ranking                                                               |
-| `Profile.dc.html` | 07 Profile and characters                                                |
+| File              | Screen                                                                                                                                 |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `Main.dc.html`    | 01 Brand board: mascot, variations, palette, type                                                                                      |
+| `Home.dc.html`    | 02 Home (landing)                                                                                                                      |
+| `Rooms.dc.html`   | 03 Open rooms with filters: D2RMM rooms and rooms spotted in game                                                                      |
+| `Room.dc.html`    | 03b Room, after Join or after accepting a quick match                                                                                  |
+| `Match.dc.html`   | 04 Ready check, quick match only (mounts `Rooms.dc.html` blurred behind)                                                               |
+| `InGame.dc.html`  | 05 In game: a run in progress                                                                                                          |
+| `Ranking.dc.html` | 06 Ranking                                                                                                                             |
+| `Profile.dc.html` | 07 Profile and characters                                                                                                              |
+| `Agent.dc.html`   | 08 Desktop agent: the eight states of its 380 × 540 window (added by the orchestrator on 2026-11-28, canvas version `1795901497-4538`) |
 
 `canvas/variants/Home.with-video.dc.html` is the Home with a `<video>` in the hero instead of the still image and the
 animated overlay. It was never published.
