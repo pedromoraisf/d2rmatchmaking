@@ -17,7 +17,7 @@ discovered feature (its spec says `**Phase**: F3`).
 
 ## Part A — Batch 1: facts, contract, query
 
-- [ ] T1 — Domain: `LobbyRoom` keeps `region`, `ladder`, `era`, `capacity` (restored as optional); `room-listing.ts`
+- [x] T1 — Domain: `LobbyRoom` keeps `region`, `ladder`, `era`, `capacity` (restored as optional); `room-listing.ts`
       (`listingOf`, `activityOf`, `acceptsJoin`, the FR-26 stage rule); `room-fit.ts` (`fitOf`, every reason in order);
       the shared case table `packages/contracts/fixtures/room-fit-cases.json`; unit tests on each rule and boundary
       (7/8 and 8/8 members, PvP `active`, each fit reason alone and together) — gate:
