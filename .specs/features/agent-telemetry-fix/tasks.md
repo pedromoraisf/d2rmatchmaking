@@ -34,7 +34,7 @@ Rules:
       prefix with and without a suffix, `agent.vision` alone, a name that merely contains `heartbeat`, an empty name, a
       name not starting with `agent.`, ratios 0.0 and 1.0 as the production ratio, no channel and an unknown channel through
       `tier_of`. Gate: `cargo nextest run -p d2rmm-agent-adapters --lib telemetry::tier`
-- [ ] T4 — Every span name is classified (ATF-07): a harness test reads the `agent.` span names in
+- [x] T4 — Every span name is classified (ATF-07): a harness test reads the `agent.` span names in
       `apps/agent/src-tauri/{core,adapters,src}` and requires each to be in the room-path list, the vision prefix or an
       explicit `other` list kept beside `class_of`; a fixture proves the test fails for an unlisted name. Add to
       `scripts/test/agent-source-rules.test.mjs`. Gate: `node --test scripts/test/agent-source-rules.test.mjs`

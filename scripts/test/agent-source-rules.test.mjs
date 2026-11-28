@@ -428,6 +428,41 @@ const diagnosticsSwitchViolations = (base) =>
         `${rel} names the diagnostics switch and is not the span processor, the export loop or a composition root`,
     );
 
+// Span classes (agent-telemetry-fix ATF-07): production exports a span by its name's class, deny by default, so every span the
+// agent starts is named in `telemetry/tier.rs` (room path or other), under the vision prefix, or under the run prefix. A span
+// started in non-test code and named nowhere would silently never leave a production build.
+const TIER_FILE = 'adapters/src/telemetry/tier.rs';
+const SPAN_MACRO = /\b(?:info|debug|trace|warn|error)_span!\(\s*"(agent\.[A-Za-z0-9_.-]+)"/g;
+const classifiedNames = (base) => {
+  const text = crateFile(base, TIER_FILE);
+  if (text === undefined) return undefined;
+  const listed = [];
+  for (const list of text.matchAll(
+    /pub const (?:ROOM_PATH_SPANS|OTHER_SPANS): \[&str; \d+\] = \[([^\]]*)\]/g,
+  )) {
+    for (const name of list[1].matchAll(/"([^"]+)"/g)) listed.push(name[1]);
+  }
+  return listed;
+};
+const unclassifiedSpanViolations = (base) => {
+  const listed = classifiedNames(base);
+  if (listed === undefined) return [`${TIER_FILE} is missing`];
+  const violations = [];
+  for (const { rel, text } of rustFiles(base)) {
+    if (rel.startsWith('adapters/src/telemetry/')) continue;
+    const production = text.split('#[cfg(test)]')[0];
+    for (const match of production.matchAll(SPAN_MACRO)) {
+      const name = match[1];
+      const known =
+        listed.includes(name) ||
+        (name.startsWith('agent.vision.') && name.length > 'agent.vision.'.length) ||
+        (name.startsWith('agent.run.') && name.length > 'agent.run.'.length);
+      if (!known) violations.push(`${rel} starts the span ${name}, which tier.rs does not classify`);
+    }
+  }
+  return violations;
+};
+
 // Capture scope (ADR 010, capture-cascade CAP-04): the capture adapters see the game window and nothing else. No monitor, no
 // desktop or screen device context, no duplication of the output. The allowed `IGraphicsCaptureItemInterop` and
 // `Graphics::Capture` imports reach these through method calls, so the rule matches calls and uses, not import paths.
@@ -763,6 +798,22 @@ test('the outgoing data rule covers the span exporter client too', () => {
 
 test('the diagnostics switch is read only by the span processor and the export loop (OBT-17)', () => {
   assert.deepEqual(diagnosticsSwitchViolations(root), []);
+});
+
+test('every span the agent starts is classified for the production export (ATF-07)', () => {
+  assert.deepEqual(unclassifiedSpanViolations(root), []);
+});
+
+test('the span class rule rejects a span named nowhere and accepts the listed, vision and run names', () => {
+  const violations = unclassifiedSpanViolations(fixtureBase('span-unclassified')).join('\n');
+  assert.match(
+    violations,
+    /core\/src\/forgotten\.rs starts the span agent\.forgotten, which tier\.rs does not classify/,
+  );
+  assert.doesNotMatch(
+    violations,
+    /agent\.vision\.read|agent\.run\.confirm|agent\.heartbeat|agent\.http\.stream|agent\.only_in_a_test/,
+  );
 });
 
 test('the diagnostics switch rule rejects a reference from the HTTP adapters or core', () => {

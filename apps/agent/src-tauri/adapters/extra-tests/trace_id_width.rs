@@ -7,9 +7,7 @@ use axum::{Router, body::Bytes, routing::post};
 use d2rmm_agent_adapters::telemetry::export::{DropOldestProcessor, SpanQueue};
 use d2rmm_agent_adapters::telemetry::queue::{BoundedQueue, SPAN_QUEUE_CAPACITY};
 use d2rmm_agent_adapters::telemetry::sanitize::SanitizingExporter;
-use d2rmm_agent_adapters::telemetry::{
-    DiagnosticsSwitch, TelemetryTier, agent_resource, traceparent_for,
-};
+use d2rmm_agent_adapters::telemetry::{TelemetryTier, agent_resource, traceparent_for};
 use opentelemetry::trace::{SpanId, TraceId, TracerProvider as _};
 use opentelemetry_otlp::WithExportConfig;
 use opentelemetry_sdk::propagation::TraceContextPropagator;
@@ -49,7 +47,7 @@ fn provider_with(id: &str, queue: &SpanQueue) -> SdkTracerProvider {
         .with_id_generator(FixedIds(TraceId::from_hex(id).expect("a trace id")))
         .with_span_processor(DropOldestProcessor::new(
             Arc::clone(queue),
-            DiagnosticsSwitch::on(),
+            Default::default(),
         ))
         .build()
 }
