@@ -57,8 +57,7 @@ const VISION_PREFIX: &str = "agent.vision.";
 /// The prefix of the run spans (`agent.run.confirm`, `agent.run.elsewhere`, `agent.run.returned`).
 const RUN_PREFIX: &str = "agent.run.";
 /// The room-path spans by exact name. Deny by default: a new span is `Other` until it is added here.
-pub const ROOM_PATH_SPANS: [&str; 12] = [
-    "agent.assignment.dropped",
+pub const ROOM_PATH_SPANS: [&str; 11] = [
     "agent.pairing.claim",
     "agent.stream.connect",
     "agent.observation.post",

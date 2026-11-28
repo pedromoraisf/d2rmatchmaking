@@ -448,17 +448,22 @@ const unclassifiedSpanViolations = (base) => {
   const listed = classifiedNames(base);
   if (listed === undefined) return [`${TIER_FILE} is missing`];
   const violations = [];
+  const started = new Set();
   for (const { rel, text } of rustFiles(base)) {
     if (rel.startsWith('adapters/src/telemetry/')) continue;
     const production = text.split('#[cfg(test)]')[0];
     for (const match of production.matchAll(SPAN_MACRO)) {
       const name = match[1];
+      started.add(name);
       const known =
         listed.includes(name) ||
         (name.startsWith('agent.vision.') && name.length > 'agent.vision.'.length) ||
         (name.startsWith('agent.run.') && name.length > 'agent.run.'.length);
       if (!known) violations.push(`${rel} starts the span ${name}, which tier.rs does not classify`);
     }
+  }
+  for (const name of listed) {
+    if (!started.has(name)) violations.push(`tier.rs lists ${name}, which no non-test code starts`);
   }
   return violations;
 };
@@ -810,6 +815,7 @@ test('the span class rule rejects a span named nowhere and accepts the listed, v
     violations,
     /core\/src\/forgotten\.rs starts the span agent\.forgotten, which tier\.rs does not classify/,
   );
+  assert.match(violations, /tier\.rs lists agent\.stale, which no non-test code starts/);
   assert.doesNotMatch(
     violations,
     /agent\.vision\.read|agent\.run\.confirm|agent\.heartbeat|agent\.http\.stream|agent\.only_in_a_test/,

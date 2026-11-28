@@ -8,8 +8,10 @@ use d2rmm_agent_adapters::telemetry::export::{DropOldestProcessor, SpanQueue};
 use d2rmm_agent_adapters::telemetry::queue::{BoundedQueue, SPAN_QUEUE_CAPACITY};
 use d2rmm_agent_adapters::telemetry::sanitize::SanitizingExporter;
 use d2rmm_agent_adapters::telemetry::{TelemetryTier, agent_resource, traceparent_for};
+use opentelemetry::KeyValue;
 use opentelemetry::trace::{SpanId, TraceId, TracerProvider as _};
 use opentelemetry_otlp::WithExportConfig;
+use opentelemetry_sdk::Resource;
 use opentelemetry_sdk::propagation::TraceContextPropagator;
 use opentelemetry_sdk::trace::{IdGenerator, SdkTracerProvider, SpanExporter};
 use tracing_subscriber::layer::SubscriberExt;
@@ -70,53 +72,115 @@ fn the_traceparent_keeps_every_digit_of_the_trace_id() {
     }
 }
 
+/// Exports `batch` through the sanitizing exporter and the real OTLP exporter to a local server, with `resource` given to the
+/// exporter, and returns the bytes of the request the server received.
+async fn exported_body(
+    batch: Vec<opentelemetry_sdk::trace::SpanData>,
+    resource: &Resource,
+) -> Vec<u8> {
+    let received: Arc<Mutex<Vec<u8>>> = Arc::default();
+    let sink = Arc::clone(&received);
+    let app = Router::new().route(
+        "/v1/traces",
+        post(move |body: Bytes| async move {
+            *sink.lock().expect("the sink") = body.to_vec();
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("a port");
+    let address = listener.local_addr().expect("an address");
+    tokio::spawn(async move { axum::serve(listener, app).await });
+
+    let otlp = opentelemetry_otlp::SpanExporter::builder()
+        .with_http()
+        .with_endpoint(format!("http://{address}/v1/traces"))
+        .build()
+        .expect("an exporter");
+    let mut exporter = SanitizingExporter::new(otlp, TelemetryTier::Full);
+    exporter.set_resource(resource);
+    exporter
+        .export(batch)
+        .await
+        .expect("the export reaches the server");
+    let body = received.lock().expect("the sink").clone();
+    body
+}
+
+fn one_span(id: &str) -> Vec<opentelemetry_sdk::trace::SpanData> {
+    let queue: SpanQueue = Arc::new(Mutex::new(BoundedQueue::new(SPAN_QUEUE_CAPACITY)));
+    let provider = provider_with(id, &queue);
+    let tracer = provider.tracer("test");
+    opentelemetry::trace::Tracer::start(&tracer, "agent.heartbeat");
+    let batch = queue.lock().expect("the queue").drain(8);
+    assert_eq!(batch.len(), 1, "one ended span");
+    batch
+}
+
+fn contains(body: &[u8], needle: &[u8]) -> bool {
+    body.windows(needle.len()).any(|window| window == needle)
+}
+
 #[tokio::test]
 async fn the_exported_request_carries_sixteen_bytes_of_the_trace_id() {
     for id in IDS {
-        let queue: SpanQueue = Arc::new(Mutex::new(BoundedQueue::new(SPAN_QUEUE_CAPACITY)));
-        let provider = provider_with(id, &queue);
-        let tracer = provider.tracer("test");
-        opentelemetry::trace::Tracer::start(&tracer, "agent.heartbeat");
-        let batch = queue.lock().expect("the queue").drain(8);
-        assert_eq!(batch.len(), 1, "one ended span");
+        let batch = one_span(id);
         assert_eq!(batch[0].span_context.trace_id().to_string(), id);
-
-        let received: Arc<Mutex<Vec<u8>>> = Arc::default();
-        let sink = Arc::clone(&received);
-        let app = Router::new().route(
-            "/v1/traces",
-            post(move |body: Bytes| async move {
-                *sink.lock().expect("the sink") = body.to_vec();
-            }),
-        );
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
-            .await
-            .expect("a port");
-        let address = listener.local_addr().expect("an address");
-        tokio::spawn(async move { axum::serve(listener, app).await });
-
-        let otlp = opentelemetry_otlp::SpanExporter::builder()
-            .with_http()
-            .with_endpoint(format!("http://{address}/v1/traces"))
-            .build()
-            .expect("an exporter");
-        let mut exporter = SanitizingExporter::new(otlp, TelemetryTier::Full);
-        exporter.set_resource(&agent_resource("1.2.3", "staging", TelemetryTier::Full));
-        exporter
-            .export(batch)
-            .await
-            .expect("the export reaches the server");
-
-        let body = received.lock().expect("the sink").clone();
-        let wanted = hex_bytes(id);
+        let resource = agent_resource("1.2.3", "staging", TelemetryTier::Full);
+        let body = exported_body(batch, &resource).await;
         assert!(
-            body.windows(wanted.len()).any(|window| window == wanted),
+            contains(&body, &hex_bytes(id)),
             "the request holds the 16 bytes of {id}"
         );
         // Service name on the wire (ATF-01).
         assert!(
-            body.windows(11).any(|window| window == b"d2rmm-agent"),
+            contains(&body, b"d2rmm-agent"),
             "the request names its service"
+        );
+    }
+}
+
+/// ATF-02 on the wire: a resource that also holds a host name, a process id and an executable path sends none of them, neither
+/// key nor value, while the five allowed keys and the service name still go.
+#[tokio::test]
+async fn a_polluted_resource_sends_only_the_five_allowed_keys_on_the_wire() {
+    let polluted = Resource::builder_empty()
+        .with_attributes([
+            KeyValue::new("service.name", "d2rmm-agent"),
+            KeyValue::new("service.version", "1.2.3"),
+            KeyValue::new("deployment.environment", "staging"),
+            KeyValue::new("d2r.agent.version", "1.2.3"),
+            KeyValue::new("d2r.telemetry.tier", "full"),
+            KeyValue::new("host.name", "DESKTOP-PLAYER"),
+            KeyValue::new("process.pid", 424_242_i64),
+            KeyValue::new("process.executable.path", "C:\\Users\\player\\agent.exe"),
+        ])
+        .build();
+    let body = exported_body(one_span(IDS[0]), &polluted).await;
+    for absent in [
+        "host.name",
+        "DESKTOP-PLAYER",
+        "process.pid",
+        "process.executable.path",
+        "player",
+        "agent.exe",
+    ] {
+        assert!(
+            !contains(&body, absent.as_bytes()),
+            "{absent} must not reach the wire"
+        );
+    }
+    for present in [
+        "d2rmm-agent",
+        "service.name",
+        "service.version",
+        "deployment.environment",
+        "d2r.agent.version",
+        "d2r.telemetry.tier",
+    ] {
+        assert!(
+            contains(&body, present.as_bytes()),
+            "{present} must reach the wire"
         );
     }
 }
