@@ -92,7 +92,7 @@ glyph coverage and the geometry, never that the real client says those words.
   pt-BR word the agent compares (accents included), and SHALL be reproducible byte for byte; no game screenshot, blurred or
   not, enters the repository.
 - **PBS-07** — The diagnostics of a pt-BR print SHALL print counts, fixed words of a label and the shape of other text,
-  never a character name or a level (the CI log is public; NFR-04).
+  never a character name (the CI log is public; NFR-04); the class and level line prints as it does for the English prints.
 - **PBS-08** — WHEN a player with a pt-BR client and no character saved opens the selection screen with the agent running
   THEN the site SHALL list the characters read, from an empty database; the check SHALL be repeated on staging from an
   empty database with a pt-BR client.

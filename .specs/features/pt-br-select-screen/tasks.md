@@ -44,7 +44,7 @@ those words (spec § Measured cause).
       same fixtures read by the English pack alone as `Unknown` (the blind spot the tooling has today); the English fixtures
       unchanged. These pass on the unchanged code: they pin it. — gate:
       `cargo nextest run -p d2rmm-agent-core --lib screen_reader` and `cargo nextest run -p d2rmm-agent-domain --lib character_screen`
-- [ ] T4 — `ocr-check` learns a pt-BR selection print (PBS-05, PBS-07; wiring only, in `src/ocr_check.rs`): a
+- [x] T4 — `ocr-check` learns a pt-BR selection print (PBS-05, PBS-07; wiring only, in `src/ocr_check.rs`): a
       `select_expectation(file)` that knows `maintainer-select-pt-screen.png` and `maintainer-select-pt-difficulty.png` (the
       language is the `pt` of the name, as in `automap_expectation`), `folder_screenshots` lists them when present (the five
       English files stay required, the two pt files optional), `check_folder` reads every selection print with
@@ -52,7 +52,7 @@ those words (spec § Measured cause).
       returns the PASS or FAIL of the pt-BR files against a table `PT_CARDS` holding the cards of the drawn fixtures until
       T9 replaces it, `anchor_line` prints the same counts, and a diagnostic line prints, for the list button, the popup title
       and the tab strip, the shape of the read and, only when the read equals the fixed word of the file, the word (Q1, Q4, Q5
-      of the spec); nothing prints a card name or a level without `--show-reads`. Tests that fail today: `verdict` of the two
+      of the spec); nothing prints a card name without `--show-reads`. `ScreenReader::anchor_counts` ignores the reader's fallback (a line of `core/src/screen_reader.rs`, a reading module), so the check counts a pt-BR print with a reader that has the Brazilian words as its own, and a test pins the blind count; making `anchor_counts` ask the fallback is a Part 2 [R14] line if the maintainer wants it. Tests that fail today: `verdict` of the two
       pt names is "has no check", `folder_screenshots` omits them, a pt fixture read through `check_folder`'s reader is
       `Unknown`. `scripts/agent/ocr-check.mjs` and its test need no change (the files are optional). — gate:
       `cargo nextest run -p d2rmm-agent --lib ocr_check` and

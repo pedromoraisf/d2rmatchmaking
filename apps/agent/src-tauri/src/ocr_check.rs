@@ -595,6 +595,8 @@ pub fn folder_screenshots(dir: &Path) -> Vec<String> {
         .filter_map(|entry| entry.file_name().into_string().ok())
         .filter(|file| {
             generated_name_of(file).is_some()
+                || select_expectation(file)
+                    .is_some_and(|expected| expected.language == PrintLanguage::Portuguese)
                 || automap_expectation(file).is_some()
                 || chat_expectation(file).is_some()
         })
@@ -615,6 +617,45 @@ pub const MAINTAINER_CARDS: [Card; 2] = [
     ("vukVuka", Class::Sorceress, 88, Some(Title::Matriarch)),
     ("vukaDao", Class::Sorceress, 11, None),
 ];
+
+/// The first two cards of the maintainer's pt-BR selection prints. Until the prints are in the archive (brief input 7) this is the
+/// cards of the drawn pt-BR fixtures, which carry the same two characters; the maintainer's confirmation of what the prints show
+/// replaces it (pt-br-select-screen T9).
+pub const PT_CARDS: [Card; 2] = [
+    ("vukVuka", Class::Sorceress, 88, Some(Title::Matriarch)),
+    ("vukaDao", Class::Sorceress, 11, None),
+];
+
+/// What a selection print expects: the language of the client it was taken on, whether the difficulty popup is open on it, and
+/// the cards its first two slots show.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SelectExpectation {
+    pub language: PrintLanguage,
+    pub popup: bool,
+    pub cards: &'static [Card],
+}
+
+/// What a selection print's file name expects (pt-br-select-screen PBS-05): `maintainer-select-screen.png` and
+/// `maintainer-select-difficulty.png` are the English client's, `maintainer-select-pt-screen.png` and
+/// `maintainer-select-pt-difficulty.png` the Brazilian client's. `None` for any other file.
+pub fn select_expectation(file: &str) -> Option<SelectExpectation> {
+    let (language, popup) = match file {
+        "maintainer-select-screen.png" => (PrintLanguage::English, false),
+        "maintainer-select-difficulty.png" => (PrintLanguage::English, true),
+        "maintainer-select-pt-screen.png" => (PrintLanguage::Portuguese, false),
+        "maintainer-select-pt-difficulty.png" => (PrintLanguage::Portuguese, true),
+        _ => return None,
+    };
+    let cards: &'static [Card] = match language {
+        PrintLanguage::English => &MAINTAINER_CARDS,
+        PrintLanguage::Portuguese => &PT_CARDS,
+    };
+    Some(SelectExpectation {
+        language,
+        popup,
+        cards,
+    })
+}
 
 /// A PNG, decoded to RGBA8. The error names what failed, so the check prints it for the file.
 pub fn read_screenshot(path: &Path) -> Result<Rgba, String> {
@@ -826,7 +867,7 @@ fn spots(name: &str, width: u32, height: u32) -> Vec<Spot> {
             ScreenRegion::CardLevel(slot),
         ));
     }
-    if name == "maintainer-select-difficulty.png" {
+    if select_expectation(name).is_some_and(|expected| expected.popup) {
         regions.push(screen(
             "popup title".to_string(),
             ScreenRegion::SelectDifficulty,
@@ -1022,39 +1063,113 @@ fn verdict(
     if let Some(expected) = chat_expectation(name) {
         return check_chat_reading(&read_chat(reader, image), expected).map(|_| ());
     }
-    match name {
-        "maintainer-select-screen.png" => check_screen_reads(
-            &screens.read(image),
+    if let Some(expected) = select_expectation(name) {
+        let reading = screens.read(image);
+        check_screen_reads(
+            &reading,
             Screen::CharacterSelect,
-            &MAINTAINER_CARDS,
+            expected.cards,
             show_reads,
-        ),
-        "maintainer-select-difficulty.png" => {
-            let reading = screens.read(image);
-            check_screen_reads(
-                &reading,
-                Screen::CharacterSelect,
-                &MAINTAINER_CARDS,
-                show_reads,
-            )?;
-            let matriarch = reading
-                .cards
-                .first()
-                .map(|card| card.unlocked_difficulties());
-            if matriarch
-                == Some(vec![
-                    Difficulty::Normal,
-                    Difficulty::Nightmare,
-                    Difficulty::Hell,
-                ])
-            {
-                Ok(())
-            } else {
-                Err(format!("the popup's difficulties are {matriarch:?}"))
-            }
+        )?;
+        if !expected.popup {
+            return Ok(());
         }
+        let selected = reading
+            .cards
+            .first()
+            .map(|card| card.unlocked_difficulties());
+        return if selected
+            == Some(vec![
+                Difficulty::Normal,
+                Difficulty::Nightmare,
+                Difficulty::Hell,
+            ]) {
+            Ok(())
+        } else {
+            Err(format!("the popup's difficulties are {selected:?}"))
+        };
+    }
+    match name {
         _ => Err(format!("{name} has no check")),
     }
+}
+
+/// The text of a line as the public log may show it: the line itself when it is a fixed word of the UI the caller names, else its
+/// shape (a letter as `a`, a digit as `9`, any other character as itself), so no character name or BattleTag reaches the log.
+fn shape_of(text: &str) -> String {
+    text.chars()
+        .map(|c| {
+            if c.is_alphabetic() {
+                'a'
+            } else if c.is_numeric() {
+                '9'
+            } else {
+                c
+            }
+        })
+        .collect()
+}
+
+/// What the line pass finds, per variant, in the three areas a selection print is recognised by (pt-br-select-screen, Q1, Q4, Q5):
+/// the "Create New" area, the card column's ONLINE / OFFLINE tab, and the popup area's title. Each line prints its box and
+/// whether the English and the Brazilian words match it; its text prints only when it matches (a fixed word of the UI), else its
+/// shape, so a character name never prints.
+pub fn select_marker_diagnostics(reader: &dyn TextReader, image: &Rgba) -> Vec<String> {
+    let english = LanguagePack::english();
+    let shipped = crate::language_pack::shipped();
+    let Some(brazilian) = shipped.fallback() else {
+        return vec!["  select markers: the shipped pack has no Brazilian fallback".to_string()];
+    };
+    let areas: [(&str, ScreenRegion, fn(&LanguagePack, &str) -> bool); 3] = [
+        (
+            "create-new area",
+            ScreenRegion::CreateNewArea,
+            |pack, text| {
+                pack.is_word(text, d2rmm_agent_domain::language::CREATE_NEW)
+                    || pack.is_squashed_word(text, d2rmm_agent_domain::language::CREATE_NEW)
+            },
+        ),
+        ("card column tab", ScreenRegion::CardColumn, |pack, text| {
+            anchors::is_tab_line(pack, text)
+        }),
+        ("popup area title", ScreenRegion::PopupArea, |pack, text| {
+            anchors::is_popup_title(pack, text)
+        }),
+    ];
+    let mut out = Vec::new();
+    for (label, region, matches) in areas {
+        let Some(area) = screen_region(region, image.width, image.height) else {
+            out.push(format!("  {label}: no region at this size"));
+            continue;
+        };
+        for (index, lines) in reader.read_line_variants(image, area).iter().enumerate() {
+            let found = |pack: &LanguagePack| {
+                lines
+                    .iter()
+                    .filter(|line| matches(pack, &line.text))
+                    .count()
+            };
+            out.push(format!(
+                "  {label}, variant {index}: {} lines, English word found {}, Brazilian word found {}",
+                lines.len(),
+                found(&english),
+                found(brazilian)
+            ));
+            for line in lines {
+                let known = matches(&english, &line.text) || matches(brazilian, &line.text);
+                let shown = if known {
+                    line.text.clone()
+                } else {
+                    shape_of(&line.text)
+                };
+                out.push(format!(
+                    "    y {} height {}: {shown}",
+                    line.region.y, line.region.height
+                ));
+            }
+        }
+    }
+    out
 }
 
 /// Reads the five screenshots in `dir` (and every `maintainer-party-<gamename>.png`) with `reader` (the production reader: it alone decides PASS or FAIL) and prints, per
@@ -1072,7 +1187,17 @@ pub fn check_folder(
         println!("FAIL {}: is not a folder", dir.display());
         return Err(vec![dir.display().to_string()]);
     }
-    let screens = ScreenReader::new(Arc::clone(&reader), Arc::new(LanguagePack::english()));
+    // The pack the agent runs with (English, with the Brazilian words as its fallback): an English print is read by the English
+    // words first, as before, and a pt-BR print by the fallback, as on a pt-BR client (pt-br-select-screen PBS-05).
+    let screens = ScreenReader::new(
+        Arc::clone(&reader),
+        Arc::new(crate::language_pack::shipped()),
+    );
+    // `ScreenReader::anchor_counts` counts with the reader's own pack and never asks its fallback, so the counts of a pt-BR print
+    // come from a reader that has the Brazilian words as its own (the counts are diagnostics; the verdict reads with `screens`).
+    let portuguese_counts = crate::language_pack::shipped_portuguese()
+        .ok()
+        .map(|pack| ScreenReader::new(Arc::clone(&reader), Arc::new(pack)));
     let mut failed = Vec::new();
     for name in &folder_screenshots(dir) {
         let name = name.as_str();
@@ -1084,7 +1209,22 @@ pub fn check_folder(
                 for line in diagnostics(name, &variants, &image, show) {
                     println!("{line}");
                 }
-                println!("{}", anchor_line(name, &*reader, &screens, &image));
+                let counts = match (&portuguese_counts, select_expectation(name)) {
+                    (Some(portuguese), Some(expected))
+                        if expected.language == PrintLanguage::Portuguese =>
+                    {
+                        portuguese
+                    }
+                    _ => &screens,
+                };
+                println!("{}", anchor_line(name, &*reader, counts, &image));
+                if select_expectation(name)
+                    .is_some_and(|expected| expected.language == PrintLanguage::Portuguese)
+                {
+                    for line in select_marker_diagnostics(&*reader, &image) {
+                        println!("{line}");
+                    }
+                }
                 if name.starts_with("maintainer-party") {
                     for line in party_line_diagnostics(&*reader, &image) {
                         println!("{line}");
@@ -1970,6 +2110,166 @@ mod tests {
         assert_eq!(
             chat,
             "  anchors: phrase candidates found 1 of 6, name read yes"
+        );
+    }
+
+    // pt-br-select-screen (PBS-05, PBS-07): the tooling reads a Brazilian selection print with the pack the agent ships.
+
+    fn pt_select_lines() -> Vec<d2rmm_agent_domain::vision::TextLine> {
+        vec![
+            line("ONLINE OFFLINE", 53),
+            line("Matriarca", 87),
+            line("vukVuka", 118),
+            line("Nv. 88 Maga", 141),
+            line("vukaDao", 210),
+            line("Nv. 11 Maga", 233),
+            line("Criar novo", 940),
+        ]
+    }
+
+    fn pt_frame() -> Rgba {
+        Rgba {
+            width: 1920,
+            height: 1080,
+            pixels: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn the_file_names_of_the_two_clients_select_their_expectations() {
+        use super::{MAINTAINER_CARDS, PT_CARDS, PrintLanguage, select_expectation};
+
+        let english = select_expectation("maintainer-select-difficulty.png").expect("known");
+        assert_eq!(english.language, PrintLanguage::English);
+        assert!(english.popup);
+        assert_eq!(english.cards, MAINTAINER_CARDS);
+        let portuguese = select_expectation("maintainer-select-pt-screen.png").expect("known");
+        assert_eq!(portuguese.language, PrintLanguage::Portuguese);
+        assert!(!portuguese.popup);
+        assert_eq!(portuguese.cards, PT_CARDS);
+        let popup = select_expectation("maintainer-select-pt-difficulty.png").expect("known");
+        assert!(popup.popup && popup.language == PrintLanguage::Portuguese);
+        for other in [
+            "maintainer-select-en-screen.png",
+            "maintainer-select-pt-other.png",
+            "select-pt-screen.png",
+        ] {
+            assert_eq!(select_expectation(other), None, "{other}");
+        }
+    }
+
+    #[test]
+    fn a_brazilian_print_in_the_folder_is_listed_and_one_that_is_absent_is_not() {
+        let dir = std::env::temp_dir().join(format!("d2rmm-select-pt-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("a folder");
+        let without = super::folder_screenshots(&dir);
+        assert_eq!(without, super::SCREENSHOTS);
+        for file in [
+            "maintainer-select-pt-screen.png",
+            "maintainer-select-pt-difficulty.png",
+        ] {
+            std::fs::write(dir.join(file), b"").expect("a file");
+        }
+        let with = super::folder_screenshots(&dir);
+        std::fs::remove_dir_all(&dir).expect("the folder goes");
+        assert_eq!(&with[..5], super::SCREENSHOTS);
+        assert_eq!(
+            &with[5..],
+            [
+                "maintainer-select-pt-difficulty.png",
+                "maintainer-select-pt-screen.png"
+            ]
+        );
+    }
+
+    #[test]
+    fn the_shipped_pack_reads_the_brazilian_list_and_the_english_pack_alone_does_not() {
+        use d2rmm_agent_core::ports::FrameReader;
+        use d2rmm_agent_core::screen_reader::ScreenReader;
+        use d2rmm_agent_domain::language::LanguagePack;
+
+        let reader: Arc<dyn TextReader + Send + Sync> = Arc::new(LinesReader(pt_select_lines()));
+        let english = ScreenReader::new(Arc::clone(&reader), Arc::new(LanguagePack::english()));
+        let shipped = ScreenReader::new(
+            Arc::clone(&reader),
+            Arc::new(crate::language_pack::shipped()),
+        );
+        assert_eq!(english.read(&pt_frame()).screen, Screen::Unknown);
+        assert_eq!(shipped.read(&pt_frame()).screen, Screen::CharacterSelect);
+        // `anchor_counts` never asks the fallback, so the check counts with a reader that has the Brazilian words as its own.
+        let own = ScreenReader::new(
+            Arc::clone(&reader),
+            Arc::new(crate::language_pack::shipped_portuguese().expect("the file parses")),
+        );
+        let counts = super::anchor_line(
+            "maintainer-select-pt-screen.png",
+            &*reader,
+            &own,
+            &pt_frame(),
+        );
+        assert_eq!(counts, "  anchors: cards found 2, popup options found 0");
+        let blind = super::anchor_line(
+            "maintainer-select-pt-screen.png",
+            &*reader,
+            &shipped,
+            &pt_frame(),
+        );
+        assert_eq!(
+            blind, "  anchors: cards found 0, popup options found 0",
+            "the shipped reader's counts ignore its fallback (a reading-module line, pt-br-select-screen Part 2)"
+        );
+    }
+
+    #[test]
+    fn a_brazilian_print_that_is_not_there_fails_and_one_the_check_does_not_know_has_no_check() {
+        use d2rmm_agent_core::screen_reader::ScreenReader;
+        use d2rmm_agent_domain::language::LanguagePack;
+
+        let reader: Arc<dyn TextReader + Send + Sync> = Arc::new(LinesReader(Vec::new()));
+        let screens = ScreenReader::new(Arc::clone(&reader), Arc::new(LanguagePack::english()));
+        let error = super::verdict(
+            "maintainer-select-pt-screen.png",
+            &*reader,
+            &screens,
+            &pt_frame(),
+            false,
+        )
+        .unwrap_err();
+        assert!(error.contains("the screen is Unknown"), "{error}");
+        let error = super::verdict(
+            "maintainer-select-xx.png",
+            &*reader,
+            &screens,
+            &pt_frame(),
+            false,
+        )
+        .unwrap_err();
+        assert!(error.contains("has no check"), "{error}");
+    }
+
+    #[test]
+    fn the_marker_diagnostics_of_a_brazilian_print_name_no_character() {
+        let reader = LinesReader(pt_select_lines());
+        let lines = super::select_marker_diagnostics(&reader, &pt_frame());
+        let text = lines.join("\n");
+        assert!(
+            text.contains(
+                "create-new area, variant 0: 1 lines, English word found 0, Brazilian word found 1"
+            ),
+            "{text}"
+        );
+        assert!(text.contains("card column tab, variant 0:"), "{text}");
+        assert!(
+            text.contains(": Criar novo"),
+            "a fixed word of the UI prints: {text}"
+        );
+        assert!(text.contains(": ONLINE OFFLINE"), "{text}");
+        for private in ["vukVuka", "vukaDao", "vukvuka", "Maga"] {
+            assert!(!text.contains(private), "{private} is in the log: {text}");
+        }
+        assert!(
+            text.contains(": aaaaaaa"),
+            "a name prints as its shape: {text}"
         );
     }
 }
