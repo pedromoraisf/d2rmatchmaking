@@ -86,6 +86,14 @@
       "w": 1800,
       "h": 1440,
       "title": "08 · Desktop agent (window states)"
+    },
+    "AgentLean.dc.html": {
+      "x": 6440,
+      "y": 1820,
+      "w": 1240,
+      "h": 1240,
+      "title": "08b · Desktop agent, lean (logo and links out)",
+      "is_interactive": true
     }
   },
   "order": [
@@ -97,7 +105,8 @@
     "InGame.dc.html",
     "Ranking.dc.html",
     "Profile.dc.html",
-    "Agent.dc.html"
+    "Agent.dc.html",
+    "AgentLean.dc.html"
   ],
   "notes": {},
   "designSystems": []

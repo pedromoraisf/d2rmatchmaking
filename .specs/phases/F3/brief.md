@@ -228,6 +228,12 @@ Each is drawn by its feature from the tokens and components, described in the PR
    with the difficulty popup open, added to the encrypted real-print archive with the game-search prints of input 1.
    Until the fix, playing with the client in English works.
 
+8. **Which agent window to build** — options: (a) artboard 08, a 380 × 540 window with eight full states (terms,
+   code, ready check with Accept, settings inside the window); (b) artboard 08b, a 320 × 440 window with the mascot,
+   one status line and one link out, where the ready check, settings and terms open on the site. Recommendation: (b)
+   for the layout, keeping from (a) the capture terms as a first-run screen, because consent has to be given in the
+   agent before it captures (NFR-05). `agent-window` waits for this answer; nothing else does.
+
 ## Out of scope
 
 - Rooms spotted in game on the site and the server: sightings, the spotted section, copy name, expiry, the consent
