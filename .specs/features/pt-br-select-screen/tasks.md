@@ -38,7 +38,7 @@ those words (spec § Measured cause).
       a name is never drawn with one: a character name is plain ASCII). The third card is named Orrin, as in `select-full`,
       because the acceptance step that leaves a level unreadable looks for that name. `node scripts/check-images.mjs` passes. — gate:
       `cargo nextest run -p xtask` and `node scripts/check-images.mjs`
-- [ ] T3 — Pinning unit tests on those fixtures (PBS-01, PBS-02, PBS-03, PBS-04; test lines only): in `core/src/screen_reader.rs`
+- [x] T3 — Pinning unit tests on those fixtures (PBS-01, PBS-02, PBS-03, PBS-04; test lines only): in `core/src/screen_reader.rs`
       tests, the pt-BR fixtures read through the pack the agent ships (English with the file's pt-BR fallback, built from
       `resources/lang/pt-BR.json` text) as `CharacterSelect` with their cards, popup and gold frame, at 1056 and 1080; the
       same fixtures read by the English pack alone as `Unknown` (the blind spot the tooling has today); the English fixtures
