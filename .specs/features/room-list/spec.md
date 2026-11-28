@@ -80,10 +80,12 @@ scenario whose steps need the unbuilt screen.
   counts, never a name or an id of a person), and a counter SHALL count the changes sent by kind (rule 10).
 - **RLS-17** — `openapi.json` SHALL list `GET /v1/rooms` and `asyncapi.json` SHALL list `rooms.snapshot` and
   `rooms.changed`, with `origin` required on every row; both SHALL be regenerated and committed (rule 2, ADR 020).
-- **RLS-18** — The nightly's load journey SHALL open every player's site stream watching the list, with open rooms listed
-  and changing during the step, SHALL report the bytes of `rooms.snapshot` and `rooms.changed` per player-hour, and SHALL
-  keep 100 or more players with 0 errors. The list SHALL cost at most 15,000 bytes per listed player-hour with 10 open
-  rooms changing 6 times an hour each (`design.md § Bytes`).
+- **RLS-18** — The nightly's load journey SHALL open every player's site stream watching the list, with 10 open rooms
+  listed and one of them changing every minute (6 changes an hour each), and SHALL keep 100 or more players with 0 errors.
+  The bytes of `rooms.changed` SHALL be measured in the load window. The bytes of `rooms.snapshot` fall at connect, outside
+  that window, so they are modelled, not measured: one snapshot frame of the 10 rooms times 1.5 connects an hour, and an
+  API integration test SHALL hold the model's frame size equal to the real frame's. The two together SHALL cost at most
+  15,000 bytes per listed player-hour (`design.md § Bytes`).
 
 ## Sources
 

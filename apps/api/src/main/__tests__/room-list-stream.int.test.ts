@@ -94,13 +94,16 @@ async function openStream(cookie: string, query: string) {
   readers.push(reader);
   const decoder = new TextDecoder();
   let buffer = '';
+  const raws: string[] = [];
   return {
+    raws,
     async next(): Promise<Frame> {
       for (;;) {
         const separator = buffer.indexOf('\n\n');
         if (separator !== -1) {
           const raw = buffer.slice(0, separator);
           buffer = buffer.slice(separator + 2);
+          raws.push(raw);
           if (raw.startsWith(':')) continue;
           const frame: { event?: string; data?: unknown } = {};
           for (const line of raw.split('\n')) {
@@ -247,5 +250,65 @@ describe('the room list through the app', () => {
     const first = await stream.next();
     expect(first.event).toBe('rooms.snapshot');
     expect(JSON.stringify(first.data).length).toBeGreaterThan(0);
+  });
+
+  it("the load run's model of the snapshot is the size of the real frame (RLS-18)", async () => {
+    // The load run cannot measure a snapshot (it falls at connect, outside the window), so it models one: `snapshotFrameBytes`.
+    // The same 10 rooms, with the facts `rowOf` gives them, are made here and the real frame is measured.
+    const modelPath = new URL('../../../../../scripts/load/lib/listed-rooms.mjs', import.meta.url).href;
+    const model = (await import(modelPath)) as {
+      LISTED_ROOMS: number;
+      roomIdOf(index: number): string;
+      memberIdOf(index: number, member: number): string;
+      gameNameOf(index: number): string;
+      snapshotFrameBytes(count: number): number;
+    };
+    for (let index = 1; index <= model.LISTED_ROOMS; index += 1) {
+      const id = model.roomIdOf(index);
+      const gameNumber = Number(model.gameNameOf(index).split('-')[1]);
+      const members = Array.from({ length: 8 }, (_, offset) => ({
+        accountId: model.memberIdOf(index, offset + 1),
+        characterId: null,
+        joinOrder: offset + 1,
+        role: offset === 0 ? ('host' as const) : ('member' as const),
+      }));
+      const opened = LobbyRoom.fromMatch(
+        {
+          matchId: id,
+          mode: 'leveling',
+          activity: 'baal',
+          difficulty: 'hell',
+          region: 'americas',
+          ladder: 'sc-ladder',
+          era: 'lod',
+          members,
+        },
+        gameNumber,
+        { next: () => id },
+        START,
+      );
+      if (!opened.ok) throw new Error('expected the room to open');
+      await database.db
+        .transaction()
+        .execute((trx) => rooms.insert(trx as unknown as Transaction, opened.value.room));
+      let room = opened.value.room;
+      for (const leaving of members.slice(3)) {
+        const left = room.leave(leaving.accountId);
+        if (!left.ok) throw new Error('expected the member to leave');
+        room = left.value.room;
+      }
+      await database.db.transaction().execute((trx) => rooms.save(trx as unknown as Transaction, room));
+    }
+    const cookie = await signIn();
+
+    const stream = await openStream(cookie, '?rooms=1');
+    const first = await stream.next();
+
+    expect(first.event).toBe('rooms.snapshot');
+    expect((first.data as { rooms: unknown[] }).rooms).toHaveLength(model.LISTED_ROOMS);
+    // The frame on the wire is `id: <cursor>.<n>`, the event and the data; the journey counts the last two (`frameBytes`).
+    const raw = stream.raws[0] ?? '';
+    const counted = Buffer.byteLength(raw.slice(raw.indexOf('event: ')) + '\n\n');
+    expect(counted).toBe(model.snapshotFrameBytes(model.LISTED_ROOMS));
   });
 });

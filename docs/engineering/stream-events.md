@@ -78,7 +78,7 @@ list is a snapshot on connect and then one `rooms.changed` per region per one-se
 a room that changes several times in a window appears once, and a window that leaves every room as it was sends nothing. `added` is an upsert by `id` and a `removed` id the client does not hold is ignored: a snapshot can already include a change that is sent again
 later. Both events
 are transient, never in the outbox, and a reconnect takes a new snapshot. The rows carry facts and counts only, no account, name or
-member list (RLS-10). At 10 open rooms changing 6 times an hour each, a listed player costs about 12,000 bytes an hour (design.md § Bytes).
+member list (RLS-10). At 10 open rooms changing 6 times an hour each, a listed player costs about 12,000 bytes an hour (design.md § Bytes). The load run measures the changes in its window; the snapshot arrives at connect, outside the window, so the run models it as one snapshot frame times 1.5 connects an hour, and an API test holds the model's frame size to the real one.
 
 ## Safety nets, not events
 

@@ -137,10 +137,14 @@ read at connect and one in-memory fan-out per window: no per-player query after 
 
 ## Load journey (Part A, last task)
 
-`scripts/load/k6/journey.mjs`: every site VU opens its stream with `rooms=1`; the orchestrator keeps 10 open rooms listed
-for the step through a test control (`POST /__test/rooms/seed`, `local.ts` only, as the other `__test` controls) and
-churns each 6 times an hour. The step summary adds `rooms.snapshot` and `rooms.changed` to the bytes by event type (SEG-02)
-and the per-player-hour figure of the list, which `full-summary.check.mjs` checks against 15,000.
+`scripts/load/k6/journey.mjs`: every site VU opens its stream with `rooms=1`. The orchestrator keeps 10 open rooms listed for
+the run and changes one a minute (6 changes an hour each) by writing rows and their outbox events through `psql`
+(`scripts/load/lib/listed-rooms.mjs`): the load API has no acceptance controls. `rooms.changed` arrives in the measuring window and
+is **measured**: the summary's bytes by event type has it. `rooms.snapshot` arrives when a stream connects, during the ramp and
+outside the window, so the summary holds 0 B of it and its cost is **modelled**: one snapshot frame of the 10 rooms
+(`snapshotFrameBytes`) times 1.5 connects an hour (`SNAPSHOT_CONNECTS_PER_HOUR`). The frame's size is tied to the real serializer
+by `room-list-stream.int.test.ts`, which seeds the same 10 rooms and asserts the real frame's bytes equal the model's.
+`full-summary.check.mjs` checks the measured changes (above zero) plus the modelled snapshots against 15,000.
 
 ## Site
 
