@@ -2,7 +2,9 @@
 // pass, and the legacy list only shrinks.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import {
   TOKENS_FILE,
@@ -129,4 +131,28 @@ test('--base compares with the list on a ref, and an unreadable ref fails instea
   assert.equal(missing.status, 1);
   assert.match(missing.stderr, /cannot read the legacy list on the base/);
   assert.equal(run('--base').status, 1);
+});
+
+test('the scan reaches .storybook and folders named test or fixtures, and skips only test files', () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'tokens-'));
+  try {
+    const write = (file, text) => {
+      mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+      writeFileSync(path.join(root, file), text);
+    };
+    write('packages/design-system/.storybook/preview.css', 'body { color: #fff; }');
+    write('apps/web/src/test/fake.css', 'a { background: rgb(1, 2, 3); }');
+    write('apps/web/src/fixtures/card.tsx', "export const s = { color: '#abcdef' };");
+    write('apps/web/src/app/App.test.tsx', "export const s = { color: '#123456' };");
+    write('apps/web/src/app/clean.css', 'a { color: var(--color-text); }');
+    write('packages/design-system/dist/out.css', 'a { color: #000; }');
+    const found = [...scanTree(root).keys()].sort();
+    assert.deepEqual(found, [
+      'apps/web/src/fixtures/card.tsx',
+      'apps/web/src/test/fake.css',
+      'packages/design-system/.storybook/preview.css',
+    ]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

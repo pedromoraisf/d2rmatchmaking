@@ -99,14 +99,13 @@ const SKIP_DIR = new Set([
   'node_modules',
   'dist',
   'storybook-static',
-  '.storybook',
   'coverage',
   'fonts',
   '.turbo',
   'target',
   '__screenshots__',
 ]);
-const SKIP_FILE = /(\.test\.|\.spec\.|\.d\.ts$|\/test\/|\/test-support\/|\/fixtures\/)/;
+const SKIP_FILE = /(\.test\.|\.spec\.|\.d\.ts$)/;
 
 function* walk(dir, root) {
   for (const name of readdirSync(dir)) {

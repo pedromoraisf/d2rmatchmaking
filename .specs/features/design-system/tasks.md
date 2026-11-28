@@ -112,7 +112,7 @@ Rules:
 - [x] T28 — Anchor the leaf rule's config exemption to the package root and drop the `.storybook` and test exemptions, so
       stories and tests cannot import `apps/`; arch fixtures for a `src/**/x.config.ts` and a story importing `apps/` (reviewer
       note B, DSY-17). Gate: `node --test "scripts/test/design-system-arch.test.mjs" && pnpm arch`
-- [ ] T29 — Close the token checker's blind spots: scan `.storybook/` and do not skip a folder for being named `test` or
+- [x] T29 — Close the token checker's blind spots: scan `.storybook/` and do not skip a folder for being named `test` or
       `fixtures`; fixtures prove it (reviewer note C, DSY-03). Gate: `node --test "scripts/test/design-tokens.test.mjs" && node scripts/design/check-tokens.mjs`
 - [ ] T30 — Contrast coverage: a negative test (an uncovered colour token in a component CSS fails), the match also reads
       `var(--color-x, fallback)`, and every `decorative` entry carries a non-empty reason (reviewer note D, DSY-04). Gate: `pnpm --filter @d2rmm/design-system test`
