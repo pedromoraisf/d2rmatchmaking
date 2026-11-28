@@ -25,7 +25,8 @@ with `PATH=/opt/node26/bin:$PATH`.
       `PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/web exec vitest run src/shared`
 - [ ] T6 — Restyle to canvas artboard 03 on the tokens; 390 px viewport check and contrast tests of the design system — gate:
       `PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/web lint && PATH=/opt/node26/bin:$PATH pnpm exec turbo run test:acceptance -- --grep @NFR-13`
-- [ ] T7 — Acceptance steps for every `@RLU-` scenario; scenarios not edited — gate:
+- [ ] T7 — Acceptance steps for every `@RLU-` scenario; rename `acceptance.draft.feature` to `acceptance.feature` (replacing the stub) and add the
+      `## Requirement Traceability` section to `spec.md` (renaming "Requirements to prove"), so `acceptance-check` covers RLU-01…08 from then on; scenarios not edited — gate:
       `PATH=/opt/node26/bin:$PATH pnpm exec turbo run test:acceptance -- --grep @RLU-`
 
 Part A: 12 tasks (batch 1: T1–T6, batch 2: T7–T12). Part B: 7 tasks (batch 3: T1–T7).
