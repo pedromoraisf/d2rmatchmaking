@@ -116,7 +116,7 @@ Rules:
       `fixtures`; fixtures prove it (reviewer note C, DSY-03). Gate: `node --test "scripts/test/design-tokens.test.mjs" && node scripts/design/check-tokens.mjs`
 - [x] T30 — Contrast coverage: a negative test (an uncovered colour token in a component CSS fails), the match also reads
       `var(--color-x, fallback)`, and every `decorative` entry carries a non-empty reason (reviewer note D, DSY-04). Gate: `pnpm --filter @d2rmm/design-system test`
-- [ ] T31 — Note in `design.md` "As built" that `--mono` resolves to Saira Condensed (not monospaced) on the legacy screens until
+- [x] T31 — Note in `design.md` "As built" that `--mono` resolves to Saira Condensed (not monospaced) on the legacy screens until
       their features restyle them; the site-shell spec is not edited (reviewer note E). Gate: `pnpm exec prettier --check .specs/features/design-system/design.md`
 - [ ] T32 — Allow `packages/design-system/visual/__screenshots__/` in `scripts/check-images.mjs` (that directory only, the capture-name
       rule kept), with fixture tests; the maintainer's answer, 2026-11-28: "Aceito o recomendado" (rule 4). Gate: `node --test "scripts/test/check-images.test.mjs" && node scripts/check-images.mjs`
