@@ -15,7 +15,8 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "lint": "eslint --max-warnings 0 .",
-    "test": "vitest run --passWithNoTests"
+    "test": "vitest run --passWithNoTests",
+    "sync-fonts": "node scripts/sync-fonts.mjs"
   },
   "peerDependencies": {
     "react": "^19.3.1",
@@ -23,6 +24,9 @@
   },
   "devDependencies": {
     "@d2rmm/config": "workspace:*",
+    "@fontsource/alegreya-sans": "5.3.0",
+    "@fontsource/cinzel": "5.3.0",
+    "@fontsource/saira-condensed": "^5.3.0",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
     "@testing-library/user-event": "^14.6.13",

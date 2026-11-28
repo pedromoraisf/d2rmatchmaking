@@ -32,7 +32,7 @@ Rules:
 - [x] T2 — Write `tokens.css` (colour, type, spacing, radius, border, motion with the reduced-motion override, z-index,
       breakpoint notes) from the approved palette, and `src/breakpoints.ts` with a test that both agree (DSY-01, DSY-09).
       Unit tests first. Gate: `pnpm --filter @d2rmm/design-system test`
-- [ ] T3 — Add the three font families as Latin `woff2` files with their OFL licences under `fonts/`, the
+- [x] T3 — Add the three font families as Latin `woff2` files with their OFL licences under `fonts/`, the
       `@font-face` blocks in `tokens.css` and `scripts/sync-fonts.mjs`; test that the folder holds only those files and
       licences, that every `@font-face` URL exists, and that no file names a third-party host (DSY-02). Gate:
       `pnpm --filter @d2rmm/design-system test && pnpm --filter @d2rmm/web exec vitest run src/app/no-external-fonts.test.ts && node scripts/check-images.mjs`
