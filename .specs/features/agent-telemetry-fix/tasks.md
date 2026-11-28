@@ -50,7 +50,7 @@ Rules:
       an OTLP/protobuf or JSON batch with the given trace id posted to the relay with an agent token, the trace read by
       its 32-digit id, lessons: read by id, not by search). Traced scenarios run alone with one worker.
       Gate: `pnpm exec turbo run test:acceptance -- --grep @ATF- --workers=1 --trace off` and `pnpm acceptance:check`
-- [ ] T7 — Docs (ATF-05, ATF-12): `docs/engineering/telemetry.md`: the "defects seen" note says the service name was missing
+- [x] T7 — Docs (ATF-05, ATF-12): `docs/engineering/telemetry.md`: the "defects seen" note says the service name was missing
       and fixed, and that Tempo's search drops leading zeros while the agent's ids are whole; the TraceQL queries read by
       padded id and select on `resource.service.name = "d2rmm-agent"`; the agent term and the share are recomputed from the
       T12 counts at the production decision (≈ 5,800 bytes per player-hour, share ≈ 1.16 with the API); the proof queries of

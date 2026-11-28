@@ -199,9 +199,32 @@ room path (assignment, ready check, stream, two observations, two run confirmati
   × 100 players × 720 h ≈ 10.15 GB (9.45 GiB) a month, a **share of about 1.89** of the 5 GiB budget against the 0.10
   limit (AD-128 not met; the agent is about 43% of it). At the staging ratio the agent alone would be about 599 000 bytes
   per player-hour; staging is one tester, so it is not in the monthly figure.
-- **Defects seen while counting (for the next phase).** The agent's spans reach Tempo with an empty `service.name` (the
-  query above relies on it), and their trace ids show fewer than 32 hex digits, so the root is reported as "not yet
-  received".
+- **Defects seen while counting — closed by `agent-telemetry-fix` (F3).**
+  - **Empty `service.name`.** The agent's export loop owns its exporter outside the tracer provider's processors, so the
+    provider never handed the exporter the resource and every batch left without one. The sanitizing exporter now forwards
+    the five allowed resource keys and `init` sets them (`with_resource`); the query above that selects
+    `resource.service.name = ""` therefore matches only spans from builds made before the fix. Tempo labels a trace whose
+    root has no service name `<root span not yet received>`; that label was this defect, not a missing root.
+  - **Trace ids "with fewer than 32 hex digits".** Not the agent. Tempo's **search** results drop leading zeros, for every
+    service (staging, 2026-11-28: the API's own `lobby.drop-absent-members` traces also showed 31 digits, and the agent's
+    `8369ac7b8dee3a3dcad34e57aea79a2` opened by its padded id `08369ac7b8dee3a3dcad34e57aea79a2`). The agent's ids are 16
+    bytes from the SDK, kept whole in the `traceparent` and in the OTLP request (`extra-tests/trace_id_width.rs`), and the
+    relay forwards the bytes unchanged (`@ATF-04`). **Left-pad a search result's id with zeros to 32 digits before opening
+    it by id.**
+- **Egress at the production decision (ATF-07, ATF-12; maintainer, 2026-11-28, option (a)).** In production the agent's
+  sampler (`ChannelSampler`, chosen by the build channel through `tier_of`, no setting) exports `agent.vision.*` at 1 %,
+  the room-path spans (`ROOM_PATH_SPANS` and `agent.run.*`) at the production ratio 10 %, and no other span; staging and
+  preview export everything. From the T12 counts (4,737 spans in 30 minutes: 4,482 vision, 246 heartbeat, 9 room path), per
+  player-hour: vision 8,964 × 1 % ≈ **90**, room path 18 × 10 % ≈ **2**, heartbeat 0 → about **92 spans**, against 947 at the
+  old 10 % rule, so the agent term is 92 × 63 ≈ **5,800 bytes per player-hour** (was 59,900). Sum with the API's 81,000 and the
+  site's 0 is **about 86,800 bytes per player-hour**, 86,800 × 100 × 720 ≈ 6.25 GB a month, a **share of about 1.16** of the
+  5 GiB budget (was 1.89) against the 0.10 limit: the agent's part fell from about 0.80 to about 0.08 and the API's 1.086
+  is most of what remains. The figure is computed, not measured: the load journey runs no agent exporter. The limit is not
+  reached by this feature (AD-128 stays report-only).
+- **Proof queries on staging** (a `staging`-channel agent, Grafana Explore → `grafanacloud-traces`):
+  `{ resource.service.name = "d2rmm-agent" && name = "agent.heartbeat" } | select(resource.service.name, resource.deployment.environment)`
+  returns rows whose root service is `d2rmm-agent`; `{ resource.service.name = "" && name =~ "agent\\..*" } | count()` is 0 for
+  spans started after the deploy.
 
 ### Where the telemetry bytes go (local profile, 2026-11-22, aa455127)
 
