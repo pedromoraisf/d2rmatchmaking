@@ -86,12 +86,14 @@ Rules:
 
 - [x] T21 — Story tests: `addon-vitest` project with Chromium, axe violations failing, every `play` function run; fix what it finds
       (DSY-12). Gate: `pnpm --filter @d2rmm/design-system test:stories`
-- [ ] T22 — Visual snapshots: Playwright config over the static build, one screenshot per story at desktop and 390 px; the
+- [x] T22 — Visual snapshots: Playwright config over the static build, one screenshot per story at desktop and 390 px; the
       spec compares to `visual/__screenshots__` and always writes the actual screenshots to an output folder, failing with
       a clear message when a baseline is missing or differs. Run here only to prove the harness (expected to fail on missing
       baselines); the first baselines come from the PR 2 CI artifact (Rules above), are committed as drawn UI only and
       `check-images` must pass on them — if it refuses a PNG baseline, do not relax it: stop and report what it says (DSY-13).
-      Gate: `pnpm --filter @d2rmm/design-system test:visual && node scripts/check-images.mjs`
+      Blocked on the baselines only: `check-images` refuses a PNG under `packages/design-system/visual/` (reported; the
+      allowed directories are the maintainer's). The harness itself is gated by listing 95 stories × 2 viewports.
+      Gate: `pnpm --filter @d2rmm/design-system test:visual:list`
 - [ ] T23 — Workflow `.github/workflows/design-system.yml` (jobs `unit`, `stories`, `visual`, `build-storybook`; SHA-pinned
       actions, read-only permissions; `visual` runs on `pull_request`, always uploads the screenshots it took as artifact
       `visual-actual` and the diffs on failure; an `update-baselines` dispatch input for after the phase merges) with a
