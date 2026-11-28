@@ -1109,12 +1109,28 @@ fn shape_of(text: &str) -> String {
 }
 
 /// An area a selection print is recognised by: its label in the log, its region, and the pack's rule for a line that is its marker.
-type MarkerArea = (&'static str, ScreenRegion, fn(&LanguagePack, &str) -> bool);
+type MarkerArea = (
+    &'static str,
+    ScreenRegion,
+    fn(&LanguagePack, &str) -> bool,
+    fn(&LanguagePack) -> Vec<String>,
+);
+
+/// A text without its whitespace, upper case: the form in which a read is compared with a fixed word of the UI to decide whether it
+/// may print. Digits and punctuation stay, so `ONLINE1` is not the word `ONLINE`.
+fn compact_upper(text: &str) -> String {
+    text.chars()
+        .filter(|c| !c.is_whitespace())
+        .flat_map(char::to_uppercase)
+        .collect()
+}
 
 /// What the line pass finds, per variant, in the three areas a selection print is recognised by (pt-br-select-screen, Q1, Q4, Q5):
 /// the "Create New" area, the card column's ONLINE / OFFLINE tab, and the popup area's title. Each line prints its box and
-/// whether the English and the Brazilian words match it; its text prints only when it matches (a fixed word of the UI), else its
-/// shape, so a character name never prints.
+/// whether the English and the Brazilian words match it (counts only). A line's text prints only when it EQUALS a fixed word of the
+/// UI exactly (compared without case or spaces, never by prefix or edit distance: a character named `OnlineBob` matches the tab
+/// by prefix and must not print); every other line prints its shape. The block prints for every Brazilian print whatever
+/// `--show-reads`, so it is safe by construction: nothing read from the print leaves it except an exact fixed word.
 pub fn select_marker_diagnostics(reader: &dyn TextReader, image: &Rgba) -> Vec<String> {
     let english = LanguagePack::english();
     let shipped = crate::language_pack::shipped();
@@ -1129,16 +1145,38 @@ pub fn select_marker_diagnostics(reader: &dyn TextReader, image: &Rgba) -> Vec<S
                 pack.is_word(text, d2rmm_agent_domain::language::CREATE_NEW)
                     || pack.is_squashed_word(text, d2rmm_agent_domain::language::CREATE_NEW)
             },
+            |pack| {
+                pack.word(d2rmm_agent_domain::language::CREATE_NEW)
+                    .map(str::to_string)
+                    .into_iter()
+                    .collect()
+            },
         ),
-        ("card column tab", ScreenRegion::CardColumn, |pack, text| {
-            anchors::is_tab_line(pack, text)
-        }),
-        ("popup area title", ScreenRegion::PopupArea, |pack, text| {
-            anchors::is_popup_title(pack, text)
-        }),
+        (
+            "card column tab",
+            ScreenRegion::CardColumn,
+            |pack, text| anchors::is_tab_line(pack, text),
+            |pack| {
+                let word = |key| pack.word(key).unwrap_or_default().to_string();
+                let online = word(d2rmm_agent_domain::language::TAB_ONLINE);
+                let offline = word(d2rmm_agent_domain::language::TAB_OFFLINE);
+                vec![format!("{online} {offline}"), online, offline]
+            },
+        ),
+        (
+            "popup area title",
+            ScreenRegion::PopupArea,
+            |pack, text| anchors::is_popup_title(pack, text),
+            |pack| {
+                pack.word(d2rmm_agent_domain::language::SELECT_DIFFICULTY)
+                    .map(str::to_string)
+                    .into_iter()
+                    .collect()
+            },
+        ),
     ];
     let mut out = Vec::new();
-    for (label, region, matches) in areas {
+    for (label, region, matches, fixed) in areas {
         let Some(area) = screen_region(region, image.width, image.height) else {
             out.push(format!("  {label}: no region at this size"));
             continue;
@@ -1157,7 +1195,11 @@ pub fn select_marker_diagnostics(reader: &dyn TextReader, image: &Rgba) -> Vec<S
                 found(brazilian)
             ));
             for line in lines {
-                let known = matches(&english, &line.text) || matches(brazilian, &line.text);
+                let text = compact_upper(&line.text);
+                let known = [&english, brazilian]
+                    .into_iter()
+                    .flat_map(fixed)
+                    .any(|word| !word.is_empty() && compact_upper(&word) == text);
                 let shown = if known {
                     line.text.clone()
                 } else {
@@ -1171,6 +1213,19 @@ pub fn select_marker_diagnostics(reader: &dyn TextReader, image: &Rgba) -> Vec<S
         }
     }
     out
+}
+
+/// The reader a print's verdict is read with: the shipped one (English words first, the Brazilian ones as fallback) for a print
+/// whose expectation is Portuguese, the plain English one for every other print, so the English gate is structurally what it was.
+fn screens_for_print<'a>(
+    name: &str,
+    english: &'a ScreenReader,
+    shipped: &'a ScreenReader,
+) -> &'a ScreenReader {
+    match select_expectation(name) {
+        Some(expected) if expected.language == PrintLanguage::Portuguese => shipped,
+        _ => english,
+    }
 }
 
 /// Reads the five screenshots in `dir` (and every `maintainer-party-<gamename>.png`) with `reader` (the production reader: it alone decides PASS or FAIL) and prints, per
@@ -1188,9 +1243,11 @@ pub fn check_folder(
         println!("FAIL {}: is not a folder", dir.display());
         return Err(vec![dir.display().to_string()]);
     }
-    // The pack the agent runs with (English, with the Brazilian words as its fallback): an English print is read by the English
-    // words first, as before, and a pt-BR print by the fallback, as on a pt-BR client (pt-br-select-screen PBS-05).
-    let screens = ScreenReader::new(
+    // An English print is read by the plain English reader exactly as before: a print English cannot read is a regression the gate
+    // must report, not one the Brazilian words may rescue. Only a Brazilian print is read with the pack the agent runs with
+    // (English, with the Brazilian words as its fallback), as on a pt-BR client (pt-br-select-screen PBS-05).
+    let english_screens = ScreenReader::new(Arc::clone(&reader), Arc::new(LanguagePack::english()));
+    let shipped_screens = ScreenReader::new(
         Arc::clone(&reader),
         Arc::new(crate::language_pack::shipped()),
     );
@@ -1216,7 +1273,7 @@ pub fn check_folder(
                     {
                         portuguese
                     }
-                    _ => &screens,
+                    _ => &english_screens,
                 };
                 println!("{}", anchor_line(name, &*reader, counts, &image));
                 if select_expectation(name)
@@ -1250,7 +1307,8 @@ pub fn check_folder(
                         println!("{line}");
                     }
                 }
-                verdict(name, &*reader, &screens, &image, show)
+                let verdict_screens = screens_for_print(name, &english_screens, &shipped_screens);
+                verdict(name, &*reader, verdict_screens, &image, show)
             })
         } else {
             Err(format!("is missing from {}", dir.display()))
@@ -2272,5 +2330,81 @@ mod tests {
             text.contains(": aaaaaaa"),
             "a name prints as its shape: {text}"
         );
+    }
+
+    #[test]
+    fn an_english_print_is_read_by_english_alone_even_when_the_brazilian_words_would_recognise_it()
+    {
+        use d2rmm_agent_core::screen_reader::ScreenReader;
+        use d2rmm_agent_domain::language::LanguagePack;
+
+        let reader: Arc<dyn TextReader + Send + Sync> = Arc::new(LinesReader(pt_select_lines()));
+        let english = ScreenReader::new(Arc::clone(&reader), Arc::new(LanguagePack::english()));
+        let shipped = ScreenReader::new(
+            Arc::clone(&reader),
+            Arc::new(crate::language_pack::shipped()),
+        );
+        // The frame is Brazilian text: the shipped reader would read it as the selection screen.
+        for name in [
+            "maintainer-select-screen.png",
+            "maintainer-select-difficulty.png",
+            "maintainer-party-revealed.png",
+        ] {
+            assert!(
+                std::ptr::eq(super::screens_for_print(name, &english, &shipped), &english),
+                "{name}"
+            );
+        }
+        for name in [
+            "maintainer-select-pt-screen.png",
+            "maintainer-select-pt-difficulty.png",
+        ] {
+            assert!(
+                std::ptr::eq(super::screens_for_print(name, &english, &shipped), &shipped),
+                "{name}"
+            );
+        }
+        // The English expectation on that frame is still reported as a failure, as before.
+        let chosen = super::screens_for_print("maintainer-select-screen.png", &english, &shipped);
+        let error = super::verdict(
+            "maintainer-select-screen.png",
+            &*reader,
+            chosen,
+            &pt_frame(),
+            false,
+        )
+        .unwrap_err();
+        assert!(error.contains("the screen is Unknown"), "{error}");
+        // The shipped reader alone would have recognised it: the guard is the choice of reader, not the frame.
+        use d2rmm_agent_core::ports::FrameReader;
+        assert_eq!(shipped.read(&pt_frame()).screen, Screen::CharacterSelect);
+    }
+
+    #[test]
+    fn a_line_prints_in_the_marker_diagnostics_only_when_it_is_exactly_a_fixed_word() {
+        for private in [
+            "OnlineBob",
+            "Offliner",
+            "ONLINE1",
+            "OnlineOffline2",
+            "Criar novo2",
+            "Selecionar dificuldade 9",
+            "Onlinena",
+            "Offline Bob",
+        ] {
+            let mut lines = pt_select_lines();
+            lines.push(line(private, 300));
+            lines.push(line(private, 940));
+            lines.push(line(private, 500));
+            let text =
+                super::select_marker_diagnostics(&LinesReader(lines), &pt_frame()).join("\n");
+            assert!(!text.contains(private), "{private} printed: {text}");
+        }
+        // The genuine words still print.
+        let genuine =
+            super::select_marker_diagnostics(&LinesReader(pt_select_lines()), &pt_frame())
+                .join("\n");
+        assert!(genuine.contains(": ONLINE OFFLINE"), "{genuine}");
+        assert!(genuine.contains(": Criar novo"), "{genuine}");
     }
 }

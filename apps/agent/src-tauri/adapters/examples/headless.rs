@@ -1038,6 +1038,16 @@ async fn main() -> std::process::ExitCode {
     }
 }
 
+/// The pack the product reads with: English, with the Brazilian file as its fallback (`language_pack::shipped` of the app crate,
+/// which an example of this crate cannot call), so a pt-BR fixture reads as it does on a pt-BR client (pt-br-select-screen).
+fn shipped_words() -> LanguagePack {
+    const PORTUGUESE: &str = include_str!("../../resources/lang/pt-BR.json");
+    match d2rmm_agent_adapters::language::parse_pack(PORTUGUESE) {
+        Ok(portuguese) => LanguagePack::english().with_fallback(portuguese),
+        Err(_) => LanguagePack::english(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use crate::Behaviour;
@@ -1405,15 +1415,5 @@ mod tests {
                 "event": "config", "version": 5, "outcome": "applied", "probeEvery": 30, "phrases": "configured",
             })
         );
-    }
-}
-
-/// The pack the product reads with: English, with the Brazilian file as its fallback (`language_pack::shipped` of the app crate,
-/// which an example of this crate cannot call), so a pt-BR fixture reads as it does on a pt-BR client (pt-br-select-screen).
-fn shipped_words() -> LanguagePack {
-    const PORTUGUESE: &str = include_str!("../../resources/lang/pt-BR.json");
-    match d2rmm_agent_adapters::language::parse_pack(PORTUGUESE) {
-        Ok(portuguese) => LanguagePack::english().with_fallback(portuguese),
-        Err(_) => LanguagePack::english(),
     }
 }

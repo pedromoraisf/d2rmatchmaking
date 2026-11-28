@@ -47,8 +47,8 @@ those words (spec § Measured cause).
 - [x] T4 — `ocr-check` learns a pt-BR selection print (PBS-05, PBS-07; wiring only, in `src/ocr_check.rs`): a
       `select_expectation(file)` that knows `maintainer-select-pt-screen.png` and `maintainer-select-pt-difficulty.png` (the
       language is the `pt` of the name, as in `automap_expectation`), `folder_screenshots` lists them when present (the five
-      English files stay required, the two pt files optional), `check_folder` reads every selection print with
-      `language_pack::shipped()` instead of `LanguagePack::english()` (the English prints must PASS unchanged), `verdict`
+      English files stay required, the two pt files optional), `check_folder` reads a Portuguese print with
+      `language_pack::shipped()` and every other print with the plain English reader, exactly as before (the English prints must PASS unchanged; a test pins that an English-expectation print English cannot read still fails), `verdict`
       returns the PASS or FAIL of the pt-BR files against a table `PT_CARDS` holding the cards of the drawn fixtures until
       T9 replaces it, `anchor_line` prints the same counts, and a diagnostic line prints, for the list button, the popup title
       and the tab strip, the shape of the read and, only when the read equals the fixed word of the file, the word (Q1, Q4, Q5
@@ -88,7 +88,7 @@ the maintainer has confirmed the cards each shows (spec, Decision 3).
       maintainer's input)
 - [ ] T9 — **Waiting**: T8. Run `ocr-real` once on the branch with T4's diagnostics, record the answers to Q1…Q5 in the
       spec's "Measured cause" (what the engine returns for each label, which box held it, which words differ from the file),
-      replace `PT_CARDS` with the confirmed cards, and state the **before counts**: `ocr-real` result per print and the
+      replace `PT_CARDS` (which holds the drawn fixtures' cards until the maintainer confirms what the real prints show) with the confirmed cards, and state the **before counts**: `ocr-real` result per print and the
       `ocr-variations` correct, refused and wrong counts of the last green run on `phase/F3`. No reading code changes in this
       task. — gate: the CI job `ocr-real` on the branch, read with `gh run list` / `gh run view <id> --log` (REST); locally
       `cargo nextest run -p d2rmm-agent --lib ocr_check`

@@ -151,10 +151,13 @@ glyph coverage and the geometry, never that the real client says those words.
    `maintainer-<screen>-<language>-<rest>` shape already used by automap and chat prints (`en`, `pt`). The two files are
    optional for `ocr-check` (a folder with only the five English files still passes); present, they are required to PASS.
    **[see]** The maintainer names the prints in the zip; if the names differ, only the table in `ocr_check.rs` moves.
-2. **Which pack the tools read with**: `ocr-check` reads every selection print with `language_pack::shipped()`, the pack
-   the agent runs with, so the fallback mechanism is proved too. `ocr-variations` reads a pt-BR print with the same pack
-   but starts with the pt-BR pack first (the steady state of a pt-BR client, `prefers_fallback`), so a pt-BR print costs
-   one OCR pass per variation like an English one, not two (see Cost).
+2. **Which pack the tools read with**: the English gate stays structurally what it was. `ocr-check` reads every English
+   print with the plain English reader, as before (a print English cannot read is a regression the gate must report, never
+   one the pt-BR words may rescue), and reads a Portuguese print (by file name) with `language_pack::shipped()`, the pack the
+   agent ships, so the fallback mechanism is proved too. `ocr-variations` reads a pt-BR print with the pt-BR pack first and
+   English as its fallback (the steady state of a pt-BR client, `prefers_fallback`), so a pt-BR print costs one OCR pass per
+   variation like an English one, not two (see Cost); English prints keep the English reader. A test pins the choice of reader.
+   The marker diagnostics of a pt-BR print print a line's text only when it equals a fixed UI word exactly, else its shape.
 3. **Expected cards of the pt-BR prints**: unknown until the prints arrive. Part 1 wires the expectation as a table
    `(file → cards)` in `ocr_check.rs` holding the cards of the drawn fixtures; T9 replaces it with the cards the maintainer
    confirms. **[see]** Open question for the maintainer: names, classes, levels and titles on the two pt-BR prints (names
