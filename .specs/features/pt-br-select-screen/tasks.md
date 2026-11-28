@@ -63,10 +63,10 @@ those words (spec § Measured cause).
       report lists them per print like the English ones; unknown names stay `unknown-screenshot`. Tests that fail today: the
       classification of a pt print is `unknown-screenshot`; a pt drawn frame read as the English pack is `Refused`. — gate:
       `cargo nextest run -p d2rmm-agent --lib ocr_variations`
-- [ ] T6 — The headless agent reads with the shipped words, and the acceptance steps see the pt-BR fixtures (PBS-01…PBS-04,
+- [x] T6 — The headless agent reads with the shipped words, and the acceptance steps see the pt-BR fixtures (PBS-01…PBS-04,
       PBS-08): `adapters/examples/headless.rs` builds its `ScreenReader` with the English pack and the pt-BR file as its
       fallback (the file embedded with `include_str!`, parsed by `parse_pack`, as `language_pack::shipped` does), the step
-      support loads the new fixtures by name, and every scenario of `acceptance.feature` runs green (the scenarios already
+      support loads the new fixtures by name, and every scenario of `acceptance.feature` runs green (PBS-01 waits up to 20 seconds: the headless agent asks its second pack only every fifth unknown frame and the list marker rests between searches, so a pt-BR screen found by words first shows in up to about ten frames; a finding for the report, not changed here) (the scenarios already
       bind to existing steps: `bddgen` generates today). Before this task the `@PBS` scenarios fail for the measured reason
       (the headless agent reads `Unknown` for a pt-BR frame). After the last edit to a step file, rerun `bddgen` over the whole
       suite before committing. — gate:

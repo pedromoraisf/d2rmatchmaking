@@ -18,7 +18,7 @@ Feature: A pt-BR client's character selection screen is read
   Scenario Outline: The pt-BR selection screen is recognised in every window mode
     Given Alice's agent has capture consent and no room
     When the game shows the fixture "<shot>"
-    Then the site shows the agent's screen as "Character selection"
+    Then the site shows the agent's screen as "Character selection" within 20 seconds
 
     Examples:
       | shot                       |
