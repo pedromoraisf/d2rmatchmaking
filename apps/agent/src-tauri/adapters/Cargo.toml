@@ -47,6 +47,10 @@ path = "extra-tests/gateway.rs"
 name = "stream_limits"
 path = "extra-tests/stream_limits.rs"
 
+[[test]]
+name = "trace_id_width"
+path = "extra-tests/trace_id_width.rs"
+
 # The headless agent of the end-to-end run (OBS-24, AD-096). Built only with `fixture-read`; `cargo build --release` builds
 # no example, and release-agent.yml never enables the feature.
 [[example]]
