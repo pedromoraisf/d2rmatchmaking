@@ -202,15 +202,6 @@ importers:
       '@d2rmm/telemetry':
         specifier: workspace:*
         version: link:../../packages/telemetry
-      '@fontsource/alegreya-sans':
-        specifier: ^5.3.0
-        version: 5.3.0
-      '@fontsource/cinzel':
-        specifier: ^5.3.0
-        version: 5.3.0
-      '@fontsource/ibm-plex-mono':
-        specifier: ^5.3.0
-        version: 5.3.0
       i18next:
         specifier: ^26.5.12
         version: 26.5.12(typescript@5.9.3)
@@ -1125,9 +1116,6 @@ packages:
 
   '@fontsource/cinzel@5.3.0':
     resolution: {integrity: sha512-KEOYTsrRppW0uRIPWBDPrQgunCS6f8u4nzZxYRBfo9SCknKojLYjK7B0ZoVmJhyVLefz271ZQRF9EOpHZlfhRw==}
-
-  '@fontsource/ibm-plex-mono@5.3.0':
-    resolution: {integrity: sha512-eTgnZjZEGk1QtD3ZstF+Vclo2HLAni8YMy34/DxllwZvyz1lR/1RF/xTiAquOBO7MvqBx8D2Ig2WCPMVfdZu7Q==}
 
   '@fontsource/saira-condensed@5.3.0':
     resolution: {integrity: sha512-e5ZTpIy/pE8CbB23mpm1b+dCmeapNheSrtQDXtbfDbGpm1r2oIfs5TzTpY2nzETEwei3DEFL9smm0rmFURzJtw==}
@@ -5736,8 +5724,6 @@ snapshots:
   '@fontsource/alegreya-sans@5.3.0': {}
 
   '@fontsource/cinzel@5.3.0': {}
-
-  '@fontsource/ibm-plex-mono@5.3.0': {}
 
   '@fontsource/saira-condensed@5.3.0': {}
 

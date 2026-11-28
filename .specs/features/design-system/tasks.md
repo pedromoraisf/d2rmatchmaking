@@ -69,7 +69,7 @@ Rules:
 - [x] T15 — Move `apps/web/src/app/Layout.tsx` onto `PageShell` and `Header`, new locale keys in English and pt-BR,
       `main.tsx` imports `tokens.css`, the shell rules leave `theme.css`, the legacy list shrinks accordingly; site tests stay
       green (DSY-16, DSY-08). Gate: `pnpm --filter @d2rmm/web exec vitest run && node scripts/design/check-tokens.mjs && pnpm --filter @d2rmm/web typecheck`
-- [ ] T16 — Drop the `@fontsource/*` runtime dependencies of `apps/web` now that `tokens.css` declares the fonts; the font
+- [x] T16 — Drop the `@fontsource/*` runtime dependencies of `apps/web` now that `tokens.css` declares the fonts; the font
       and external-host tests stay green (DSY-02). Gate: `pnpm --filter @d2rmm/web exec vitest run src/app && pnpm --filter @d2rmm/web build`
 - [ ] T17 — Make the package consumable by the agent: workspace dependency in `apps/agent`, a jsdom test rendering a package
       `Button`, `vite build` resolving it, no import in the agent's `main.tsx`; test that importing the package touches
