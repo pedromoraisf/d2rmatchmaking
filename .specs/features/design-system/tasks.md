@@ -61,7 +61,7 @@ Rules:
 - [x] T12 — Switch (`role="switch"`) and Select (native `select`, invalid state) with tests, manifests and stories (DSY-05, DSY-06, DSY-07, DSY-11). Gate: `pnpm --filter @d2rmm/design-system test && node scripts/design/check-stories.mjs`
 - [x] T13 — Dialog on the native `dialog` element: labelled, focus in, Tab kept inside, Escape closes, focus returns; tests
       and stories with `play` functions (DSY-05, DSY-07, DSY-11). Gate: `pnpm --filter @d2rmm/design-system test && node scripts/design/check-stories.mjs`
-- [ ] T14 — `PageShell` and `Header` (skip link, brand, Open rooms, agent status slot, profile chip slot, `main`, no Ranking)
+- [x] T14 — `PageShell` and `Header` (skip link, brand, Open rooms, agent status slot, profile chip slot, `main`, no Ranking)
       with the 390 px layout, tests, manifest and stories in English and pt-BR (DSY-08, DSY-09, DSY-11). Gate: `pnpm --filter @d2rmm/design-system test && node scripts/design/check-stories.mjs && pnpm --filter @d2rmm/design-system storybook:build && pnpm lint && pnpm typecheck`
 
 ## Batch 3 — shell migration, agent consumption and acceptance steps (PR 1)

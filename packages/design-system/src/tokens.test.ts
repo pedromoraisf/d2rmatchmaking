@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BREAKPOINTS } from './breakpoints.ts';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
 import { resolveToken, rootTokens, tokensCss } from './test-support/tokens.ts';
 
 const tokens = rootTokens();
@@ -66,6 +68,22 @@ describe('tokens.css (DSY-01)', () => {
   it('resolves every role token to a palette value', () => {
     for (const name of names.filter((n) => tokens.get(n)?.startsWith('var('))) {
       expect(resolveToken(name)).toMatch(/^#[0-9a-f]{6}$/);
+    }
+  });
+
+  it("uses only the two breakpoints in the components' media queries (DSY-09)", () => {
+    const modules = (dir: string): string[] =>
+      readdirSync(dir).flatMap((name) => {
+        const path = join(dir, name);
+        if (statSync(path).isDirectory()) return modules(path);
+        return name.endsWith('.module.css') ? [path] : [];
+      });
+    const allowed = [BREAKPOINTS.phone, BREAKPOINTS.tablet];
+    for (const file of modules(import.meta.dirname)) {
+      const widths = [
+        ...readFileSync(file, 'utf8').matchAll(/@media[^{]*\((?:min|max)-width:\s*([^)]+)\)/g),
+      ].map((m) => (m[1] ?? '').trim());
+      for (const width of widths) expect(allowed, `${file} uses ${width}`).toContain(width);
     }
   });
 });

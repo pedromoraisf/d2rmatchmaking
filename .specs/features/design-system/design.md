@@ -129,3 +129,17 @@ sample passed as props; the shell's labels live in the apps' translation files (
 - `@storybook/addon-vitest` needs a browser; the cloud sandbox uses the pre-installed Chromium via the symlink in
   `cloud-sessions.md`. The stories job in CI is the authority.
 - New dev dependencies change `pnpm-lock.yaml`; Dependabot and `pnpm install --frozen-lockfile` stay green.
+
+## As built (Batch 2)
+
+- `react` and `react-dom` are `dependencies` of the package, not peers: dependency-cruiser's `no-dev-deps-in-runtime`
+  rejects a runtime import of a package that is also a devDependency, and pnpm resolves one copy for the workspace.
+- Exports: Button, Chip, Tag, StatusDot, Panel, Progress, PartyPips, TableBox, TableRow, TableCell, Switch, Select,
+  Dialog, Header, PageShell, ProfileChip (the profile chip is its own component so the header has a documented chip).
+  Progress is a `role="progressbar"` div; Button has no `href` form (links in the header are the Header's own anchors).
+- `packages/design-system/eslint.config.mjs` adds the i18n literal-string rule locally; the pinned shared preset is
+  untouched. The dependency-cruiser leaf rule exempts `*.config.*` and `.storybook` files, and `storybook-static` is an
+  excluded generated folder, like `dist`.
+- Stories mark a state that does not apply with `// not-applicable: <State> — <reason>`; `scripts/design/check-stories.mjs`
+  requires either the story or that line. A story that needs a real hover marks its target `data-story-hover`; the
+  visual job hovers it before the screenshot.

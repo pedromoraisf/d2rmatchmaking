@@ -13,3 +13,6 @@ export { TableRow, type TableRowProps } from './table/TableRow.tsx';
 export { Select, type SelectProps } from './select/Select.tsx';
 export { Switch, type SwitchProps } from './switch/Switch.tsx';
 export { Dialog, type DialogProps } from './dialog/Dialog.tsx';
+export { Header, type HeaderNavItem, type HeaderProps } from './shell/Header.tsx';
+export { PageShell, type PageShellProps } from './shell/PageShell.tsx';
+export { ProfileChip, type ProfileChipProps } from './shell/ProfileChip.tsx';
