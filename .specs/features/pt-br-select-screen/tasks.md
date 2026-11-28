@@ -24,7 +24,7 @@ Fixtures are drawn with the words `resources/lang/pt-BR.json` holds today (Matri
 Assassina, "Nv.", "Criar novo", the popup words): they prove wiring, glyphs and geometry, never that the real client says
 those words (spec § Measured cause).
 
-- [ ] T1 — Glyph coverage test (PBS-06): every character of every word of the shipped pt-BR pack, and the full pt-BR accent
+- [x] T1 — Glyph coverage test (PBS-06): every character of every word of the shipped pt-BR pack, and the full pt-BR accent
       set (`ãâáàäéêèíìóôõòúùüçñ` and their capitals, `ºª°`), has an outline in the fixture font
       `apps/agent/fixtures/fonts/SourceSans3-VF.ttf`; a character without one fails the test with its code point. If the
       font lacks a glyph, the task stops and reports (changing the font is a harness decision). — gate:
