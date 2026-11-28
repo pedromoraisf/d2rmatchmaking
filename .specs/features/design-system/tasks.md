@@ -118,8 +118,10 @@ Rules:
       `var(--color-x, fallback)`, and every `decorative` entry carries a non-empty reason (reviewer note D, DSY-04). Gate: `pnpm --filter @d2rmm/design-system test`
 - [x] T31 — Note in `design.md` "As built" that `--mono` resolves to Saira Condensed (not monospaced) on the legacy screens until
       their features restyle them; the site-shell spec is not edited (reviewer note E). Gate: `pnpm exec prettier --check .specs/features/design-system/design.md`
-- [ ] T32 — Allow `packages/design-system/visual/__screenshots__/` in `scripts/check-images.mjs` (that directory only, the capture-name
-      rule kept), with fixture tests; the maintainer's answer, 2026-11-28: "Aceito o recomendado" (rule 4). Gate: `node --test "scripts/test/check-images.test.mjs" && node scripts/check-images.mjs`
+- [x] T32 — Allow `packages/design-system/visual/__screenshots__/` in `scripts/check-images.mjs`: done on `phase/F3` by the
+      orchestrator, 734fef11 (maintainer 2026-11-28: "Aceito o recomendado"; a sensor change is not the worker's). Here: a harness
+      test that no story id produces a baseline name `CAPTURE_NAME` refuses (rename the story, never the rule). Gate:
+      `node --test "scripts/test/design-system-baseline-names.test.mjs" && node scripts/check-images.mjs`
 
 ## Batch 5 — guide and final gate (PR 2)
 
