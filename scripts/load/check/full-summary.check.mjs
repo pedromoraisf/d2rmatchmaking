@@ -22,6 +22,8 @@ const MIN_PLAYERS = 100;
 const MAX_P95_MS = 2000;
 const MAX_ERROR_RATIO = 0.01;
 const MAX_TELEMETRY_SHARE = 0.1;
+/** What a watched room list may cost a player-hour with ten rooms changing six times an hour each (room-list RLS-18). */
+const MAX_LIST_BYTES_PER_PLAYER_HOUR = 15_000;
 const TOP_LEVEL = ['maxConcurrentPlayers', 'maxConcurrentRooms', 'bytesPerPlayerHour', 'p95StateLatencyMs'];
 const TELEMETRY_FIELDS = [
   'telemetryBytesPerPlayerHour',
@@ -130,6 +132,22 @@ test('the top-level numbers are named, and the rooms and bytes are measured', ()
   for (const name of TELEMETRY_FIELDS) {
     assert.equal(typeof summary[name], 'number', `${name} is a number`);
   }
+});
+
+test('the room list is watched and costs at most 15,000 bytes a player-hour (room-list RLS-18)', () => {
+  const perHour = summary.bytesByEventPerPlayerHour;
+  assert.ok(perHour !== null && perHour !== undefined, 'the summary says the bytes of each event type');
+  const snapshot = perHour.site['rooms.snapshot'];
+  const changed = perHour.site['rooms.changed'];
+  assert.ok(
+    snapshot > 0,
+    `every site stream opened with the list (rooms.snapshot ${snapshot} B a player-hour)`,
+  );
+  assert.ok(changed >= 0, 'the changes of the list are counted');
+  assert.ok(
+    snapshot + changed <= MAX_LIST_BYTES_PER_PLAYER_HOUR,
+    `the list costs ${snapshot + changed} bytes a player-hour, at most ${MAX_LIST_BYTES_PER_PLAYER_HOUR}`,
+  );
 });
 
 test('there is one row per executed step, in the profile order, and each row has its fields', () => {

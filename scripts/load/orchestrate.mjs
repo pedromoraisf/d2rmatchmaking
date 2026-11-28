@@ -14,6 +14,7 @@ import { join } from 'node:path';
 import { cleanupPlan, sweepPlan } from './lib/cleanup-plan.mjs';
 import { captureDirProblem } from './lib/capture-dir.mjs';
 import { containerOk, peakOf } from './lib/container-health.mjs';
+import { CHURN_EVERY_MS, churnSql, seedSql } from './lib/listed-rooms.mjs';
 import {
   apiArgs,
   apiEnvironment,
@@ -76,6 +77,8 @@ export const ROOMS_QUERY = "select count(*) from lobby.rooms where stage in ('cr
 const LABEL_KEY = 'd2rmm-load';
 const SAMPLE_INTERVAL_MS = 5000;
 const ROOM_SAMPLE_INTERVAL_MS = 1000;
+/** How often the list's driver looks at the clock: short, so a step that ends is not held back by it. */
+const LIST_TICK_MS = 1000;
 const READY_TRIES = 90;
 const READY_INTERVAL_MS = 1000;
 const ALPHANUMERIC = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
@@ -736,6 +739,49 @@ async function sampleRooms(ctx, peak, isSampling) {
   }
 }
 
+/** Runs SQL text in the run's Postgres. The rooms of the list are rows of the load database (lib/listed-rooms.mjs). */
+async function runSql(ctx, text) {
+  const result = await ctx.docker.exec(ctx.names.postgres, [
+    'psql',
+    '-U',
+    'postgres',
+    '-d',
+    DATABASE_NAME,
+    '-v',
+    'ON_ERROR_STOP=1',
+    '-c',
+    text,
+  ]);
+  if (result.code !== 0) throw new ToolError('changing the listed rooms failed');
+}
+
+/**
+ * Keeps the room list the players watch alive (room-list RLS-18): the rooms are made before the step's streams open, and one
+ * of them changes every minute while the step runs, as a list with ten rooms and six changes an hour each does. A failed change is
+ * skipped, never fatal: the step still has the others, and the bytes it measures say how many reached the players.
+ */
+async function driveListedRooms(ctx, isRunning) {
+  try {
+    await runSql(ctx, seedSql());
+  } catch {
+    return;
+  }
+  let tick = 0;
+  let waited = 0;
+  while (isRunning()) {
+    await ctx.clock.sleep(LIST_TICK_MS);
+    waited += LIST_TICK_MS;
+    if (!isRunning() || waited < CHURN_EVERY_MS) continue;
+    waited = 0;
+    try {
+      await runSql(ctx, churnSql(tick));
+      tick += 1;
+    } catch {
+      // A missed change: the next one is made at its time.
+    }
+  }
+}
+
 async function readStepFile(ctx) {
   let parsed;
   try {
@@ -829,6 +875,7 @@ async function runStepBody(ctx, step, provisioned, timings) {
   const sampler = Promise.all([
     sampleStats(ctx, names.api, samples, () => sampling),
     sampleRooms(ctx, peak, () => sampling),
+    driveListedRooms(ctx, () => sampling),
   ]);
   pushContainer(ctx, names.k6);
   let k6;

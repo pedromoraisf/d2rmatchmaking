@@ -1,0 +1,90 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  CHURN_EVERY_MS,
+  LISTED_ROOMS,
+  churnSql,
+  gameNameOf,
+  memberIdOf,
+  roomIdOf,
+  seedSql,
+} from '../../load/lib/listed-rooms.mjs';
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+test('the run keeps ten rooms listed and changes one a minute, six changes an hour each (RLS-18)', () => {
+  assert.equal(LISTED_ROOMS, 10);
+  assert.equal(CHURN_EVERY_MS, 60_000);
+  assert.equal((3_600_000 / CHURN_EVERY_MS / LISTED_ROOMS) | 0, 6);
+});
+
+test('the ids are uuids, distinct per room and per member, and the same on every call', () => {
+  assert.match(roomIdOf(1), UUID);
+  assert.match(memberIdOf(10, 8), UUID);
+  assert.notEqual(roomIdOf(1), roomIdOf(2));
+  assert.notEqual(memberIdOf(1, 2), memberIdOf(2, 1));
+  assert.equal(roomIdOf(3), roomIdOf(3));
+  assert.match(gameNameOf(3), /^mmbaalh-\d+$/);
+  assert.ok(Number(gameNameOf(1).split('-')[1]) >= 9_000_000, 'outside the sequence the API hands out');
+});
+
+test('the seed makes every room with its run, eight members of whom three are in, and one announcement', () => {
+  const text = seedSql(2);
+  assert.equal(text.match(/insert into lobby\.rooms/g).length, 2);
+  assert.equal(text.match(/insert into lobby\.runs/g).length, 2);
+  assert.equal(text.match(/insert into lobby\.members/g).length, 16);
+  assert.equal(text.match(/insert into platform\.outbox/g).length, 2);
+  assert.equal(text.match(/null\) on conflict/g).length, 6, 'three members of each room are in');
+  assert.equal(
+    text.match(/now\(\)\) on conflict/g).length,
+    10 + 2,
+    'five of each room are out, and the runs',
+  );
+});
+
+test('the seed is safe to run again', () => {
+  const statements = seedSql(3)
+    .split('\n')
+    .filter((line) => line.startsWith('insert into lobby'));
+  assert.ok(statements.every((line) => line.endsWith('on conflict do nothing;')));
+});
+
+test('a room is listed with the facts the list reads, and a free slot', () => {
+  const text = seedSql(1);
+  assert.match(text, /'leveling', 'baal', 'hell'/);
+  assert.match(text, /'americas', 'sc-ladder', 'lod', 8\)/);
+  assert.match(text, /'formed', 1/);
+  assert.doesNotMatch(
+    text,
+    /'created'|'active'/,
+    'the step counts rooms in created or active; these are not those',
+  );
+});
+
+test('the change walks the rooms round robin, a fourth member arriving and then leaving', () => {
+  const touched = Array.from({ length: 20 }, (_, tick) => churnSql(tick).match(/room_id = '([^']+)'/)[1]);
+  assert.deepEqual(
+    touched.slice(0, 10),
+    Array.from({ length: 10 }, (_, n) => roomIdOf(n + 1)),
+  );
+  assert.deepEqual(touched.slice(10), touched.slice(0, 10));
+  assert.match(churnSql(0), /set left_at = null/);
+  assert.match(churnSql(10), /set left_at = now\(\)/);
+  assert.match(churnSql(20), /set left_at = null/);
+});
+
+test('every change is announced with the members the room has after it', () => {
+  const arriving = churnSql(0);
+  const leaving = churnSql(10);
+  const members = (text) => {
+    const payload = text.match(/values \('RoomStageChanged', '(.+)'::jsonb/)[1];
+    return JSON.parse(payload).members.length;
+  };
+  assert.equal(members(arriving), 4);
+  assert.equal(members(leaving), 3);
+});
+
+test('no statement carries a secret, a token or a name', () => {
+  const text = `${seedSql()}\n${churnSql(0)}`;
+  assert.doesNotMatch(text, /password|token|secret|cookie|bearer|battletag/iu);
+});

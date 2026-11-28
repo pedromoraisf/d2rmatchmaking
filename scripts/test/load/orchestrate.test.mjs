@@ -757,6 +757,46 @@ test(
 );
 
 test(
+  'a step makes the listed rooms before k6 starts and changes one every minute while it runs (RLS-18)',
+  { timeout: SLOW_TEST_MS },
+  async () => {
+    // The fake clock sleeps no time at all, so a long k6 run is a count of the driver's ticks: 130 seconds of ticks is two minutes.
+    const scn = scenario({
+      profile: 'smoke',
+      k6: () => PASSING_K6(),
+    });
+    let ticks = 0;
+    scn.input.clock = {
+      ...scn.input.clock,
+      sleep: () => {
+        ticks += 1;
+        return new Promise((resolve) => setImmediate(resolve));
+      },
+    };
+    const calls = scn.docker.state.calls;
+    await runLoad(scn.input);
+
+    const statements = calls
+      .filter((call) => call[0] === 'exec' && call.includes('psql') && call.includes('-c'))
+      .map((call) => String(call[call.indexOf('-c') + 1]));
+    const seeds = statements.filter((text) => text.includes('insert into lobby.rooms'));
+    const changes = statements.filter((text) => text.includes('update lobby.members'));
+    assert.equal(seeds.length >= 1, true, 'the rooms are made');
+    assert.equal(
+      calls.findIndex((call) => call[0] === 'exec' && String(call).includes('insert into lobby.rooms')) <
+        calls.findIndex((call) => call.includes('/work/in/journey.mjs')),
+      true,
+      'the rooms exist before the streams open',
+    );
+    assert.equal(changes.length, Math.floor(ticks / 60), 'one change a minute of ticks');
+    assert.ok(
+      statements.every((text) => !/password|token|secret|cookie/iu.test(text)),
+      'no secret in the SQL',
+    );
+  },
+);
+
+test(
   'the bytes of each event type in the step file reach the step of the summary',
   { timeout: SLOW_TEST_MS },
   async () => {
