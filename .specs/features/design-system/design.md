@@ -94,8 +94,10 @@ Stories per component cover default, hover, focus, disabled, loading, empty, lon
 - New workflow `.github/workflows/design-system.yml` (`ci.yml` is frozen): on pull requests and pushes to `phase/**`
   that touch `packages/design-system/**`, `apps/web/**`, `apps/agent/**` or the workflow; jobs `unit`, `stories`,
   `visual`, `build-storybook`. Actions pinned by SHA, `permissions: contents: read`, no secret. The diff is uploaded as an
-  artifact on a visual failure. A `workflow_dispatch` input `update-baselines` regenerates baselines on the runner and
-  uploads them as an artifact for the runner to commit (the runner's job; a workflow never pushes).
+  artifact on a visual failure. The `visual` job runs on `pull_request` and always uploads the screenshots it took (`visual-actual`); with a baseline
+  missing it fails with a message. The first baselines are taken from that artifact of the PR run (`gh run download`) and
+  committed by the runner. A `workflow_dispatch` input `update-baselines` is kept for after the phase, because a dispatch
+  works only once the workflow file is on `main`. A workflow never pushes.
 - **Publishing**: the site's `stage-build` for `site` runs `storybook:build` and copies the output to
   `apps/web/dist/design-system/` before the artifact upload, plus a `_headers` rule `X-Robots-Tag: noindex` for that
   path. The existing deploy publishes `dist` with `wrangler pages deploy`, so preview and staging carry it without a new

@@ -115,9 +115,9 @@ package consumable by it.
 | DSY-02         | Fonts               | unit test on the fonts folder and `@font-face` + `no-external-fonts` + acceptance `@DSY-02` |
 | DSY-03         | Lint rule           | unit tests on the checker with drawn fixtures + `pnpm lint` (not a scenario)                |
 | DSY-04         | Contrast            | contrast unit tests over the manifests (not a scenario)                                     |
-| DSY-05         | Components          | component tests + stories; acceptance `@DSY-05` (the site shows them)                       |
+| DSY-05         | Components          | component tests + the stories of each component, run by the story job (not a scenario)      |
 | DSY-06         | Keyboard            | component tests + story interaction tests; acceptance `@DSY-06`                             |
-| DSY-07         | Dialog and switch   | component tests + story interaction tests; acceptance `@DSY-07`                             |
+| DSY-07         | Dialog and switch   | component tests + story interaction tests (not a scenario)                                  |
 | DSY-08         | Page shell          | component tests; acceptance `@DSY-08`                                                       |
 | DSY-09         | Phone               | story snapshots at 390 px; acceptance `@DSY-09` on the site                                 |
 | DSY-10         | Token pages         | harness check + built Storybook (not a scenario)                                            |
@@ -155,8 +155,9 @@ Marked **[maintainer]** when the review should show them.
    No new Cloudflare project, secret or setting.
 5. **Story tests and visual snapshots run in a new workflow `design-system.yml`**, because `ci.yml` is frozen
    (`delivery.md`, Rules). Making it a required check is a repository setting, the maintainer's **[maintainer]**.
-6. **Visual baselines are generated on Linux Chromium in CI's image** (Playwright's pinned version), updated by a
-   `workflow_dispatch` input, never by hand on another OS.
+6. **Visual baselines are generated on CI's pinned Chromium, never in the cloud container**: the `visual` job on
+   `pull_request` uploads the screenshots as an artifact and the first baselines are committed from it; a
+   `workflow_dispatch` input updates them after the phase merges.
 7. **Component text arrives through props**; the package has no i18next dependency and no locale files, so pt-BR is
    exercised in stories with a pt-BR sample string.
 8. **Breakpoints** are named constants (phone 40 rem, tablet 64 rem), documented in `tokens.css` and mirrored in a

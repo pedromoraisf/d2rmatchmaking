@@ -4,16 +4,23 @@ Spec: `spec.md` · Scenarios: `acceptance.feature` · Design: `design.md` · Bra
 
 Rules:
 
-- One PR for the feature, into `phase/F3`, after Batch 4. The screen features wait for the **components** (Batch 2); the
-  orchestrator may merge a PR after Batch 2 if it carries `acceptance.feature` only together with its steps (Batch 4,
-  T24), because `playwright-bdd` runs with `missingSteps: 'fail-on-gen'` (lessons). Until T24 the scenarios stay on this
-  branch and the spec commit reaches `phase/F3` only inside the PR.
+- **Two PRs from this branch into `phase/F3`.** PR 1 after Batch 3 (tokens, fonts, lint rule, contrast tests, all
+  components with stories, the shell migration, agent consumption and the acceptance steps): the screen features start
+  from it. PR 2 after Batch 5 (story tests, visual snapshots, workflow, publishing, guide). `acceptance.feature` reaches
+  `phase/F3` only in PR 1, together with its steps (T18), because `playwright-bdd` runs with `missingSteps: 'fail-on-gen'`
+  (lessons). The orchestrator opens and merges both PRs.
 - No mutation in a gate (ADR 029). `.quality-baseline.json` is not touched (rule 4). Any change to a sensor
   (dependency-cruiser, the lint config, `check-images`) adds a rule, never relaxes one.
 - No game screenshot, no Blizzard asset, no raster in the package; the canvas is read, never pasted from (its inline
   styles, its three official-art assets).
 - Prefix Node commands with `PATH=/opt/node26/bin:$PATH` in the cloud. Acceptance (Docker, Playwright) runs in CI; the
   package gates run here. The `--filter @d2rmm/design-system` commands match nothing until T1 creates the package.
+- **Visual baselines never come from this container** (its Chromium is revision 1243 symlinked as 1228, not CI's pinned
+  browser) and `workflow_dispatch` works only once the workflow file is on `main`. The flow (T22, T23): the `visual` job
+  runs on `pull_request`, always uploads the screenshots it took as an artifact, and with baselines missing or different
+  fails with a message saying so. The first baselines are taken from that artifact of the PR 2 run
+  (`gh run download <run> -n visual-actual`, REST only) and committed; the worker asks the orchestrator to open the draft PR
+  for that run. The `update-baselines` dispatch input stays for after the phase merges.
 - After a new dependency: `pnpm install` and commit `pnpm-lock.yaml` with the task.
 
 ## Batch 1 — tokens, fonts, lint rule, contrast tests
@@ -57,40 +64,49 @@ Rules:
 - [ ] T14 — `PageShell` and `Header` (skip link, brand, Open rooms, agent status slot, profile chip slot, `main`, no Ranking)
       with the 390 px layout, tests, manifest and stories in English and pt-BR (DSY-08, DSY-09, DSY-11). Gate: `pnpm --filter @d2rmm/design-system test && node scripts/design/check-stories.mjs && pnpm --filter @d2rmm/design-system storybook:build && pnpm lint && pnpm typecheck`
 
-## Batch 3 — story tests, snapshots, CI and publishing
+## Batch 3 — shell migration, agent consumption and acceptance steps (PR 1)
 
-- [ ] T15 — Story tests: `addon-vitest` project with Chromium, axe violations failing, every `play` function run; fix what it finds
-      (DSY-12). Gate: `pnpm --filter @d2rmm/design-system test:stories`
-- [ ] T16 — Visual snapshots: Playwright config over the static build, one screenshot per story at desktop and 390 px,
-      baselines generated in the pinned Chromium and committed; `check-images` stays green (DSY-13). Gate: `pnpm --filter @d2rmm/design-system test:visual && node scripts/check-images.mjs`
-- [ ] T17 — Workflow `.github/workflows/design-system.yml` (jobs `unit`, `stories`, `visual`, `build-storybook`; SHA-pinned
-      actions, read-only permissions, diff upload, an `update-baselines` dispatch input that uploads regenerated baselines
-      as an artifact) with a workflow test next to `ci-workflow.test.mjs` (DSY-12, DSY-13). Gate: `node --test "scripts/test/design-system-workflow.test.mjs" && pnpm format:check`
-- [ ] T18 — Publish: `stage-build` for the site builds the static Storybook into `apps/web/dist/design-system/` with a
-      `noindex` header rule, and `scripts/delivery/site-artifact.mjs` asserts the artifact has `design-system/index.html`
-      and no file outside the allowed kinds; unit test (DSY-15). Gate: `node --test "scripts/test/delivery-scripts.test.mjs" "scripts/test/delivery-workflows.test.mjs" && pnpm --filter @d2rmm/web build`
-- [ ] T19 — The site's staging smoke also requests `/design-system/` and expects 200; `docs/engineering/delivery.md` states the
-      link and that nothing new is configured (DSY-15). Gate: `node --test "scripts/test/delivery-scripts.test.mjs" && pnpm exec prettier --check docs/engineering/delivery.md`
-- [ ] T20 — Make the package consumable by the agent: workspace dependency in `apps/agent`, a jsdom test rendering a package
-      `Button`, `vite build` resolving it, no import in the agent's `main.tsx`; test that importing the package touches
-      neither `window` nor `document` (DSY-17). Gate: `pnpm --filter @d2rmm/agent exec vitest run && pnpm --filter @d2rmm/agent build && pnpm arch`
-- [ ] T21 — Batch 3 gate: all package jobs together as CI runs them, then push. Gate: `pnpm --filter @d2rmm/design-system test && pnpm --filter @d2rmm/design-system test:stories && pnpm test:harness && pnpm format:check`
-
-## Batch 4 — shell migration, acceptance steps and the guide
-
-- [ ] T22 — Move `apps/web/src/app/Layout.tsx` onto `PageShell` and `Header`, new locale keys in English and pt-BR,
+- [ ] T15 — Move `apps/web/src/app/Layout.tsx` onto `PageShell` and `Header`, new locale keys in English and pt-BR,
       `main.tsx` imports `tokens.css`, the shell rules leave `theme.css`, the legacy list shrinks accordingly; site tests stay
       green (DSY-16, DSY-08). Gate: `pnpm --filter @d2rmm/web exec vitest run && node scripts/design/check-tokens.mjs && pnpm --filter @d2rmm/web typecheck`
-- [ ] T23 — Drop the `@fontsource/*` runtime dependencies of `apps/web` now that `tokens.css` declares the fonts; the font
+- [ ] T16 — Drop the `@fontsource/*` runtime dependencies of `apps/web` now that `tokens.css` declares the fonts; the font
       and external-host tests stay green (DSY-02). Gate: `pnpm --filter @d2rmm/web exec vitest run src/app && pnpm --filter @d2rmm/web build`
-- [ ] T24 — Step definitions in `tests/acceptance/steps/design-system.steps.ts` for the scenarios (reduced motion, fonts and
+- [ ] T17 — Make the package consumable by the agent: workspace dependency in `apps/agent`, a jsdom test rendering a package
+      `Button`, `vite build` resolving it, no import in the agent's `main.tsx`; test that importing the package touches
+      neither `window` nor `document` (DSY-17). Gate: `pnpm --filter @d2rmm/agent exec vitest run && pnpm --filter @d2rmm/agent build && pnpm arch`
+- [ ] T18 — Step definitions in `tests/acceptance/steps/design-system.steps.ts` for the scenarios (reduced motion, fonts and
       origins, keyboard order, header in two languages, 390 px, sign-in state); first commit of `acceptance.feature` to
       the PR if it is not already there (DSY-01, DSY-02, DSY-06, DSY-08, DSY-09, DSY-16). Gate: `pnpm exec turbo run test:acceptance -- --grep @DSY-`
-- [ ] T25 — A Playwright viewport check of the site shell at 390 px inside the acceptance steps (header visible, no
+- [ ] T19 — A Playwright viewport check of the site shell at 390 px inside the acceptance steps (header visible, no
       horizontal scroll, the room-table box rule left to `room-list`) and the Storybook 390 px stories reviewed against
       it (DSY-09). Gate: `pnpm exec turbo run test:acceptance -- --grep "@DSY-09"`
-- [ ] T26 — The usage guide `docs/engineering/design-system.md` (tokens, components, stories, tests, baselines, the
+- [ ] T20 — Batch 3 gate: the whole repository as CI runs it before PR 1, then push. Gate: `pnpm check`
+
+## Batch 4 — story tests, snapshots, workflow and publishing (PR 2)
+
+- [ ] T21 — Story tests: `addon-vitest` project with Chromium, axe violations failing, every `play` function run; fix what it finds
+      (DSY-12). Gate: `pnpm --filter @d2rmm/design-system test:stories`
+- [ ] T22 — Visual snapshots: Playwright config over the static build, one screenshot per story at desktop and 390 px; the
+      spec compares to `visual/__screenshots__` and always writes the actual screenshots to an output folder, failing with
+      a clear message when a baseline is missing or differs. Run here only to prove the harness (expected to fail on missing
+      baselines); the first baselines come from the PR 2 CI artifact (Rules above), are committed as drawn UI only and
+      `check-images` must pass on them — if it refuses a PNG baseline, do not relax it: stop and report what it says (DSY-13).
+      Gate: `pnpm --filter @d2rmm/design-system test:visual && node scripts/check-images.mjs`
+- [ ] T23 — Workflow `.github/workflows/design-system.yml` (jobs `unit`, `stories`, `visual`, `build-storybook`; SHA-pinned
+      actions, read-only permissions; `visual` runs on `pull_request`, always uploads the screenshots it took as artifact
+      `visual-actual` and the diffs on failure; an `update-baselines` dispatch input for after the phase merges) with a
+      workflow test next to `ci-workflow.test.mjs` (DSY-12, DSY-13). Gate: `node --test "scripts/test/design-system-workflow.test.mjs" && pnpm format:check`
+- [ ] T24 — Publish: `stage-build` for the site builds the static Storybook into `apps/web/dist/design-system/` with a
+      `noindex` header rule, and `scripts/delivery/site-artifact.mjs` asserts the artifact has `design-system/index.html`
+      and no file outside the allowed kinds; unit test (DSY-15). Gate: `node --test "scripts/test/delivery-scripts.test.mjs" "scripts/test/delivery-workflows.test.mjs" && pnpm --filter @d2rmm/web build`
+- [ ] T25 — The site's staging smoke also requests `/design-system/` and expects 200; `docs/engineering/delivery.md` states the
+      link and that nothing new is configured (DSY-15). Gate: `node --test "scripts/test/delivery-scripts.test.mjs" && pnpm exec prettier --check docs/engineering/delivery.md`
+- [ ] T26 — Batch 4 gate: all package jobs together as CI runs them, then push. Gate: `pnpm --filter @d2rmm/design-system test && pnpm --filter @d2rmm/design-system test:stories && pnpm test:harness && pnpm format:check`
+
+## Batch 5 — guide and final gate (PR 2)
+
+- [ ] T27 — The usage guide `docs/engineering/design-system.md` (tokens, components, stories, tests, how baselines are produced from the PR artifact, the
       no-styling-around rule, the legacy list), a pointer in `docs/engineering/testing.md`, the commands in `AGENTS.md`, and a
       harness test that the guide names every package script (DSY-18). Gate: `node --test "scripts/test/design-guide.test.mjs" && pnpm format:check`
-- [ ] T27 — Final gate: everything CI runs for the package and the site, `node scripts/acceptance-check.mjs design-system`,
+- [ ] T28 — Final gate: everything CI runs for the package and the site, `node scripts/acceptance-check.mjs design-system`,
       `pnpm specs:check`, then push. Gate: `pnpm check`
