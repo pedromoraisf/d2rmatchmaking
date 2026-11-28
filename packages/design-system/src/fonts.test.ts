@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { FAMILIES } from '../scripts/sync-fonts.mjs';
+import { FAMILIES } from '../scripts/families.mjs';
 import { tokensCss } from './test-support/tokens.ts';
 
 const packageRoot = join(import.meta.dirname, '..');

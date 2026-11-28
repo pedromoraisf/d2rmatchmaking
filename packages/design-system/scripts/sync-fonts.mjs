@@ -9,12 +9,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const out = join(here, '..', 'fonts');
 const require = createRequire(import.meta.url);
 
-/** The families and weights tokens.css declares. */
-export const FAMILIES = [
-  { package: 'cinzel', family: 'Cinzel', weights: [500, 600, 700] },
-  { package: 'alegreya-sans', family: 'Alegreya Sans', weights: [400, 500, 700] },
-  { package: 'saira-condensed', family: 'Saira Condensed', weights: [500, 600, 700] },
-];
+import { FAMILIES } from './families.mjs';
 
 mkdirSync(out, { recursive: true });
 for (const { package: pkg, weights } of FAMILIES) {
