@@ -6,5 +6,6 @@ export * from './http/characters.ts';
 export * from './http/queues.ts';
 export * from './http/ready-checks.ts';
 export * from './http/lobby.ts';
+export * from './http/rooms.ts';
 export * from './http/platform.ts';
 export * from './events/stream.ts';

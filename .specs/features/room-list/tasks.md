@@ -26,7 +26,7 @@ discovered feature (its spec says `**Phase**: F3`).
       `americas`); `onMatchFormed` writes the facts; Identity exports `regionOf`; Postgres reader `listLive(region)`; unit
       and integration tests (insert, restore, null facts never listed, region default) — gate:
       `PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/api exec vitest run && DOCKER_CONFIG=<empty-config-dir> PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/api exec vitest run -c vitest.integration.config.ts`
-- [ ] T3 — Contracts: `RoomListRow`, `RoomOrigin`, `Fit`, the `GET /v1/rooms` query and answer, `rooms.snapshot` and
+- [x] T3 — Contracts: `RoomListRow`, `RoomOrigin`, `Fit`, the `GET /v1/rooms` query and answer, `rooms.snapshot` and
       `rooms.changed`, `region` on `GET /v1/me`; schema tests; OpenAPI and AsyncAPI regenerated and committed — gate:
       `PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/contracts exec vitest run && PATH=/opt/node26/bin:$PATH pnpm contracts:openapi && git add packages/contracts && PATH=/opt/node26/bin:$PATH pnpm contracts:check`
 - [ ] T4 — Application: `listRooms` (region, filters, `freeSlot`, `joinable`, 401/400/404 outcomes as results),

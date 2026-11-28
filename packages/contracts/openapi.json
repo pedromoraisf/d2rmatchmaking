@@ -263,11 +263,20 @@
                     "displayName": {
                       "type": "string",
                       "maxLength": 64
+                    },
+                    "region": {
+                      "type": "string",
+                      "enum": [
+                        "americas",
+                        "europe",
+                        "asia"
+                      ]
                     }
                   },
                   "required": [
                     "accountId",
-                    "displayName"
+                    "displayName",
+                    "region"
                   ],
                   "additionalProperties": false
                 }
@@ -451,11 +460,20 @@
                     "displayName": {
                       "type": "string",
                       "maxLength": 64
+                    },
+                    "region": {
+                      "type": "string",
+                      "enum": [
+                        "americas",
+                        "europe",
+                        "asia"
+                      ]
                     }
                   },
                   "required": [
                     "accountId",
-                    "displayName"
+                    "displayName",
+                    "region"
                   ],
                   "additionalProperties": false
                 }

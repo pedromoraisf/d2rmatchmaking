@@ -17,6 +17,8 @@ import {
   RoomRunOpenedEvent,
   RoomStageChangedEvent,
   AgentRoomStageChangedEvent,
+  RoomsChangedEvent,
+  RoomsSnapshotEvent,
 } from './events/stream.ts';
 import { AgentConfig } from './http/agent-config.ts';
 import { ClaimRequest, ClaimResponse, Heartbeat, PairingCodeResponse } from './http/agents.ts';
@@ -61,6 +63,8 @@ const STREAM_MESSAGES = {
   ReadyCheckStarted: { name: 'ready_check.started', schema: ReadyCheckStartedEvent },
   ReadyCheckUpdated: { name: 'ready_check.updated', schema: ReadyCheckUpdatedEvent },
   ReadyCheckResolved: { name: 'ready_check.resolved', schema: ReadyCheckResolvedEvent },
+  RoomsSnapshot: { name: 'rooms.snapshot', schema: RoomsSnapshotEvent },
+  RoomsChanged: { name: 'rooms.changed', schema: RoomsChangedEvent },
 } as const;
 
 // One file per agent-facing message (AWS-36). The claim file carries the response, the message that holds the token.

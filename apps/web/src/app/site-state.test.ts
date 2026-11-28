@@ -188,3 +188,20 @@ describe('applyStreamEvent: rooms (LBR-01, LBR-04, LBR-06, LBR-07)', () => {
     expect(me.room).toBeNull();
   });
 });
+
+describe('applyStreamEvent: the room list (room-list, read by room-list-screen)', () => {
+  it('changes nothing for the list events until the list screen reads them', () => {
+    const state = { room: null, readyCheck: null } as unknown as Parameters<typeof applyStreamEvent>[0];
+    const snapshot: SiteStreamEvent = {
+      type: 'rooms.snapshot',
+      data: { region: 'americas', seq: 0, rooms: [] },
+    };
+    const changed: SiteStreamEvent = {
+      type: 'rooms.changed',
+      data: { seq: 1, added: [], changed: [], removed: [] },
+    };
+
+    expect(applyStreamEvent(state, snapshot)).toBe(state);
+    expect(applyStreamEvent(state, changed)).toBe(state);
+  });
+});
