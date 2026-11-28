@@ -46,7 +46,7 @@ Rules:
 - [x] T6 — Put the package under the repository's normal runs: the i18n literal-string lint rule covers the package's `.tsx`
       (stories and tests excepted; a scope added, none relaxed), and turbo's `lint`, `typecheck` and `test` tasks run the
       workspace (DSY-05). Gate: `pnpm lint && pnpm typecheck`
-- [ ] T7 — Batch 1 gate: run everything Batch 1 touched together, regenerate nothing, and push. Gate: `pnpm test:harness && pnpm arch && pnpm format:check`
+- [x] T7 — Batch 1 gate: run everything Batch 1 touched together, regenerate nothing, and push. Gate: `pnpm test:harness && pnpm arch && pnpm format:check`
 
 ## Batch 2 — Storybook, components and their stories
 
