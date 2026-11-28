@@ -23,7 +23,7 @@ Rules:
       the export task. Unit test: a recording exporter behind the sanitizer receives a resource with the five keys
       (`service.name` = `d2rmm-agent`) when the provider resource also holds `host.name` and `process.pid`, and only the
       five. Gate: `cargo nextest run -p d2rmm-agent-adapters --lib telemetry`
-- [ ] T2 — Trace id width (ATF-03): unit tests that a trace id `00a1b2c3d4e5f60718293a4b5c6d7e8f` (and one with all but
+- [x] T2 — Trace id width (ATF-03): unit tests that a trace id `00a1b2c3d4e5f60718293a4b5c6d7e8f` (and one with all but
       the last digit zero) gives a 32-digit `traceparent` through `traceparent_for`, and a 16-byte id with the same value
       in the exported `SpanData`; extend `adapters/tests/telemetry.rs` with the span-to-traceparent case. No production
       line changes unless a test fails (then stop and report). Gate: `cargo nextest run -p d2rmm-agent-adapters --test telemetry --lib telemetry`
