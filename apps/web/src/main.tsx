@@ -14,6 +14,7 @@ import '@fontsource/alegreya-sans/500.css';
 import '@fontsource/alegreya-sans/700.css';
 import '@fontsource/ibm-plex-mono/500.css';
 import '@fontsource/ibm-plex-mono/600.css';
+import '@d2rmm/design-system/tokens.css';
 import './app/theme.css';
 import { createI18n } from './app/i18n.ts';
 import { createApiClient } from './shared/api-client.ts';

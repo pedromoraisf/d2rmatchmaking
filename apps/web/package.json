@@ -27,6 +27,7 @@
   },
   "dependencies": {
     "@d2rmm/contracts": "workspace:*",
+    "@d2rmm/design-system": "workspace:*",
     "@d2rmm/telemetry": "workspace:*",
     "@fontsource/alegreya-sans": "^5.3.0",
     "@fontsource/cinzel": "^5.3.0",

@@ -66,7 +66,7 @@ Rules:
 
 ## Batch 3 — shell migration, agent consumption and acceptance steps (PR 1)
 
-- [ ] T15 — Move `apps/web/src/app/Layout.tsx` onto `PageShell` and `Header`, new locale keys in English and pt-BR,
+- [x] T15 — Move `apps/web/src/app/Layout.tsx` onto `PageShell` and `Header`, new locale keys in English and pt-BR,
       `main.tsx` imports `tokens.css`, the shell rules leave `theme.css`, the legacy list shrinks accordingly; site tests stay
       green (DSY-16, DSY-08). Gate: `pnpm --filter @d2rmm/web exec vitest run && node scripts/design/check-tokens.mjs && pnpm --filter @d2rmm/web typecheck`
 - [ ] T16 — Drop the `@fontsource/*` runtime dependencies of `apps/web` now that `tokens.css` declares the fonts; the font
