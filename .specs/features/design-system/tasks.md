@@ -109,7 +109,7 @@ Rules:
       the base branch (a file that joined it or a ceiling that rose fails; an unreadable ref fails, never passes), the
       `unit` job fetches the base by name in its shallow checkout, with a fixture test for "list grew" (reviewer note A,
       DSY-03). Gate: `node --test "scripts/test/design-tokens.test.mjs" "scripts/test/design-system-workflow.test.mjs"`
-- [ ] T28 — Anchor the leaf rule's config exemption to the package root and drop the `.storybook` and test exemptions, so
+- [x] T28 — Anchor the leaf rule's config exemption to the package root and drop the `.storybook` and test exemptions, so
       stories and tests cannot import `apps/`; arch fixtures for a `src/**/x.config.ts` and a story importing `apps/` (reviewer
       note B, DSY-17). Gate: `node --test "scripts/test/design-system-arch.test.mjs" && pnpm arch`
 - [ ] T29 — Close the token checker's blind spots: scan `.storybook/` and do not skip a folder for being named `test` or
