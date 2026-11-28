@@ -29,7 +29,7 @@ Rules:
       with jsdom, scripts `test`, `lint`, `typecheck`, `storybook`, `storybook:build`, `test:stories`, `test:visual`
       declared once they exist), add the dependency-cruiser rule `design-system-is-leaf` with a fixture test in
       `scripts/test/design-system-arch.test.mjs`, and an empty `src/index.ts` (DSY-17). Gate: `pnpm arch && pnpm --filter @d2rmm/design-system typecheck && node --test scripts/test/design-system-arch.test.mjs`
-- [ ] T2 — Write `tokens.css` (colour, type, spacing, radius, border, motion with the reduced-motion override, z-index,
+- [x] T2 — Write `tokens.css` (colour, type, spacing, radius, border, motion with the reduced-motion override, z-index,
       breakpoint notes) from the approved palette, and `src/breakpoints.ts` with a test that both agree (DSY-01, DSY-09).
       Unit tests first. Gate: `pnpm --filter @d2rmm/design-system test`
 - [ ] T3 — Add the three font families as Latin `woff2` files with their OFL licences under `fonts/`, the
