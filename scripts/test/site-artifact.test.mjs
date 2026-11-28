@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { parse } from 'yaml';
-import { checkSiteArtifact } from '../lib/site-artifact.mjs';
+import { checkSiteArtifact, externalLoads } from '../lib/site-artifact.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const HEADERS = '/design-system/*\n  X-Robots-Tag: noindex\n';
@@ -19,9 +19,11 @@ const good = [
   'design-system/assets/cinzel-latin-500-AbC.woff2',
   'design-system/assets/alegreya-sans-latin-400-AbC.woff2',
   'design-system/assets/saira-condensed-latin-500-AbC.woff2',
+  'design-system/nunito-sans-regular.woff2',
   'design-system/favicon.svg',
 ];
-const check = (files, headers = HEADERS) => checkSiteArtifact(files, () => headers);
+const check = (files, headers = HEADERS, texts = {}) =>
+  checkSiteArtifact(files, (file) => texts[file] ?? headers);
 
 test('a site with the Storybook, its fonts and the noindex header passes', () => {
   assert.deepEqual(check(good), []);
@@ -51,6 +53,54 @@ test('no _headers, or a _headers without the noindex rule for /design-system/*, 
     check(good, '/design-system/*\n  Cache-Control: no-store\n')[0],
     /no "X-Robots-Tag: noindex" rule/,
   );
+});
+
+test("Storybook's own Nunito Sans is the only font besides the three families; any other family, or a non-woff2 file, fails", () => {
+  assert.deepEqual(check(good), []);
+  const other = check([...good, 'design-system/assets/inter-latin-400.woff2']);
+  assert.equal(other.length, 1);
+  assert.match(other[0], /inter-latin-400\.woff2: a font that is neither one of the three families/);
+  assert.equal(check([...good, 'design-system/assets/cinzel-latin-500.woff']).length, 1);
+  assert.equal(check([...good, 'design-system/assets/cinzel-latin-500.ttf']).length, 1);
+});
+
+test('nothing the built Storybook loads names another host (no request leaves the origin)', () => {
+  const html =
+    '<html><head><link rel="stylesheet" href="./a.css"><script src="https://cdn.example/x.js"></script></head></html>';
+  assert.deepEqual(externalLoads('a.html', html), ['https://cdn.example/x.js']);
+  assert.deepEqual(
+    externalLoads('a.html', '<a href="https://storybook.js.org/docs">docs</a><script src="./x.js"></script>'),
+    [],
+  );
+  assert.deepEqual(
+    externalLoads(
+      'a.css',
+      "@font-face { src: url('https://fonts.gstatic.com/a.woff2') } a { background: url(./b.svg) }",
+    ),
+    ['https://fonts.gstatic.com/a.woff2'],
+  );
+  assert.deepEqual(externalLoads('a.css', '@import "https://fonts.googleapis.com/css2?family=X";'), [
+    'https://fonts.googleapis.com/css2?family=X',
+  ]);
+  assert.deepEqual(
+    externalLoads('a.js', 'const f = "https://cdn.example/font.woff2"; import("https://cdn.example/m.mjs");'),
+    ['https://cdn.example/font.woff2', 'https://cdn.example/m.mjs'],
+  );
+  // A documentation link or a library's own URL in a string is a link, not a load.
+  assert.deepEqual(
+    externalLoads(
+      'a.js',
+      'const docs = "https://storybook.js.org/docs/writing-stories"; // https://github.com/FezVrasta/popper.js',
+    ),
+    [],
+  );
+  const files = [...good, 'design-system/assets/preview.js', 'design-system/assets/preview.css'];
+  const problems = check(files, HEADERS, {
+    'design-system/assets/preview.js': 'import("https://cdn.example/m.mjs")',
+    'design-system/assets/preview.css': "@import url('https://fonts.googleapis.com/css2?family=Inter');",
+  });
+  assert.equal(problems.length, 2);
+  assert.ok(problems.every((p) => /loads https:\/\/.* from another host/.test(p)));
 });
 
 test('the committed _headers of the site has the rule', () => {
