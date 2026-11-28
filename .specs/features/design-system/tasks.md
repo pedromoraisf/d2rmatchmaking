@@ -80,7 +80,7 @@ Rules:
 - [x] T19 — A Playwright viewport check of the site shell at 390 px inside the acceptance steps (header visible, no
       horizontal scroll, the room-table box rule left to `room-list`) and the Storybook 390 px stories reviewed against
       it (DSY-09). Gate: `pnpm exec turbo run test:acceptance -- --grep "@DSY-09"`
-- [ ] T20 — Batch 3 gate: the whole repository as CI runs it before PR 1, then push. Gate: `pnpm check`
+- [x] T20 — Batch 3 gate: the whole repository as CI runs it before PR 1, then push. Gate: `pnpm check`
 
 ## Batch 4 — story tests, snapshots, workflow and publishing (PR 2)
 

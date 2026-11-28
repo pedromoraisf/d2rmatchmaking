@@ -1,5 +1,6 @@
 import { Meta } from '@storybook/addon-docs/blocks';
 import { TokenTable } from './TokenTable';
+import { DerivedTones } from './DerivedTones';
 
 <Meta title="Foundations/Colour" />
 
@@ -12,3 +13,10 @@ One dark theme (ADR 041). The palette is the identity approved on 2026-11-28; co
 ## Palette and roles
 
 <TokenTable prefixes={['--color-']} kind="colour" />
+
+## Derived tones
+
+Two tones are not in the approved identity: a component needed them to meet AA. They sit beside the palette, never
+replacing it.
+
+<DerivedTones />
