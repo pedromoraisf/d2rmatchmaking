@@ -142,7 +142,7 @@ describe('CharactersSection', () => {
   it('speaks Portuguese (PRF-13)', () => {
     renderSection([zon], { languages: ['pt-BR'] });
     expect(screen.getByRole('region', { name: 'Seus personagens' })).toBeTruthy();
-    expect(screen.getByText('Declare ladder e era para entrar na fila com este personagem')).toBeTruthy();
+    expect(screen.getByText('Declare a escada e a era para entrar na fila com este personagem')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Salvar' })).toBeTruthy();
   });
 });

@@ -86,7 +86,7 @@ Before T8: `git fetch origin && git merge origin/phase/F3` on `feat/F3-profile`,
 - [x] T11 — Site: `setRegion` in the API client with its test, the region control in Preferences (a native select of
       Americas, Europe, Asia; the saved value read from `me`; a failed save says so and keeps the old value) (PRF-11).
       Gate: Web gate
-- [ ] T12 — Site: the room list's reason for an undeclared character reads the profile's words (the shared key of T2),
+- [x] T12 — Site: the room list's reason for an undeclared character reads the profile's words (the shared key of T2),
       and a declaration made on the profile reaches the open list without a reload; the room-list tests stay green
       (PRF-05). Gate: Web gate
 - [ ] T13 — Acceptance steps for the scenarios that need no #225 (`@PRF-01` to `@PRF-04`, `@PRF-06` to `@PRF-10`,
