@@ -146,16 +146,17 @@ contracts:openapi` SHALL leave no drift (rule 2, ADR 020).
 
 ## Threats and the requirement that answers each
 
-| Threat                                                                                                                               | Answer                                                                                                                                                  |
-| ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Open redirect: `return=https://evil.example`, `…pages.dev.evil.example`, `https://a.b.pages.dev`, `https://x@evil`, a port or a path | PSI-02: an exact, unnormalised pattern on the server; refused with 400 before any state exists                                                          |
-| A code moved to another origin (the attacker's own preview)                                                                          | PSI-04: the code is bound to its return address and checked against the request's `Origin`; PSI-05: spent on first presentation                         |
-| Replay of a code or of a callback                                                                                                    | PSI-03 (the state is used once), PSI-05, PSI-06 (single use, a few seconds)                                                                             |
-| Login CSRF / session fixation: a victim is signed in as the attacker                                                                 | PSI-01, PSI-04: the code is useless without the binder cookie that only the browser that started on that preview holds; the session token is always new |
-| A code in a log, a span, a `Referer`, a cache or browser telemetry                                                                   | PSI-03 (fragment), PSI-09 (removed before anything reads it), PSI-10, PSI-11                                                                            |
-| A forged return address smuggled in the callback                                                                                     | PSI-01: the address is read from the stored attempt, never from the callback's query                                                                    |
-| Mode left on in production                                                                                                           | PSI-07: off by default, the start refuses in `production`, one test                                                                                     |
-| Guessing a code                                                                                                                      | PSI-03: 256 random bits, stored hashed, valid seconds                                                                                                   |
+| Threat                                                                                                                               | Answer                                                                                                                                                                                                                                                                                |
+| ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Open redirect: `return=https://evil.example`, `…pages.dev.evil.example`, `https://a.b.pages.dev`, `https://x@evil`, a port or a path | PSI-02: an exact, unnormalised pattern on the server; refused with 400 before any state exists                                                                                                                                                                                        |
+| A code moved to another origin (the attacker's own preview)                                                                          | PSI-04: the code is bound to its return address and checked against the request's `Origin`; PSI-05: spent on first presentation                                                                                                                                                       |
+| Replay of a code or of a callback                                                                                                    | PSI-03 (the state is used once), PSI-05, PSI-06 (single use, a few seconds)                                                                                                                                                                                                           |
+| Login CSRF / session fixation: a victim is signed in as the attacker                                                                 | PSI-01, PSI-04: the code is useless without the binder cookie that only the browser that started on that preview holds; the session token is always new                                                                                                                               |
+| A code in a log, a span, a `Referer`, a cache or browser telemetry                                                                   | PSI-03 (fragment), PSI-09 (removed before anything reads it), PSI-10, PSI-11                                                                                                                                                                                                          |
+| A forged return address smuggled in the callback                                                                                     | PSI-01: the address is read from the stored attempt, never from the callback's query                                                                                                                                                                                                  |
+| Mode left on in production                                                                                                           | PSI-07: off by default, the start refuses in `production`, one test                                                                                                                                                                                                                   |
+| Filling `identity.preview_sign_ins` faster than the sweep removes rows                                                               | PSI-06: `GET /v1/auth/bnet/login` with a `return` and `POST /v1/auth/bnet/preview-exchange` each pass the route limiter (`PREVIEW_SIGN_IN_LIMIT`, 20 a minute per client address, a budget of its own for each); the 21st answers 429 with `Retry-After` and stores or spends nothing |
+| Guessing a code                                                                                                                      | PSI-03: 256 random bits, stored hashed, valid seconds                                                                                                                                                                                                                                 |
 
 ## Decisions (conservative defaults)
 
@@ -187,6 +188,18 @@ Marked ★ are the ones the maintainer should confirm; they go to the phase `dec
   has no label and never matches.
 - **D-10 No change to the Pages proxy.** It already forwards `cookie`, `origin` and `content-type`, the query and a
   manual redirect, and it passes `Set-Cookie` back. A test pins that it does.
+- **D-11 The limit is per client address, and that address is the Pages proxy's.** The API sees the egress address of the
+  proxy, not the player's, because the proxy forwards no `X-Forwarded-For` and `TRUST_PROXY_HOPS` counts Render's one
+  hop. All previews therefore share one budget of 20 starts and 20 exchanges a minute: enough for a few testers, and a
+  flood from one browser can lock the others out for a minute (a denial of service on a staging convenience, never of
+  sign-in on staging or production, which do not pass these limits). Reversal: forward the client address through the
+  proxy and read it behind a trusted hop.
+- **D-12 The span attribute `mode` is written only as `preview`.** The normal flow's spans keep their one attribute,
+  `outcome` (IDB-12), so a missing `mode` is the normal flow. No test of `identity-bnet` changes. The exchange route's
+  span is `identity.preview-exchange`; the use case under it is `identity.preview-exchange-code`.
+- **D-13 No log redaction path is added for the body's `code`.** The app's request log lines carry no body and the URL cut
+  at its query (IDB-11), so there is nothing to redact; PSI-10's proof is an integration test over the real log output
+  that finds no code, state or binder.
 
 ## Open questions (with the default taken)
 
