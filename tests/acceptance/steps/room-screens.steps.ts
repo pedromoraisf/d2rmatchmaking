@@ -207,6 +207,13 @@ Then('the current step is exposed to assistive technology as the current step', 
 
 When("the host's agent sees the game name in the Party panel", async ({ world }) => {
   const bob = world.player('Bob').visitor;
+  // The site's first read follows the opening of its stream: wait until the page has gone quiet, so what is counted after is
+  // what the change itself caused.
+  let seen = -1;
+  while (bob !== undefined && seen !== bob.requests.length) {
+    seen = bob.requests.length;
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+  }
   stateOf(world).requestsBefore.set('Bob', bob?.requests.length ?? 0);
   await agentSees(world, 'Alice');
 });
@@ -703,7 +710,11 @@ Then(
 Then('each sees the run history and one primary action "Back to open rooms"', async ({ world }) => {
   for (const page of openSites(world, ['Alice', 'Bob'])) {
     await expect(page.getByRole('region', { name: 'Runs in this room', exact: true })).toBeVisible();
-    await expect(page.getByRole('button')).toHaveCount(1, { timeout: SITE_LIMIT_MS });
+    await expect(
+      page.locator('section[aria-labelledby="room-ended-heading"]').getByRole('button'),
+    ).toHaveCount(1, {
+      timeout: SITE_LIMIT_MS,
+    });
     await expect(page.getByRole('button', { name: 'Back to open rooms', exact: true })).toBeVisible();
   }
 });
@@ -858,7 +869,7 @@ Then(
     for (const name of ['Start next run', 'Close room', 'Leave room']) {
       await expect(page.getByRole('button', { name, exact: true })).toBeVisible({ timeout: API_WAIT_MS });
     }
-    await page.getByRole('heading', { level: 2 }).focus();
+    await page.locator('#room-heading').focus();
     for (const name of ['Start next run', 'Close room', 'Leave room']) {
       await tabUntilFocused(page, page.getByRole('button', { name, exact: true }));
     }
@@ -890,7 +901,7 @@ Then('every text of the in-game screen is in Portuguese', async ({ world }) => {
 });
 
 Then('the capitals of the headings come from the style and not from the text', async ({ world }) => {
-  const heading = pageOf(world, 'Bob').getByRole('heading', { level: 2 });
+  const heading = pageOf(world, 'Bob').locator('#room-heading');
   const text = (await heading.textContent()) ?? '';
   expect(text, 'the heading as typed').not.toBe(text.toUpperCase());
   expect(

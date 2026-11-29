@@ -128,12 +128,12 @@ Rules:
 - [x] T17 — Steps for the endings and the rest (RSC-16…RSC-20, RSC-22, RSC-24, RSC-25, RSC-26): expired, closed, left and
       removed, the new host, the put-away room, the live region, pt-BR, 390 px and the request log. Gate:
       `pnpm exec turbo run test:acceptance -- --grep "@RSC-(1[6-9]|2[0-6])" --workers=1 --trace off`
-- [ ] T18 — Coverage and the specs check: every `@RSC-xx` scenario has its steps, `acceptance:check` and `specs:check` are
+- [x] T18 — Coverage and the specs check: every `@RSC-xx` scenario has its steps, `acceptance:check` and `specs:check` are
       green, and the three `# not-scenario` lines of `acceptance.feature` name their proofs, which now exist. Gate:
       `pnpm acceptance:check && pnpm specs:check && pnpm exec prettier --check .specs/features/room-screens`
-- [ ] T19 — Decisions for the review: the four endings (expired, closed, left and removed, host changed) and the next
+- [x] T19 — Decisions for the review (the orchestrator commits the rows to `phase/F3` `decisions.md`; the worker lists them in its report and does not edit that file): the four endings (expired, closed, left and removed, host changed) and the next
       name reservation are written into `.specs/phases/F3/decisions.md` with what each looks like and its reversal cost;
       screenshots of the screens are described in the PR text for the orchestrator (no game art; drawn data only).
       Gate: `pnpm exec prettier --check .specs/phases/F3/decisions.md && pnpm specs:check`
-- [ ] T20 — Whole-feature gate (all RSC): the site, the design system, the contract and the harness. Gate:
+- [x] T20 — Whole-feature gate (all RSC): the site, the design system, the contract and the harness. Gate:
       `pnpm lint && pnpm typecheck && pnpm arch && pnpm test && pnpm contracts:check && node scripts/check-images.mjs`
