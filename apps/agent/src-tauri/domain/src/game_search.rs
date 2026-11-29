@@ -117,10 +117,12 @@ pub struct GameSearchWords<'a> {
 
 impl GameSearchWords<'static> {
     /// These built-in words with the configured ones where the configuration has some (T15, GSR-07). A configured word that
-    /// would make a wrong reading possible is ignored, so the built-in one stands (zero wrong readings):
-    /// - the two answers, when they are not far enough apart for a misread of one to never be the other (the built-in pair's
-    ///   distance rule), come back to the built-in pair together;
-    /// - the tab and the heading, when they read alike, come back to the built-in pair together, so one line cannot be both.
+    /// would make a wrong reading possible is ignored, so the built-in one stands (zero wrong readings). "Reads alike" is the
+    /// reading's own distance rule (`reads_alike`: the edit distance of the compared forms is at most the larger threshold), so
+    /// a misread of one word can never be the other:
+    /// - the two answers, when they read alike or either has too few letters, come back to the built-in pair together;
+    /// - the tab and the heading, when they read alike, come back to the built-in pair together, so one line cannot be both;
+    /// - the dialog's button, when it reads alike either answer, comes back to the built-in button.
     #[must_use]
     pub fn configured<'a>(&self, words: &'a Words) -> GameSearchWords<'a> {
         let pick = |own: &'static str, set: &'a Option<String>| -> &'a str {
@@ -137,24 +139,33 @@ impl GameSearchWords<'static> {
             chosen.answer_missing = self.answer_missing;
             chosen.answer_full = self.answer_full;
         }
-        if squash(chosen.tab) == squash(chosen.players_heading) {
+        if reads_alike(chosen.tab, chosen.players_heading) {
             chosen.tab = self.tab;
             chosen.players_heading = self.players_heading;
+        }
+        if reads_alike(chosen.dialog_ok, chosen.answer_missing)
+            || reads_alike(chosen.dialog_ok, chosen.answer_full)
+        {
+            chosen.dialog_ok = self.dialog_ok;
         }
         chosen
     }
 }
 
-/// Whether two phrases are far enough apart that a misread of one is never the other: each has letters to compare, and their
-/// distance is over the threshold of both.
-fn apart(a: &str, b: &str) -> bool {
+/// Whether a misread of one phrase could be the other: the edit distance of their compared forms is at most the larger of the
+/// two thresholds (the reading's own, `vocabulary::threshold`). A distance equal to the threshold is alike.
+fn reads_alike(a: &str, b: &str) -> bool {
     let (a, b) = (squash(a), squash(b));
-    let (len_a, len_b) = (a.chars().count(), b.chars().count());
-    if len_a < MIN_MESSAGE_LETTERS || len_b < MIN_MESSAGE_LETTERS {
-        return false;
-    }
     let distance = edit_distance(&a, &b);
-    distance > threshold(len_a) && distance > threshold(len_b)
+    distance <= threshold(a.chars().count()).max(threshold(b.chars().count()))
+}
+
+/// Whether two answer phrases are far enough apart: each has letters to compare (`MIN_MESSAGE_LETTERS`) and they do not read
+/// alike.
+fn apart(a: &str, b: &str) -> bool {
+    squash(a).chars().count() >= MIN_MESSAGE_LETTERS
+        && squash(b).chars().count() >= MIN_MESSAGE_LETTERS
+        && !reads_alike(a, b)
 }
 
 pub const ENGLISH: GameSearchWords<'static> = GameSearchWords {
@@ -1088,6 +1099,126 @@ mod tests {
             say("Room is crowdd"),
             None,
             "a misread of a configured phrase is no answer"
+        );
+    }
+
+    #[test]
+    fn a_distance_equal_to_the_threshold_is_alike_and_one_over_it_is_apart() {
+        // Six letters: the threshold is two edits.
+        assert_eq!(threshold(6), 2);
+        assert_eq!(edit_distance("ABCDEF", "ABCDGH"), 2);
+        assert!(
+            reads_alike("abcdef", "abcdgh"),
+            "distance 2 equals the threshold: alike"
+        );
+        assert!(!apart("abcdef", "abcdgh"));
+        assert_eq!(edit_distance("ABCDEF", "ABCXYZ"), 3);
+        assert!(!reads_alike("abcdef", "abcxyz"), "distance 3 is over it");
+        assert!(apart("abcdef", "abcxyz"));
+        // Five letters: the threshold is one edit; the larger threshold of the pair decides.
+        assert_eq!(threshold(5), 1);
+        assert!(reads_alike("abcde", "abcdx"));
+        assert!(!reads_alike("abcde", "abcxy"));
+        assert!(
+            reads_alike("abcdef", "abcxyf"),
+            "the longer word's threshold (2) is the one that counts"
+        );
+        // Equal forms are alike, and so is the empty form of two phrases with no letters.
+        assert!(reads_alike("Game", "GAME"));
+        assert!(reads_alike("123", "456"));
+        // Fewer than three letters is never apart, even for different words.
+        assert!(!apart("no", "yes"));
+        assert!(apart("abc", "xyz"));
+    }
+
+    #[test]
+    fn the_boundary_decides_configured_answers_too() {
+        let at = |missing: &str, full: &str| {
+            let words = configured(|w| {
+                w.game_search_missing = Some(missing.into());
+                w.game_search_full = Some(full.into());
+            });
+            let chosen = ENGLISH.configured(&words);
+            (chosen.answer_missing == missing, chosen.answer_full == full)
+        };
+        assert_eq!(
+            at("abcdef", "abcdgh"),
+            (false, false),
+            "distance 2 at threshold 2: both ignored"
+        );
+        assert_eq!(
+            at("abcdef", "abcxyz"),
+            (true, true),
+            "distance 3: both taken"
+        );
+    }
+
+    #[test]
+    fn a_tab_and_a_heading_that_could_be_misread_as_each_other_are_both_ignored() {
+        let at = |tab: &str, heading: &str| {
+            let words = configured(|w| {
+                w.game_search_tab = Some(tab.into());
+                w.game_search_players = Some(heading.into());
+            });
+            let chosen = ENGLISH.configured(&words);
+            (chosen.tab == tab, chosen.players_heading == heading)
+        };
+        assert_eq!(at("Players", "Playerz"), (false, false), "one edit apart");
+        assert_eq!(
+            at("abcdef", "abcdgh"),
+            (false, false),
+            "distance equal to the threshold"
+        );
+        assert_eq!(
+            at("abcdef", "abcxyz"),
+            (true, true),
+            "one over the threshold"
+        );
+        // One configured word that reads like the other built-in one is the same clash.
+        let words = configured(|w| w.game_search_tab = Some("Playerz".into()));
+        let chosen = ENGLISH.configured(&words);
+        assert_eq!(
+            (chosen.tab, chosen.players_heading),
+            (ENGLISH.tab, ENGLISH.players_heading)
+        );
+    }
+
+    #[test]
+    fn a_dialog_button_that_reads_like_an_answer_is_ignored() {
+        let ok = |text: &str| {
+            let words = configured(|w| w.game_search_ok = Some(text.into()));
+            ENGLISH.configured(&words).dialog_ok.to_string()
+        };
+        assert_eq!(
+            ok("Game is ful"),
+            ENGLISH.dialog_ok,
+            "a misread of the full answer"
+        );
+        assert_eq!(
+            ok("Game does not exis"),
+            ENGLISH.dialog_ok,
+            "a misread of the missing answer"
+        );
+        assert_eq!(ok("Game is full"), ENGLISH.dialog_ok, "the answer itself");
+        assert_eq!(
+            ok("Continue"),
+            "Continue",
+            "a button that reads like neither is taken"
+        );
+        // Against the answers the configuration chose, not only the built-in ones.
+        let words = configured(|w| {
+            w.game_search_missing = Some("No such game".into());
+            w.game_search_full = Some("Room is crowded".into());
+            w.game_search_ok = Some("Room is crowdd".into());
+        });
+        let chosen = ENGLISH.configured(&words);
+        assert_eq!(chosen.dialog_ok, ENGLISH.dialog_ok);
+        assert_eq!(chosen.answer_full, "Room is crowded", "the answers stay");
+        // The button is kept back to the built-in one in the other language too.
+        let words = configured(|w| w.game_search_ok = Some("O jogo esta cheio".into()));
+        assert_eq!(
+            PORTUGUESE.configured(&words).dialog_ok,
+            PORTUGUESE.dialog_ok
         );
     }
 }

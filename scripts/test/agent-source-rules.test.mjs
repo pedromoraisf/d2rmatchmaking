@@ -1231,11 +1231,28 @@ test('removing any disallowed type or method from clippy.toml fails', () => {
 // agent sends, the view the window shows, the generated contract and the shared contracts never do. The headless example (a
 // fixture-only build that prints counts) and the OCR tooling that reads the maintainer's prints are the two other places.
 const GAME_SEARCH_NAMES = /game_search|GameSearch|game-search|gameSearch|GameRow|JoinAnswer/;
-// The remote configuration's own fields (game-search-reading T15): the five words and the list region the contract carries, in
-// every spelling the contract, its generated types and the wire reader give them. They are configuration, not the reading, so
-// they are not names the rule looks for; `GameSearchReading`, `game_search_reader`, a row or an answer still are.
-const GAME_SEARCH_CONFIG_FIELDS =
-  /\w*(?:game_search_|gameSearch|GameSearch)(?:tab|players|ok|missing|full|list|Tab|Players|Ok|Missing|Full|List)\w*/g;
+// The remote configuration's own fields (game-search-reading T15): the five words and the list region the contract carries,
+// spelled as the wire reader, the contract and the generated types spell them. An EXACT list, matched with word boundaries and
+// applied to the three adapter files that carry the contract only (`GAME_SEARCH_CONFIG_FILES`): a name that merely starts or ends
+// like one (`GameSearchListRow`, `game_search_list_rows`, `gameSearchTabs`, `GameSearchFullReading`) is still the reading.
+const GAME_SEARCH_CONFIG_WORDS = ['Tab', 'Players', 'Ok', 'Missing', 'Full'];
+const GAME_SEARCH_CONFIG_NAMES = [
+  ...[...GAME_SEARCH_CONFIG_WORDS, 'List'].flatMap((word) => [
+    `gameSearch${word}`,
+    `game_search_${word.toLowerCase()}`,
+  ]),
+  ...GAME_SEARCH_CONFIG_WORDS.flatMap((word) => [
+    `AgentConfigPhrasesEnGameSearch${word}`,
+    `AgentConfigPhrasesPtBrGameSearch${word}`,
+  ]),
+  'AgentConfigRegionsGameSearchList',
+];
+const GAME_SEARCH_CONFIG_FIELDS = new RegExp(`\\b(?:${GAME_SEARCH_CONFIG_NAMES.join('|')})\\b`, 'g');
+const GAME_SEARCH_CONFIG_FILES = [
+  'adapters/src/remote_config.rs',
+  'adapters/src/contracts/generated.rs',
+  'adapters/src/contracts/schemas.rs',
+];
 const GAME_SEARCH_ALLOWED = [
   'adapters/examples/headless.rs', // fixture-read only: one line of counts per look
   'src/ocr_check.rs', // the maintainer's prints, read from a local folder
@@ -1265,20 +1282,19 @@ const GAME_SEARCH_CORE = [
   'core/src/reading_pins.rs',
 ];
 
+/** The text of a file without the few names it may carry: the production `None`, the `mod` line of the prints check and, in the three adapter files that carry the contract, the configuration's exact field names. */
+function withoutAllowedNames(file) {
+  const text = file.text.replace(/game_search:\s*None,?/g, '').replace(/pub mod game_search_check;/g, '');
+  return GAME_SEARCH_CONFIG_FILES.includes(file.path) ? text.replace(GAME_SEARCH_CONFIG_FIELDS, '') : text;
+}
+
 /** The files of `files` ({ path, text }, paths relative to apps/agent/src-tauri) that name the game-search reading where they must not. */
 export function gameSearchLeaks(files) {
   return (
     files
       // The production agent passes `game_search: None` in its ports: the one mention allowed anywhere. Passing a reader there
       // is F4's change, with the opt-in (ADR 040), and fails this rule until F4 amends it.
-      .filter((file) =>
-        GAME_SEARCH_NAMES.test(
-          file.text
-            .replace(/game_search:\s*None,?/g, '')
-            .replace(/pub mod game_search_check;/g, '')
-            .replace(GAME_SEARCH_CONFIG_FIELDS, ''),
-        ),
-      )
+      .filter((file) => GAME_SEARCH_NAMES.test(withoutAllowedNames(file)))
       .filter((file) => {
         if (GAME_SEARCH_SILENT.includes(file.path)) return true;
         if (file.path.startsWith('core/src/')) return !GAME_SEARCH_CORE.includes(file.path);
@@ -1367,6 +1383,50 @@ test('the game-search rule fails on each place the reading must not appear (GSR-
       [file],
       file,
     );
+  }
+  // The exemption is exact (game-search-reading T15, fix round 1): a name that only starts or ends like a configuration field is
+  // still the reading, in the three adapter files too.
+  for (const file of GAME_SEARCH_CONFIG_FILES) {
+    for (const near of [
+      'GameSearchListRow',
+      'GameSearchFullReading',
+      'GameSearchOkJoinAnswer',
+      'game_search_list_rows',
+      'game_search_okay',
+      'gameSearchTabs',
+      'AgentConfigPhrasesEnGameSearchFullRow',
+      'AgentConfigRegionsGameSearchLists',
+      'xgameSearchTab',
+    ]) {
+      assert.deepEqual(
+        gameSearchLeaks([{ path: file, text: `let x = ${near};` }]),
+        [file],
+        `${file} ${near}`,
+      );
+    }
+  }
+  // The exact names are exempt in those three files only: planted anywhere else they are flagged.
+  for (const file of [
+    'adapters/src/http/gateway.rs',
+    'adapters/src/http/client.rs',
+    'src/main.rs',
+    'src/app.rs',
+    'core/src/sender.rs',
+    'core/src/messages.rs',
+    'core/src/remote_config.rs',
+  ]) {
+    for (const exact of GAME_SEARCH_CONFIG_NAMES) {
+      assert.deepEqual(
+        gameSearchLeaks([{ path: file, text: `let x = ${exact};` }]),
+        [file],
+        `${file} ${exact}`,
+      );
+    }
+  }
+  for (const exact of GAME_SEARCH_CONFIG_NAMES) {
+    for (const file of GAME_SEARCH_CONFIG_FILES) {
+      assert.deepEqual(gameSearchLeaks([{ path: file, text: `let x = ${exact};` }]), [], `${file} ${exact}`);
+    }
   }
   // A new core module that names the reading, whatever it is called, is a leak until it is reviewed into the list above.
   for (const file of [
