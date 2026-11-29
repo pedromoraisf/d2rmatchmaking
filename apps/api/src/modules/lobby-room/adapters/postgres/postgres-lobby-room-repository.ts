@@ -52,6 +52,7 @@ export class PostgresLobbyRoomRepository implements LobbyRoomRepository {
         ladder: room.listing?.ladder ?? null,
         era: room.listing?.era ?? null,
         capacity: room.listing?.capacity ?? null,
+        next_game_number: room.nextGameName?.number ?? null,
       })
       .execute();
     await executor
@@ -72,6 +73,7 @@ export class PostgresLobbyRoomRepository implements LobbyRoomRepository {
         current_run: room.currentRun,
         host_account_id: room.hostAccountId,
         awaiting_since: room.awaitingSince,
+        next_game_number: room.nextGameName?.number ?? null,
         closed_at: over ? now : null,
       })
       .where('id', '=', room.id)
@@ -149,11 +151,11 @@ export class PostgresLobbyRoomRepository implements LobbyRoomRepository {
   async runsOf(roomId: string): Promise<readonly RoomRunRecord[]> {
     const rows = await this.#db
       .selectFrom('lobby.runs')
-      .select(['number', 'game_name'])
+      .select(['number', 'game_name', 'opened_at'])
       .where('room_id', '=', roomId)
       .orderBy('number', 'asc')
       .execute();
-    return rows.map((row) => ({ run: row.number, gameName: row.game_name }));
+    return rows.map((row) => ({ run: row.number, gameName: row.game_name, openedAt: row.opened_at }));
   }
 
   async #insertRun(tx: Transaction, room: LobbyRoom, openedAt: Date): Promise<void> {
@@ -208,6 +210,9 @@ export class PostgresLobbyRoomRepository implements LobbyRoomRepository {
     if (!gameName.ok) {
       throw new Error('a stored room has an unsupported difficulty');
     }
+    const reservedName =
+      row.next_game_number === null ? null : GameName.of(row.activity, row.difficulty, row.next_game_number);
+    const reserved = reservedName?.ok === true ? reservedName.value : null;
     const restored = LobbyRoom.restore({
       id: row.id,
       matchId: row.match_id,
@@ -220,6 +225,7 @@ export class PostgresLobbyRoomRepository implements LobbyRoomRepository {
       gameName: gameName.value,
       awaitingSince: row.awaiting_since,
       createdAt: row.created_at,
+      nextGameName: reserved,
       listing:
         row.region !== null && row.ladder !== null && row.era !== null && row.capacity !== null
           ? { region: row.region, ladder: row.ladder, era: row.era, capacity: row.capacity }

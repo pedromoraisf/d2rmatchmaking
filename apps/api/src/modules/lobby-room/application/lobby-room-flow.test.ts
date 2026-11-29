@@ -7,6 +7,7 @@ import {
 } from '@opentelemetry/sdk-trace-base';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock, SequentialIdGenerator, type MatchFormedPayload } from '../../../shared-kernel/index.ts';
+import { LobbyRoom } from '../domain/lobby-room.ts';
 import { createLobbyRoomUseCases, type ObservationBody } from './lobby-room-use-cases.ts';
 import { FakeAgentsPort } from './testing/fake-agents-port.ts';
 import { FakeRoomCharacters } from './testing/fake-room-characters.ts';
@@ -59,10 +60,11 @@ function setup() {
   const roomMetrics = new FakeRoomMetrics();
   const connectivity = new FakeMemberConnectivity();
   const characters = new FakeRoomCharacters();
+  const sequence = new InMemoryGameNameSequence();
   const useCases = createLobbyRoomUseCases({
     rooms,
     observations: new InMemoryObservationRepository(),
-    sequence: new InMemoryGameNameSequence(),
+    sequence,
     agents,
     ids: new SequentialIdGenerator('room'),
     uow: new InMemoryUnitOfWork(),
@@ -77,7 +79,7 @@ function setup() {
   for (const order of [1, 2, 3]) {
     agents.pair(`agent-${order}`, `account-${order}`);
   }
-  return { useCases, rooms, outbox, clock, roomMetrics, connectivity, characters };
+  return { useCases, rooms, outbox, clock, roomMetrics, connectivity, characters, sequence };
 }
 
 function seen(run: number, value: string, key: string): ObservationBody {
@@ -294,8 +296,8 @@ describe('openNextRun (LBR-06)', () => {
     const room = await world.useCases.getCurrentRoom({ accountId: 'account-2' });
     expect(room).toMatchObject({ stage: 'awaiting_host', run: 2, expectedGameName: 'mmbaalh-2' });
     expect(room?.runs).toEqual([
-      { run: 1, gameName: 'mmbaalh-1' },
-      { run: 2, gameName: 'mmbaalh-2' },
+      { run: 1, gameName: 'mmbaalh-1', openedAt: '2026-11-01T10:00:00.000Z' },
+      { run: 2, gameName: 'mmbaalh-2', openedAt: '2026-11-01T10:01:00.000Z' },
     ]);
     expect(room?.members.every((member) => !member.confirmed)).toBe(true);
     expect(room?.expiresAt).toBe('2026-11-01T10:04:00.000Z');
@@ -449,7 +451,7 @@ describe('the room panel snapshot (LBR-12)', () => {
 
     expect(room?.you).toBe('account-2');
     expect(room?.serverNow).toBe('2026-11-01T10:00:00.000Z');
-    expect(room?.runs).toEqual([{ run: 1, gameName: 'mmbaalh-1' }]);
+    expect(room?.runs).toEqual([{ run: 1, gameName: 'mmbaalh-1', openedAt: '2026-11-01T10:00:00.000Z' }]);
     expect(room?.members.map((member) => [member.class, member.level])).toEqual([
       [null, null],
       ['sorceress', 88],
@@ -493,5 +495,74 @@ describe('telemetry (LBR-13)', () => {
     for (const span of spans) {
       expect(Object.keys(span.attributes)).not.toContain('accountId');
     }
+  });
+});
+
+describe('the next run name, reserved ahead (room-screens RSC-13, RSC-27)', () => {
+  it('reserves the name of run 2 when the room opens, and shows it before the host starts the run', async () => {
+    const world = await awaitingHost();
+
+    const room = await world.useCases.getCurrentRoom({ accountId: 'account-2' });
+
+    expect(room?.expectedGameName).toBe('mmbaalh-1');
+    expect(room?.nextGameName).toBe('mmbaalh-2');
+    expect(room?.openedAt).toBe('2026-11-01T10:00:00.000Z');
+  });
+
+  it('starts run 2 with exactly the name that was shown, then reserves the one after it', async () => {
+    const world = await active();
+    const before = await world.useCases.getCurrentRoom({ accountId: 'account-1' });
+
+    const result = await world.useCases.openNextRun({ accountId: 'account-1', roomId: 'room-1' });
+
+    expect(result).toEqual({ ok: true, value: true });
+    const after = await world.useCases.getCurrentRoom({ accountId: 'account-1' });
+    expect(after?.expectedGameName).toBe(before?.nextGameName);
+    expect(after?.nextGameName).toBe('mmbaalh-3');
+  });
+
+  it('keeps the reservation when a member who is not the host asks to start the run', async () => {
+    const world = await active();
+
+    await world.useCases.openNextRun({ accountId: 'account-2', roomId: 'room-1' });
+    const refused = await world.useCases.getCurrentRoom({ accountId: 'account-1' });
+
+    expect(refused?.run).toBe(1);
+    expect(refused?.nextGameName).toBe('mmbaalh-2');
+  });
+
+  it('holds no reservation once the host closes the room', async () => {
+    const world = await active();
+
+    await world.useCases.closeRoom({ accountId: 'account-1', roomId: 'room-1' });
+
+    expect((await world.useCases.getCurrentRoom({ accountId: 'account-1' }))?.nextGameName).toBeNull();
+  });
+
+  it('draws a name for a room opened before the reservation existed, and reserves the one after', async () => {
+    const world = setup();
+    // A room as an earlier build stored it: no reservation and one number spent.
+    const opened = LobbyRoom.fromMatch(match(), 1, new SequentialIdGenerator('room'), T0);
+    if (!opened.ok) {
+      throw new Error('expected the room to open');
+    }
+    const stored = opened.value.room;
+    const { sequence } = world;
+    await sequence.next();
+    await world.rooms.insert({} as never, stored);
+    await world.useCases.getAssignment({ agentId: 'agent-1' });
+    for (const order of [1, 2, 3]) {
+      await world.useCases.recordObservation({
+        agentId: `agent-${order}`,
+        roomId: 'room-1',
+        body: seen(1, 'mmbaalh-1', `key-${order}`),
+      });
+    }
+
+    await world.useCases.openNextRun({ accountId: 'account-1', roomId: 'room-1' });
+
+    const room = await world.useCases.getCurrentRoom({ accountId: 'account-1' });
+    expect(room?.expectedGameName).toBe('mmbaalh-2');
+    expect(room?.nextGameName).toBe('mmbaalh-3');
   });
 });

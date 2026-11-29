@@ -21,8 +21,8 @@ So the only new stored fact is the reservation. The two times are reads the repo
 **Aggregate (`LobbyRoom`, domain).** The room gains `nextGameName: GameName | null`, the name its next run will have.
 
 - `fromMatch(…)` takes the run 1 name as today and a second `GameName` to reserve for run 2.
-- `openNextRun(by, reserveAfter, now)` (was `openNextRun(by, nextName, now)`): the new run takes `this.nextGameName` as
-  its name and the room reserves `reserveAfter` as the one after. A room whose `nextGameName` is `null` (a room opened
+- `openNextRun(by, nextName, now, reserveAfter)`: the use case passes the reserved name as `nextName` (it draws one only for a
+  room that holds none) and the room reserves `reserveAfter` as the one after. A room whose `nextGameName` is `null` (a room opened
   before the migration) cannot open a run from the aggregate: the use case fills it first (below).
 - A transition to `closed` or `expired` sets `nextGameName` to `null`; no other transition touches it.
 - `restore()` takes it back. It is built with `GameName.of(activity, difficulty, n)` like every name (INV-08).
@@ -42,7 +42,7 @@ The Postgres repository writes and reads `next_game_number`. No new port.
 
 ## The migration
 
-One new file, `apps/api/migrations/0012_lobby_next_game_number.ts` (the next number after `0011`; **never an edit of a
+One new file, `apps/api/migrations/0013_lobby_next_game_number.ts` (the next free number after `0012_room_listing`; **never an edit of a
 committed migration**), in the style of `0011_lobby_member_elsewhere.ts`:
 
 ```sql
