@@ -21,6 +21,8 @@ export interface LobbyDatabase {
     ladder: 'sc-ladder' | 'sc-nonladder' | 'hc-ladder' | 'hc-nonladder' | null;
     era: 'lod' | 'rotw' | 'classic' | null;
     capacity: number | null;
+    /** The number of the game name reserved for the next run; null while none is (room-screens RSC-27). */
+    next_game_number: number | null;
   };
   'lobby.members': {
     room_id: string;
