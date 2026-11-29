@@ -196,6 +196,24 @@ describe('projectStreamEvent', () => {
     });
   });
 
+  it('a join goes to every member\u2019s site, the joiner\u2019s included (OPR-11)', async () => {
+    const joined: AnyDomainEvent = {
+      type: 'RoomMemberChanged',
+      payload: { roomId: 'room-1', change: 'joined', accountId: 'account-2', members },
+    };
+
+    const deliveries = await projectStreamEvent(joined, agents);
+
+    expect(deliveries.map((delivery) => ('accountId' in delivery ? delivery.accountId : ''))).toEqual([
+      'account-1',
+      'account-2',
+    ]);
+    expect(deliveries[1]).toMatchObject({
+      stream: 'site',
+      event: { type: 'room.member_changed', data: { change: 'joined', accountId: 'account-2' } },
+    });
+  });
+
   it('presence goes to its owner only', async () => {
     const presence: AnyDomainEvent = {
       type: 'AgentPresenceChanged',

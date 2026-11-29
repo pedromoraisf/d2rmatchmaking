@@ -194,6 +194,71 @@ async function listed(who: Pick<Player, 'cookie'>): Promise<ListedRow[]> {
   return bodyOf<{ rooms: ListedRow[] }>(response).rooms;
 }
 
+/** An agent's stream: the events it receives, named and parsed. */
+async function watchAgent(token: string): Promise<{ events: { name: string; data: unknown }[] }> {
+  const response = await fetch(`${baseUrl}/v1/stream`, {
+    headers: { authorization: `Bearer ${token}`, 'x-agent-version': AGENT_VERSION },
+  });
+  const reader = (response.body as ReadableStream<Uint8Array>).getReader();
+  readers.push(reader);
+  const events: { name: string; data: unknown }[] = [];
+  const decoder = new TextDecoder();
+  let buffer = '';
+  void (async () => {
+    for (;;) {
+      const chunk = await reader.read().catch(() => ({ done: true, value: undefined }));
+      if (chunk.done) return;
+      buffer += decoder.decode(chunk.value, { stream: true });
+      let boundary = buffer.indexOf('\n\n');
+      while (boundary !== -1) {
+        const block = buffer.slice(0, boundary);
+        const name = /event: (\S+)/.exec(block)?.[1];
+        const data = /data: (.*)/.exec(block)?.[1];
+        if (name !== undefined) events.push({ name, data: data === undefined ? null : JSON.parse(data) });
+        buffer = buffer.slice(boundary + 2);
+        boundary = buffer.indexOf('\n\n');
+      }
+    }
+  })();
+  return { events };
+}
+
+async function watchSite(cookie: string): Promise<{ events: { name: string; data: unknown }[] }> {
+  const response = await fetch(`${baseUrl}/v1/stream`, { headers: { cookie } });
+  const reader = (response.body as ReadableStream<Uint8Array>).getReader();
+  readers.push(reader);
+  const events: { name: string; data: unknown }[] = [];
+  const decoder = new TextDecoder();
+  let buffer = '';
+  void (async () => {
+    for (;;) {
+      const chunk = await reader.read().catch(() => ({ done: true, value: undefined }));
+      if (chunk.done) return;
+      buffer += decoder.decode(chunk.value, { stream: true });
+      let boundary = buffer.indexOf('\n\n');
+      while (boundary !== -1) {
+        const block = buffer.slice(0, boundary);
+        const name = /event: (\S+)/.exec(block)?.[1];
+        const data = /data: (.*)/.exec(block)?.[1];
+        if (name !== undefined) events.push({ name, data: data === undefined ? null : JSON.parse(data) });
+        buffer = buffer.slice(boundary + 2);
+        boundary = buffer.indexOf('\n\n');
+      }
+    }
+  })();
+  return { events };
+}
+
+async function until(what: string, condition: () => boolean): Promise<void> {
+  const deadline = Date.now() + 4_000;
+  while (!condition()) {
+    if (Date.now() > deadline) throw new Error(`timed out: ${what}`);
+    await built.relay.wake();
+    clock.advance(1000);
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+}
+
 describe('POST /v1/rooms (OPR-01 … OPR-05)', () => {
   it('opens a room with the player as its host, in stage formed, and lists it with its tags', async () => {
     const ana = await player();
@@ -522,5 +587,43 @@ describe('POST /v1/rooms/{id}/join (OPR-06 … OPR-09)', () => {
     expect((await join(bruno, roomId)).statusCode).toBe(200);
 
     expect(await built.stores.queue.byAccount(bruno.accountId)).toBeUndefined();
+  });
+
+  it('tells the joiner\u2019s agent which game to look for, as data, and the members\u2019 sites who joined (OPR-11)', async () => {
+    const ana = await player();
+    const bruno = await player();
+    const roomId = bodyOf<{ roomId: string }>(await create(ana)).roomId;
+    const agent = await watchAgent(bruno.token);
+    const site = await watchSite(ana.cookie);
+
+    expect((await join(bruno, roomId)).statusCode).toBe(200);
+
+    await until('the joiner\u2019s agent hears the assignment', () =>
+      agent.events.some((event) => event.name === 'room.assigned'),
+    );
+    const assigned = agent.events.find((event) => event.name === 'room.assigned')?.data as {
+      roomId: string;
+      run: number;
+      expectedGameName: string;
+      members: unknown[];
+    };
+    expect(assigned).toMatchObject({ roomId, run: 1 });
+    expect(assigned.expectedGameName).toMatch(/^mmbaalh-\d+$/);
+    expect(assigned.members).toEqual([]);
+    expect(
+      agent.events.map((event) => event.name).filter((name) => /command|run$|press|click/.test(name)),
+    ).toEqual([]);
+    await until('the host\u2019s site hears the join', () =>
+      site.events.some(
+        (event) =>
+          event.name === 'room.member_changed' && (event.data as { change?: string }).change === 'joined',
+      ),
+    );
+    const change = site.events.find((event) => event.name === 'room.member_changed')?.data as {
+      accountId: string;
+      members: { accountId: string; confirmed?: boolean }[];
+    };
+    expect(change.accountId).toBe(bruno.accountId);
+    expect(change.members.map((member) => member.accountId)).toEqual([ana.accountId, bruno.accountId]);
   });
 });

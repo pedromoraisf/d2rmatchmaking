@@ -465,3 +465,118 @@ describe('a window that fails loses nothing (architecture review of #225)', () =
     ]);
   });
 });
+
+describe('rooms opened from the list (open-rooms OPR-05, OPR-12)', () => {
+  function opened(id: string, activity: 'baal' | 'duel1v1' = 'baal'): LobbyRoom {
+    const result = LobbyRoom.open(
+      {
+        hostAccountId: 'account-1',
+        hostCharacterId: 'character-1',
+        activity,
+        difficulty: 'hell',
+        tags: ['teleporter', 'chill'],
+        region: 'americas',
+        ladder: 'sc-ladder',
+        era: 'lod',
+      },
+      12,
+      { next: () => id },
+      START,
+    );
+    if (!result.ok) {
+      throw new Error('expected the room to open');
+    }
+    return result.value.room;
+  }
+
+  function joined(room: LobbyRoom, accountId: string): LobbyRoom {
+    const result = room.join(accountId, `${accountId}-character`);
+    if (!result.ok) {
+      throw new Error('expected the join');
+    }
+    return result.value.room;
+  }
+
+  it('lists a new room whole, with its tags, and counts a join as a change', async () => {
+    const { projector, store, published, advance } = await setup();
+    const room = opened('room-1');
+    store.set(room.id, room);
+    projector.markDirty(room.id);
+    await advance(LISTING_WINDOW_MS);
+    expect(published[0]?.added).toEqual([
+      expect.objectContaining({
+        id: 'room-1',
+        members: 1,
+        capacity: 8,
+        stage: 'formed',
+        tags: ['teleporter', 'chill'],
+      }),
+    ]);
+
+    store.set(room.id, joined(room, 'account-2'));
+    projector.markDirty(room.id);
+    await advance(LISTING_WINDOW_MS);
+    expect(published[1]).toMatchObject({
+      added: [],
+      changed: [{ id: 'room-1', members: 2, stage: 'formed' }],
+      removed: [],
+    });
+  });
+
+  it('takes a duel off the list when its last slot is taken and puts it back, whole, when the slot reopens', async () => {
+    const { projector, store, published, advance } = await setup();
+    const room = opened('room-1', 'duel1v1');
+    store.set(room.id, room);
+    projector.markDirty(room.id);
+    await advance(LISTING_WINDOW_MS);
+
+    const full = joined(room, 'account-2');
+    store.set(room.id, full);
+    projector.markDirty(room.id);
+    await advance(LISTING_WINDOW_MS);
+    expect(published[1]).toMatchObject({
+      added: [],
+      changed: [],
+      removed: [{ id: 'room-1', reason: 'full' }],
+    });
+
+    store.set(room.id, without(full, 'account-2'));
+    projector.markDirty(room.id);
+    await advance(LISTING_WINDOW_MS);
+    expect(published[2]?.added).toEqual([
+      expect.objectContaining({ id: 'room-1', members: 1, capacity: 2, tags: ['teleporter', 'chill'] }),
+    ]);
+    expect(published[2]?.removed).toEqual([]);
+  });
+
+  it('sends nothing for a slot taken and freed inside one window', async () => {
+    const { projector, store, published, advance } = await setup();
+    const room = opened('room-1', 'duel1v1');
+    store.set(room.id, room);
+    projector.markDirty(room.id);
+    await advance(LISTING_WINDOW_MS);
+
+    const full = joined(room, 'account-2');
+    store.set(room.id, full);
+    projector.markDirty(room.id);
+    store.set(room.id, without(full, 'account-2'));
+    projector.markDirty(room.id);
+    await advance(LISTING_WINDOW_MS);
+
+    expect(published).toHaveLength(1);
+  });
+
+  it('counts a host who leaves as a change of the count only, the role being no part of a row', async () => {
+    const { projector, store, published, advance } = await setup();
+    const room = joined(opened('room-1'), 'account-2');
+    store.set(room.id, room);
+    projector.markDirty(room.id);
+    await advance(LISTING_WINDOW_MS);
+
+    store.set(room.id, without(room, 'account-1'));
+    projector.markDirty(room.id);
+    await advance(LISTING_WINDOW_MS);
+
+    expect(published[1]).toMatchObject({ added: [], changed: [{ id: 'room-1', members: 1 }], removed: [] });
+  });
+});

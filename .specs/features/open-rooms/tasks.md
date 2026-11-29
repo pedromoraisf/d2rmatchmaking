@@ -51,7 +51,7 @@ Commit per task, scope = module (`feat(lobby-room): …`). The first task of a s
       player, two joins for the last slot at once, the quick-match ticket removed); the whole API integration suite incl.
       `openapi.int.test.ts` — gate:
       `DOCKER_CONFIG=<empty-config-dir> PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/api exec vitest run -c vitest.integration.config.ts && PATH=/opt/node26/bin:$PATH pnpm contracts:check && PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/api typecheck`
-- [ ] T7 — Stream and listing: a join reaches the joiner's agent as `room.assigned` and the members' sites as
+- [x] T7 — Stream and listing: a join reaches the joiner's agent as `room.assigned` and the members' sites as
       `room.member_changed{joined}`; the projector's row carries `tags`; a full room is `removed(full)` and a freed slot is `added`
       again; tests (stream-hub integration: joiner's agent receives the assignment and no command, the others' agents unchanged;
       projector unit tests on a fake clock: join, full, leave-reopens, host-leaves) — gate:
