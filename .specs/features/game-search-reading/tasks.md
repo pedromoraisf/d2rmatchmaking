@@ -87,7 +87,7 @@ and the push. The worker reports the counts `N` and `M` it measured.
       a misread of one to be the other, and an xtask test that the fixtures draw the same words and the font has every glyph
       (GSR-07). The words are drafts until the prints — gate:
       `cd apps/agent/src-tauri && cargo nextest run -p d2rmm-agent-domain --lib -E 'test(game_search)' && cargo nextest run -p xtask`
-- [ ] T9 — The headless line (GSR-06, GSR-12): under `fixture-read` only, the headless example prints one `reading` event per
+- [x] T9 — The headless line (GSR-06, GSR-12): under `fixture-read` only, the headless example prints one `reading` event per
       look at the game-search screen with counts and fixed words (`rows`, `refused`, `selected`, `answer`), and a test pins its
       keys and that no name is in it; a source rule keeps `fixture-read` out of the production features — gate:
       `cd apps/agent/src-tauri && cargo nextest run -p d2rmm-agent-adapters --features fixture-read --examples && cd ../../.. && node --test scripts/test/agent-source-rules.test.mjs`

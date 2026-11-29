@@ -52,7 +52,7 @@ pub struct DeviceState {
     capture_report: Mutex<CaptureReport>,
     /// What the last look read on the game-search screen (game-search-reading GSR-06): held in memory for that look and replaced
     /// at the next. Never sent, never logged; nothing reads it but the headless agent's fixture line and the tests.
-    game_search: Mutex<Option<GameSearchReading>>,
+    game_search: watch::Sender<Option<GameSearchReading>>,
     /// Observations dropped after their retries ran out or were overtaken (AD-051).
     observations_dropped: AtomicU64,
     /// What the Party step has seen for the held run (AGN-05). It follows the assignment and is forgotten with it.
@@ -98,7 +98,7 @@ impl DeviceState {
             config: watch::channel(Effective::built_in()).0,
             config_fetch: watch::channel(ConfigFetch::default()).0,
             capture_report: Mutex::new(CaptureReport::default()),
-            game_search: Mutex::new(None),
+            game_search: watch::channel(None).0,
             observations_dropped: AtomicU64::new(0),
             party: Mutex::new(PartyProgress::default()),
             chat: Mutex::new(ChatTracker::default()),
@@ -183,20 +183,20 @@ impl DeviceState {
             .unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Holds what the last look read on the game-search screen, or nothing. Memory only: no loop sends it (GSR-06).
+    /// Holds what the last look read on the game-search screen, or nothing, and wakes whoever watches (the headless agent's
+    /// fixture line, once per look). Memory only: no loop sends it (GSR-06).
     pub fn hold_game_search(&self, reading: Option<GameSearchReading>) {
-        *self
-            .game_search
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner) = reading;
+        self.game_search.send_replace(reading);
     }
 
     /// What the last look read on the game-search screen.
     pub fn game_search(&self) -> Option<GameSearchReading> {
-        self.game_search
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone()
+        self.game_search.borrow().clone()
+    }
+
+    /// The reading of every look, as it is held.
+    pub fn game_search_looks(&self) -> watch::Receiver<Option<GameSearchReading>> {
+        self.game_search.subscribe()
     }
 
     /// Records the screen the last frame showed. Only a change wakes the heartbeat (CHR-05).

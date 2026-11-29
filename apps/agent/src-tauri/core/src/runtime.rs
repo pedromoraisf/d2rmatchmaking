@@ -120,6 +120,13 @@ impl<G: ApiGateway + Send + Sync + 'static> Handle<G> {
         self.device.config_fetch.subscribe()
     }
 
+    /// What each look read on the game-search screen, for the headless agent's fixture line (game-search-reading). Nothing sends it.
+    pub fn game_search_looks(
+        &self,
+    ) -> watch::Receiver<Option<d2rmm_agent_domain::game_search::GameSearchReading>> {
+        self.device.game_search_looks()
+    }
+
     /// The accept hotkey the agent registers now (RDY-07).
     pub fn hotkey(&self) -> HotkeyChoice {
         self.device.hotkey()
