@@ -134,3 +134,37 @@ no `Accept-Encoding`, and the first run that has the gzip head says in `streamWi
 The extension reports no wire bytes of its own, so the by-event numbers of a compressed run stay an estimate (the report says
 so), and the total is the meter's, exact. The run's report says in a line under the by-event table whether gzip was negotiated
 (`streamWireRatio` below 1) or the streams were plain (1), and the log prints the ratio of each step.
+
+## Run 46288201529 (`82e9ea3b`: gzip on the stream, T7b) — 100 players
+
+| Measure                              | Run 46284401211 (`20ac6cf8`)            | Run 46288201529 (`82e9ea3b`)                                     |
+| ------------------------------------ | --------------------------------------- | ---------------------------------------------------------------- |
+| Bytes per player-hour (the meter)    | 418,370                                 | **140,482**                                                      |
+| Matches per player-hour              | 60.0                                    | 60.0                                                             |
+| Site stream (events, scaled to wire) | 262,627 plain                           | 49,471 (about 0.19 of the frames)                                |
+| Agent stream (events, scaled)        | 34,200 plain                            | 6,266                                                            |
+| "Other" (the HTTP answers)           | 121,871 (stream overhead 11,970 inside) | 84,743 (no stream overhead: it is inside the compressed streams) |
+| Checks of `full-summary.check.mjs`   | 10 of 10                                | 10 of 10, RLS-18 included                                        |
+
+gzip was negotiated: the streams cost 55,737 bytes a player-hour against 296,827 of frames. (The step's `streamWireRatio` is
+not in this run's log; the log of the next run prints it, and the report says it under the by-event table.) The compression is
+less than the spike modelled (0.19, not 0.11): the real journey's events carry more different ids than the model's.
+
+"Other" by route group, per player-hour:
+
+| Group       | Heads  | Bodies | Both                |
+| ----------- | ------ | ------ | ------------------- |
+| agents      | 31,344 | 1,920  | 33,264              |
+| queue       | 10,860 | 18,420 | 29,280              |
+| lobby-room  | 14,340 | 900    | 15,240              |
+| ready-check | 6,960  | 0      | 6,960               |
+| characters  | 0      | 0      | 0 (T7b: was 25,200) |
+
+**The gap to 125,000 is 15,482 bytes.** What could close it:
+
+| Cut                                             | Saves (about)    | Cost / risk                                                              |
+| ----------------------------------------------- | ---------------- | ------------------------------------------------------------------------ |
+| `Connection` and `Keep-Alive` heads (T7, held)  | 28,000           | small; may change the meter and not Render's bill; needs a staging check |
+| `POST /v1/queue/tickets` without a body         | 18,400           | contract edit and a site change (the site reads the body)                |
+| SBG-02 lean stage change (T8b)                  | 2,000 to 4,000   | contracts turn; the spike put the compressed gain at 3K for the two cuts |
+| `rooms.changed` and the rest of the site events | under 1,000 each | not worth a change                                                       |
