@@ -33,7 +33,7 @@ run (Q1, Q4 of `spec.md`).
 
 ## Batch 2: cuts that edit no contract
 
-- [ ] T4 — Site `room.stage_changed` with `members: []` (SBG-02): the projection, the site's reducer treating an empty list
+- [x] T4 — Site `room.stage_changed` with `members: []` (SBG-02): the projection, the site's reducer treating an empty list
       as unchanged, an API unit test, a reducer test, a domain test that every transition emitting `RoomStageChanged`
       leaves the marks to `room.assigned`, `room.run_opened` or `room.member_changed`, and the `@SBG-02` steps. The
       agent's copy and the contract are untouched. Gate:

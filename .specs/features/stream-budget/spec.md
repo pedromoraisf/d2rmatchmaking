@@ -44,7 +44,7 @@ site's reducer already refreshes the marks from `room.member_changed` (`apps/web
 | agent events, unlisted, queue and ready-check frames: no cut proposed    | 0             | —                        |
 | Subtotal without compression and without touching "other"                | ≈ 263,000     |                          |
 
-That is twice the target. Reaching 125,000 needs **both** the stream's framing (SBG-04) and the 121,928 of "other"
+That is more than twice the target. Reaching 125,000 needs **both** the stream's framing (SBG-04) and the 121,928 of "other"
 (SBG-01 measures it, SBG-05 cuts it): the "other" share alone is 97.5 % of the target. This is the main risk of the
 feature (see Decisions, Q1). If the run still ends above 125,000, SBG-07 asks for what remains by event type, as
 `stream-egress` did, and the maintainer decides.
@@ -68,11 +68,13 @@ feature (see Decisions, Q1). If the run still ends above 125,000, SBG-07 asks fo
   per player-hour, and `load:publish` and the nightly report SHALL show it next to the bytes by event type. The measure
   SHALL come before any cut of "other" is chosen.
 - **SBG-02** — WHEN a room's stage changes THEN the API SHALL send the site's `room.stage_changed` with `roomId`,
-  `stage` and `members: []` (the key stays, so a site from before the cut keeps reading it, as for the agent's copy), and
-  the site SHALL keep the members and marks it already holds when it receives a `members` list that is empty. A stage
-  change SHALL never be the only message that changes a member's mark: `room.assigned`, `room.run_opened` and
-  `room.member_changed` carry every change of a mark, and a unit test over the room's domain SHALL prove it for every
-  transition that emits `RoomStageChanged`. The agent's copy and the events that list members are unchanged.
+  `stage` and the member list only for the stages `created`, `expired` and `closed`, and with `members: []` for every other
+  stage (the key stays, so a site from before the cut keeps reading it, as for the agent's copy). The site SHALL keep the
+  members and marks it already holds when it receives an empty list. `created` lists the members because the host's
+  observation confirms the host in that one change, with no other message; `expired` and `closed` list them because
+  stream-egress SEG-01 pins them. For every other stage change, `room.assigned`, `room.run_opened` and `room.member_changed`
+  carry every change of a mark, and a unit test over the room's domain SHALL prove it for every transition that emits
+  `RoomStageChanged`. The agent's copy and the events that list members are unchanged.
 - **SBG-03** — Every stream event that lists members SHALL send each member with only the fields the site reads
   (`accountId`, `joinOrder`, `role`, `confirmed`), no `characterId` and no `team` (`docs/engineering/stream-events.md`,
   "What no consumer reads"). The contract SHALL change accordingly (`asyncapi.json` regenerated), and the agent's
@@ -90,11 +92,14 @@ feature (see Decisions, Q1). If the run still ends above 125,000, SBG-07 asks fo
   the SBG-01 measure shows to be worth the most. The contract SHALL change where a status or a body changes
   (`openapi.json` regenerated), and no security header that protects a page, a cookie or a cross-origin read is
   removed.
-- **SBG-06** — The API SHALL limit, per account, the stream connections (`GET /v1/stream`) and `GET /v1/rooms`, and SHALL
-  answer 429 with `Retry-After` over the limit. The conservative defaults are 10 connections and 60 list reads a
-  minute (`.specs/phases/F3/decisions.md`, "Two minor security findings of #225"); a normal journey (one stream per
-  site tab and per agent, a reconnect after a drop, one read per screen) SHALL never reach them. The limit SHALL count
-  in the route's span (rule 10) and use no new store (ADR 006: in process).
+- **SBG-06** — The API SHALL limit, per account for the site's streams and per agent for the agent's, the stream connections
+  (`GET /v1/stream`), and per account `GET /v1/rooms`, and SHALL answer 429 `rate-limited` with `Retry-After` over the
+  limit. The conservative defaults are 10 connections and 60 list reads a minute (`.specs/phases/F3/decisions.md`, "Two
+  minor security findings of #225"); a normal journey (one stream per site tab and per agent, a reconnect after a drop,
+  one read per screen) SHALL never reach them, in the load journey, the acceptance suite and the staging bots. A
+  refusal SHALL be counted by the request metrics (route and status class) and SHALL mark its span with the limit's group,
+  never with a person (rule 10), and the limit SHALL use no new store (ADR 006: in process). The 429 is not added to
+  `openapi.json` (like the other route limits).
 - **SBG-07** — The nightly's `load` run on the feature's last commit SHALL keep 100 or more players with 0 errors and
   every existing load check green (RLS-18 and its 15,000 bytes for the list included), and SHALL report bytes per
   player-hour at 100 players at or below 125,000. IF it ends above 125,000 THEN the feature's last PR SHALL list what

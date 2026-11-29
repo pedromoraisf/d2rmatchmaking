@@ -89,7 +89,11 @@ export function applyStreamEvent<S extends SiteView>(state: S, event: SiteStream
             room: {
               ...state.room,
               stage: event.data.stage,
-              members: withMarks(state.room.members, event.data.members),
+              // An empty list is "no mark changed": the API lists the members only for the stage that confirms one (SBG-02).
+              members:
+                event.data.members.length === 0
+                  ? state.room.members
+                  : withMarks(state.room.members, event.data.members),
             },
           }
         : state;

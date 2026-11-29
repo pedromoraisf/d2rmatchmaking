@@ -165,6 +165,43 @@ describe('applyStreamEvent: rooms (LBR-01, LBR-04, LBR-06, LBR-07)', () => {
     expect(twice.room?.members.every((member) => !member.confirmed)).toBe(true);
   });
 
+  it('keeps the members and their marks when a stage change lists none (stream-budget SBG-02)', () => {
+    const confirmed = applyStreamEvent(state, {
+      type: 'room.member_changed',
+      data: {
+        roomId: 'room-1',
+        change: 'confirmed',
+        accountId: 'acc-2',
+        members: [host, { ...guest, confirmed: true }],
+      },
+    });
+
+    const next = applyStreamEvent(confirmed, {
+      type: 'room.stage_changed',
+      data: { roomId: 'room-1', stage: 'active', members: [] },
+    });
+
+    expect(next.room?.stage).toBe('active');
+    expect(next.room?.members.map((member) => [member.accountId, member.confirmed])).toEqual([
+      [host.accountId, false],
+      [guest.accountId, true],
+    ]);
+    expect(next.room?.members.map((member) => [member.class, member.level])).toEqual([
+      ['sorceress', 91],
+      ['barbarian', 84],
+    ]);
+  });
+
+  it('takes the marks from a stage change that lists the members', () => {
+    const next = applyStreamEvent(state, {
+      type: 'room.stage_changed',
+      data: { roomId: 'room-1', stage: 'created', members: [{ ...host, confirmed: true }, guest] },
+    });
+
+    expect(next.room?.stage).toBe('created');
+    expect(next.room?.members.map((member) => member.confirmed)).toEqual([true, false]);
+  });
+
   it('ignores room events of another room', () => {
     const other = applyStreamEvent(state, {
       type: 'room.stage_changed',
