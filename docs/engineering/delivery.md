@@ -52,7 +52,7 @@ rest of `dist`, so the link is:
 | staging     | `https://staging.d2rmatchmaking.pages.dev/design-system/`                                              |
 | production  | `https://d2rmatchmaking.pages.dev/design-system/` (the same artifact, promoted: one build per release) |
 
-`public/_headers` sends `X-Robots-Tag: noindex` for it. The site smoke requests `/design-system/` and expects HTML. The
+`public/_headers` sends `X-Robots-Tag: noindex` for it. The site smoke requests `/design-system/index.json` and expects a story index (JSON with entries): Pages answers a missing path with the site's own `index.html` (the single-page fallback), so a 200 HTML answer would pass vacuously. The
 checks of the package itself (story tests, visual snapshots) are the `design-system` workflow, see
 [`design-system.md`](design-system.md). Nothing here needs a new Cloudflare project, secret or setting.
 

@@ -11,6 +11,7 @@ import {
   budgetFromEnv,
   healthzAccepts,
   jitteredMs,
+  storybookIndexAccepts,
   smokeChecks,
   wakeAndRead,
   WAKE_BUDGET_MS,
@@ -248,14 +249,29 @@ test('healthz is accepted only when ok, and, if a SHA is expected, only for that
   );
 });
 
+const STORY_INDEX = { v: 5, entries: { 'components-button--default': { type: 'story' } } };
+
 test('the api smoke fails when another build answers; the site smoke needs the page and the API behind it', async () => {
   const io = (version, html = true) => ({
     wait: async () => {},
     budgetMs: 0,
-    request: async (url) =>
-      url.endsWith('/') || url.endsWith('/code-signing')
+    request: async (url) => {
+      if (url.endsWith('/design-system/index.json')) {
+        return html
+          ? json(STORY_INDEX)
+          : {
+              status: 200,
+              headers: new Headers({ 'content-type': 'text/plain' }),
+              json: async () => {
+                throw new Error('not json');
+              },
+              text: async () => 'no',
+            };
+      }
+      return url.endsWith('/') || url.endsWith('/code-signing')
         ? { status: 200, headers: new Headers({ 'content-type': html ? 'text/html' : 'text/plain' }) }
-        : json({ status: 'ok', version }),
+        : json({ status: 'ok', version });
+    },
   });
   assert.deepEqual(await smokeChecks('api', 'https://api.test', SHA, io(SHA)), []);
   assert.equal((await smokeChecks('api', 'https://api.test', SHA, io('f'.repeat(40)))).length, 1);
@@ -265,28 +281,53 @@ test('the api smoke fails when another build answers; the site smoke needs the p
   assert.equal((await smokeChecks('desktop', 'https://s.test', SHA, io(SHA))).length, 1);
 });
 
-test("the site smoke asks for the design system's Storybook and fails when it does not answer HTML (DSY-15)", async () => {
+test('a story index is accepted only as JSON with entries: an SPA fallback page, an empty index and an error are not', async () => {
+  assert.equal(await storybookIndexAccepts(json(STORY_INDEX)), true);
+  assert.equal(await storybookIndexAccepts(json({ v: 5, entries: {} })), false);
+  assert.equal(await storybookIndexAccepts(json({ status: 'ok' })), false);
+  assert.equal(await storybookIndexAccepts(json(STORY_INDEX, 404)), false);
+  const spaFallback = {
+    status: 200,
+    headers: new Headers({ 'content-type': 'text/html' }),
+    json: async () => {
+      throw new SyntaxError('Unexpected token < in JSON');
+    },
+  };
+  assert.equal(await storybookIndexAccepts(spaFallback), false);
+});
+
+test("the site smoke asks for the Storybook's story index and fails on the single-page fallback or a missing index (DSY-15)", async () => {
   const asked = [];
-  const io = (storybookAnswers) => ({
+  const io = (storybook) => ({
     wait: async () => {},
     budgetMs: 0,
     request: async (url) => {
       asked.push(url);
-      if (url.endsWith('/design-system/')) {
-        return storybookAnswers
-          ? { status: 200, headers: new Headers({ 'content-type': 'text/html; charset=utf-8' }) }
-          : { status: 404, headers: new Headers(), text: async () => 'not found' };
-      }
+      if (url.endsWith('/design-system/index.json')) return storybook;
       return url.endsWith('healthz')
         ? json({ status: 'ok', version: 'unknown' })
         : { status: 200, headers: new Headers({ 'content-type': 'text/html' }) };
     },
   });
-  assert.deepEqual(await smokeChecks('site', 'https://s.test', undefined, io(true)), []);
-  assert.ok(asked.includes('https://s.test/design-system/'));
-  const failures = await smokeChecks('site', 'https://s.test', undefined, io(false));
-  assert.equal(failures.length, 1);
-  assert.match(failures[0], /Storybook https:\/\/s\.test\/design-system\/ did not answer 200 HTML/);
+  assert.deepEqual(await smokeChecks('site', 'https://s.test', undefined, io(json(STORY_INDEX))), []);
+  assert.ok(asked.includes('https://s.test/design-system/index.json'));
+  // Pages answers the site's index.html (200 HTML) for a path that does not exist: that must not pass.
+  const fallback = {
+    status: 200,
+    headers: new Headers({ 'content-type': 'text/html' }),
+    json: async () => {
+      throw new SyntaxError('Unexpected token <');
+    },
+    text: async () => '<!doctype html><title>D2R Match Making</title>',
+  };
+  for (const answer of [fallback, { status: 404, headers: new Headers(), text: async () => 'not found' }]) {
+    const failures = await smokeChecks('site', 'https://s.test', undefined, io(answer));
+    assert.equal(failures.length, 1);
+    assert.match(
+      failures[0],
+      /Storybook https:\/\/s\.test\/design-system\/index\.json did not answer a story index/,
+    );
+  }
 });
 
 test('an agent smoke needs only the API awake: /healthz ok for any build, and a URL to ask', async () => {
@@ -346,11 +387,13 @@ test('the site smoke also needs the code signing policy page to answer 200 HTML 
     wait: async () => {},
     budgetMs: 0,
     request: async (url) =>
-      url.endsWith('/code-signing')
-        ? policy
-        : url.endsWith('/')
-          ? html
-          : { status: 200, json: async () => ({ status: 'ok', version: 'unknown' }) },
+      url.endsWith('/design-system/index.json')
+        ? json(STORY_INDEX)
+        : url.endsWith('/code-signing')
+          ? policy
+          : url.endsWith('/')
+            ? html
+            : { status: 200, json: async () => ({ status: 'ok', version: 'unknown' }) },
   });
   assert.deepEqual(await smokeChecks('site', 'https://s.test', undefined, io(html)), []);
   const missing = await smokeChecks(

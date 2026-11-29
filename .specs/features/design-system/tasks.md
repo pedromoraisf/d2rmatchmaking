@@ -133,3 +133,17 @@ Rules:
       harness test that the guide names every package script (DSY-18). Gate: `node --test "scripts/test/design-guide.test.mjs" && pnpm format:check`
 - [x] T35 — Final gate: everything CI runs for the package and the site, `node scripts/acceptance-check.mjs design-system`,
       `pnpm specs:check`, then push. Gate: `pnpm check`
+
+## Batch 6 — review follow-ups of PR 2 (#227) and the baselines
+
+- [x] T36 — The site smoke asks for the Storybook's `index.json` and accepts only a story index (JSON with entries), so Pages' single-page
+      fallback cannot pass it; tests for a real answer, the fallback, an empty index and a 404 (reviewer 1, DSY-15). Gate: `node --test "scripts/test/delivery-scripts.test.mjs"`
+- [ ] T37 — The `design-system` workflow also runs when the checkers change: `scripts/design/**`, `scripts/lib/design-tokens.mjs`,
+      `scripts/lib/design-stories.mjs` and the design-system tests under `scripts/test/`; the workflow test pins the paths
+      (reviewer 2). Gate: `node --test "scripts/test/design-system-workflow.test.mjs"`
+- [ ] T38 — `check-tokens --base` rejects a base list whose `ceiling` is not a number, or whose `files` is not a list; test (reviewer 3, DSY-03). Gate: `node --test "scripts/test/design-tokens.test.mjs"`
+- [ ] T39 — `update-baselines` passes `--update-snapshots=all` explicitly; the workflow test pins the exact value (reviewer 4, DSY-13). Gate: `node --test "scripts/test/design-system-workflow.test.mjs"`
+- [ ] T40 — `visual/serve.mjs` compares against the root plus a separator and answers 400 on a malformed URL; a test (reviewer 5). Gate: `node --test "scripts/test/design-system-visual-serve.test.mjs"`
+- [ ] T41 — The `TableBox` busy state keeps its height (an inset shadow instead of a border); a story test for no height change (reviewer 6, DSY-12). Gate: `pnpm --filter @d2rmm/design-system test:stories`
+- [ ] T42 — Commit the visual baselines taken from the `visual-actual` artifact of the CI run of the commit that includes T41, after looking
+      at a sample at 1280 and 390 px (DSY-13). Gate: `node scripts/check-images.mjs && pnpm --filter @d2rmm/design-system test:visual:list`
