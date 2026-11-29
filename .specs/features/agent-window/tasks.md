@@ -94,11 +94,11 @@ diagnostics-panel` to `tauri build` for preview and staging; `release-agent.yml`
 - [x] T16 — Remove the views and locale keys nothing uses any more, add the source rule that no component of the window
       holds literal text, and the keyboard and contrast tests of every state (AGW-15, AGW-16). Gate: agent unit gate and
       `node scripts/design/check-tokens.mjs && node --test scripts/test/agent-source-rules.test.mjs`
-- [ ] T17 — Acceptance: `@AGW-17` and `@AGW-18` pass, and the existing `@RDY-07` and `@ARL-03` scenarios still pass;
+- [x] T17 — Acceptance: `@AGW-17` and `@AGW-18` pass, and the existing `@RDY-07` and `@ARL-03` scenarios still pass;
       `bddgen` runs over the whole suite after the last step-file edit. Needs Docker, the built site and API (cloud
       sessions: start `dockerd`, use an empty `DOCKER_CONFIG`, build `@d2rmm/web` and `@d2rmm/api` first). Gate:
       `pnpm --filter ./tests/acceptance run test:acceptance --grep "@AGW-1[78]|@RDY-07|@ARL-03" --trace off`
-- [ ] T18 — Docs: the agent README (window, tray, channels and the panel), `docs/engineering/delivery.md` (the channel
+- [x] T18 — Docs: the agent README (window, tray, channels and the panel), `docs/engineering/delivery.md` (the channel
       reaches the window bundle, the site base), `docs/engineering/telemetry.md` untouched; `pnpm specs:check` green.
       Gate: `pnpm specs:check && pnpm exec prettier --check .specs/features/agent-window apps/agent/README.md docs/engineering/delivery.md`
 - [ ] T19 — Final gate and the AGW-17 proof: the reading modules and `packages/contracts` are identical to
