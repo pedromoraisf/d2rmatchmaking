@@ -701,7 +701,7 @@ mod shell {
                 open_site,
                 set_tray_menu
             ])
-            .on_window_event(|window, event| on_window_event(window, event))
+            .on_window_event(on_window_event)
             .setup(move |app| {
                 let app_handle = app.handle().clone();
                 let window_sink = Arc::new(WindowSink {
