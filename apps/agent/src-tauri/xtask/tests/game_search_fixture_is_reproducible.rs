@@ -82,3 +82,64 @@ fn drawn_rows_carry_only_made_up_names() {
         }
     }
 }
+
+/// The words the fixtures draw are the words the reader looks for (GSR-07): a fixture that drew other words would prove nothing,
+/// and the font draws every glyph of them, the pt-BR accents included.
+#[test]
+fn the_fixtures_draw_the_words_the_reader_reads() {
+    use d2rmm_agent_domain::game_search::{ENGLISH, GameSearchWords, PORTUGUESE};
+    let font = FontRef::try_from_slice(FONT).expect("the fixture font parses");
+    let texts = |file: &str| -> Vec<String> {
+        game_search_sidecar(file).expect("the sidecar reads")["lines"]
+            .as_array()
+            .expect("lines")
+            .iter()
+            .map(|line| line["text"].as_str().expect("a text").to_string())
+            .collect()
+    };
+    let cases: [(&str, &GameSearchWords); 2] = [
+        ("game-search-window", &ENGLISH),
+        ("game-search-pt-br-window", &PORTUGUESE),
+    ];
+    for (file, words) in cases {
+        let lines = texts(file);
+        assert!(
+            lines.iter().any(|line| line == words.tab),
+            "{file}: the tab"
+        );
+        assert!(
+            lines.iter().any(|line| line == words.players_heading),
+            "{file}: the heading"
+        );
+    }
+    assert!(
+        texts("game-search-answer-full")
+            .iter()
+            .any(|line| line == ENGLISH.answer_full)
+    );
+    assert!(
+        texts("game-search-answer-missing")
+            .iter()
+            .any(|line| line == ENGLISH.answer_missing)
+    );
+    assert!(
+        texts("game-search-answer-pt-br-full")
+            .iter()
+            .any(|line| line == PORTUGUESE.answer_full)
+    );
+    for words in [ENGLISH, PORTUGUESE] {
+        for word in [
+            words.tab,
+            words.players_heading,
+            words.dialog_ok,
+            words.answer_missing,
+            words.answer_full,
+        ] {
+            let missing: Vec<char> = word
+                .chars()
+                .filter(|c| !c.is_whitespace() && font.glyph_id(*c).0 == 0)
+                .collect();
+            assert!(missing.is_empty(), "no outline for {missing:?} in {word:?}");
+        }
+    }
+}

@@ -81,9 +81,12 @@ and the push. The worker reports the counts `N` and `M` it measured.
 
 ## Batch 2 — the words, the scenarios and the plumbing (no prints, no contracts)
 
-- [ ] T8 — The words: `resources/lang/en.json` and `pt-BR.json` gain the tab, column-heading and answer-phrase keys; the
-      pack test fails on a missing or empty key; the words are marked draft in `decisions.md` until the prints (GSR-07) —
-      gate: `cd apps/agent/src-tauri && cargo nextest run -p d2rmm-agent --lib -E 'test(language_pack)'`
+- [x] T8 — The pack test of the words: `GameSearchWords` (English and pt-BR) are data in `domain/src/game_search.rs`, not pack-file
+      entries (the pack test pins `en.json` to the built-in pack, so a new key would edit `language.rs` and need the real-print
+      proof); unit tests pin each word, that no two words of a language read alike, that the two answers are too far apart for
+      a misread of one to be the other, and an xtask test that the fixtures draw the same words and the font has every glyph
+      (GSR-07). The words are drafts until the prints — gate:
+      `cd apps/agent/src-tauri && cargo nextest run -p d2rmm-agent-domain --lib -E 'test(game_search)' && cargo nextest run -p xtask`
 - [ ] T9 — The headless line (GSR-06, GSR-12): under `fixture-read` only, the headless example prints one `reading` event per
       look at the game-search screen with counts and fixed words (`rows`, `refused`, `selected`, `answer`), and a test pins its
       keys and that no name is in it; a source rule keeps `fixture-read` out of the production features — gate:

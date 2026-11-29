@@ -131,10 +131,12 @@ change a requirement are GSR-03's field list and GSR-04's third outcome.
    closed"), they become named outcomes in batch 3.
 5. **A game with a password.** **Default:** a row that shows any password mark is refused whole (GSR-10). If no print
    shows one, the rule stays as a guard and the finding is recorded.
-6. **Where the words and regions live.** The pack files `resources/lang/en.json` and `pt-BR.json` hold the words, as for
-   the selection screen. Remote overrides need new fields in the `AgentConfig` schema, which is in `packages/contracts`
-   (held by `room-list`). **Default:** built-in words and boxes now; the remote fields are a task that waits (design.md,
-   Remote configuration), and the closed `FIELDS` list is reviewed in the same task.
+6. **Where the words and regions live.** The words are data in `domain/src/game_search.rs` (`GameSearchWords`, English and pt-BR),
+   not entries of the pack files: the pack test pins `en.json` equal to the built-in pack, so a new key would edit
+   `language.rs`, a reading module, and need the real-print proof (orchestrator, batch 1). A pack test of the words pins them
+   instead. Remote overrides need new fields in the `AgentConfig` schema, which is in `packages/contracts` (held by
+   `room-list`). **Default:** built-in words and boxes now; the remote fields are a task that waits (design.md, Remote
+   configuration), and the closed `FIELDS` list is reviewed in the same task.
 7. **How the screen is observed in the acceptance run.** Nothing is sent, so no site screen shows it. **Default:** the
    headless agent prints one `reading` line per look at this screen (counts and fixed words only, never a name), behind
    the `fixture-read` feature that only the acceptance and ocr tooling build; the production binary has no such line.
@@ -142,6 +144,11 @@ change a requirement are GSR-03's field list and GSR-04's third outcome.
    never tries to scroll (ADR 010: no input to the game). **Default:** read what is visible, nothing more.
 9. **Screen size per mode.** The prints show the real sizes; until then the drawn fixtures use 1056, 1080 and 1033 high
    clients like the other screens. The regions are measured on the prints in batch 3.
+
+10. **The production agent does not run the reader in F3.** `ScreenPorts.game_search` is `None` in `main.rs` and a source rule
+    fails if the production agent passes a reader: running it would cost OCR calls for a reading nobody consumes before F4's
+    opt-in (ADR 040). **F4's opt-in turns it on**, in the same change that adds the sender and amends the rule. The headless
+    example passes a reader under `fixture-read` (T9) so the scenarios and the prints can see it.
 
 ## Out of scope
 

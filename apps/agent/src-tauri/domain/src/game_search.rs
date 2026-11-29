@@ -858,4 +858,93 @@ mod tests {
             "two lines are not one"
         );
     }
+
+    // --- The words of the screen (GSR-07): data, English and pt-BR, pinned until the prints settle them. ---
+
+    fn words_of(words: &GameSearchWords) -> [&'static str; 5] {
+        [
+            words.tab,
+            words.players_heading,
+            words.dialog_ok,
+            words.answer_missing,
+            words.answer_full,
+        ]
+    }
+
+    #[test]
+    fn the_english_words_are_pinned() {
+        assert_eq!(
+            words_of(&ENGLISH),
+            [
+                "Join Game",
+                "Players",
+                "OK",
+                "Game does not exist",
+                "Game is full"
+            ]
+        );
+    }
+
+    #[test]
+    fn the_portuguese_words_are_pinned() {
+        assert_eq!(
+            words_of(&PORTUGUESE),
+            [
+                "Entrar em jogo",
+                "Jogadores",
+                "OK",
+                "O jogo não existe",
+                "O jogo está cheio"
+            ]
+        );
+    }
+
+    #[test]
+    fn every_word_holds_letters_and_no_two_words_of_a_language_read_alike() {
+        for words in [ENGLISH, PORTUGUESE] {
+            let all = words_of(&words);
+            for word in all {
+                assert!(
+                    word.trim() == word && squash(word).chars().count() >= 2,
+                    "{word:?}"
+                );
+            }
+            for (i, a) in all.iter().enumerate() {
+                for b in &all[i + 1..] {
+                    assert_ne!(squash(a), squash(b), "{a:?} and {b:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_two_answers_are_far_enough_apart_that_a_misread_of_one_is_never_the_other() {
+        for words in [ENGLISH, PORTUGUESE] {
+            let missing = squash(words.answer_missing);
+            let full = squash(words.answer_full);
+            let apart = edit_distance(&missing, &full);
+            assert!(
+                apart > threshold(missing.chars().count()),
+                "{missing} {full}: {apart}"
+            );
+            assert!(
+                apart > threshold(full.chars().count()),
+                "{missing} {full}: {apart}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_tab_and_the_heading_of_one_language_are_not_the_other_languages() {
+        assert!(!same_label(PORTUGUESE.tab, ENGLISH.tab));
+        assert!(!same_label(
+            PORTUGUESE.players_heading,
+            ENGLISH.players_heading
+        ));
+        assert!(!same_label(PORTUGUESE.answer_full, ENGLISH.answer_full));
+        assert!(
+            same_label(PORTUGUESE.dialog_ok, ENGLISH.dialog_ok),
+            "OK is OK in both"
+        );
+    }
 }
