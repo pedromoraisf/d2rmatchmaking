@@ -45,7 +45,22 @@
     "submit": "Pair agent",
     "paired": "Agent paired",
     "invalidCode": "This code is invalid or has expired.",
-    "tooManyAttempts": "Too many attempts. Try again in a few minutes."
+    "tooManyAttempts": "Too many attempts. Try again in a few minutes.",
+    "title": "Connect your agent",
+    "steps": {
+      "install": {
+        "title": "Download and install the agent",
+        "help": "A small Windows app that only looks at the game window."
+      },
+      "code": {
+        "title": "Open the agent, accept the capture terms and read the code",
+        "help": "The agent asks for your consent once, then shows a 6-digit code."
+      },
+      "type": {
+        "title": "Type the code here",
+        "help": "The code is valid for 5 minutes."
+      }
+    }
   },
   "revoke": {
     "button": "Revoke agent",
@@ -277,5 +292,104 @@
     "privacyData": "Once you pair the agent with your account, it tells the D2R Match Making server what it recognised: whether the game is running, which screen is shown, your characters' names, classes and levels, the game name and the names of players who join or leave your room. It does not send screenshots or video, and it reads the game window only while you have given consent.",
     "source": "Source code",
     "contact": "Contact the maintainer"
+  },
+  "home": {
+    "hero": {
+      "eyebrow": "Matchmaking and open rooms · Diablo II: Resurrected",
+      "headline": "Find your party. Skip the lobby.",
+      "line": "Open rooms with the filters the game never had. You play. We organize.",
+      "browse": "Browse open rooms",
+      "how": "See how it works"
+    },
+    "why": {
+      "title": "A timeless classic, finally organized",
+      "p1": "The in-game lobby is a wall of names. No filters, no way to know who is really inside, no way to tell a full Baal run from an empty one.",
+      "p2": "Here every room shows what it is for, who is in it and whether the game is actually running, because a read-only desktop agent confirms it from the game window.",
+      "filtersLabel": "What you can filter by",
+      "activity": "Activity",
+      "activityValue": "Baal runs, Chaos, Cows, Terror zones, Heralds and PvP",
+      "difficulty": "Difficulty",
+      "mode": "Mode",
+      "normal": "Normal",
+      "nightmare": "Nightmare",
+      "hell": "Hell",
+      "ladder": "Ladder",
+      "nonLadder": "Non-ladder",
+      "softcore": "Softcore",
+      "hardcore": "Hardcore",
+      "match": "Rooms that match your character",
+      "freeSlot": "Only rooms with a free slot"
+    },
+    "features": {
+      "title": "Features",
+      "intro": "Only what gets you into a game faster. Nothing else on the screen.",
+      "openRooms": {
+        "title": "Open rooms with filters",
+        "text": "Filter by activity, difficulty, ladder, core and free slots. Join with one click."
+      },
+      "quickMatch": {
+        "title": "Quick match with a ready check",
+        "text": "One click uses your filters to find a party. When it is complete, everyone confirms."
+      },
+      "presence": {
+        "title": "Presence you can trust",
+        "text": "The agent confirms who is really inside the game, so rooms never show ghosts."
+      },
+      "names": {
+        "title": "Game names, generated",
+        "text": "A short public game name is created for the room. The host copies it and opens the game."
+      },
+      "languages": {
+        "title": "English and Portuguese",
+        "text": "Built English first, with a full Brazilian Portuguese translation from day one."
+      }
+    },
+    "how": {
+      "title": "How it starts",
+      "intro": "Four steps from this page to your first room.",
+      "signIn": {
+        "title": "Sign in with Battle.net",
+        "help": "Your Battle.net account is how the site knows you. We never see your password."
+      },
+      "install": {
+        "title": "Download and install the agent",
+        "help": "A small Windows app that only looks at the game window."
+      },
+      "terms": {
+        "title": "Accept the capture terms and read the code",
+        "help": "The agent asks for your consent once, then shows a 6-digit code."
+      },
+      "code": {
+        "title": "Type the code here",
+        "help": "The site pairs your agent with your account. After that, rooms confirm you are in the game."
+      }
+    },
+    "agent": {
+      "title": "A read-only agent",
+      "intro": "A small desktop app looks at the game window and tells the room you are really there. That is all it does.",
+      "doesTitle": "What it does",
+      "does1": "Looks at the pixels of the Diablo II: Resurrected window and at operating-system signals.",
+      "does2": "Tells the room whether you are in the game it expects.",
+      "does3": "Sends only structured readings, never pictures of your screen.",
+      "neverTitle": "What it never does",
+      "never1": "Never reads or writes game memory.",
+      "never2": "Never injects code or hooks the graphics pipeline.",
+      "never3": "Never intercepts network traffic.",
+      "never4": "Never sends clicks or keys into the game.",
+      "never5": "Never captures anything outside the game window.",
+      "openTitle": "Open source",
+      "open1": "The agent, the site and the server are published under the MIT licence.",
+      "open2": "Every release is built in public, so anyone can check what the app does."
+    },
+    "download": {
+      "title": "Download the agent for Windows",
+      "text": "The installer updates itself from the latest release. Pairing it takes about a minute."
+    },
+    "final": {
+      "title": "Begin your next run",
+      "text": "Sign in with Battle.net, pick a character and join a room in under a minute.",
+      "signIn": "Sign in to start",
+      "getAgent": "Get the agent"
+    }
   }
 }
