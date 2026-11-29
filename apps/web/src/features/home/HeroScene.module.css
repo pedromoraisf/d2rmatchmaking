@@ -140,7 +140,7 @@
   .focus {
     top: 0;
     right: 50%;
-    width: min(88%, 22rem);
+    width: min(80%, 18rem);
     transform: translateX(50%);
   }
 

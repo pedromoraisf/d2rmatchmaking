@@ -27,6 +27,8 @@ export interface LayoutProps {
    * the navigation is the page's own anchors, and the content takes the full width with no status column.
    */
   landing?: boolean;
+  /** The status column's pairing steps, which are a framed panel of their own and so need no wrapper (SHM-08). */
+  pairing?: ReactNode;
   /** Whether the status column carries the agent download (default true); the pairing steps carry it themselves (SHM-08). */
   showDownload?: boolean;
 }
@@ -36,6 +38,7 @@ export function Layout({
   agent = null,
   account = null,
   status = null,
+  pairing = null,
   installerSigned = false,
   landing = false,
   showDownload = true,
@@ -97,6 +100,7 @@ export function Layout({
             <div className="stack">{children}</div>
             <aside className="side" aria-label={t('status.label')}>
               {status !== null ? <section className="panel">{status}</section> : null}
+              {pairing}
               {showDownload ? (
                 <section className="panel">
                   <p>

@@ -384,37 +384,35 @@ export function App({
       agent={<AgentPill agent={agent} />}
       account={account}
       status={
-        showPresence || showPairing ? (
-          <>
-            {showPresence ? (
-              <PresencePanel
-                client={client}
-                agent={agent}
-                onRevoked={() => {
-                  // The agent is cut off: the site reads it again, and the answer ("no agent") shows the pairing form. A
-                  // failed read keeps what is on screen, as every read does.
-                  setBoot((current) =>
-                    current.status === 'ready' ? { ...current, pairedNotice: false } : current,
-                  );
-                  void refreshSite();
-                }}
-              />
-            ) : null}
-            {showPairing ? (
-              <PairingSteps
-                client={client}
-                paired={pairedNotice}
-                downloadUrl={AGENT_DOWNLOAD_URL}
-                installerSigned={installerSigned}
-                onPaired={() => {
-                  setBoot((current) =>
-                    current.status === 'ready' ? { ...current, pairedNotice: true } : current,
-                  );
-                  void refreshSite();
-                }}
-              />
-            ) : null}
-          </>
+        showPresence ? (
+          <PresencePanel
+            client={client}
+            agent={agent}
+            onRevoked={() => {
+              // The agent is cut off: the site reads it again, and the answer ("no agent") shows the pairing form. A
+              // failed read keeps what is on screen, as every read does.
+              setBoot((current) =>
+                current.status === 'ready' ? { ...current, pairedNotice: false } : current,
+              );
+              void refreshSite();
+            }}
+          />
+        ) : null
+      }
+      pairing={
+        showPairing ? (
+          <PairingSteps
+            client={client}
+            paired={pairedNotice}
+            downloadUrl={AGENT_DOWNLOAD_URL}
+            installerSigned={installerSigned}
+            onPaired={() => {
+              setBoot((current) =>
+                current.status === 'ready' ? { ...current, pairedNotice: true } : current,
+              );
+              void refreshSite();
+            }}
+          />
         ) : null
       }
     >
