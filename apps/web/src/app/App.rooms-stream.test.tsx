@@ -95,7 +95,7 @@ describe('the stream of the room list (RLU-06)', () => {
           roomId: '4821',
           run: 1,
           expectedGameName: 'mmbaalh-12',
-          members: [{ accountId: 'acc-1', characterId: null, joinOrder: 1, role: 'host' }],
+          members: [{ accountId: 'acc-1', joinOrder: 1, role: 'host' }],
         },
       });
     });

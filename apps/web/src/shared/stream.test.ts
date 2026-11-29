@@ -82,6 +82,17 @@ describe('site stream', () => {
     expect(invalid).toStrictEqual(['room.assigned', 'room.member_changed']);
   });
 
+  it('says so for the room list events too, on the stream that watches the list (SBG-09, RLU-06)', () => {
+    const fake = fakeSource();
+    const { handlers: h, events, invalid } = handlers();
+    openSiteStream(h, fake.connect, { rooms: true });
+    expect(fake.urls).toStrictEqual(['/api/v1/stream?rooms=1']);
+    fake.emit('rooms.snapshot', JSON.stringify({ region: 'americas', seq: 'not a number', rooms: [] }));
+    fake.emit('rooms.changed', 'not json');
+    expect(events).toStrictEqual([]);
+    expect(invalid).toStrictEqual(['rooms.snapshot', 'rooms.changed']);
+  });
+
   it('does not call the invalid handler for an event that parses, and needs no handler to drop one', () => {
     const fake = fakeSource();
     const { handlers: h, invalid } = handlers();
