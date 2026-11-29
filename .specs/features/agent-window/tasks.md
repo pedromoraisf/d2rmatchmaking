@@ -53,7 +53,7 @@ same fixtures in both languages as the state gallery.
 
 ## Batch 2 — wiring, the Rust side, the tray and the build-channel switch
 
-- [ ] T8 — Site links: `siteBase` per channel in `channels.json` (and the field in `agent-channel.mjs`'s check and the
+- [x] T8 — Site links: `siteBase` per channel in `channels.json` (and the field in `agent-channel.mjs`'s check and the
       channel tests), the closed target list and URL builder (`site_links.rs`, one table of name → path, every path `/`
       until the owning feature adds its route), the `open_site` command taking a target name, opened through
       `tauri-plugin-opener` from Rust only, and a capability that grants the window `allow-open-site` and none of the

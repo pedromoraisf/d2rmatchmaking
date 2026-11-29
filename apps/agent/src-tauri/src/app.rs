@@ -198,6 +198,16 @@ pub fn handle_set_consent(store: &dyn ConsentStore, consent: bool) -> Result<boo
     Ok(consent)
 }
 
+/// The window's link out (AGW-10): a target name from the closed list, opened on this build channel's site. Returns whether
+/// something was opened; an unknown name opens nothing. The window never passes a URL.
+pub fn handle_open_site(
+    site_base: &str,
+    target: &str,
+    opener: &dyn crate::site_links::UrlOpener,
+) -> bool {
+    crate::site_links::open_site(site_base, target, opener)
+}
+
 /// The diagnostics store of this app: its own file in the configuration directory (OBT-15).
 pub fn diagnostics_store_in(directory: Option<PathBuf>) -> FileDiagnosticsStore {
     FileDiagnosticsStore::in_directory(directory)
@@ -290,11 +300,12 @@ mod shell {
     use super::{
         FileConsentStore, FileHotkeyStore, HotkeyRegistrar, Slot, app_context, apply_hotkey_change,
         apply_saved_diagnostics, code_name, consent_store_in, diagnostics_store_in,
-        handle_get_consent, handle_get_diagnostics, handle_get_new_code, handle_set_consent,
-        handle_set_diagnostics, is_app_url, press_of, reconcile_and_report, report_dispatch_failed,
-        wanted_hotkey,
+        handle_get_consent, handle_get_diagnostics, handle_get_new_code, handle_open_site,
+        handle_set_consent, handle_set_diagnostics, is_app_url, press_of, reconcile_and_report,
+        report_dispatch_failed, wanted_hotkey,
     };
     use crate::adapters::token_store::KeyringTokenStore;
+    use crate::channel::Channel;
     use crate::config;
     use crate::fixture_read;
     use d2rmm_agent_adapters::http;
@@ -398,6 +409,28 @@ mod shell {
     #[tauri::command]
     fn get_new_code(handle: State<'_, Arc<Handle<HttpGateway>>>) {
         handle_get_new_code(&**handle);
+    }
+
+    /// Opens the system browser through the opener plugin, from Rust only: the plugin's JS permissions are never granted.
+    struct BrowserOpener<'a>(&'a AppHandle);
+
+    impl crate::site_links::UrlOpener for BrowserOpener<'_> {
+        fn open(&self, url: &str) -> bool {
+            use tauri_plugin_opener::OpenerExt;
+            self.0.opener().open_url(url, None::<&str>).is_ok()
+        }
+    }
+
+    /// The window's link out: a target name, never a URL (AGW-10). Only the player's click calls it.
+    #[tauri::command]
+    fn open_site(app: AppHandle, target: String) -> bool {
+        // A build with an unknown channel opens nothing (the self-check already fails it).
+        match Channel::of(crate::channel::build_channel()) {
+            Ok(channel) => {
+                handle_open_site(&channel.config().site_base, &target, &BrowserOpener(&app))
+            }
+            Err(_) => false,
+        }
     }
 
     /// The consent store of this app: the settings file in its configuration directory.
@@ -615,13 +648,15 @@ mod shell {
 
         tauri::Builder::default()
             .plugin(tauri_plugin_updater::Builder::new().build())
+            .plugin(tauri_plugin_opener::init())
             .invoke_handler(tauri::generate_handler![
                 get_new_code,
                 get_consent,
                 set_consent,
                 set_hotkey,
                 get_diagnostics,
-                set_diagnostics
+                set_diagnostics,
+                open_site
             ])
             .setup(move |app| {
                 let app_handle = app.handle().clone();
@@ -703,9 +738,9 @@ mod tests {
     use super::{
         CodeRequester, FileHotkeyStore, Slot, app_context, apply_hotkey_change,
         apply_saved_diagnostics, code_name, consent_store_in, diagnostics_store_in,
-        handle_get_consent, handle_get_diagnostics, handle_get_new_code, handle_set_consent,
-        handle_set_diagnostics, is_app_url, press_of, reconcile_and_report, reconcile_slot,
-        report_dispatch_failed, wanted_hotkey,
+        handle_get_consent, handle_get_diagnostics, handle_get_new_code, handle_open_site,
+        handle_set_consent, handle_set_diagnostics, is_app_url, press_of, reconcile_and_report,
+        reconcile_slot, report_dispatch_failed, wanted_hotkey,
     };
     use crate::config;
 
@@ -803,6 +838,30 @@ mod tests {
         fn request_new_code(&self) {
             self.requests.set(self.requests.get() + 1);
         }
+    }
+
+    #[test]
+    fn open_site_opens_a_named_place_and_nothing_else() {
+        use crate::site_links::UrlOpener;
+        struct Opened(Cell<usize>);
+        impl UrlOpener for Opened {
+            fn open(&self, _url: &str) -> bool {
+                self.0.set(self.0.get() + 1);
+                true
+            }
+        }
+        let opened = Opened(Cell::new(0));
+        assert!(handle_open_site(
+            "https://d2rmatchmaking.pages.dev",
+            "rooms",
+            &opened
+        ));
+        assert!(!handle_open_site(
+            "https://d2rmatchmaking.pages.dev",
+            "https://x.example",
+            &opened
+        ));
+        assert_eq!(opened.0.get(), 1);
     }
 
     #[test]

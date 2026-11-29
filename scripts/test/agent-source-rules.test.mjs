@@ -901,7 +901,7 @@ test('tauri.conf.json keeps the hardened shell', () => {
   );
 });
 
-test('the window gets exactly listen, unlisten, get_new_code, get_consent, set_consent, set_hotkey, get_diagnostics and set_diagnostics', () => {
+test('the window gets exactly listen, unlisten, get_new_code, get_consent, set_consent, set_hotkey, get_diagnostics, set_diagnostics and open_site', () => {
   const capability = readJson(`${agentTauri}/capabilities/main.json`);
   assert.deepEqual(capability.windows, ['main']);
   assert.deepEqual(
@@ -911,6 +911,9 @@ test('the window gets exactly listen, unlisten, get_new_code, get_consent, set_c
       // The player's "send diagnostics" switch (OBT-14, OBT-15): read and save only; it carries no span and no secret.
       'allow-get-diagnostics',
       'allow-get-new-code',
+      // The window's link out (AGW-10): the app's own command, which takes a target name from a closed list and builds
+      // the address in Rust. None of the opener plugin's permissions (opener:*) reaches the window.
+      'allow-open-site',
       'allow-set-consent',
       'allow-set-diagnostics',
       // The window saves the player's accept-hotkey choice (AST-01); the command sends nothing to the game.

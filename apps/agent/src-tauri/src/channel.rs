@@ -29,6 +29,8 @@ pub struct ChannelConfig {
     pub product_name: String,
     /// Whether the app checks for and installs updates (production only).
     pub updater: bool,
+    /// The site this channel's installer opens links to (AGW-10): a committed constant, no trailing slash.
+    pub site_base: String,
 }
 
 impl Channel {
@@ -70,6 +72,10 @@ impl Channel {
             updater: entry["updater"]
                 .as_bool()
                 .expect("every channel says whether the updater is on"),
+            site_base: entry["siteBase"]
+                .as_str()
+                .expect("every channel has a site base")
+                .to_string(),
         }
     }
 }
@@ -175,6 +181,30 @@ mod tests {
             .collect();
         names.sort_unstable();
         assert_eq!(names, ["preview", "production", "staging"]);
+    }
+
+    #[test]
+    fn each_channel_names_its_site_as_an_https_origin_with_no_path() {
+        let bases: Vec<String> = Channel::ALL
+            .into_iter()
+            .map(|channel| channel.config().site_base)
+            .collect();
+        for base in &bases {
+            let host = base.strip_prefix("https://").expect("an https origin");
+            assert!(!host.is_empty() && !host.contains('/'), "{base}");
+        }
+        assert_eq!(
+            Channel::Production.config().site_base,
+            "https://d2rmatchmaking.pages.dev"
+        );
+        assert_eq!(
+            Channel::Staging.config().site_base,
+            "https://staging.d2rmatchmaking.pages.dev"
+        );
+        assert_eq!(
+            Channel::Preview.config().site_base,
+            "https://phase-preview.d2rmatchmaking.pages.dev"
+        );
     }
 
     #[test]
