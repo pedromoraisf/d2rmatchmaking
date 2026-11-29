@@ -1,0 +1,861 @@
+//! The game-search screen's reading rules (game-search-reading GSR-01 to GSR-05, GSR-10, GSR-12): what a row of the game list
+//! is, what a join answer is, and when a reading is refused. Pure over text and boxes: no I/O, no clock, no OCR call (the
+//! reader in core asks the engine; this module judges what came back). Rule 14: a reading module.
+//!
+//! **Zero wrong readings.** Every function here answers a value or a refusal. A row is a name and a count that both read
+//! completely and agree across the engine's variants; an answer is one of three fixed outcomes or none. A text that is only
+//! near a known phrase is never read as another: it is refused. **Nothing here keeps a game name in a message**: the types print
+//! counts and fixed words only (GSR-12).
+
+use std::fmt;
+
+use crate::language::same_label;
+use crate::vision::{Region, TextLine};
+use crate::vocabulary::{edit_distance, squash, threshold};
+
+/// The most players a D2R game holds. A count above it, or zero, is impossible and refused (GSR-02).
+pub const PLAYER_LIMIT: u8 = 8;
+
+/// The longest game name a row may hold, in characters; a longer read is two cells run together, not a name (draft: the real
+/// limit is measured on the prints).
+pub const MAX_NAME_CHARS: usize = 24;
+
+/// One game of the list: its name and how many players it holds. The name is another player's data: it prints nowhere, and the
+/// value lives in memory for the look it was read in (ADR 040).
+#[derive(Clone, PartialEq, Eq)]
+pub struct GameRow {
+    name: String,
+    players: u8,
+}
+
+impl GameRow {
+    pub fn new(name: String, players: u8) -> Self {
+        Self { name, players }
+    }
+
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    pub fn players(&self) -> u8 {
+        self.players
+    }
+}
+
+impl fmt::Debug for GameRow {
+    /// The count only: a name never reaches a log or a failure message (GSR-12).
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "GameRow({}/{PLAYER_LIMIT})", self.players)
+    }
+}
+
+/// Why a row was refused. Each has a fixed word: the only thing a span or a diagnostic carries about a refusal.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Refusal {
+    /// The name cell is empty.
+    Name,
+    /// The count is a number the game cannot show (zero, or above the limit).
+    Count,
+    /// A cell is missing or has a shape the screen never draws (a count that is not `n/8`, a name too long).
+    Shape,
+    /// A third mark on the row beyond the name and the count: a password mark, until the prints say what one looks like
+    /// (GSR-10: refused whole).
+    Extra,
+    /// The row touches the edge of the list: it is cut, so it is not read.
+    Edge,
+    /// Two readings of the same row disagree.
+    Disagree,
+}
+
+impl Refusal {
+    pub fn word(self) -> &'static str {
+        match self {
+            Refusal::Name => "name",
+            Refusal::Count => "count",
+            Refusal::Shape => "shape",
+            Refusal::Extra => "extra",
+            Refusal::Edge => "edge",
+            Refusal::Disagree => "disagree",
+        }
+    }
+}
+
+/// The game's answer to a join attempt, as an outcome. Never text (GSR-04).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum JoinAnswer {
+    DoesNotExist,
+    Full,
+    Other,
+}
+
+impl JoinAnswer {
+    pub fn word(self) -> &'static str {
+        match self {
+            JoinAnswer::DoesNotExist => "missing",
+            JoinAnswer::Full => "full",
+            JoinAnswer::Other => "other",
+        }
+    }
+}
+
+/// The words of the screen in one client language (GSR-07). Draft until the prints settle them (design.md: the pack files
+/// cannot carry them without editing the language pack module, which needs the real-print proof, so they are data here).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GameSearchWords {
+    /// The tab of the screen in the lobby's tab strip.
+    pub tab: &'static str,
+    /// The heading of the player-count column.
+    pub players_heading: &'static str,
+    /// The dialog's button: the dialog is there while this word is.
+    pub dialog_ok: &'static str,
+    /// The dialog's message when the game does not exist.
+    pub answer_missing: &'static str,
+    /// The dialog's message when the game is full.
+    pub answer_full: &'static str,
+}
+
+pub const ENGLISH: GameSearchWords = GameSearchWords {
+    tab: "Join Game",
+    players_heading: "Players",
+    dialog_ok: "OK",
+    answer_missing: "Game does not exist",
+    answer_full: "Game is full",
+};
+
+pub const PORTUGUESE: GameSearchWords = GameSearchWords {
+    tab: "Entrar em jogo",
+    players_heading: "Jogadores",
+    dialog_ok: "OK",
+    answer_missing: "O jogo não existe",
+    answer_full: "O jogo está cheio",
+};
+
+/// The count a cell shows: `n/8`, with `n` from 1 to the limit. A zero or an `n` above the limit is `Count` (impossible); any
+/// other shape is `Shape`.
+pub fn parse_count(text: &str) -> Result<u8, Refusal> {
+    let compact: String = text.chars().filter(|c| !c.is_whitespace()).collect();
+    let (players, limit) = compact.split_once('/').ok_or(Refusal::Shape)?;
+    if limit != PLAYER_LIMIT.to_string() {
+        return Err(Refusal::Shape);
+    }
+    if players.is_empty() || players.len() > 2 || !players.bytes().all(|b| b.is_ascii_digit()) {
+        return Err(Refusal::Shape);
+    }
+    match players.parse::<u8>() {
+        Ok(count) if (1..=PLAYER_LIMIT).contains(&count) => Ok(count),
+        _ => Err(Refusal::Count),
+    }
+}
+
+/// The whitespace of a read name collapsed to single spaces.
+fn collapse(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// A row from its two cells. Both must read completely.
+pub fn parse_row(name: &str, count: &str) -> Result<GameRow, Refusal> {
+    let name = collapse(name);
+    if name.is_empty() {
+        return Err(Refusal::Name);
+    }
+    if name.chars().count() > MAX_NAME_CHARS {
+        return Err(Refusal::Shape);
+    }
+    let players = parse_count(count)?;
+    Ok(GameRow::new(name, players))
+}
+
+/// One row of the list as the lines showed it: where it sits and what it came to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReadRow {
+    pub region: Region,
+    pub result: Result<GameRow, Refusal>,
+}
+
+/// What the list column's lines came to in one reading.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct ColumnRead {
+    pub rows: Vec<ReadRow>,
+    /// A line sits off the list's grid (a popup over the list): nothing of this reading is a row (GSR-05).
+    pub covered: bool,
+}
+
+fn centre_in(area: Region, region: Region) -> bool {
+    let x = region.middle_x();
+    let y = region.middle_y();
+    area.x <= x && x < area.right() && area.y <= y && y < area.bottom()
+}
+
+/// How much of the shorter of two vertical extents they share, in pixels (zero when apart).
+fn overlap(a: Region, b: Region) -> u32 {
+    a.bottom().min(b.bottom()).saturating_sub(a.y.max(b.y))
+}
+
+fn on_one_row(group: Region, line: Region) -> bool {
+    overlap(group, line) * 2 > group.height.min(line.height)
+}
+
+fn union(a: Region, b: Region) -> Region {
+    let x = a.x.min(b.x);
+    let y = a.y.min(b.y);
+    Region {
+        x,
+        y,
+        width: a.right().max(b.right()) - x,
+        height: a.bottom().max(b.bottom()) - y,
+    }
+}
+
+fn touches_edge(line: Region, column: Region) -> bool {
+    line.x <= column.x
+        || line.right() >= column.right()
+        || line.y <= column.y
+        || line.bottom() >= column.bottom()
+}
+
+/// The rows the lines of one reading of the list column make. `exclude` is the dialog's area while the dialog is on screen: its
+/// lines are not rows. Lines on one baseline are one row: the left cell is the name, the right one the count; a row with one
+/// cell is `Shape`, with a third mark `Extra`, one cut by the column's edge `Edge`. The name cells of a list share a left edge
+/// (`tolerance` pixels apart at most): a line that does not means something is drawn over the list, and the whole reading is
+/// `covered` (GSR-05).
+pub fn read_rows(
+    lines: &[TextLine],
+    column: Region,
+    exclude: Option<Region>,
+    tolerance: u32,
+) -> ColumnRead {
+    let mut kept: Vec<&TextLine> = lines
+        .iter()
+        .filter(|line| !line.text.trim().is_empty())
+        .filter(|line| exclude.is_none_or(|area| !centre_in(area, line.region)))
+        .collect();
+    kept.sort_by_key(|line| (line.region.y, line.region.x));
+    let mut groups: Vec<(Region, Vec<&TextLine>)> = Vec::new();
+    for line in kept {
+        match groups.last_mut() {
+            Some((band, members)) if on_one_row(*band, line.region) => {
+                *band = union(*band, line.region);
+                members.push(line);
+            }
+            _ => groups.push((line.region, vec![line])),
+        }
+    }
+    for (_, members) in &mut groups {
+        members.sort_by_key(|line| line.region.x);
+    }
+    let lefts: Vec<u32> = groups
+        .iter()
+        .filter_map(|(_, members)| members.first().map(|line| line.region.x))
+        .collect();
+    let covered =
+        grid_x(&lefts).is_some_and(|grid| lefts.iter().any(|left| left.abs_diff(grid) > tolerance));
+    if covered {
+        return ColumnRead {
+            rows: Vec::new(),
+            covered: true,
+        };
+    }
+    let rows = groups
+        .into_iter()
+        .map(|(region, members)| {
+            let result = if members.iter().any(|line| touches_edge(line.region, column)) {
+                Err(Refusal::Edge)
+            } else {
+                match members.as_slice() {
+                    [_] => Err(Refusal::Shape),
+                    [name, count] => parse_row(&name.text, &count.text),
+                    _ => Err(Refusal::Extra),
+                }
+            };
+            ReadRow { region, result }
+        })
+        .collect();
+    ColumnRead {
+        rows,
+        covered: false,
+    }
+}
+
+/// The left edge most name cells share: the most common one, the smallest on a tie.
+fn grid_x(lefts: &[u32]) -> Option<u32> {
+    lefts.iter().copied().max_by_key(|left| {
+        let count = lefts.iter().filter(|other| *other == left).count();
+        (count, std::cmp::Reverse(*left))
+    })
+}
+
+/// The rows every variant of the engine's reading agrees on. A row is read when some variant read it and none read a different
+/// one; two different values are `Disagree`; a row no variant read is refused with the first reason. A reading that is covered
+/// in any variant is covered.
+pub fn agree(reads: Vec<ColumnRead>) -> ColumnRead {
+    if reads.iter().any(|read| read.covered) {
+        return ColumnRead {
+            rows: Vec::new(),
+            covered: true,
+        };
+    }
+    let mut merged: Vec<(Region, Vec<Result<GameRow, Refusal>>)> = Vec::new();
+    for read in reads {
+        for row in read.rows {
+            match merged
+                .iter_mut()
+                .find(|(region, _)| on_one_row(*region, row.region))
+            {
+                Some((_, results)) => results.push(row.result),
+                None => merged.push((row.region, vec![row.result])),
+            }
+        }
+    }
+    merged.sort_by_key(|(region, _)| region.y);
+    let rows = merged
+        .into_iter()
+        .map(|(region, results)| {
+            let mut values = results.iter().filter_map(|result| result.as_ref().ok());
+            let result = match values.next() {
+                None => Err(results
+                    .first()
+                    .and_then(|result| result.as_ref().err().copied())
+                    .unwrap_or(Refusal::Shape)),
+                Some(first) if values.all(|other| other == first) => Ok(first.clone()),
+                Some(_) => Err(Refusal::Disagree),
+            };
+            ReadRow { region, result }
+        })
+        .collect();
+    ColumnRead {
+        rows,
+        covered: false,
+    }
+}
+
+/// Where the screen's header marker sits in a variant's lines: the tab's word and the count column's heading, each on its own
+/// line, in any of the variants. One without the other is not the screen (GSR-01).
+pub fn find_marker(words: &GameSearchWords, variants: &[Vec<TextLine>]) -> Option<Region> {
+    variants.iter().find_map(|lines| {
+        let tab = lines
+            .iter()
+            .find(|line| same_label(&line.text, words.tab))?;
+        let heading = lines
+            .iter()
+            .find(|line| same_label(&line.text, words.players_heading))?;
+        Some(union(tab.region, heading.region))
+    })
+}
+
+/// Whether the dialog's button is among the lines.
+pub fn dialog_open(words: &GameSearchWords, lines: &[TextLine]) -> bool {
+    lines
+        .iter()
+        .any(|line| same_label(&line.text, words.dialog_ok))
+}
+
+/// The dialog's message lines: every line that is not its button.
+pub fn message_lines(words: &GameSearchWords, lines: &[TextLine]) -> Vec<String> {
+    lines
+        .iter()
+        .filter(|line| !same_label(&line.text, words.dialog_ok))
+        .map(|line| collapse(&line.text))
+        .filter(|text| !text.is_empty())
+        .collect()
+}
+
+/// The fewest letters a line must hold to count as a message.
+const MIN_MESSAGE_LETTERS: usize = 3;
+
+fn near(read: &str, known: &str) -> bool {
+    edit_distance(read, known) <= threshold(known.chars().count())
+}
+
+/// The outcome a dialog's message lines show. A line that is a whole known phrase is that outcome; a message that is neither
+/// but is **near** one of them is no answer (a misread "full" is not "other"); a message that is neither and near neither is
+/// `Other`; no message is no answer. Two known phrases at once, or any known phrase beside a near-miss, is no answer.
+pub fn classify_answer(words: &GameSearchWords, lines: &[String]) -> Option<JoinAnswer> {
+    let missing = squash(words.answer_missing);
+    let full = squash(words.answer_full);
+    let squashed: Vec<String> = lines
+        .iter()
+        .map(|line| squash(line))
+        .filter(|line| line.chars().count() >= MIN_MESSAGE_LETTERS)
+        .collect();
+    if squashed.is_empty() {
+        return None;
+    }
+    let is_missing = squashed.contains(&missing);
+    let is_full = squashed.contains(&full);
+    let near_miss = squashed.iter().any(|line| {
+        *line != missing && *line != full && (near(line, &missing) || near(line, &full))
+    });
+    match (is_missing, is_full, near_miss) {
+        (true, false, false) => Some(JoinAnswer::DoesNotExist),
+        (false, true, false) => Some(JoinAnswer::Full),
+        (false, false, false) => Some(JoinAnswer::Other),
+        _ => None,
+    }
+}
+
+/// Whether the details panel's lines hold the selected game's name on exactly one line: the panel repeats the name of the game
+/// it describes, so it is tied to that row and no other (GSR-03).
+pub fn tie_details(selected: &GameRow, panel: &[String]) -> bool {
+    panel
+        .iter()
+        .filter(|line| collapse(line) == selected.name())
+        .count()
+        == 1
+}
+
+/// What one look at the game-search screen read: the rows, why others were refused, which row is selected, whether its details
+/// were tied to it, and the answer. Counts and fixed words print; no name does (GSR-12).
+#[derive(Clone, PartialEq, Eq, Default)]
+pub struct GameSearchReading {
+    pub rows: Vec<GameRow>,
+    pub refused: Vec<Refusal>,
+    /// The index in `rows` of the one selected row; `None` when none is selected, or more than one (ambiguous).
+    pub selected: Option<usize>,
+    /// The index in `rows` the details panel was tied to: always the selected row, and only while the dialog is not open.
+    pub details: Option<usize>,
+    pub answer: Option<JoinAnswer>,
+}
+
+impl fmt::Debug for GameSearchReading {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "GameSearchReading {{ rows: {}, refused: {}, selected: {}, details: {}, answer: {} }}",
+            self.rows.len(),
+            self.refused.len(),
+            self.selected.is_some(),
+            self.details.is_some(),
+            self.answer.map_or("none", JoinAnswer::word),
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn line(text: &str, x: u32, y: u32, width: u32) -> TextLine {
+        TextLine {
+            text: text.to_string(),
+            region: Region {
+                x,
+                y,
+                width,
+                height: 22,
+            },
+        }
+    }
+
+    const COLUMN: Region = Region {
+        x: 469,
+        y: 215,
+        width: 859,
+        height: 613,
+    };
+
+    /// A row's two cells on baseline `y`.
+    fn cells(name: &str, count: &str, y: u32) -> [TextLine; 2] {
+        [line(name, 489, y, 300), line(count, 980, y, 70)]
+    }
+
+    fn rows_of(lines: &[TextLine]) -> ColumnRead {
+        read_rows(lines, COLUMN, None, 4)
+    }
+
+    #[test]
+    fn a_count_is_n_over_the_limit_with_n_from_one_to_eight() {
+        for n in 1..=8_u8 {
+            assert_eq!(parse_count(&format!("{n}/8")), Ok(n));
+        }
+        assert_eq!(parse_count(" 3 / 8 "), Ok(3), "spaces are ignored");
+    }
+
+    #[test]
+    fn an_impossible_count_is_refused_as_a_count_and_a_stray_shape_as_a_shape() {
+        assert_eq!(parse_count("0/8"), Err(Refusal::Count));
+        assert_eq!(parse_count("9/8"), Err(Refusal::Count));
+        assert_eq!(parse_count("99/8"), Err(Refusal::Count));
+        for shape in [
+            "3", "3/", "/8", "3/B", "3/9", "x/8", "100/8", "", "3/8/8", "-1/8",
+        ] {
+            assert_eq!(parse_count(shape), Err(Refusal::Shape), "{shape:?}");
+        }
+    }
+
+    #[test]
+    fn a_row_needs_a_whole_name_and_a_count() {
+        assert_eq!(
+            parse_row("  Drawn   01 ", "3/8").map(|row| (row.name().to_string(), row.players())),
+            Ok(("Drawn 01".to_string(), 3))
+        );
+        assert_eq!(parse_row("  ", "3/8"), Err(Refusal::Name));
+        assert_eq!(parse_row("Drawn 01", "3/"), Err(Refusal::Shape));
+        assert_eq!(parse_row("Drawn 01", "9/8"), Err(Refusal::Count));
+        let long = "x".repeat(MAX_NAME_CHARS + 1);
+        assert_eq!(parse_row(&long, "3/8"), Err(Refusal::Shape));
+        let longest = "x".repeat(MAX_NAME_CHARS);
+        assert!(parse_row(&longest, "3/8").is_ok());
+    }
+
+    #[test]
+    fn debug_prints_counts_and_fixed_words_never_a_name() {
+        let row = GameRow::new("SecretName".to_string(), 5);
+        assert!(!format!("{row:?}").contains("Secret"));
+        let reading = GameSearchReading {
+            rows: vec![row],
+            refused: vec![Refusal::Shape],
+            selected: Some(0),
+            details: Some(0),
+            answer: Some(JoinAnswer::Full),
+        };
+        let text = format!("{reading:?}");
+        assert!(!text.contains("Secret"), "{text}");
+        assert_eq!(
+            text,
+            "GameSearchReading { rows: 1, refused: 1, selected: true, details: true, answer: full }"
+        );
+    }
+
+    #[test]
+    fn every_refusal_and_answer_has_its_own_fixed_word() {
+        let refusals = [
+            (Refusal::Name, "name"),
+            (Refusal::Count, "count"),
+            (Refusal::Shape, "shape"),
+            (Refusal::Extra, "extra"),
+            (Refusal::Edge, "edge"),
+            (Refusal::Disagree, "disagree"),
+        ];
+        for (refusal, word) in refusals {
+            assert_eq!(refusal.word(), word);
+        }
+        assert_eq!(JoinAnswer::DoesNotExist.word(), "missing");
+        assert_eq!(JoinAnswer::Full.word(), "full");
+        assert_eq!(JoinAnswer::Other.word(), "other");
+    }
+
+    #[test]
+    fn each_complete_row_of_the_list_is_read_with_its_own_count() {
+        let mut lines = Vec::new();
+        lines.extend(cells("Drawn 01", "1/8", 235));
+        lines.extend(cells("Drawn 02", "3/8", 276));
+        lines.extend(cells("Drawn 03", "8/8", 317));
+        let read = rows_of(&lines);
+        assert!(!read.covered);
+        let counts: Vec<u8> = read
+            .rows
+            .iter()
+            .map(|row| row.result.as_ref().expect("a row").players())
+            .collect();
+        assert_eq!(counts, [1, 3, 8]);
+        let names: Vec<&str> = read
+            .rows
+            .iter()
+            .map(|row| row.result.as_ref().expect("a row").name())
+            .collect();
+        assert_eq!(names, ["Drawn 01", "Drawn 02", "Drawn 03"]);
+    }
+
+    #[test]
+    fn a_row_with_one_cell_is_refused_and_the_others_are_still_read() {
+        let mut lines = Vec::new();
+        lines.extend(cells("Drawn 01", "1/8", 235));
+        lines.push(line("Drawn 02", 489, 276, 300));
+        lines.extend(cells("Drawn 03", "8/8", 317));
+        let read = rows_of(&lines);
+        let results: Vec<Result<u8, Refusal>> = read
+            .rows
+            .iter()
+            .map(|row| row.result.as_ref().map(GameRow::players).map_err(|e| *e))
+            .collect();
+        assert_eq!(results, [Ok(1), Err(Refusal::Shape), Ok(8)]);
+    }
+
+    #[test]
+    fn a_third_mark_on_a_row_refuses_the_whole_row() {
+        let mut lines = Vec::new();
+        lines.extend(cells("Drawn 01", "1/8", 235));
+        lines.push(line("lock", 1100, 235, 40));
+        lines.extend(cells("Drawn 02", "3/8", 276));
+        let read = rows_of(&lines);
+        assert_eq!(read.rows[0].result, Err(Refusal::Extra));
+        assert!(read.rows[1].result.is_ok());
+    }
+
+    #[test]
+    fn a_row_cut_by_the_edge_of_the_list_is_refused() {
+        let mut lines = Vec::new();
+        lines.extend(cells("Drawn 01", "1/8", COLUMN.y));
+        lines.extend(cells("Drawn 02", "3/8", 276));
+        lines.extend(cells("Drawn 03", "4/8", COLUMN.bottom() - 22));
+        let read = rows_of(&lines);
+        assert_eq!(read.rows[0].result, Err(Refusal::Edge), "the top row");
+        assert!(read.rows[1].result.is_ok());
+        assert_eq!(read.rows[2].result, Err(Refusal::Edge), "the bottom row");
+    }
+
+    #[test]
+    fn a_line_off_the_grid_means_something_covers_the_list() {
+        let mut lines = Vec::new();
+        lines.extend(cells("Drawn 01", "1/8", 235));
+        lines.extend(cells("Drawn 02", "3/8", 276));
+        lines.extend(cells("Drawn 03", "4/8", 317));
+        lines.push(line("Select Difficulty", 649, 358, 300));
+        let read = rows_of(&lines);
+        assert!(read.covered);
+        assert!(read.rows.is_empty(), "nothing is read from a covered list");
+    }
+
+    #[test]
+    fn the_grid_tolerance_is_inclusive() {
+        let mut lines = Vec::new();
+        lines.extend(cells("Drawn 01", "1/8", 235));
+        lines.extend(cells("Drawn 02", "3/8", 276));
+        // The third name starts 4 px to the right: still on the grid at a tolerance of 4.
+        lines.push(line("Drawn 03", 493, 317, 300));
+        lines.push(line("4/8", 980, 317, 70));
+        assert!(!rows_of(&lines).covered);
+        // 5 px: off the grid.
+        let mut lines = Vec::new();
+        lines.extend(cells("Drawn 01", "1/8", 235));
+        lines.extend(cells("Drawn 02", "3/8", 276));
+        lines.push(line("Drawn 03", 494, 317, 300));
+        lines.push(line("4/8", 980, 317, 70));
+        assert!(rows_of(&lines).covered);
+    }
+
+    #[test]
+    fn the_dialogs_lines_are_not_rows() {
+        let dialog = Region {
+            x: 665,
+            y: 590,
+            width: 614,
+            height: 266,
+        };
+        let mut lines = Vec::new();
+        lines.extend(cells("Drawn 01", "1/8", 235));
+        lines.push(line("Game is full", 705, 650, 500));
+        lines.push(line("OK", 925, 760, 60));
+        let read = read_rows(&lines, COLUMN, Some(dialog), 4);
+        assert_eq!(read.rows.len(), 1);
+        assert!(!read.covered);
+    }
+
+    #[test]
+    fn a_list_with_no_lines_is_no_rows_and_not_covered() {
+        let read = rows_of(&[]);
+        assert!(read.rows.is_empty());
+        assert!(!read.covered);
+    }
+
+    #[test]
+    fn variants_agree_when_one_reads_a_row_the_other_refuses() {
+        let good = rows_of(&{
+            let mut v = Vec::new();
+            v.extend(cells("Drawn 01", "1/8", 235));
+            v
+        });
+        let bad = rows_of(&[line("Drawn 01", 489, 235, 300), line("1/", 980, 235, 70)]);
+        let merged = agree(vec![bad, good]);
+        assert_eq!(merged.rows.len(), 1);
+        assert_eq!(merged.rows[0].result.as_ref().map(GameRow::players), Ok(1));
+    }
+
+    #[test]
+    fn variants_that_read_different_counts_for_a_row_refuse_it() {
+        let one = rows_of(&cells("Drawn 01", "3/8", 235));
+        let other = rows_of(&cells("Drawn 01", "5/8", 235));
+        let merged = agree(vec![one, other]);
+        assert_eq!(merged.rows[0].result, Err(Refusal::Disagree));
+    }
+
+    #[test]
+    fn variants_that_read_different_names_for_a_row_refuse_it() {
+        let one = rows_of(&cells("Drawn 01", "3/8", 235));
+        let other = rows_of(&cells("Drawn 07", "3/8", 235));
+        assert_eq!(
+            agree(vec![one, other]).rows[0].result,
+            Err(Refusal::Disagree)
+        );
+    }
+
+    #[test]
+    fn a_row_every_variant_refuses_keeps_the_first_reason() {
+        let one = rows_of(&[line("Drawn 01", 489, 235, 300)]);
+        let other = rows_of(&cells("Drawn 01", "9/8", 235));
+        assert_eq!(agree(vec![one, other]).rows[0].result, Err(Refusal::Shape));
+    }
+
+    #[test]
+    fn a_cover_seen_by_any_variant_covers_the_reading() {
+        let fine = rows_of(&cells("Drawn 01", "3/8", 235));
+        let mut covered_lines = Vec::new();
+        covered_lines.extend(cells("Drawn 01", "3/8", 235));
+        covered_lines.extend(cells("Drawn 02", "3/8", 276));
+        covered_lines.push(line("Popup", 700, 317, 100));
+        let covered = rows_of(&covered_lines);
+        assert!(covered.covered);
+        let merged = agree(vec![fine, covered]);
+        assert!(merged.covered && merged.rows.is_empty());
+    }
+
+    #[test]
+    fn rows_come_out_top_to_bottom() {
+        let mut upper = rows_of(&cells("Drawn 01", "3/8", 235));
+        let lower = rows_of(&cells("Drawn 02", "4/8", 276));
+        upper.rows.extend(lower.rows);
+        let merged = agree(vec![ColumnRead {
+            rows: upper.rows.into_iter().rev().collect(),
+            covered: false,
+        }]);
+        let ys: Vec<u32> = merged.rows.iter().map(|row| row.region.y).collect();
+        assert!(ys.windows(2).all(|pair| pair[0] < pair[1]), "{ys:?}");
+    }
+
+    #[test]
+    fn the_marker_needs_the_tab_and_the_heading_each_on_a_line() {
+        let both = vec![vec![
+            line("Join Game", 716, 72, 174),
+            line("Players", 980, 164, 112),
+        ]];
+        assert!(find_marker(&ENGLISH, &both).is_some());
+        let only_tab = vec![vec![line("Join Game", 716, 72, 174)]];
+        assert!(find_marker(&ENGLISH, &only_tab).is_none());
+        let only_heading = vec![vec![line("Players", 980, 164, 112)]];
+        assert!(find_marker(&ENGLISH, &only_heading).is_none());
+        let one_line = vec![vec![line("Join Game Players", 716, 72, 400)]];
+        assert!(
+            find_marker(&ENGLISH, &one_line).is_none(),
+            "each on its own line"
+        );
+    }
+
+    #[test]
+    fn the_marker_is_found_in_any_variant_and_in_each_language() {
+        let split = vec![
+            vec![line("Join Game", 716, 72, 174)],
+            vec![line("Players", 980, 164, 112)],
+        ];
+        assert!(
+            find_marker(&ENGLISH, &split).is_none(),
+            "the two words come from one variant"
+        );
+        let second = vec![
+            vec![line("Join Game", 716, 72, 174)],
+            vec![
+                line("JOIN GAME", 716, 72, 174),
+                line("PLAYERS", 980, 164, 112),
+            ],
+        ];
+        let found = find_marker(&ENGLISH, &second).expect("the second variant has both");
+        assert_eq!((found.x, found.y), (716, 72));
+        assert_eq!((found.right(), found.bottom()), (1092, 186));
+        let portuguese = vec![vec![
+            line("Entrar em jogo", 716, 72, 174),
+            line("Jogadores", 980, 164, 112),
+        ]];
+        assert!(find_marker(&PORTUGUESE, &portuguese).is_some());
+        assert!(find_marker(&ENGLISH, &portuguese).is_none());
+    }
+
+    #[test]
+    fn the_dialog_is_open_while_its_button_is_on_a_line() {
+        assert!(dialog_open(&ENGLISH, &[line("OK", 925, 760, 60)]));
+        assert!(
+            dialog_open(&ENGLISH, &[line("0K", 925, 760, 60)]),
+            "a zero read for the O"
+        );
+        assert!(!dialog_open(
+            &ENGLISH,
+            &[line("Game is full", 705, 650, 500)]
+        ));
+        assert!(!dialog_open(&ENGLISH, &[]));
+    }
+
+    fn answer(lines: &[&str]) -> Option<JoinAnswer> {
+        let lines: Vec<String> = lines.iter().map(|line| (*line).to_string()).collect();
+        classify_answer(&ENGLISH, &lines)
+    }
+
+    #[test]
+    fn the_two_known_phrases_are_read_whole_and_in_both_languages() {
+        assert_eq!(
+            answer(&["Game does not exist"]),
+            Some(JoinAnswer::DoesNotExist)
+        );
+        assert_eq!(answer(&["Game is full"]), Some(JoinAnswer::Full));
+        assert_eq!(answer(&["  GAME   IS FULL. "]), Some(JoinAnswer::Full));
+        let pt = |text: &str| classify_answer(&PORTUGUESE, &[text.to_string()]);
+        assert_eq!(pt("O jogo não existe"), Some(JoinAnswer::DoesNotExist));
+        assert_eq!(
+            pt("O jogo esta cheio"),
+            Some(JoinAnswer::Full),
+            "accents fold"
+        );
+    }
+
+    #[test]
+    fn a_message_that_is_neither_phrase_nor_near_one_is_another_answer() {
+        assert_eq!(answer(&["Unable to join game"]), Some(JoinAnswer::Other));
+        assert_eq!(
+            answer(&["Your connection was lost"]),
+            Some(JoinAnswer::Other)
+        );
+    }
+
+    #[test]
+    fn a_message_near_a_known_phrase_is_no_answer_never_another() {
+        assert_eq!(answer(&["Game is fuii"]), None, "a misread full");
+        assert_eq!(answer(&["Game does not exlst"]), None, "a misread missing");
+        assert_eq!(answer(&["Gme is full"]), None);
+    }
+
+    #[test]
+    fn no_message_or_a_stub_is_no_answer() {
+        assert_eq!(answer(&[]), None);
+        assert_eq!(answer(&["", "  "]), None);
+        assert_eq!(answer(&["a"]), None);
+        assert_eq!(answer(&["ab"]), None);
+    }
+
+    #[test]
+    fn two_known_phrases_or_a_known_phrase_beside_a_near_miss_is_no_answer() {
+        assert_eq!(answer(&["Game is full", "Game does not exist"]), None);
+        assert_eq!(answer(&["Game is full", "Game is fuii"]), None);
+        assert_eq!(
+            answer(&["Game is full", "Unable to join game"]),
+            Some(JoinAnswer::Full),
+            "a second line that is plainly something else does not undo a whole phrase"
+        );
+    }
+
+    #[test]
+    fn the_message_lines_leave_out_the_button_and_blanks() {
+        let lines = [
+            line("Game is full", 705, 650, 500),
+            line("OK", 925, 760, 60),
+            line("  ", 700, 700, 10),
+        ];
+        assert_eq!(message_lines(&ENGLISH, &lines), ["Game is full"]);
+    }
+
+    #[test]
+    fn details_are_tied_when_exactly_one_line_repeats_the_selected_name() {
+        let row = GameRow::new("Drawn 03".to_string(), 8);
+        assert!(tie_details(&row, &["Drawn 03".to_string()]));
+        assert!(tie_details(
+            &row,
+            &["  Drawn   03 ".to_string(), "other".to_string()]
+        ));
+        assert!(!tie_details(&row, &[]));
+        assert!(!tie_details(&row, &["Drawn 02".to_string()]));
+        assert!(
+            !tie_details(&row, &["drawn 03".to_string()]),
+            "the case counts"
+        );
+        assert!(
+            !tie_details(&row, &["Drawn 03".to_string(), "Drawn 03".to_string()]),
+            "two lines are not one"
+        );
+    }
+}

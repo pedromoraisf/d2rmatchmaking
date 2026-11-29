@@ -51,7 +51,7 @@ steps). No task before T10 runs an acceptance gate, and the orchestrator opens t
       `apps/agent/fixtures/game-search/`, English and pt-BR (draft words), windowed (1056 high) and full screen (1080 high);
       the fixture-font glyph test and the reproducibility test; `check-images` accepts them — gate:
       `cd apps/agent/src-tauri && cargo nextest run -p xtask && node ../../../scripts/check-images.mjs`
-- [ ] T3 — **[R14]** `domain/src/game_search.rs`: the types (`GameRow`, `PlayerCount`, `JoinAnswer`, `Refusal`,
+- [x] T3 — **[R14]** `domain/src/game_search.rs`: the types (`GameRow`, `PlayerCount`, `JoinAnswer`, `Refusal`,
       `GameSearchReading` with a counts-only `Debug`), the row parser (a whole name, a count from 1 to 8, refusal reasons as
       fixed words), the answer classifier (whole-phrase, diacritic-insensitive; unplaceable is no answer), the tie of
       details to one row; unit tests on the drawn fixtures' sidecar text. The orchestrator adds the three modules to

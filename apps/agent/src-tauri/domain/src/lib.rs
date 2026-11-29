@@ -11,6 +11,7 @@ pub mod chat;
 pub mod frame_content;
 pub mod fusion;
 pub mod game_name_match;
+pub mod game_search;
 pub mod hotkey;
 pub mod hud_track;
 pub mod language;
