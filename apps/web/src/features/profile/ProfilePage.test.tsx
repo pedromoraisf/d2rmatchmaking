@@ -8,6 +8,8 @@ import { ProfilePage } from './ProfilePage.tsx';
 
 afterEach(cleanup);
 
+const STEPS = 'pairing steps';
+
 const alice: MeResponse = { accountId: 'acc-1', displayName: 'Alice' };
 
 function renderPage(status = 204, languages: readonly string[] = ['en-US']) {
@@ -21,6 +23,9 @@ function renderPage(status = 204, languages: readonly string[] = ['en-US']) {
     <ProfilePage
       session={alice}
       client={createApiClient(fetcher)}
+      agent={null}
+      pairing={<p>{STEPS}</p>}
+      onRevoked={() => undefined}
       characters={[]}
       onDeclared={() => undefined}
       onSignedOut={onSignedOut}

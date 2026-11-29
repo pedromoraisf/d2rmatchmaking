@@ -52,7 +52,7 @@ Rules:
       (Ready to queue, or the declare reason in words), the declare form with "Save" off until both groups are chosen,
       a declared character read-only (no Edit), the empty text, keyboard-only use; the old `CharacterList` tests migrated one to
       one (PRF-02, PRF-03, PRF-04). Gate: Web gate
-- [ ] T5 — The agent section: the states of T2, "Last seen", the read-only line, the pairing steps when none is paired,
+- [x] T5 — The agent section: the states of T2, "Last seen", the read-only line, the pairing steps when none is paired,
       "Pair another PC" with the replace note, and the revoke control with its confirmation dialog (focus kept inside,
       Escape closes, focus returns); the old `PresencePanel` and `PairingSteps` tests migrated (PRF-06, PRF-07, PRF-08).
       Gate: Web gate

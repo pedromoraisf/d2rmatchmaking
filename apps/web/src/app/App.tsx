@@ -386,6 +386,17 @@ export function App({
         <ProfilePage
           session={session}
           client={client}
+          agent={agent}
+          pairing={
+            <PairingSteps
+              client={client}
+              paired={false}
+              downloadUrl={AGENT_DOWNLOAD_URL}
+              installerSigned={installerSigned}
+              onPaired={() => void refreshSite()}
+            />
+          }
+          onRevoked={() => void refreshSite()}
           characters={boot.characters}
           onDeclared={() => void refreshCharacters()}
           onSignedOut={() => {
