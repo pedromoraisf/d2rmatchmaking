@@ -25,7 +25,7 @@ batches are ordered by what does not need #234 first.
 - [x] T3 — `SearchingBanner` from the design system's banner (time waited, band or activity, pool, "Leave queue") and the notice for
       a ticket that left (QMT-04, QMT-05); i18n; component tests with a fake timer and each leave reason — gate:
       `PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/web exec vitest run src/features/quick-match && PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/web lint`
-- [ ] T4 — `ReadyCheckOverlay` restyled for artboard 04 (countdown ring, marks, hotkey hint, focus on "Accept") and the outcome
+- [x] T4 — `ReadyCheckOverlay` restyled for artboard 04 (countdown ring, marks, hotkey hint, focus on "Accept") and the outcome
       notices of QMT-07, moved to `features/quick-match`; i18n; its tests moved and extended, none weakened; the overlay still
       mounts from `App.tsx` so no screen changes yet — gate:
       `PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/web exec vitest run src/features/quick-match src/app && PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/web lint`

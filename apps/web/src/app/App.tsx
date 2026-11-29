@@ -19,7 +19,7 @@ import { BNET_LOGIN_PATH, SignInPanel } from '../features/identity/SignInPanel.t
 import { RoomArea } from '../features/lobby-room/RoomArea.tsx';
 import type { RoomShown } from '../features/lobby-room/room-shown.ts';
 import { QueuePanel } from '../features/matchmaking/QueuePanel.tsx';
-import { ReadyCheckOverlay } from '../features/matchmaking/ReadyCheckOverlay.tsx';
+import { ReadyCheckOverlay } from '../features/quick-match/ReadyCheckOverlay.tsx';
 import { SearchingPanel } from '../features/matchmaking/SearchingPanel.tsx';
 import { StartTestMatchButton } from '../features/lobby-room/StartTestMatchButton.tsx';
 import { type ApiClient, createApiClient } from '../shared/api-client.ts';
