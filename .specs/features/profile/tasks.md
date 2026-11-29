@@ -33,7 +33,7 @@ Rules:
 
 ## Batch 1 — the screen, from `apps/web` only (does not wait for #225)
 
-- [ ] T1 — The profile's strings in English and pt-BR (`profile.*`: sections, character states, declare, agent
+- [x] T1 — The profile's strings in English and pt-BR (`profile.*`: sections, character states, declare, agent
       states, revoke dialog, pairing note, language, hotkey, region labels, errors), `locales.test.ts` still green
       (same keys, none empty) and a test that no `profile.*` value is typed in capitals (PRF-13). Gate:
       `pnpm --filter @d2rmm/web exec vitest run src/shared/locales && pnpm --filter @d2rmm/web typecheck`
