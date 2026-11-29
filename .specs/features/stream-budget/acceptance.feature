@@ -3,6 +3,7 @@
 # not-scenario: SBG-01 — proved by unit tests on the load summary, journey state and `load:publish`, and the nightly's load section
 # not-scenario: SBG-05 (headers) — the held T7; proved by API integration tests on the headers and the nightly's bytes by route group
 # not-scenario: SBG-06 (telemetry) — the refusal is counted by the request metrics (route and status class) and marks its span with the group: guards.test.ts and route-limit.test.ts
+# not-scenario: SBG-09 — proved by unit tests of the stream (`stream.test.ts`), the client (`api-client.test.ts`) and the app (`App.test.tsx`)
 # not-scenario: SBG-07 — proved by `pnpm test:load`, full-summary.check.mjs and the nightly's load run on the last commit
 # not-scenario: SBG-08 — proved by `pnpm contracts:check` and stream-events.md in review
 

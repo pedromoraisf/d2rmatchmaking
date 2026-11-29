@@ -223,3 +223,24 @@ and the ratio of what reaches the wire went up (0.226 to 0.264) as the frames th
 the same code on `feat/F3-room-list` differed by 0.7 %, about 900 bytes at this level), so the exit criterion is met with no
 margin to spare; what would give margin (P1, the heartbeat cadence, about 7,200 bytes; cut A, the `Connection` and `Keep-Alive` heads,
 about 28,000 bytes on the meter) is listed for the maintainer in the PR.
+
+## Deploy order, and what an old tab does (architecture review of #237)
+
+Two changes of this feature break a site bundle loaded **before** the API deploys, and both are accepted (SBG-03, SBG-05): a tab opened
+before the deploy of the Pages site and left open across the deploy of the API on Render.
+
+- **SBG-03**: the old bundle parses every site event with `SiteStreamEvent`, whose `Member` needed `characterId`; the new API no longer
+  sends it, so `room.assigned`, `room.run_opened` and `room.member_changed` are dropped until the page is reloaded.
+- **SBG-05**: the old bundle parses the join answer `{ id, status }` with `QueueTicketView` and shows a failure although the ticket exists.
+
+Accepted because the window is the minutes between the two deploys, there are no users before the launch, a reload cures it, and the
+contract is pre-1.0. Not repeated: from this change the site reads its state again when an event does not parse, and takes an unparseable
+2xx join answer as a join (SBG-09), so the next deploy that changes a shape costs an old tab one read.
+
+## Backpressure of the compressed stream
+
+`gzipWriter.write` (`apps/api/src/platform/stream-compression.ts`) ignores the compressor's backpressure: it writes the text and asks for a
+sync flush without waiting for `drain`. The plain stream never did either (`raw.write`). It is bounded by the caps that already exist: five
+streams for each account or agent, and a per-account limit of ten connections a minute (SBG-06), and each write is one event of a few hundred
+bytes, so a client that stops reading holds a few buffers of the single instance, not an unbounded queue. A slow-client policy (a cap
+on `writableLength`, then close) is a hardening to add if a staging run ever shows it.

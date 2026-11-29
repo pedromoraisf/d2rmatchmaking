@@ -82,7 +82,10 @@ feature (see Decisions, Q1). If the run still ends above 125,000, SBG-07 asks fo
   that gzip cannot fold. The HTTP shapes (`Assignment`, the room view) and the agent's copies keep the full `Member`; the contract
   gains `SiteMember` for the site's events and `asyncapi.json` is regenerated. _Dropped on 2026-11-29 when the estimate was 3,000
   bytes once compressed, and taken back the same day, after the load run of `8d845354` ended 108 bytes over the target (the
-  estimate is a range of 3 to 5K until a run says)._
+  estimate is a range of 3 to 5K until a run says)._ **Accepted break across a deploy**: a site bundle loaded before the API deploy parses
+  `room.assigned`, `room.run_opened` and `room.member_changed` with a schema that requires `characterId` and drops them until the
+  page is reloaded. The window is the minutes between the Pages and the Render deploys, there are no users before the launch, a
+  reload cures it, and the contract is pre-1.0 (architecture review of #237, 2026-11-29). The new site's defence is SBG-09.
 - **SBG-04** — WHEN a stream request carries `Accept-Encoding: gzip` THEN the API SHALL answer with
   `Content-Encoding: gzip` and flush every write (an event or a keep-alive comment) with a sync flush the moment it is
   written, so no event waits for a buffer: the event reaches the client within the same 2 s as without compression
@@ -97,6 +100,9 @@ feature (see Decisions, Q1). If the run still ends above 125,000, SBG-07 asks fo
   their bodies. The `Connection` and `Keep-Alive` heads Node writes on every answer are a **held** cut (T7, about 28,000 bytes on
   the meter): Render's proxy writes its own heads, so the gain may be the meter's and not the bill's, and it waits for a staging
   check. No security header is removed.
+  **Accepted break across a deploy**: a site bundle loaded before the API deploy parses the join answer with `QueueTicketView`, which
+  needs the whole view, and shows a failure although the ticket exists. Same window, same cure (a reload), same acceptance as SBG-03
+  (architecture review of #237, 2026-11-29); the new site treats a 2xx answer it cannot parse as a join (SBG-09).
 - **SBG-06** — The API SHALL limit, per account for the site's streams and per agent for the agent's, the stream connections
   (`GET /v1/stream`), and per account `GET /v1/rooms`, and SHALL answer 429 `rate-limited` with `Retry-After` over the
   limit. The conservative defaults are 10 connections and 60 list reads a minute (`.specs/phases/F3/decisions.md`, "Two
@@ -113,6 +119,12 @@ feature (see Decisions, Q1). If the run still ends above 125,000, SBG-07 asks fo
 - **SBG-08** — `docs/engineering/stream-events.md` SHALL show, for each event after the cuts, its fields, its readers and
   its measured bytes, and SHALL record each cut with its saving; each contract edit SHALL be regenerated and committed
   (rule 2, ADR 020).
+
+- **SBG-09** — The site SHALL NOT drop a stream event that fails its contract in silence: it SHALL read its state again with the
+  same read as an `open` (`refreshSite`) and record a span named for the event's type (never a person's data). A 2xx answer to a queue
+  join whose body does not parse SHALL be a join followed by a read of the ticket, not a failure. The next deploy that changes an
+  event's or an answer's shape then costs an old tab one read, not a stale screen. Proved by unit tests of the stream, the client and
+  the app.
 
 ## Decisions
 
@@ -139,3 +151,4 @@ feature (see Decisions, Q1). If the run still ends above 125,000, SBG-07 asks fo
 | SBG-06 | `.specs/phases/F3/decisions.md` row of `room-list` (two minor security findings of #225); AD-186; rule 10                     |
 | SBG-07 | NFR-14; brief, exit criterion (125,000); RLS-18; `stream-egress` SEG-09 (the precedent for "what remains")                    |
 | SBG-08 | AGENTS.md rule 2; `stream-events.md` "Rules for a change"                                                                     |
+| SBG-09 | architecture review of #237 (the two cross-version breaks of SBG-03 and SBG-05); `shared/stream.ts`; `api-client.ts`          |

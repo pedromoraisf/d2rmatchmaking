@@ -84,6 +84,13 @@ run (Q1, Q4 of `spec.md`).
       scenario is in `acceptance.feature`. Gate:
       `DOCKER_CONFIG=<empty-config-dir> PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/api exec vitest run -c vitest.integration.config.ts && PATH=/opt/node26/bin:$PATH pnpm contracts:openapi && git add packages/contracts && PATH=/opt/node26/bin:$PATH pnpm contracts:check && PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/web exec vitest run`
 
+## Batch 5: review of #237
+
+- [x] T12 — Write the accepted cross-version breaks of SBG-03 and SBG-05 in `spec.md` and `measure.md`, with the backpressure note (docs).
+- [ ] T13 — The site's defence (SBG-09): an event that fails its parse reads the state again and records a span; a 2xx join answer that
+      does not parse is a join. Unit tests first. Gate:
+      `PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/web exec vitest run && PATH=/opt/node26/bin:$PATH pnpm typecheck && PATH=/opt/node26/bin:$PATH pnpm lint`
+
 ## Batch 4: proof
 
 - [x] T10 — `stream-events.md` after the cuts (fields, readers, measured bytes, each saving) (SBG-08), the load journey checks
