@@ -5,6 +5,7 @@
 //! real prints settle them (tasks T16). Rule 14: a reading module.
 
 use crate::layout::{Anchor, PanelBox, REFERENCE_HEIGHT, supported_size};
+use crate::remote_config::{Area, Regions};
 use crate::vision::Region;
 
 /// A part of the game-search screen.
@@ -50,6 +51,62 @@ pub fn game_search_region(region: GameSearchRegion, width: u32, height: u32) -> 
                 height: band.min(height),
             })
         }
+    }
+}
+
+/// `game_search_region` with the configuration's list region (T15, GSR-08): the configured fractions of the client for the list
+/// column when they land inside it and cover no more pixels than the built-in column at this size, else the built-in one
+/// (RCF-05, RCF-09: a configured region never reads more than its default). The same integer rule as `layout.rs`'s, written
+/// here so that reading module is not edited; the other parts have no configured region.
+pub fn game_search_region_with(
+    region: GameSearchRegion,
+    width: u32,
+    height: u32,
+    regions: &Regions,
+) -> Option<Region> {
+    let built_in = game_search_region(region, width, height)?;
+    match region {
+        GameSearchRegion::ListColumn => Some(smaller_configured(
+            built_in,
+            regions.game_search_list,
+            width,
+            height,
+        )),
+        _ => Some(built_in),
+    }
+}
+
+fn smaller_configured(built_in: Region, area: Option<Area>, width: u32, height: u32) -> Region {
+    let Some(area) = area else {
+        return built_in;
+    };
+    let pixel = |fraction: f64, side: u32| -> Option<u32> {
+        (fraction.is_finite() && (0.0..=1.0).contains(&fraction))
+            .then(|| (fraction * f64::from(side)).round() as u32)
+    };
+    let (Some(x), Some(y), Some(w), Some(h)) = (
+        pixel(area.x, width),
+        pixel(area.y, height),
+        pixel(area.width, width),
+        pixel(area.height, height),
+    ) else {
+        return built_in;
+    };
+    let inside = w >= 1
+        && h >= 1
+        && u64::from(x) + u64::from(w) <= u64::from(width)
+        && u64::from(y) + u64::from(h) <= u64::from(height);
+    let reads = u64::from(w) * u64::from(h);
+    let built_in_reads = u64::from(built_in.width) * u64::from(built_in.height);
+    if inside && reads <= built_in_reads {
+        Region {
+            x,
+            y,
+            width: w,
+            height: h,
+        }
+    } else {
+        built_in
     }
 }
 
@@ -265,5 +322,107 @@ mod tests {
             (0, 8),
             "at the client's left edge it is what is left"
         );
+    }
+
+    // --- The configured list region (T15) ---
+
+    fn area(x: f64, y: f64, width: f64, height: f64) -> Area {
+        Area {
+            x,
+            y,
+            width,
+            height,
+        }
+    }
+
+    fn list_with(area: Option<Area>, width: u32, height: u32) -> Option<Region> {
+        let regions = Regions {
+            game_search_list: area,
+            ..Regions::default()
+        };
+        game_search_region_with(GameSearchRegion::ListColumn, width, height, &regions)
+    }
+
+    #[test]
+    fn without_a_configured_region_the_list_is_the_built_in_column() {
+        for height in [1033, 1056, 1080] {
+            assert_eq!(
+                list_with(None, 1920, height),
+                game_search_region(GameSearchRegion::ListColumn, 1920, height)
+            );
+        }
+    }
+
+    #[test]
+    fn a_smaller_configured_region_inside_the_client_is_taken_in_pixels_of_the_client() {
+        // 1920x1056: 0.25 x 1920 = 480, 0.2 x 1056 = 211.2 -> 211, 0.3 x 1920 = 576, 0.4 x 1056 = 422.4 -> 422.
+        assert_eq!(
+            list_with(Some(area(0.25, 0.2, 0.3, 0.4)), 1920, 1056),
+            Some(Region {
+                x: 480,
+                y: 211,
+                width: 576,
+                height: 422
+            })
+        );
+    }
+
+    #[test]
+    fn a_configured_region_that_reads_more_pixels_than_the_built_in_column_is_refused_to_the_pixel()
+    {
+        let built_in =
+            game_search_region(GameSearchRegion::ListColumn, 1920, 1056).expect("a column");
+        let reads = u64::from(built_in.width) * u64::from(built_in.height);
+        // The same pixel count as a whole region: taken. One more pixel on a side: the built-in column.
+        let same = area(
+            0.0,
+            0.0,
+            f64::from(built_in.width) / 1920.0,
+            f64::from(built_in.height) / 1056.0,
+        );
+        let taken = list_with(Some(same), 1920, 1056).expect("a region");
+        assert_eq!(u64::from(taken.width) * u64::from(taken.height), reads);
+        let wider = area(
+            0.0,
+            0.0,
+            f64::from(built_in.width + 1) / 1920.0,
+            f64::from(built_in.height) / 1056.0,
+        );
+        assert_eq!(list_with(Some(wider), 1920, 1056), Some(built_in));
+    }
+
+    #[test]
+    fn a_configured_region_outside_the_client_or_not_a_fraction_is_the_built_in_column() {
+        let built_in = game_search_region(GameSearchRegion::ListColumn, 1920, 1056);
+        for bad in [
+            area(0.9, 0.0, 0.2, 0.1),
+            area(0.0, 0.95, 0.1, 0.1),
+            area(-0.1, 0.0, 0.1, 0.1),
+            area(0.0, 0.0, 1.5, 0.1),
+            area(f64::NAN, 0.0, 0.1, 0.1),
+            area(0.0, 0.0, 0.0, 0.1),
+            area(0.0, f64::INFINITY, 0.1, 0.1),
+        ] {
+            assert_eq!(list_with(Some(bad), 1920, 1056), built_in, "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn only_the_list_column_has_a_configured_region_and_an_unsupported_size_has_none() {
+        let regions = Regions {
+            game_search_list: Some(area(0.0, 0.0, 0.1, 0.1)),
+            ..Regions::default()
+        };
+        for part in [
+            GameSearchRegion::HeaderBand,
+            GameSearchRegion::DetailsPanel,
+            GameSearchRegion::AnswerDialog,
+        ] {
+            assert_eq!(
+                game_search_region_with(part, 1920, 1056, &regions),
+                game_search_region(part, 1920, 1056)
+            );
+        }
+        assert_eq!(list_with(Some(area(0.0, 0.0, 0.1, 0.1)), 1920, 700), None);
     }
 }
