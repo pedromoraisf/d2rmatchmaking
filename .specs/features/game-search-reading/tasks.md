@@ -43,7 +43,7 @@ steps). No task before T10 runs an acceptance gate, and the orchestrator opens t
 
 ## Batch 1 — the mechanism, on drawn fixtures (no prints, no contracts)
 
-- [ ] T1 — **[R14]** Pin today's reading before any new line: the screen each existing drawn fixture reads as, and the
+- [x] T1 — **[R14]** Pin today's reading before any new line: the screen each existing drawn fixture reads as, and the
       OCR calls of a look at each screen (selection, in game, automap, an unknown frame at a search look and at a resting
       look), measured and written into the tests as `N` and `M` of `design.md`'s budget table. Tests only; no non-test line
       changes — gate: `cd apps/agent/src-tauri && cargo nextest run -p d2rmm-agent-domain -p d2rmm-agent-core --lib`

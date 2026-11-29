@@ -23,11 +23,15 @@ pub mod party;
 pub mod ports;
 pub mod post_observation;
 pub mod read_frame;
+#[cfg(test)]
+mod reading_pins;
 pub mod ready_check;
 pub mod remote_config;
 pub mod runtime;
 pub mod screen_reader;
 pub mod secret;
+#[cfg(test)]
+mod sidecar_reader;
 #[cfg(test)]
 mod test_interest;
 pub mod title_ink;
