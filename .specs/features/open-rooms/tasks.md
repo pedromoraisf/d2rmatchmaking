@@ -65,7 +65,7 @@ Commit per task, scope = module (`feat(lobby-room): …`). The first task of a s
       `docs/domain/events.md` and `docs/engineering/stream-events.md` (`joined`), `docs/engineering/telemetry.md` (the spans and
       counters), the PRD untouched — gate:
       `PATH=/opt/node26/bin:$PATH pnpm exec prettier --check docs/domain docs/engineering && PATH=/opt/node26/bin:$PATH pnpm specs:check`
-- [ ] T10 — Acceptance steps for every Part A scenario in `tests/acceptance/steps/open-rooms.steps.ts` (the stack's fake clock,
+- [x] T10 — Acceptance steps for every Part A scenario in `tests/acceptance/steps/open-rooms.steps.ts` (the stack's fake clock,
       the test control that seeds rooms and members, the list stream read as a client, a second player and agent); move the
       `@OPR-` scenarios from the draft to `acceptance.feature` unchanged, add the `## Requirement Traceability` section to
       `spec.md` for OPR-01…16 (renaming "Requirements to prove" there), run `bddgen` over the whole suite before committing —

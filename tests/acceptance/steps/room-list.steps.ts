@@ -55,6 +55,11 @@ interface State {
 }
 
 const states = new WeakMap<World, State>();
+
+/** Lets another feature's steps leave their answer where "the request is refused as invalid" reads it (open-rooms). */
+export function recordListAnswer(world: World, status: number, body: Json): void {
+  stateOf(world).answer = { status, body };
+}
 function stateOf(world: World): State {
   const found = states.get(world) ?? { rooms: new Map(), grid: [], seen: 0, seqs: [] };
   states.set(world, found);
