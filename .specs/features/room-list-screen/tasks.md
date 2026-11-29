@@ -19,7 +19,7 @@ with `PATH=/opt/node26/bin:$PATH`.
 - [x] T3 — `RoomListScreen`, `RoomRow`, `RoomFilters` from `design-system` components and tokens, fit badge with its reason,
       "not joinable now" rows; component tests including keyboard use — gate:
       `PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/web exec vitest run src/features/room-list && PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/web lint`
-- [ ] T4 — Empty state with its two calls as disabled entry points and their reason; tests — gate:
+- [x] T4 — Empty state with its two calls as disabled entry points and their reason; tests — gate:
       `PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/web exec vitest run src/features/room-list`
 - [ ] T5 — i18n: every string in English and pt-BR with a key-parity test — gate:
       `PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/web exec vitest run src/shared`

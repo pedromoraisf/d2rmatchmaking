@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import type { CharacterView } from '@d2rmm/contracts';
 import { TableBox, TableCell, TableRow } from '@d2rmm/design-system';
 import { useTranslation } from 'react-i18next';
+import { EmptyState } from './EmptyState.tsx';
 import { RoomFilters } from './RoomFilters.tsx';
 import { RoomRow } from './RoomRow.tsx';
 import { entriesOf, filterEntries, NO_FILTERS, type RoomListState } from './room-list-state.ts';
@@ -59,7 +60,7 @@ export function RoomListScreen({ list, characters }: RoomListScreenProps) {
             <TableCell header={COL}>{t('roomList.columns.status')}</TableCell>
           </TableRow>
         }
-        empty={waiting ? t('roomList.waiting') : t('roomList.empty.title')}
+        empty={waiting ? t('roomList.waiting') : <EmptyState />}
       >
         {entries.length === 0 ? null : entries.map((entry) => <RoomRow key={entry.row.id} entry={entry} />)}
       </TableBox>
