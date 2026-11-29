@@ -85,6 +85,33 @@ test('verify: pass only on a finished green ci run; an absent run passes only wh
   );
 });
 
+test('verify: only the ci run of the event and branch that triggered the deploy counts', () => {
+  const run = (event, conclusion, status = 'completed', head_branch = 'phase/F3') => ({
+    event,
+    head_branch,
+    status,
+    conclusion,
+  });
+  const push = { required: true, event: 'push', branch: 'phase/F3' };
+  // Same sha, newest first: the pull_request run (merge ref) is newer than the push run (the commit).
+  assert.equal(verdictOf([run('pull_request', 'failure'), run('push', 'success')], push), 'pass');
+  assert.equal(verdictOf([run('pull_request', 'success'), run('push', 'failure')], push), 'fail');
+  assert.equal(verdictOf([run('push', 'success'), run('pull_request', 'failure')], push), 'pass');
+  assert.equal(verdictOf([run('pull_request', 'success', 'completed')], push), 'absent');
+  assert.equal(verdictOf([run('pull_request', 'success')], { ...push, required: false }), 'pass');
+  assert.equal(verdictOf([run('push', null, 'in_progress'), run('pull_request', 'success')], push), 'wait');
+  assert.equal(verdictOf([run('push', 'success', 'completed', 'main')], push), 'absent', 'another branch');
+  // A preview of a pull request reads the pull_request run.
+  assert.equal(
+    verdictOf([run('push', 'failure'), run('pull_request', 'success')], {
+      required: false,
+      event: 'pull_request',
+      branch: 'phase/F3',
+    }),
+    'pass',
+  );
+});
+
 test('verify waits for a running ci within its budget and stops at the budget', async () => {
   let t = 0;
   const wait = async (ms) => {
