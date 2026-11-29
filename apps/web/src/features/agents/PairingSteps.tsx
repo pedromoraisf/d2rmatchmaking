@@ -1,11 +1,10 @@
 // Pairing, in three steps (FR-03, J4, SHM-08): download and install the agent, read the 6-digit code it shows after the
 // capture terms, and type the code here. The panel becomes "Agent paired" once the API binds the agent (AWS-06, AWS-08);
 // rate limits and bad codes have their own messages (AWS-07, AWS-08).
-import { Button, Panel, StatusDot, Tag } from '@d2rmm/design-system';
+import { Button, ButtonLink, Panel, StatusDot, Tag } from '@d2rmm/design-system';
 import { type FormEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ApiClient, ApiFailure } from '../../shared/api-client.ts';
-import { Cta } from '../../shared/cta/Cta.tsx';
 import styles from './PairingSteps.module.css';
 
 const ONLINE = 'online';
@@ -60,7 +59,7 @@ export function PairingSteps({ client, paired, onPaired, downloadUrl, installerS
           <p className={styles['help']}>{t('pairing.steps.install.help')}</p>
           {/* The link and the note share this paragraph: the note is "next to" the link (AGS-30). */}
           <p className={styles['download']}>
-            <Cta href={downloadUrl}>{t('app.downloadAgent')}</Cta>
+            <ButtonLink href={downloadUrl}>{t('app.downloadAgent')}</ButtonLink>
             {installerSigned ? null : <span className={styles['note']}>{t('app.smartScreenNote')}</span>}
           </p>
         </li>

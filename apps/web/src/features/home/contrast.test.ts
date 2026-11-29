@@ -119,7 +119,6 @@ const STYLESHEETS = [
   'apps/web/src/features/home/Home.module.css',
   'apps/web/src/features/home/Hero.module.css',
   'apps/web/src/features/home/HeroScene.module.css',
-  'apps/web/src/shared/cta/Cta.module.css',
   'apps/web/src/features/identity/SignInPanel.module.css',
   'apps/web/src/features/agents/PairingSteps.module.css',
   'apps/web/src/app/CodeSigningPage.module.css',

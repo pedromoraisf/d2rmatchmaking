@@ -1,6 +1,6 @@
 // The landing's first screen (SHM-01, SHM-02): the headline, the line under it and the calls, over the hero scene.
+import { ButtonLink } from '@d2rmm/design-system';
 import { useTranslation } from 'react-i18next';
-import { Cta } from '../../shared/cta/Cta.tsx';
 import { HeroScene } from './HeroScene.tsx';
 import { GHOST, HOW_HREF } from './anchors.ts';
 import styles from './Hero.module.css';
@@ -24,10 +24,10 @@ export function Hero({ bnetSignIn, bnetLoginPath }: HeroProps) {
         </h1>
         <p className={styles['line']}>{t('home.hero.line')}</p>
         <div className={styles['actions']}>
-          {bnetSignIn ? <Cta href={bnetLoginPath}>{t('home.hero.browse')}</Cta> : null}
-          <Cta href={HOW_HREF} variant={GHOST}>
+          {bnetSignIn ? <ButtonLink href={bnetLoginPath}>{t('home.hero.browse')}</ButtonLink> : null}
+          <ButtonLink href={HOW_HREF} variant={GHOST}>
             {t('home.hero.how')}
-          </Cta>
+          </ButtonLink>
         </div>
       </div>
     </section>

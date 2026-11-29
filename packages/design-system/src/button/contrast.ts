@@ -1,5 +1,6 @@
 import type { ContrastManifest } from '../contrast.ts';
 
+// ButtonLink (the link form) draws with this module's classes, so the pairs below cover it too.
 export const manifest: ContrastManifest = {
   component: 'Button',
   pairs: [

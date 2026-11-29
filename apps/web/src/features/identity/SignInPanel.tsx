@@ -2,10 +2,9 @@
 // (AD-029), the message after a refused Battle.net sign-in (IDB-04), and sign-out (IDB-05).
 import { type FormEvent, useState } from 'react';
 import type { MeResponse } from '@d2rmm/contracts';
-import { Button } from '@d2rmm/design-system';
+import { Button, ButtonLink } from '@d2rmm/design-system';
 import { useTranslation } from 'react-i18next';
 import type { ApiClient, ApiFailure } from '../../shared/api-client.ts';
-import { Cta } from '../../shared/cta/Cta.tsx';
 import styles from './SignInPanel.module.css';
 
 const SIGNED_IN_CLASS = `${styles['panel']} ${styles['signedIn']}`;
@@ -102,7 +101,7 @@ export function SignInPanel({
 
   return (
     <section className={SIGNED_OUT_CLASS}>
-      {bnetSignIn ? <Cta href={BNET_LOGIN_PATH}>{t('signIn.bnetLink')}</Cta> : null}
+      {bnetSignIn ? <ButtonLink href={BNET_LOGIN_PATH}>{t('signIn.bnetLink')}</ButtonLink> : null}
       {bnetFailed ? (
         <p role="alert" className={styles['alert']}>
           {t('signIn.bnetFailed')}

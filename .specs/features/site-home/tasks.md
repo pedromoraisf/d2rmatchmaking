@@ -40,4 +40,4 @@ The whole acceptance suite (about 6 minutes) and the load test run in CI, not he
 
 ## Pending, on the orchestrator's word
 
-- [ ] O1 — After `design-system` part 2 (#227) merges and the orchestrator says so: move `Cta` from `apps/web/src/shared/cta/` into `packages/design-system` as the link form of `Button` (or `ButtonLink`), with stories for every state, its contrast manifest and tests, and switch the site's imports — gate: `pnpm --filter @d2rmm/design-system exec vitest run && pnpm lint:root && pnpm --filter @d2rmm/web exec vitest run`
+- [x] O1 — After `design-system` part 2 (#227) merges and the orchestrator says so: move `Cta` from `apps/web/src/shared/cta/` into `packages/design-system` as the link form of `Button` (or `ButtonLink`), with stories for every state, its contrast manifest and tests, and switch the site's imports — gate: `pnpm --filter @d2rmm/design-system exec vitest run && pnpm lint:root && pnpm --filter @d2rmm/web exec vitest run`

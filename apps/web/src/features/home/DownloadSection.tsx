@@ -1,8 +1,7 @@
 // The agent's download (SHM-07, FR-29): one link to the latest release, the SmartScreen note beside it while the installer
 // is not code-signed (AGR-09), the signing policy and the source.
-import { Panel } from '@d2rmm/design-system';
+import { ButtonLink, Panel } from '@d2rmm/design-system';
 import { useTranslation } from 'react-i18next';
-import { Cta } from '../../shared/cta/Cta.tsx';
 import { DOWNLOAD_ID, DOWNLOAD_LABEL_ID } from './anchors.ts';
 import styles from './Home.module.css';
 
@@ -33,7 +32,7 @@ export function DownloadSection({
             <p>{t('home.download.text')}</p>
             {/* The link and the note share this paragraph: the note is "next to" the link (AGS-30). */}
             <p className={styles['actions']}>
-              <Cta href={downloadUrl}>{t('app.downloadAgent')}</Cta>
+              <ButtonLink href={downloadUrl}>{t('app.downloadAgent')}</ButtonLink>
               {installerSigned ? null : <span className={styles['note']}>{t('app.smartScreenNote')}</span>}
             </p>
             <p className={styles['links']}>

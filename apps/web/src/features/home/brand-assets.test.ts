@@ -28,8 +28,10 @@ describe('the site brand files', () => {
     expect(svg).not.toMatch(/<foreignObject\b/u);
   });
 
-  it('public/ holds the two mascot files and no other image', () => {
-    const published = walk(join(WEB, 'public')).map((path) => path.slice(join(WEB, 'public').length + 1));
+  it('public/ holds the two mascot files and no other image (the _headers file is not an image)', () => {
+    const published = walk(join(WEB, 'public'))
+      .map((path) => path.slice(join(WEB, 'public').length + 1))
+      .filter((path) => /\.(png|jpe?g|gif|webp|avif|bmp|tiff?|heic|svg|ico)$/iu.test(path));
     expect(published.sort()).toEqual(FILES.map((file) => `brand/${file}`).sort());
   });
 });
