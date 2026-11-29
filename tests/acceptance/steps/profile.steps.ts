@@ -480,8 +480,10 @@ Then('the room is joinable without a reload', ({ world }) => {
 
 // --- PRF-06 to PRF-08: the agent -------------------------------------------------------------------------------------
 
+// "Ana's agent is offline" is the step of `open-rooms`, which moves the stack's clock past the 45-second rule for everyone but
+// Ana; here "offline" means the agent was never heard, so the player is not Ana.
 Given(
-  /^(\w+)'s agent is (online with the game closed|online with the game open on character select|offline)$/,
+  /^(?!Ana')(\w+)'s agent is (online with the game closed|online with the game open on character select|offline)$/,
   async ({ world }, name: string, state: string) => {
     const heartbeat = wordValue(AGENT_STATES, state, 'agent state');
     if (heartbeat !== null) {
