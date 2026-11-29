@@ -43,7 +43,7 @@ Rules:
       and seconds (0:00, 59 s, 60 s, over an hour), `hostChanged(previous, current)` (the host member differs; a first
       view reports nothing), `endingOf(previous, current, pressedLeave)` (`left` or `removed`). Gate:
       `WEB exec vitest run src/features/lobby-room/room-logic.test.ts`
-- [ ] T4 — Translation keys (RSC-24): every string of both screens and the four endings in `en.json` and `pt-BR.json`
+- [x] T4 — Translation keys (RSC-24): every string of both screens and the four endings in `en.json` and `pt-BR.json`
       under `room.*` (headlines by role and stage, steps by role, presence, the agent's line, next run card, history,
       expired, closed, left and removed, host changed, "Back to open rooms", dialog texts, live-region messages), with
       plural and `{{ }}` interpolation for the run, the name, the class and the level; no capitals typed. The existing

@@ -151,6 +151,121 @@
     "ended": {
       "closed": "O anfitrião fechou a sala. Você já pode entrar em uma fila de novo.",
       "expired": "A sala expirou porque o jogo não foi criado a tempo. Você já pode entrar em uma fila de novo."
+    },
+    "context": "{{activity}} · {{difficulty}}",
+    "activities": {
+      "pvp": "PvP",
+      "baal": "Baal",
+      "chaos": "Chaos",
+      "cows": "Cows",
+      "tz": "Zona de Terror",
+      "heralds": "Heralds"
+    },
+    "level": "Nível {{level}}",
+    "screenLabel": "Sala",
+    "headline": {
+      "host": {
+        "formed": "Seu grupo está formado",
+        "awaiting_host": "Crie o jogo",
+        "created": "Jogo criado. Grupo entrando.",
+        "active": "Todos estão dentro. Boa caçada."
+      },
+      "member": {
+        "formed": "Seu grupo está formado",
+        "awaiting_host": "Aguardando o anfitrião",
+        "created": "Você está na sala. Entre no jogo.",
+        "active": "Todos estão dentro. Boa caçada."
+      }
+    },
+    "stateLabels": {
+      "reached": "Concluída",
+      "current": "Etapa atual",
+      "upcoming": "A seguir"
+    },
+    "gameNameCard": "Nome do jogo desta corrida",
+    "countdown": {
+      "label": "Tempo restante para criar o jogo",
+      "value": "{{time}}"
+    },
+    "stepsHost": {
+      "create": "Você é o anfitrião. Crie um jogo público chamado {{name}} sem senha.",
+      "party": "No jogo, abra o painel Party para o agente conseguir ler o nome do jogo.",
+      "expiry": "Se o jogo não for criado em 3 minutos, a sala expira e todos são liberados."
+    },
+    "stepsMember": {
+      "join": "No lobby do jogo, entre no jogo chamado {{name}}. Não há senha.",
+      "party": "Abra o painel Party para o agente confirmar que você está dentro.",
+      "update": "Esta tela se atualiza sozinha assim que o agente vir você no jogo."
+    },
+    "party": {
+      "heading": "Grupo",
+      "count": "{{inGame}} / {{total}} no jogo",
+      "agentNote": "A presença é confirmada pelo agente de cada jogador.",
+      "slotNote": "Uma vaga livre aparece na lista de salas quando alguém sai.",
+      "presence": {
+        "waiting": "Aguardando",
+        "inGame": "No jogo",
+        "elsewhere": "Em outro jogo"
+      },
+      "hostMark": "Anfitrião",
+      "youMark": "Você",
+      "unknown": "Personagem não exibido"
+    },
+    "closeDialog": {
+      "title": "Fechar a sala?",
+      "body": "Fechar a sala libera todos que estão nela. O jogo que você criou continua aberto no D2R, mas o grupo é liberado.",
+      "confirm": "Fechar sala",
+      "cancel": "Manter a sala aberta"
+    },
+    "inGame": {
+      "label": "No jogo",
+      "run": "Corrida {{run}}",
+      "clockLabel": "Tempo desde que esta corrida foi aberta",
+      "currentGame": "Jogo atual",
+      "agentConfirmed": "Confirmado pelo seu agente",
+      "agentWaiting": "Aguardando seu agente ver o novo jogo",
+      "agentNote": "O agente lê o nome do jogo no painel Party. Nada mais da sua tela é capturado.",
+      "next": {
+        "heading": "Próxima corrida",
+        "hostLine": "Inicie quando o grupo estiver pronto para seguir.",
+        "memberLine": "O anfitrião inicia a próxima corrida.",
+        "none": "O nome do próximo jogo ainda não está pronto.",
+        "start": "Iniciar próxima corrida"
+      },
+      "runsHeading": "Corridas",
+      "runsLabel": "Histórico de corridas",
+      "roomAge": "Sala aberta há {{time}}",
+      "now": "Agora",
+      "duration": "{{time}}"
+    },
+    "announce": {
+      "stage": "A sala agora está: {{stage}}.",
+      "presenceIn": "Um jogador agora está no jogo.",
+      "runOpened": "A corrida {{run}} foi aberta. O nome do jogo é {{name}}.",
+      "newHost": "A sala tem um novo anfitrião: {{characterClass}}, nível {{level}}.",
+      "youHost": "Você agora é o anfitrião.",
+      "newHostUnknown": "A sala tem um novo anfitrião."
+    },
+    "hostSteps": "Você é o anfitrião",
+    "ending": {
+      "back": "Voltar às salas abertas",
+      "runsHeading": "Corridas desta sala",
+      "expired": {
+        "title": "A sala expirou",
+        "body": "O jogo não foi criado em 3 minutos. Todos foram liberados e podem entrar em uma fila ou em outra sala."
+      },
+      "closed": {
+        "title": "A sala foi fechada",
+        "body": "O anfitrião fechou a sala. Todos foram liberados e podem entrar em uma fila ou em outra sala."
+      },
+      "left": {
+        "title": "Você saiu da sala",
+        "body": "Sua vaga reabre na lista de salas enquanto a sala tiver espaço para ela."
+      },
+      "removed": {
+        "title": "Você não está mais nesta sala",
+        "body": "O servidor removeu você da sala. Sua vaga reabre na lista de salas enquanto a sala tiver espaço para ela."
+      }
     }
   },
   "testMatch": {
