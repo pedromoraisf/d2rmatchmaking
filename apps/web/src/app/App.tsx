@@ -14,6 +14,8 @@ import { AgentPill } from '../features/agents/AgentPill.tsx';
 import { PairingSteps } from '../features/agents/PairingSteps.tsx';
 import { PresencePanel } from '../features/agents/PresencePanel.tsx';
 import { HomePage } from '../features/home/HomePage.tsx';
+import { ProfilePage } from '../features/profile/ProfilePage.tsx';
+import { isProfilePath } from '../shared/profile-path.ts';
 import { CharacterList } from '../features/identity/CharacterList.tsx';
 import { BNET_LOGIN_PATH, SignInPanel } from '../features/identity/SignInPanel.tsx';
 import { RoomArea } from '../features/lobby-room/RoomArea.tsx';
@@ -389,6 +391,44 @@ export function App({
           policyPath={CODE_SIGNING_PATH}
           sourceUrl={REPOSITORY_URL}
           installerSigned={installerSigned}
+        />
+      </Layout>
+    );
+  }
+  // The profile (PRF-01): the signed-in player's account, agent, characters and preferences on one page.
+  if (isProfilePath(window.location.pathname)) {
+    return (
+      <Layout installerSigned={installerSigned} bare agent={<AgentPill agent={agent} />} account={account}>
+        <ProfilePage
+          session={session}
+          client={client}
+          agent={agent}
+          pairing={
+            <PairingSteps
+              client={client}
+              paired={false}
+              downloadUrl={AGENT_DOWNLOAD_URL}
+              installerSigned={installerSigned}
+              onPaired={() => void refreshSite()}
+            />
+          }
+          onRevoked={() => void refreshSite()}
+          characters={boot.characters}
+          onDeclared={() => void refreshCharacters()}
+          onRegionChanged={(region) => {
+            setBoot((current) =>
+              current.status === 'ready' && current.session !== null
+                ? { ...current, session: { ...current.session, region } }
+                : current,
+            );
+          }}
+          onSignedOut={() => {
+            setBoot((current) =>
+              current.status === 'ready'
+                ? { ...current, session: null, agent: null, room: null, pairedNotice: false }
+                : current,
+            );
+          }}
         />
       </Layout>
     );

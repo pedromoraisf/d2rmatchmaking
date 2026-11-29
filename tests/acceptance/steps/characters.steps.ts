@@ -443,7 +443,7 @@ When(
 );
 
 Then(
-  /^she sees "([^"]+)" as (ladder|non-ladder), (.+)$/,
+  /^she sees "([^"]+)" as (ladder|non-ladder), ([A-Za-z ]+)$/,
   async ({ world }, characterName: string, ladder: string, era: string) => {
     const card = characterCard(world.currentVisitor.page, characterName);
     await expect(

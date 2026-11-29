@@ -3,6 +3,7 @@ import { createIsLinked } from './account-links.ts';
 import { createAuthenticateSession } from './authenticate-session.ts';
 import { createGetMe } from './get-me.ts';
 import type { AccountRepository, BattleNetOAuth, SecretHasher, SessionRepository } from './ports.ts';
+import { createSetRegion } from './set-region.ts';
 import { createSignInTestAccount } from './sign-in-test-account.ts';
 import { createSignInWithBattleNet } from './sign-in-with-battle-net.ts';
 import { createSignOut } from './sign-out.ts';
@@ -30,6 +31,7 @@ export function createIdentityUseCases(deps: IdentityDeps) {
     authenticateSession: createAuthenticateSession(deps),
     getMe: createGetMe(deps),
     signOut: createSignOut(deps),
+    setRegion: createSetRegion(deps),
     isLinked: createIsLinked({ accounts: deps.accounts, stagingEndpoints: deps.stagingEndpoints ?? false }),
   };
 }

@@ -1,4 +1,4 @@
-import type { Account, BattleNetAccount } from '../../domain/account.ts';
+import type { Account, AccountRegion, BattleNetAccount } from '../../domain/account.ts';
 import { isTestAccount } from '../../domain/account.ts';
 import type { AccountRepository } from '../ports.ts';
 
@@ -42,6 +42,15 @@ export class InMemoryAccountRepository implements AccountRepository {
     if (account !== undefined) {
       this.#accounts.set(accountId, { ...account, battletag, displayName });
     }
+  }
+
+  async updateRegion(accountId: string, region: AccountRegion): Promise<boolean> {
+    const account = this.#accounts.get(accountId);
+    if (account === undefined) {
+      return false;
+    }
+    this.#accounts.set(accountId, { ...account, region });
+    return true;
   }
 
   /** Test helper: stores an account of any kind, for example a non-test account. */

@@ -20,6 +20,10 @@ export const MeResponse = z.object({
 });
 export type MeResponse = z.infer<typeof MeResponse>;
 
+// The player's region, set from the profile (`PUT /v1/me/region`, PRF-11). Only the three regions of the glossary.
+export const SetRegionRequest = z.object({ region: Region }).strict();
+export type SetRegionRequest = z.infer<typeof SetRegionRequest>;
+
 export const ConfigResponse = z.object({
   stagingEndpoints: z.boolean(),
   minAgentVersion: SemVer,

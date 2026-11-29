@@ -537,7 +537,7 @@
       "doesNotFit": "Seu personagem não se encaixa: {{reasons}}"
     },
     "reasons": {
-      "undeclared-character": "declare a ladder e a era antes",
+      "undeclared-character": "Declare a escada e a era para entrar na fila com este personagem",
       "difficulty-locked": "esta dificuldade está bloqueada",
       "below-floor": "nível baixo demais",
       "ladder-mismatch": "outra ladder ou outro modo",
@@ -551,5 +551,63 @@
       "soon": "Ainda indisponível: abre com as funções de criar sala e partida rápida."
     },
     "waiting": "Aguardando a lista…"
+  },
+  "profile": {
+    "title": "Perfil",
+    "account": {
+      "heading": "Conta",
+      "signedInWith": "Conectado com a Battle.net",
+      "signOut": "Sair",
+      "failed": "Não foi possível sair. Tente de novo."
+    },
+    "agent": {
+      "heading": "Agente de desktop",
+      "none": "Nenhum agente pareado",
+      "offline": "Offline",
+      "gameClosed": "Online · jogo fechado",
+      "gameOpen": "Online · jogo aberto",
+      "lastSeen": "Visto pela última vez {{time}}",
+      "neverSeen": "Ainda não visto",
+      "readOnly": "Somente leitura. O agente apenas observa a janela do jogo.",
+      "pairAnother": "Parear outro PC",
+      "pairNote": "O novo PC toma o lugar do atual. Este PC deixa de confirmar sua presença quando o código for aceito.",
+      "pairCancel": "Manter este PC",
+      "revoke": {
+        "button": "Revogar agente",
+        "title": "Revogar este agente?",
+        "body": "Este PC deixa de confirmar sua presença.",
+        "confirm": "Revogar",
+        "cancel": "Cancelar"
+      }
+    },
+    "characters": {
+      "heading": "Seus personagens",
+      "intro": "O agente lê nome, classe e nível no jogo. O resto você declara uma vez.",
+      "empty": "Entre em um jogo com ele uma vez. O agente o vê e ele aparece aqui.",
+      "ready": "Pronto para a fila",
+      "undeclared": "Declare a escada e a era para entrar na fila com este personagem",
+      "save": "Salvar"
+    },
+    "preferences": {
+      "heading": "Preferências",
+      "language": {
+        "label": "Idioma",
+        "help": "O idioma deste site. O agente segue o idioma de exibição do Windows.",
+        "en": "English",
+        "ptBR": "Português (Brasil)"
+      },
+      "hotkey": {
+        "label": "Atalho para aceitar",
+        "help": "Definido no agente, em Opções do agente, no menu da bandeja. O padrão é {{hotkey}}."
+      },
+      "region": {
+        "label": "Região",
+        "help": "A lista de salas e o quick match usam a sua região.",
+        "americas": "Américas",
+        "europe": "Europa",
+        "asia": "Ásia",
+        "failed": "Não foi possível salvar a região. Tente de novo."
+      }
+    }
   }
 }

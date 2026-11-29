@@ -50,4 +50,9 @@ describe('room list strings (RLU-07)', () => {
     expect(ptBR.roomList.heading).not.toBe(en.roomList.heading);
     expect(ptBR.roomList.empty.create).not.toBe(en.roomList.empty.create);
   });
+
+  it('says an undeclared character in the words of the profile card (PRF-05)', () => {
+    expect(en.roomList.reasons['undeclared-character']).toBe(en.profile.characters.undeclared);
+    expect(ptBR.roomList.reasons['undeclared-character']).toBe(ptBR.profile.characters.undeclared);
+  });
 });

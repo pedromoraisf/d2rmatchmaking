@@ -520,6 +520,54 @@ async function firstCharacterId(cookie: string): Promise<string> {
   return listed.json().characters[0].id;
 }
 
+/** The player sets the region from the profile (PRF-11), from the site's origin unless told otherwise. */
+function putRegion(
+  body: unknown,
+  { cookie, origin = SITE_ORIGIN }: { readonly cookie?: string; readonly origin?: string },
+) {
+  return app.app.inject({
+    method: 'PUT',
+    url: '/v1/me/region',
+    headers: {
+      origin,
+      'content-type': 'application/json',
+      ...(cookie === undefined ? {} : { cookie }),
+    },
+    payload: body as object,
+  });
+}
+
+async function regionOf(cookie: string): Promise<string> {
+  const me = await app.app.inject({ method: 'GET', url: '/v1/me', headers: { cookie } });
+  return me.json().region;
+}
+
+describe('region route (PRF-11)', () => {
+  it('starts on the Americas, stores a new region for the caller only, and /v1/me answers it', async () => {
+    const alice = await freshSession();
+    const bob = await freshSession();
+    expect(await regionOf(alice.cookie)).toBe('americas');
+
+    const response = await putRegion({ region: 'europe' }, { cookie: alice.cookie });
+
+    expect(response.statusCode).toBe(204);
+    expect(await regionOf(alice.cookie)).toBe('europe');
+    expect(await regionOf(bob.cookie)).toBe('americas');
+  });
+
+  it('refuses a region outside the three, with no session, or from another origin, and changes nothing', async () => {
+    const { cookie } = await freshSession();
+    await putRegion({ region: 'asia' }, { cookie });
+
+    expect((await putRegion({ region: 'mars' }, { cookie })).statusCode).toBe(400);
+    expect((await putRegion({ region: 'europe' }, {})).statusCode).toBe(401);
+    expect(
+      (await putRegion({ region: 'europe' }, { cookie, origin: 'https://evil.example' })).statusCode,
+    ).toBe(403);
+    expect(await regionOf(cookie)).toBe('asia');
+  });
+});
+
 describe('character routes', () => {
   it('stores the agent batch and lists it to the owner with the read time', async () => {
     const { cookie } = await freshSession();
