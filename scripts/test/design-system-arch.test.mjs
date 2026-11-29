@@ -10,16 +10,31 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '..', '..');
 const config = path.join(root, '.dependency-cruiser.cjs');
 const depcruise = path.join(root, 'node_modules', 'dependency-cruiser', 'bin', 'dependency-cruiser.mjs');
-const fixture = path.join(here, 'fixtures', 'arch-design-system', 'imports-app');
 
-test('design-system-is-leaf: a package file importing an app fails with exactly that rule', () => {
-  const run = (type) =>
-    spawnSync(process.execPath, [depcruise, '--config', config, '--output-type', type, 'apps', 'packages'], {
-      cwd: fixture,
-      encoding: 'utf8',
-    });
-  assert.notEqual(run('err').status, 0, 'the fixture must fail the architecture check');
-  const report = JSON.parse(run('json').stdout);
-  const names = report.summary.violations.filter((v) => v.rule.severity === 'error').map((v) => v.rule.name);
-  assert.deepEqual([...new Set(names)], ['design-system-is-leaf']);
+const cruise = (name, type) =>
+  spawnSync(process.execPath, [depcruise, '--config', config, '--output-type', type, 'apps', 'packages'], {
+    cwd: path.join(here, 'fixtures', 'arch-design-system', name),
+    encoding: 'utf8',
+  });
+const errorRules = (name) => {
+  const report = JSON.parse(cruise(name, 'json').stdout);
+  return [
+    ...new Set(report.summary.violations.filter((v) => v.rule.severity === 'error').map((v) => v.rule.name)),
+  ];
+};
+
+for (const [name, why] of [
+  ['imports-app', 'a package file importing an app'],
+  ['story-imports-app', 'a story importing an app'],
+  ['config-in-src', 'a config file under src importing an app (the exemption is the package root only)'],
+]) {
+  test(`design-system-is-leaf: ${why} fails with exactly that rule`, () => {
+    assert.notEqual(cruise(name, 'err').status, 0, `${name} must fail the architecture check`);
+    assert.deepEqual(errorRules(name), ['design-system-is-leaf']);
+  });
+}
+
+test('design-system-is-leaf: the package-root eslint.config.mjs may extend the shared presets', () => {
+  assert.equal(cruise('root-config-ok', 'err').status, 0);
+  assert.deepEqual(errorRules('root-config-ok'), []);
 });

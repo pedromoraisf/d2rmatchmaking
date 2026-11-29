@@ -89,6 +89,16 @@ jobs:
         if: inputs.app == 'site'
         run: pnpm --filter @d2rmm/web build
 
+      # The design system's Storybook ships with the site, under /design-system/ (ADR 041, DSY-15): the same artifact is
+      # deployed to preview and staging and promoted to production, so it is built here, once, and checked.
+      - name: Build the design system's Storybook into the site
+        if: inputs.app == 'site'
+        run: pnpm --filter @d2rmm/design-system exec storybook build -o ../../apps/web/dist/design-system
+
+      - name: Check the site artifact
+        if: inputs.app == 'site'
+        run: node scripts/delivery/site-artifact.mjs apps/web/dist
+
       - name: Compile the API and write its commit pin
         if: inputs.app == 'api'
         env:

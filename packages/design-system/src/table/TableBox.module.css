@@ -11,8 +11,8 @@
 }
 
 .box[aria-busy='true'] {
+  border-top: var(--border-width-strong) solid var(--color-gold);
   cursor: progress;
-  opacity: 0.7;
 }
 
 .table {

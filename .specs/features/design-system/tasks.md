@@ -84,29 +84,52 @@ Rules:
 
 ## Batch 4 — story tests, snapshots, workflow and publishing (PR 2)
 
-- [ ] T21 — Story tests: `addon-vitest` project with Chromium, axe violations failing, every `play` function run; fix what it finds
+- [x] T21 — Story tests: `addon-vitest` project with Chromium, axe violations failing, every `play` function run; fix what it finds
       (DSY-12). Gate: `pnpm --filter @d2rmm/design-system test:stories`
-- [ ] T22 — Visual snapshots: Playwright config over the static build, one screenshot per story at desktop and 390 px; the
+- [x] T22 — Visual snapshots: Playwright config over the static build, one screenshot per story at desktop and 390 px; the
       spec compares to `visual/__screenshots__` and always writes the actual screenshots to an output folder, failing with
       a clear message when a baseline is missing or differs. Run here only to prove the harness (expected to fail on missing
       baselines); the first baselines come from the PR 2 CI artifact (Rules above), are committed as drawn UI only and
       `check-images` must pass on them — if it refuses a PNG baseline, do not relax it: stop and report what it says (DSY-13).
-      Gate: `pnpm --filter @d2rmm/design-system test:visual && node scripts/check-images.mjs`
-- [ ] T23 — Workflow `.github/workflows/design-system.yml` (jobs `unit`, `stories`, `visual`, `build-storybook`; SHA-pinned
+      Blocked on the baselines only: `check-images` refuses a PNG under `packages/design-system/visual/` (reported; the
+      allowed directories are the maintainer's). The harness itself is gated by listing 95 stories × 2 viewports.
+      Gate: `pnpm --filter @d2rmm/design-system test:visual:list`
+- [x] T23 — Workflow `.github/workflows/design-system.yml` (jobs `unit`, `stories`, `visual`, `build-storybook`; SHA-pinned
       actions, read-only permissions; `visual` runs on `pull_request`, always uploads the screenshots it took as artifact
       `visual-actual` and the diffs on failure; an `update-baselines` dispatch input for after the phase merges) with a
       workflow test next to `ci-workflow.test.mjs` (DSY-12, DSY-13). Gate: `node --test "scripts/test/design-system-workflow.test.mjs" && pnpm format:check`
-- [ ] T24 — Publish: `stage-build` for the site builds the static Storybook into `apps/web/dist/design-system/` with a
+- [x] T24 — Publish: `stage-build` for the site builds the static Storybook into `apps/web/dist/design-system/` with a
       `noindex` header rule, and `scripts/delivery/site-artifact.mjs` asserts the artifact has `design-system/index.html`
-      and no file outside the allowed kinds; unit test (DSY-15). Gate: `node --test "scripts/test/delivery-scripts.test.mjs" "scripts/test/delivery-workflows.test.mjs" && pnpm --filter @d2rmm/web build`
-- [ ] T25 — The site's staging smoke also requests `/design-system/` and expects 200; `docs/engineering/delivery.md` states the
+      and no file outside the allowed kinds; unit test (DSY-15). Gate: `node --test "scripts/test/site-artifact.test.mjs" "scripts/test/delivery-scripts.test.mjs" "scripts/test/delivery-workflows.test.mjs" && pnpm --filter @d2rmm/web build`
+- [x] T25 — The site's staging smoke also requests `/design-system/` and expects 200; `docs/engineering/delivery.md` states the
       link and that nothing new is configured (DSY-15). Gate: `node --test "scripts/test/delivery-scripts.test.mjs" && pnpm exec prettier --check docs/engineering/delivery.md`
-- [ ] T26 — Batch 4 gate: all package jobs together as CI runs them, then push. Gate: `pnpm --filter @d2rmm/design-system test && pnpm --filter @d2rmm/design-system test:stories && pnpm test:harness && pnpm format:check`
+- [x] T26 — Batch 4 gate: all package jobs together as CI runs them, then push. Gate: `pnpm --filter @d2rmm/design-system test && pnpm --filter @d2rmm/design-system test:stories && pnpm test:harness && pnpm format:check`
+
+- [x] T27 — Pin the legacy token list outside the file a PR edits: `check-tokens.mjs --base <ref>` compares it with the list on
+      the base branch (a file that joined it or a ceiling that rose fails; an unreadable ref fails, never passes), the
+      `unit` job fetches the base by name in its shallow checkout, with a fixture test for "list grew" (reviewer note A,
+      DSY-03). Gate: `node --test "scripts/test/design-tokens.test.mjs" "scripts/test/design-system-workflow.test.mjs"`
+- [x] T28 — Anchor the leaf rule's config exemption to the package root and drop the `.storybook` and test exemptions, so
+      stories and tests cannot import `apps/`; arch fixtures for a `src/**/x.config.ts` and a story importing `apps/` (reviewer
+      note B, DSY-17). Gate: `node --test "scripts/test/design-system-arch.test.mjs" && pnpm arch`
+- [x] T29 — Close the token checker's blind spots: scan `.storybook/` and do not skip a folder for being named `test` or
+      `fixtures`; fixtures prove it (reviewer note C, DSY-03). Gate: `node --test "scripts/test/design-tokens.test.mjs" && node scripts/design/check-tokens.mjs`
+- [x] T30 — Contrast coverage: a negative test (an uncovered colour token in a component CSS fails), the match also reads
+      `var(--color-x, fallback)`, and every `decorative` entry carries a non-empty reason (reviewer note D, DSY-04). Gate: `pnpm --filter @d2rmm/design-system test`
+- [x] T31 — Note in `design.md` "As built" that `--mono` resolves to Saira Condensed (not monospaced) on the legacy screens until
+      their features restyle them; the site-shell spec is not edited (reviewer note E). Gate: `pnpm exec prettier --check .specs/features/design-system/design.md`
+- [x] T32 — Allow `packages/design-system/visual/__screenshots__/` in `scripts/check-images.mjs`: done on `phase/F3` by the
+      orchestrator, 734fef11 (maintainer 2026-11-28: "Aceito o recomendado"; a sensor change is not the worker's). Here: a harness
+      test that no story id produces a baseline name `CAPTURE_NAME` refuses (rename the story, never the rule). Gate:
+      `node --test "scripts/test/design-system-baseline-names.test.mjs" && node scripts/check-images.mjs`
 
 ## Batch 5 — guide and final gate (PR 2)
 
-- [ ] T27 — The usage guide `docs/engineering/design-system.md` (tokens, components, stories, tests, how baselines are produced from the PR artifact, the
+- [x] T33 — Assert on the built Storybook that no request leaves the origin: nothing it loads names another host, and the only
+      font files are the three families' and Storybook's own Nunito Sans (a fourth family fails); orchestrator note, DSY-02,
+      DSY-15. Gate: `node --test "scripts/test/site-artifact.test.mjs" && node scripts/delivery/site-artifact.mjs apps/web/dist`
+- [x] T34 — The usage guide `docs/engineering/design-system.md` (tokens, components, stories, tests, how baselines are produced from the PR artifact, the
       no-styling-around rule, the legacy list), a pointer in `docs/engineering/testing.md`, the commands in `AGENTS.md`, and a
       harness test that the guide names every package script (DSY-18). Gate: `node --test "scripts/test/design-guide.test.mjs" && pnpm format:check`
-- [ ] T28 — Final gate: everything CI runs for the package and the site, `node scripts/acceptance-check.mjs design-system`,
+- [x] T35 — Final gate: everything CI runs for the package and the site, `node scripts/acceptance-check.mjs design-system`,
       `pnpm specs:check`, then push. Gate: `pnpm check`
