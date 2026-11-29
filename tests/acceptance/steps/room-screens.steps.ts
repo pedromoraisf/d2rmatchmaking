@@ -621,14 +621,11 @@ Then('Bob has no "Start next run" button', async ({ world }) => {
 
 Given('the room is Active on run 1 and the server has reserved no next name', async ({ world }) => {
   await toStage(world, false, 'active');
-  const page = pageOf(world, 'Alice');
-  // The room view as the site reads it, with the reserved name taken out, as for a room that holds none.
-  await page.route('**/api/v1/me/room', async (route) => {
-    const response = await route.fetch();
-    const body = (await response.json()) as Record<string, unknown>;
-    await route.fulfill({ response, json: { ...body, nextGameName: null } });
-  });
-  await page.reload();
+  const room = await roomViewOf(world, 'Alice');
+  expect(room.nextGameName, 'the room reserved a name when it opened').not.toBeNull();
+  await world.stack.clearReservedName(room.roomId);
+  expect((await roomViewOf(world, 'Alice')).nextGameName, 'the room now holds none').toBeNull();
+  await pageOf(world, 'Alice').reload();
 });
 
 Then('Alice sees the next run card without a name and "Start next run" disabled', async ({ world }) => {
@@ -639,6 +636,9 @@ Then('Alice sees the next run card without a name and "Start next run" disabled'
 });
 
 Then('Alice and Bob each see run 2, its new game name and a clock that starts again', async ({ world }) => {
+  await expect
+    .poll(async () => (await roomViewOf(world, 'Alice')).run, { timeout: API_WAIT_MS, message: 'run 2' })
+    .toBe(2);
   const room = await roomViewOf(world, 'Alice');
   for (const page of openSites(world, ['Alice', 'Bob'])) {
     await expect(page.getByRole('heading', { level: 2, name: 'Run 2', exact: true })).toBeVisible({
@@ -650,6 +650,9 @@ Then('Alice and Bob each see run 2, its new game name and a clock that starts ag
 });
 
 Then('each is told in a status message that run 2 was opened with that name', async ({ world }) => {
+  await expect
+    .poll(async () => (await roomViewOf(world, 'Alice')).run, { timeout: API_WAIT_MS, message: 'run 2' })
+    .toBe(2);
   const room = await roomViewOf(world, 'Alice');
   for (const page of openSites(world, ['Alice', 'Bob'])) {
     await expect(

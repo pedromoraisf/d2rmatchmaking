@@ -110,6 +110,11 @@ export interface Stack {
    */
   seedRoomMember(roomId: string, accountId: string): Promise<void>;
   /**
+   * Takes the reserved name of the room's next run out of the database, as a room opened before the reservation existed
+   * holds none (room-screens RSC-13): the site must then show no name and offer no start, and never make a name up.
+   */
+  clearReservedName(roomId: string): Promise<void>;
+  /**
    * Seeds a room of any kind on the staging API, with a number of members who are not accounts of the platform (room-list):
    * the room list needs rooms with a free slot in a region, on a ladder, of an activity, and joining a room past the queue is
    * `open-rooms`. The room is announced on the API's bus, so its list window starts. Answers the room's id and game name.
@@ -587,6 +592,21 @@ async function startStackProcesses(workerIndex: number): Promise<Stack> {
         );
         if (seeded.rowCount !== 1) {
           throw new Error(`seeding a member of room ${roomId} added ${seeded.rowCount} rows`);
+        }
+      } finally {
+        await client.end();
+      }
+    },
+    async clearReservedName(roomId: string) {
+      const client = new pg.Client({ connectionString: databaseUrl });
+      await client.connect();
+      try {
+        const cleared = await client.query(
+          'update lobby.rooms set next_game_number = null where id = $1::uuid',
+          [roomId],
+        );
+        if (cleared.rowCount !== 1) {
+          throw new Error(`clearing the reserved name of room ${roomId} changed ${cleared.rowCount} rows`);
         }
       } finally {
         await client.end();
