@@ -19,7 +19,7 @@ Conventional Commit per task, scope = `web`.
       three tags, the character's ladder, core and era read-only; "Create" disabled with its reason (undeclared, agent offline, already
       in a room); a refusal keeps the form open; keyboard use; component tests — gate:
       `PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/web exec vitest run src/features/room-list && PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/web lint`
-- [ ] T3 — `RoomRow`: tags on the facts line (OPW-04) and the Join column (OPW-03) with its disabled reasons (full, already started,
+- [x] T3 — `RoomRow`: tags on the facts line (OPW-04) and the Join column (OPW-03) with its disabled reasons (full, already started,
       the fit reasons) and the refusal shown on the row after a click; `TableBox` gets five columns; component tests for each
       reason and for the refusal — gate:
       `PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/web exec vitest run src/features/room-list && PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/web lint`

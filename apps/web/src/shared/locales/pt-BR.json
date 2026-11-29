@@ -493,7 +493,8 @@
       "room": "Sala",
       "stage": "Etapa",
       "party": "Grupo",
-      "status": "Situação"
+      "status": "Situação",
+      "join": "Entrar"
     },
     "partyLabel": "{{members}} de {{capacity}} jogadores",
     "party": "{{members}} / {{capacity}}",
@@ -550,7 +551,8 @@
       "quick": "Partida rápida",
       "soon": "Ainda indisponível: abre com as funções de criar sala e partida rápida."
     },
-    "waiting": "Aguardando a lista…"
+    "waiting": "Aguardando a lista…",
+    "tags": "Etiquetas"
   },
   "profile": {
     "title": "Perfil",
@@ -654,6 +656,23 @@
       "beginners-welcome": "Iniciantes bem-vindos",
       "fast-runs": "Runs rápidas",
       "chill": "Tranquilo"
+    },
+    "join": {
+      "action": "Entrar",
+      "label": "Entrar em {{room}}",
+      "reasons": {
+        "full": "Cheia",
+        "started": "Já começou",
+        "notJoinable": "Não aceita entradas agora",
+        "noCharacter": "Leia um personagem primeiro",
+        "inRoom": "Você já está em uma sala",
+        "agentOffline": "Seu agente está offline",
+        "undeclared-character": "Declare o ladder e a era no seu perfil",
+        "difficulty-locked": "Dificuldade bloqueada no seu personagem",
+        "below-floor": "O nível do seu personagem é baixo demais",
+        "ladder-mismatch": "Outro ladder",
+        "era-mismatch": "Outra era"
+      }
     }
   }
 }

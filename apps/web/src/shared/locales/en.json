@@ -493,7 +493,8 @@
       "room": "Room",
       "stage": "Stage",
       "party": "Party",
-      "status": "Status"
+      "status": "Status",
+      "join": "Join"
     },
     "partyLabel": "{{members}} of {{capacity}} players",
     "party": "{{members}} / {{capacity}}",
@@ -550,7 +551,8 @@
       "quick": "Quick match",
       "soon": "Not available yet: this opens with the room and quick match features."
     },
-    "waiting": "Waiting for the list…"
+    "waiting": "Waiting for the list…",
+    "tags": "Tags"
   },
   "profile": {
     "title": "Profile",
@@ -654,6 +656,23 @@
       "beginners-welcome": "Beginners welcome",
       "fast-runs": "Fast runs",
       "chill": "Chill"
+    },
+    "join": {
+      "action": "Join",
+      "label": "Join {{room}}",
+      "reasons": {
+        "full": "Full",
+        "started": "Already started",
+        "notJoinable": "Not joinable now",
+        "noCharacter": "Read a character first",
+        "inRoom": "You are already in a room",
+        "agentOffline": "Your agent is offline",
+        "undeclared-character": "Declare the ladder and era on your profile",
+        "difficulty-locked": "Difficulty locked on your character",
+        "below-floor": "Your character's level is too low",
+        "ladder-mismatch": "Different ladder",
+        "era-mismatch": "Different era"
+      }
     }
   }
 }
