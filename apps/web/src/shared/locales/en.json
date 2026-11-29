@@ -549,7 +549,8 @@
       "body": "Open one yourself and it shows up here for everyone, or use quick match and we build the party from these filters.",
       "create": "Create a room",
       "quick": "Quick match",
-      "soon": "Not available yet: this opens with the room and quick match features."
+      "soon": "Not available yet: this opens with the room and quick match features.",
+      "soonQuick": "Quick match is not available yet: it opens with the quick match feature."
     },
     "waiting": "Waiting for the list…",
     "tags": "Tags"

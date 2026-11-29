@@ -549,7 +549,8 @@
       "body": "Abra uma você mesmo e ela aparece aqui para todos, ou use a partida rápida e montamos o grupo com estes filtros.",
       "create": "Criar sala",
       "quick": "Partida rápida",
-      "soon": "Ainda indisponível: abre com as funções de criar sala e partida rápida."
+      "soon": "Ainda indisponível: abre com as funções de criar sala e partida rápida.",
+      "soonQuick": "Partida rápida ainda indisponível: abre com a função de partida rápida."
     },
     "waiting": "Aguardando a lista…",
     "tags": "Etiquetas"
