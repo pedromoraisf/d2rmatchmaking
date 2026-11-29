@@ -53,7 +53,7 @@ export function RoomListScreen({ list, characters, entry }: RoomListScreenProps)
         <p className={styles['summary']} aria-live="polite">
           {waiting ? t('roomList.waiting') : t('roomList.summary', { rooms: entries.length, players })}
         </p>
-        {entry === undefined ? null : (
+        {entry === undefined || entries.length === 0 ? null : (
           <div className={styles['actions']}>
             <Button onClick={() => setCreating(true)}>{t('roomList.empty.create')}</Button>
           </div>

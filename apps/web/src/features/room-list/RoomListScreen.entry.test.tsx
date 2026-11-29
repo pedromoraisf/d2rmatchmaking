@@ -68,15 +68,13 @@ describe('RoomListScreen with room entry', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('enables the empty state call and opens the form from it', async () => {
+  it('enables the empty state call, as its only Create button, and opens the form from it', async () => {
     const user = userEvent.setup();
     renderInLanguage(<RoomListScreen list={list()} characters={[ANA]} entry={entry()} />);
-    const calls = screen.getAllByRole('button', { name: 'Create a room' });
-    expect(calls).toHaveLength(2);
-    for (const call of calls) {
-      expect(call).toHaveProperty('disabled', false);
-    }
-    await user.click(calls[1] as HTMLElement);
+    // The empty state carries the call; the head's button is for a list that has rooms.
+    const call = screen.getByRole('button', { name: 'Create a room' });
+    expect(call).toHaveProperty('disabled', false);
+    await user.click(call);
     expect(screen.getByRole('dialog', { name: 'Create a room' })).toBeTruthy();
   });
 
