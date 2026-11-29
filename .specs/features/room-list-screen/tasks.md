@@ -9,23 +9,23 @@ with `PATH=/opt/node26/bin:$PATH`.
 
 ## Batch 1 (starts when the orchestrator says `design-system` merged)
 
-- [ ] T1 — Reducer `room-list-state.ts` (`snapshot`, `changed`, `seq` rule), selectors for the filters, `room-fit.ts` mirror
+- [x] T1 — Reducer `room-list-state.ts` (`snapshot`, `changed`, `seq` rule), selectors for the filters, `room-fit.ts` mirror
       run against `room-fit-cases.json`; unit tests — gate:
       `PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/web exec vitest run src/features/room-list`
-- [ ] T2 — Stream: `openSiteStream` takes `rooms: boolean`; the site reopens the stream when the player enters or leaves
+- [x] T2 — Stream: `openSiteStream` takes `rooms: boolean`; the site reopens the stream when the player enters or leaves
       the list screen (resume by `Last-Event-ID`); `App` lands a signed-in player on the list; tests (fake stream,
       reconnect gets a new snapshot) — gate:
       `PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/web exec vitest run src/app src/shared && PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/web lint`
-- [ ] T3 — `RoomListScreen`, `RoomRow`, `RoomFilters` from `design-system` components and tokens, fit badge with its reason,
+- [x] T3 — `RoomListScreen`, `RoomRow`, `RoomFilters` from `design-system` components and tokens, fit badge with its reason,
       "not joinable now" rows; component tests including keyboard use — gate:
       `PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/web exec vitest run src/features/room-list && PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/web lint`
-- [ ] T4 — Empty state with its two calls as disabled entry points and their reason; tests — gate:
+- [x] T4 — Empty state with its two calls as disabled entry points and their reason; tests — gate:
       `PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/web exec vitest run src/features/room-list`
-- [ ] T5 — i18n: every string in English and pt-BR with a key-parity test — gate:
+- [x] T5 — i18n: every string in English and pt-BR with a key-parity test — gate:
       `PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/web exec vitest run src/shared`
-- [ ] T6 — Restyle to canvas artboard 03 on the tokens; 390 px viewport check and contrast tests of the design system — gate:
+- [x] T6 — Restyle to canvas artboard 03 on the tokens; 390 px viewport check and contrast tests of the design system — gate:
       `PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/web lint && PATH=/opt/node26/bin:$PATH pnpm exec turbo run test:acceptance -- --grep @NFR-13`
-- [ ] T7 — Acceptance steps for every `@RLU-` scenario; rename `acceptance.draft.feature` to `acceptance.feature` (replacing the stub) and add the
+- [x] T7 — Acceptance steps for every `@RLU-` scenario; rename `acceptance.draft.feature` to `acceptance.feature` (replacing the stub) and add the
       `## Requirement Traceability` section to `spec.md` (renaming "Requirements to prove"), so `acceptance-check` covers RLU-01…08 from then on; scenarios not edited — gate:
       `PATH=/opt/node26/bin:$PATH pnpm exec turbo run test:acceptance -- --grep @RLU-`
 

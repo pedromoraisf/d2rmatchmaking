@@ -12,9 +12,16 @@ export interface StreamSource {
   close(): void;
 }
 
-export type StreamOpener = (handlers: SiteStreamHandlers) => () => void;
+/** What a site stream is opened with: `rooms` asks for the room list (`rooms=1`, room-list RLS-11, D-09). */
+export interface SiteStreamOptions {
+  readonly rooms: boolean;
+}
+
+export type StreamOpener = (handlers: SiteStreamHandlers, options: SiteStreamOptions) => () => void;
 
 export const STREAM_URL = '/api/v1/stream';
+/** The URL of the stream with the room list on (RLU-06): the list is opt-in per stream. */
+export const ROOMS_STREAM_URL = `${STREAM_URL}?rooms=1`;
 // Every event of the contract's site stream is listened to: a type missing here would never reach the site (CHR-12).
 const EVENT_TYPES = SiteStreamEvent.options.map((option) => option.shape.type.value);
 
@@ -31,8 +38,9 @@ function parseEvent(type: string, data: string): SiteStreamEvent | null {
 export function openSiteStream(
   handlers: SiteStreamHandlers,
   connect: (url: string) => StreamSource = (url) => new EventSource(url),
+  options: SiteStreamOptions = { rooms: false },
 ): () => void {
-  const source = connect(STREAM_URL);
+  const source = connect(options.rooms ? ROOMS_STREAM_URL : STREAM_URL);
   source.addEventListener('open', () => {
     handlers.onOpen();
   });

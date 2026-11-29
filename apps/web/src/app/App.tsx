@@ -27,6 +27,12 @@ import { StartTestMatchButton } from '../features/lobby-room/StartTestMatchButto
 import { type ApiClient, createApiClient } from '../shared/api-client.ts';
 import { setSiteJourney, tracingFetcher } from '../shared/telemetry.ts';
 import { currentTier, subscribeTier } from '../shared/telemetry-tier.ts';
+import {
+  applyRoomListEvent,
+  EMPTY_ROOM_LIST,
+  type RoomListState,
+} from '../features/room-list/room-list-state.ts';
+import { RoomListScreen } from '../features/room-list/RoomListScreen.tsx';
 import { openSiteStream, type StreamOpener } from '../shared/stream.ts';
 import { AGENT_DOWNLOAD_URL, Layout } from './Layout.tsx';
 import { readWhenAwake, type WakeOptions } from './wake-retry.ts';
@@ -67,7 +73,8 @@ const defaultClient = createApiClient(tracingFetcher((url, init) => fetch(url, i
  */
 export const AGENT_PRESENCE_REREAD_MS = 300_000;
 
-const defaultOpenStream: StreamOpener = (handlers) => openSiteStream(handlers);
+const defaultOpenStream: StreamOpener = (handlers, options) =>
+  openSiteStream(handlers, (url) => new EventSource(url), options);
 
 // A 401 on /v1/me is the signed-out view, not a failure (AWS-03, AWS-04).
 async function loadBoot(client: ApiClient, wake: WakeOptions): Promise<Boot> {
@@ -148,6 +155,11 @@ export function App({
   useEffect(() => {
     clearSignInFailure(window.location, window.history);
   }, []);
+
+  // The list of open rooms comes from the stream only (RLU-06); it is shown while the player is in no room, and the stream
+  // carries it (`rooms=1`) only then (D-09). Leaving the list drops it, and the next open brings a new snapshot.
+  const [roomList, setRoomList] = useState<RoomListState>(EMPTY_ROOM_LIST);
+  const listShown = signedIn && boot.status === 'ready' && boot.room === null;
 
   // Stream events applied so far. A read that an event overtook may answer older than that event, so its answer is
   // ignored and the site reads again.
@@ -249,31 +261,39 @@ export function App({
     if (!signedIn) {
       return undefined;
     }
-    return openStream({
-      onOpen: () => {
-        void refreshSite();
+    const closeStream = openStream(
+      {
+        onOpen: () => {
+          void refreshSite();
+        },
+        onEvent: (event) => {
+          streamEvents.current += 1;
+          setRoomList((current) => applyRoomListEvent(current, event));
+          setBoot((current) => (current.status === 'ready' ? applyStreamEvent(current, event) : current));
+          if (event.type === 'characters.updated') {
+            void refreshCharacters();
+          }
+          if (
+            event.type === 'room.assigned' ||
+            (event.type === 'room.stage_changed' &&
+              (event.data.stage === 'formed' || event.data.stage === 'awaiting_host')) ||
+            event.type === 'room.run_opened' ||
+            (event.type === 'room.member_changed' &&
+              event.data.change !== 'confirmed' &&
+              event.data.change !== 'elsewhere' &&
+              event.data.change !== 'returned')
+          ) {
+            void refreshRoom(event.data.roomId);
+          }
+        },
       },
-      onEvent: (event) => {
-        streamEvents.current += 1;
-        setBoot((current) => (current.status === 'ready' ? applyStreamEvent(current, event) : current));
-        if (event.type === 'characters.updated') {
-          void refreshCharacters();
-        }
-        if (
-          event.type === 'room.assigned' ||
-          (event.type === 'room.stage_changed' &&
-            (event.data.stage === 'formed' || event.data.stage === 'awaiting_host')) ||
-          event.type === 'room.run_opened' ||
-          (event.type === 'room.member_changed' &&
-            event.data.change !== 'confirmed' &&
-            event.data.change !== 'elsewhere' &&
-            event.data.change !== 'returned')
-        ) {
-          void refreshRoom(event.data.roomId);
-        }
-      },
-    });
-  }, [signedIn, openStream, refreshSite, refreshCharacters, refreshRoom]);
+      { rooms: listShown },
+    );
+    return () => {
+      closeStream();
+      setRoomList(EMPTY_ROOM_LIST);
+    };
+  }, [signedIn, listShown, openStream, refreshSite, refreshCharacters, refreshRoom]);
 
   // The agent is read again while it shows online (ARL-06, SEG-05). The API marks an agent offline 45 s after its last
   // heartbeat and says so once, as a transient event that is never replayed; a browser keeps a half-dead event stream open
@@ -455,6 +475,7 @@ export function App({
       {session !== null && readyCheck !== null ? (
         <ReadyCheckOverlay key={readyCheck.id} readyCheck={readyCheck} client={client} />
       ) : null}
+      {listShown ? <RoomListScreen list={roomList} characters={boot.characters} /> : null}
       {session !== null ? (
         <RoomArea room={room} you={session.accountId} client={client} onActed={() => void refreshSite()} />
       ) : null}
