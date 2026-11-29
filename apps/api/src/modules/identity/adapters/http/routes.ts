@@ -1,6 +1,6 @@
 // The Identity HTTP routes (design.md § Identity module): test sign-in on staging, the Battle.net sign-in round trip,
 // sign-out and the signed-in player's account.
-import { ErrorResponse, MeResponse, TestLoginRequest } from '@d2rmm/contracts';
+import { ErrorResponse, MeResponse, SetRegionRequest, TestLoginRequest } from '@d2rmm/contracts';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
@@ -53,7 +53,7 @@ export interface BattleNetRouteDeps {
 export interface IdentityRouteDeps {
   readonly useCases: Pick<
     IdentityUseCases,
-    'signInTestAccount' | 'signInWithBattleNet' | 'signOut' | 'getMe'
+    'signInTestAccount' | 'signInWithBattleNet' | 'signOut' | 'getMe' | 'setRegion'
   >;
   readonly guards: IdentityRouteGuards;
   /** Test sign-in exists only when staging endpoints are on (AWS-03): otherwise the route answers 404. */
@@ -226,6 +226,34 @@ export function identityRoutes(app: FastifyInstance, deps: IdentityRouteDeps): v
         displayName: me.value.displayName,
         region: me.value.region,
       });
+    },
+  );
+
+  // The player's region, set from the profile (PRF-11). It changes the account's region and nothing else: a ticket or a room
+  // the player holds keeps its own. A value outside the three regions answers 400 and changes nothing.
+  typed.put(
+    '/v1/me/region',
+    {
+      preHandler: [deps.guards.requireSession, deps.guards.requireSameOrigin],
+      schema: {
+        body: SetRegionRequest,
+        response: { 204: z.null(), 400: ErrorResponse, 401: ErrorResponse, 403: ErrorResponse },
+      },
+    },
+    async (request, reply) => {
+      if (request.accountId === undefined) {
+        return reply.code(401).send({ error: 'unauthenticated' });
+      }
+      const stored = await deps.useCases.setRegion({
+        accountId: request.accountId,
+        region: request.body.region,
+      });
+      if (!stored.ok) {
+        return stored.error === 'not-found'
+          ? reply.code(401).send({ error: 'unauthenticated' })
+          : reply.code(400).send({ error: stored.error });
+      }
+      return reply.code(204).send(null);
     },
   );
 }

@@ -75,7 +75,7 @@ Before T8: `git fetch origin && git merge origin/phase/F3` on `feat/F3-profile`,
 - [x] T8 — Contract: `SetRegionRequest` (`{ region }` from the existing `Region`), `PUT /v1/me/region` in the OpenAPI
       document (204, 400, 401, 403), `MeResponse.region` already exists from #225; `pnpm contracts:openapi` and the
       committed JSON (PRF-11, PRF-16). Gate: `pnpm --filter @d2rmm/contracts test && pnpm contracts:check`
-- [ ] T9 — API: `setRegion` use case in the identity module (pure rule: only the three regions; stores
+- [x] T9 — API: `setRegion` use case in the identity module (pure rule: only the three regions; stores
       `identity.accounts.region`; no clock, no I/O in the domain), the route with the session and origin guards of the
       declare route, a span with the region as its only attribute, and the unit tests, including every refusal (PRF-11,
       PRF-15). Gate:

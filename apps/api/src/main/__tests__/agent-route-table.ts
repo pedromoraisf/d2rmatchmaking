@@ -6,7 +6,7 @@
 export type Reach = 'public' | 'session' | 'agent' | 'agent-or-site';
 
 export interface RouteReach {
-  readonly method: 'GET' | 'POST' | 'PATCH' | 'DELETE';
+  readonly method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   readonly path: string;
   readonly reach: Reach;
 }
@@ -23,6 +23,7 @@ export const ROUTE_REACH: readonly RouteReach[] = [
 
   { method: 'POST', path: '/v1/auth/logout', reach: 'session' },
   { method: 'GET', path: '/v1/me', reach: 'session' },
+  { method: 'PUT', path: '/v1/me/region', reach: 'session' },
   { method: 'GET', path: '/v1/me/characters', reach: 'session' },
   { method: 'PATCH', path: '/v1/me/characters/{id}', reach: 'session' },
   { method: 'POST', path: '/v1/agents/pair', reach: 'session' },
@@ -66,6 +67,7 @@ export function agentRoutes(): readonly RouteReach[] {
  * one answers 400 on these routes. Routes with no entry take `{}`.
  */
 const BODIES: Readonly<Record<string, unknown>> = {
+  'PUT /v1/me/region': { region: 'europe' },
   'PATCH /v1/me/characters/{id}': { ladder: 'non-ladder', era: 'rotw' },
   'POST /v1/agents/pair': { code: '123456' },
   'POST /v1/queue/tickets': {

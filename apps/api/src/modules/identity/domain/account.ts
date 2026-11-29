@@ -17,6 +17,13 @@ export interface Account {
 /** The regions of the glossary. */
 export type AccountRegion = 'americas' | 'europe' | 'asia';
 
+const REGIONS: readonly string[] = ['americas', 'europe', 'asia'];
+
+/** The region a request names, or null when it is none of the glossary's three (PRF-11). */
+export function parseRegion(value: unknown): AccountRegion | null {
+  return typeof value === 'string' && REGIONS.includes(value) ? (value as AccountRegion) : null;
+}
+
 /** The region of an account that never chose one. */
 export const DEFAULT_REGION: AccountRegion = 'americas';
 

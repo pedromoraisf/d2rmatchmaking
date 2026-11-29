@@ -145,6 +145,15 @@ describe('Identity Postgres repositories', () => {
     });
   });
 
+  it('stores the region of an account, and answers false for an account that is not there (PRF-11)', async () => {
+    const account = testAccount('PlayerRegion');
+    await accounts.insertTestAccount(account);
+
+    expect(await accounts.updateRegion(account.id, 'europe')).toBe(true);
+    expect((await accounts.findById(account.id))?.region).toBe('europe');
+    expect(await accounts.updateRegion(randomUUID(), 'asia')).toBe(false);
+  });
+
   it('deletes a session by its token hash and tolerates a missing one', async () => {
     const account = testAccount('PlayerThree');
     await accounts.insertTestAccount(account);
