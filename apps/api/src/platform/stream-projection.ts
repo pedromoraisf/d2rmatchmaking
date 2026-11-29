@@ -129,8 +129,13 @@ export async function projectStreamEvent(
       // A confirmation, a departure or a new host (LBR-04, LBR-07, LBR-08): the remaining members' sites, and the member
       // who left, who is no longer among the members.
       const { payload } = event;
+      if (payload.change === 'joined') {
+        // The contract has no `joined` value until open-rooms T5; nothing joins a room before its route exists (T6).
+        return [];
+      }
+      const change = payload.change;
       const accountIds = payload.members.map((member) => member.accountId);
-      if (payload.change === 'left' && !accountIds.includes(payload.accountId)) {
+      if (change === 'left' && !accountIds.includes(payload.accountId)) {
         accountIds.push(payload.accountId);
       }
       return accountIds.map((accountId) => ({
@@ -140,7 +145,7 @@ export async function projectStreamEvent(
           type: 'room.member_changed' as const,
           data: {
             roomId: payload.roomId,
-            change: payload.change,
+            change,
             accountId: payload.accountId,
             members: [...payload.members],
           },

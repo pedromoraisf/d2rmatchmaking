@@ -5,7 +5,14 @@ import {
   type RoomStage,
 } from '../../../shared-kernel/index.ts';
 import { LobbyRoom } from './lobby-room.ts';
-import { acceptsJoin, activityOf, listingOf, modeOfActivity, unlistedReason } from './room-listing.ts';
+import {
+  acceptsJoin,
+  activityOf,
+  capacityOf,
+  listingOf,
+  modeOfActivity,
+  unlistedReason,
+} from './room-listing.ts';
 
 const NOW = new Date('2026-11-28T10:00:00.000Z');
 
@@ -146,5 +153,20 @@ describe('acceptsJoin (RLS-06, FR-26)', () => {
   it('refuses a room with no free slot, at the boundary', () => {
     expect(acceptsJoin({ mode: 'leveling', stage: 'created', members: 7, capacity: 8 })).toBe(true);
     expect(acceptsJoin({ mode: 'leveling', stage: 'created', members: 8, capacity: 8 })).toBe(false);
+  });
+});
+
+describe('capacityOf (OPR-01)', () => {
+  it.each([
+    ['baal', 8],
+    ['chaos', 8],
+    ['cows', 8],
+    ['tz', 8],
+    ['heralds', 8],
+    ['duel1v1', 2],
+    ['duel2v2', 4],
+    ['arena6', 6],
+  ] as const)('%s holds %i', (activity, capacity) => {
+    expect(capacityOf(activity)).toBe(capacity);
   });
 });

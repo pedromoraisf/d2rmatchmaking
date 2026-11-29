@@ -16,7 +16,7 @@ Commit per task, scope = module (`feat(lobby-room): …`). The first task of a s
       spec, draft and tasks drop them — gate:
       `PATH=/opt/node26/bin:$PATH pnpm specs:check && PATH=/opt/node26/bin:$PATH pnpm acceptance:check`
 
-- [ ] T1 — Domain: `room-tags.ts` (`ROOM_TAGS`, `parseTags`, `capacityOf`), `LobbyRoom.open`, `LobbyRoom.join`, `isReadyToStart`
+- [x] T1 — Domain: `room-tags.ts` (`ROOM_TAGS`, `parseTags`, `capacityOf`), `LobbyRoom.open`, `LobbyRoom.join`, `isReadyToStart`
       used by `observe` and `leave`, the unconfirmed joiner confirmed in an `active` leveling room, `tags` and `source` on the
       room and `restore`; unit tests on every rule and boundary (7/8 and 8/8, each stage × mode of OPR-08, PvP last slot,
       host alone, joiner into `active`, join order after a leaver, already member, the existing tests unchanged) — gate:

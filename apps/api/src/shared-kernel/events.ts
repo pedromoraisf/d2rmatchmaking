@@ -60,7 +60,7 @@ export interface RoomRunOpenedPayload {
 }
 
 /** What changed about a member of a room: confirmed, left (and the room's members after it), or the host changed. */
-export type RoomMemberChange = 'confirmed' | 'left' | 'host_changed' | 'elsewhere' | 'returned';
+export type RoomMemberChange = 'confirmed' | 'left' | 'host_changed' | 'elsewhere' | 'returned' | 'joined';
 
 export interface RoomMemberChangedPayload {
   readonly roomId: string;

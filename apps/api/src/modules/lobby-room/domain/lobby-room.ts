@@ -6,22 +6,24 @@ import {
   type MatchFormedPayload,
   type MatchMember,
   type Result,
+  type RoomMemberChange,
   type RoomStage,
 } from '../../../shared-kernel/index.ts';
 import { GameName, type GameDifficulty } from './game-name.ts';
 import type { Observation } from './observation.ts';
+import {
+  acceptsJoin,
+  capacityOf,
+  modeOfActivity,
+  type ListedActivity,
+  type RoomListingFacts,
+} from './room-listing.ts';
+
+export type { RoomListingFacts } from './room-listing.ts';
+import { parseTags, type RoomTag } from './room-tags.ts';
 
 /** The room expires when the host has not created the game this long after the room entered `awaiting_host` (INV-07). */
 export const AWAITING_HOST_EXPIRY_MS = 3 * 60 * 1000;
-
-/** Where a room is and who it is for: the facts the room list needs (RLS-01). Absent on a room opened before they were kept. */
-export interface RoomListingFacts {
-  readonly region: 'americas' | 'europe' | 'asia';
-  readonly ladder: 'sc-ladder' | 'sc-nonladder' | 'hc-ladder' | 'hc-nonladder';
-  readonly era: 'lod' | 'rotw' | 'classic';
-  /** How many members the room holds: 2, 4 or 6 in PvP by format, 8 in leveling. */
-  readonly capacity: number;
-}
 
 /** A member of a room: the match's member and whether the member's agent confirmed the current run (INV-06). */
 export type RoomMember = MatchMember & { readonly confirmed: boolean; readonly elsewhere: boolean };
@@ -38,6 +40,24 @@ export type ObservationOutcome =
 
 /** Why a member's request to the room is refused. */
 export type RoomRefusal = 'not-member' | 'not-host' | 'wrong-stage';
+
+/** Why a join is refused (OPR-08): the room ended, the player is in it already, it is full, or it no longer takes joins. */
+export type JoinRefusal = 'room-closed' | 'already-member' | 'room-full' | 'room-not-joinable';
+
+/** How a room came to be: formed by a match (a ready check) or opened from the room list by its host (FR-37). */
+export type RoomSource = 'match' | 'list';
+
+/** What a host gives to open a room from the list (OPR-01); region, ladder and era come from the host's account and character. */
+export interface OpenRoomInput {
+  readonly hostAccountId: string;
+  readonly hostCharacterId: string;
+  readonly activity: ListedActivity;
+  readonly difficulty: GameDifficulty;
+  readonly tags: readonly string[];
+  readonly region: RoomListingFacts['region'];
+  readonly ladder: RoomListingFacts['ladder'];
+  readonly era: RoomListingFacts['era'];
+}
 
 /** Stored state of a room, as `LobbyRoom.restore` takes it. The host is named explicitly and checked against the members. */
 export interface RestoredRoomProps {
@@ -57,6 +77,10 @@ export interface RestoredRoomProps {
   readonly createdAt: Date;
   /** The listing facts; null or absent for a room opened before they were kept (RLS-01). */
   readonly listing?: RoomListingFacts | null;
+  /** The predefined tags of a room opened from the list; absent on a room that has none. */
+  readonly tags?: readonly RoomTag[];
+  /** How the room came to be; absent means a match. */
+  readonly source?: RoomSource;
 }
 
 export interface LobbyRoomProps {
@@ -72,6 +96,8 @@ export interface LobbyRoomProps {
   readonly awaitingSince: Date | null;
   readonly createdAt: Date;
   readonly listing: RoomListingFacts | null;
+  readonly tags: readonly RoomTag[];
+  readonly source: RoomSource;
 }
 
 function isTerminal(stage: RoomStage): boolean {
@@ -99,6 +125,10 @@ export class LobbyRoom {
   readonly createdAt: Date;
   /** Region, ladder, era and capacity (RLS-01); null on a room that predates them, which is never listed. */
   readonly listing: RoomListingFacts | null;
+  /** The predefined tags the host put on the room (OPR-02); empty for a match's room. */
+  readonly tags: readonly RoomTag[];
+  /** Whether a match or the room list opened the room. */
+  readonly source: RoomSource;
   readonly password = '' as const;
 
   private constructor(props: LobbyRoomProps) {
@@ -114,6 +144,8 @@ export class LobbyRoom {
     this.awaitingSince = props.awaitingSince;
     this.createdAt = props.createdAt;
     this.listing = props.listing;
+    this.tags = props.tags;
+    this.source = props.source;
   }
 
   /** The account of the host: the member the room names as host (the lowest join order when none is named). */
@@ -177,6 +209,8 @@ export class LobbyRoom {
         era: match.era,
         capacity: match.members.length,
       },
+      tags: [],
+      source: 'match',
     });
     return ok({
       room,
@@ -184,6 +218,68 @@ export class LobbyRoom {
         {
           type: 'RoomAssignmentChanged',
           payload: { roomId: room.id, run: 1, expectedGameName: room.gameName.value, members: assigned },
+        },
+        { type: 'RoomStageChanged', payload: { roomId: room.id, stage: 'formed', members: room.members } },
+      ],
+    });
+  }
+
+  /**
+   * Opens a room from the room list (FR-37): the host is its only member, `formed`, run 1, with the predefined tags the host
+   * chose, the capacity of the activity and the game name `mm{activity}{difficulty}-{n}` (a duel is `pvp`, as a matched duel
+   * is). The room is its own match: its `matchId` is its id. Emits `RoomAssignmentChanged` and `RoomStageChanged` as a match does.
+   */
+  static open(
+    input: OpenRoomInput,
+    n: number,
+    ids: IdGenerator,
+    now: Date,
+  ): Result<RoomChange, 'unsupported-difficulty' | 'invalid-tags'> {
+    const tags = parseTags(input.tags);
+    if (!tags.ok) {
+      return err('invalid-tags');
+    }
+    const mode = modeOfActivity(input.activity);
+    const gameName = GameName.of(mode === 'pvp' ? 'pvp' : input.activity, input.difficulty, n);
+    if (!gameName.ok) {
+      return err('unsupported-difficulty');
+    }
+    const id = ids.next();
+    const host: RoomMember = {
+      accountId: input.hostAccountId,
+      characterId: input.hostCharacterId,
+      joinOrder: 0,
+      role: 'host',
+      confirmed: false,
+      elsewhere: false,
+    };
+    const room = new LobbyRoom({
+      id,
+      matchId: id,
+      mode,
+      activity: mode === 'pvp' ? 'pvp' : input.activity,
+      difficulty: input.difficulty,
+      stage: 'formed',
+      currentRun: 1,
+      gameName: gameName.value,
+      members: [host],
+      awaitingSince: null,
+      createdAt: now,
+      listing: {
+        region: input.region,
+        ladder: input.ladder,
+        era: input.era,
+        capacity: capacityOf(input.activity),
+      },
+      tags: tags.value,
+      source: 'list',
+    });
+    return ok({
+      room,
+      events: [
+        {
+          type: 'RoomAssignmentChanged',
+          payload: { roomId: room.id, run: 1, expectedGameName: room.gameName.value, members: room.members },
         },
         { type: 'RoomStageChanged', payload: { roomId: room.id, stage: 'formed', members: room.members } },
       ],
@@ -235,6 +331,8 @@ export class LobbyRoom {
         awaitingSince: props.stage === 'awaiting_host' ? awaitingSince : null,
         createdAt: props.createdAt,
         listing: props.listing ?? null,
+        tags: props.tags ?? [],
+        source: props.source ?? 'match',
       }),
     );
   }
@@ -283,7 +381,7 @@ export class LobbyRoom {
       });
       return { outcome: 'created', ...change };
     }
-    if (this.stage !== 'created' || isHost) {
+    if ((this.stage !== 'created' && this.stage !== 'active') || isHost) {
       // The host was confirmed when the room was created: a repeat sighting of the host changes nothing.
       return { outcome: 'ignored' };
     }
@@ -297,7 +395,8 @@ export class LobbyRoom {
       ),
     });
     const memberEvent = confirmed.#memberEvent('confirmed', member.accountId);
-    if (!confirmed.members.every((candidate) => candidate.confirmed)) {
+    // A member who joined an `active` leveling room is confirmed without moving the stage (OPR-09).
+    if (this.stage === 'active' || !confirmed.readyToStart) {
       return { outcome: 'confirmed', room: confirmed, events: [memberEvent] };
     }
     const active = confirmed.#with({ stage: 'active' });
@@ -386,6 +485,74 @@ export class LobbyRoom {
   }
 
   /**
+   * Whether the room may be `active` (INV-06 as revised, OPR-10): every member is confirmed and, for a room opened from the
+   * list, it holds at least two members and, in PvP, every slot is taken. A room a match formed keeps the rule it had: every
+   * member confirmed (it is full from the start).
+   */
+  get readyToStart(): boolean {
+    if (!this.members.every((member) => member.confirmed)) {
+      return false;
+    }
+    if (this.source === 'match') {
+      return true;
+    }
+    const full = this.listing !== null && this.members.length >= this.listing.capacity;
+    return this.members.length >= 2 && (this.mode === 'leveling' || full);
+  }
+
+  /**
+   * A player joins directly (FR-26, OPR-06): added after the last member, not confirmed, with no ready check. The stage never
+   * moves: a `created` room stays `created` and an `active` leveling room stays `active` (OPR-09). Refused, in this order,
+   * when the room ended, the player is in it, it is full, or it is a PvP room already `active`. Emits the member change and
+   * the assignment of the current run, so the joiner's agent learns which game to look for (OPR-11).
+   */
+  join(accountId: string, characterId: string): Result<RoomChange, JoinRefusal> {
+    if (isTerminal(this.stage)) {
+      return err('room-closed');
+    }
+    if (this.members.some((member) => member.accountId === accountId)) {
+      return err('already-member');
+    }
+    if (this.listing === null) {
+      return err('room-not-joinable');
+    }
+    const facts = {
+      mode: this.mode,
+      stage: this.stage,
+      members: this.members.length,
+      capacity: this.listing.capacity,
+    };
+    if (facts.members >= facts.capacity) {
+      return err('room-full');
+    }
+    if (!acceptsJoin(facts)) {
+      return err('room-not-joinable');
+    }
+    const joinOrder = Math.max(...this.members.map((member) => member.joinOrder)) + 1;
+    const room = this.#with({
+      members: [
+        ...this.members,
+        { accountId, characterId, joinOrder, role: 'member', confirmed: false, elsewhere: false },
+      ],
+    });
+    return ok({
+      room,
+      events: [
+        room.#memberEvent('joined', accountId),
+        {
+          type: 'RoomAssignmentChanged',
+          payload: {
+            roomId: room.id,
+            run: room.currentRun,
+            expectedGameName: room.gameName.value,
+            members: room.members,
+          },
+        },
+      ],
+    });
+  }
+
+  /**
    * A member leaves. The host role passes to the remaining member with the lowest join order (LBR-07); the last
    * member to leave closes the room and stays listed as its member. A room that is `created` becomes `active` when the
    * members left are all confirmed.
@@ -416,7 +583,7 @@ export class LobbyRoom {
     if (successor !== undefined) {
       events.push(room.#memberEvent('host_changed', successor.accountId));
     }
-    if (room.stage === 'created' && room.members.every((member) => member.confirmed)) {
+    if (room.stage === 'created' && room.readyToStart) {
       room = room.#with({ stage: 'active' });
       events.push(room.#stageEvent());
     }
@@ -450,10 +617,7 @@ export class LobbyRoom {
     };
   }
 
-  #memberEvent(
-    change: 'confirmed' | 'left' | 'host_changed' | 'elsewhere' | 'returned',
-    accountId: string,
-  ): AnyDomainEvent {
+  #memberEvent(change: RoomMemberChange, accountId: string): AnyDomainEvent {
     return {
       type: 'RoomMemberChanged',
       payload: { roomId: this.id, change, accountId, members: this.members },
@@ -489,6 +653,8 @@ export class LobbyRoom {
       awaitingSince: this.awaitingSince,
       createdAt: this.createdAt,
       listing: this.listing,
+      tags: this.tags,
+      source: this.source,
       ...changes,
     });
   }
