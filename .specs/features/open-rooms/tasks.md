@@ -21,8 +21,8 @@ Commit per task, scope = module (`feat(lobby-room): …`). The first task of a s
       room and `restore`; unit tests on every rule and boundary (7/8 and 8/8, each stage × mode of OPR-08, PvP last slot,
       host alone, joiner into `active`, join order after a leaver, already member, the existing tests unchanged) — gate:
       `PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/api exec vitest run src/modules/lobby-room/domain`
-- [ ] T2 — Data: migration `0013_open_rooms` (`tags`, `source`, checks); the Postgres repository stores and restores them and
-      inserts a member into an existing room (`save` handles a new member row); `listingOf` and the row mapper carry `tags`;
+- [x] T2 — Data: migration `0013_open_rooms` (`tags`, `source`, checks); the Postgres repository stores and restores them and
+      inserts a member into an existing room (`save` upserts every member, so a join and a rejoin work); the row mapper carries `tags` in T7, because the row is a contract;
       unit and integration tests (insert, restore, a join persisted, null tags on an old room, tag check rejects a bad value) —
       gate:
       `DOCKER_CONFIG=<empty-config-dir> PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/api exec vitest run -c vitest.integration.config.ts src/modules/lobby-room`
