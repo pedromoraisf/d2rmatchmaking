@@ -31,7 +31,8 @@ export interface IdentityDeps {
   /** Full-tier span fields (OBT-04); nothing is recorded when unset. */
   readonly spanDetail?: SpanDetail;
   /** Preview sign-in (PSI-07): the store and the code lifetime. Absent: the mode is off and no use case exists. */
-  readonly previewSignIn?: { readonly store: PreviewSignInStore; readonly codeTtlSeconds: number };
+  readonly previewSignIn?:
+    { readonly store: PreviewSignInStore; readonly codeTtlSeconds: number } | undefined;
   /** Whether test accounts count as linked (staging endpoints). Off by default. */
   readonly stagingEndpoints?: boolean;
 }

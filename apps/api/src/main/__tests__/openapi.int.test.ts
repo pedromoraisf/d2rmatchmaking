@@ -19,6 +19,7 @@ const ROUTES: readonly {
   { method: 'post', url: '/v1/auth/test-login', path: '/v1/auth/test-login' },
   { method: 'get', url: '/v1/auth/bnet/login', path: '/v1/auth/bnet/login' },
   { method: 'get', url: '/v1/auth/bnet/callback', path: '/v1/auth/bnet/callback' },
+  { method: 'post', url: '/v1/auth/bnet/preview-exchange', path: '/v1/auth/bnet/preview-exchange' },
   { method: 'post', url: '/v1/auth/logout', path: '/v1/auth/logout' },
   { method: 'get', url: '/v1/me', path: '/v1/me' },
   { method: 'put', url: '/v1/me/region', path: '/v1/me/region' },

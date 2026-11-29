@@ -98,10 +98,10 @@ describe('SetRegionRequest (PRF-11)', () => {
 });
 
 describe('PreviewSignInExchangeRequest', () => {
-  it('takes one code of 1 to 128 characters and nothing else', () => {
+  it('takes one code of up to 128 characters and nothing else', () => {
     expect(PreviewSignInExchangeRequest.safeParse({ code: 'abc' }).success).toBe(true);
     expect(PreviewSignInExchangeRequest.safeParse({ code: 'a'.repeat(128) }).success).toBe(true);
-    expect(PreviewSignInExchangeRequest.safeParse({ code: '' }).success).toBe(false);
+    expect(PreviewSignInExchangeRequest.safeParse({ code: '' }).success).toBe(true);
     expect(PreviewSignInExchangeRequest.safeParse({ code: 'a'.repeat(129) }).success).toBe(false);
     expect(PreviewSignInExchangeRequest.safeParse({ code: 'abc', extra: 1 }).success).toBe(false);
     expect(PreviewSignInExchangeRequest.safeParse({}).success).toBe(false);

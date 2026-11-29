@@ -71,6 +71,7 @@ import { characterRoutes } from '../modules/identity/adapters/http/character-rou
 import { identityRoutes } from '../modules/identity/adapters/http/routes.ts';
 import { PostgresAccountRepository } from '../modules/identity/adapters/postgres/postgres-account-repository.ts';
 import { PostgresCharacterRepository } from '../modules/identity/adapters/postgres/postgres-character-repository.ts';
+import { PostgresPreviewSignInStore } from '../modules/identity/adapters/postgres/postgres-preview-sign-in-store.ts';
 import { PostgresSessionRepository } from '../modules/identity/adapters/postgres/postgres-session-repository.ts';
 import { Sha256SecretHasher } from '../modules/identity/adapters/postgres/sha256-secret-hasher.ts';
 import type { IdentityDatabase } from '../modules/identity/adapters/postgres/schema.ts';
@@ -296,6 +297,13 @@ export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
     random,
     ids,
     battleNet,
+    previewSignIn:
+      config.previewSignIn === undefined
+        ? undefined
+        : {
+            store: new PostgresPreviewSignInStore(db as unknown as Kysely<IdentityDatabase>),
+            codeTtlSeconds: config.previewSignIn.codeTtlSeconds,
+          },
     stagingEndpoints: config.stagingEndpoints,
   });
   const characters = createCharacterUseCases({
@@ -638,7 +646,12 @@ export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
     useCases: identity,
     guards,
     stagingEndpoints: config.stagingEndpoints,
-    bnet: { enabled: config.bnet !== undefined, oauth: battleNet, siteOrigin: config.siteOrigin },
+    bnet: {
+      enabled: config.bnet !== undefined,
+      oauth: battleNet,
+      siteOrigin: config.siteOrigin,
+      previewDomain: config.previewSignIn?.domain,
+    },
     clock,
     random,
   });

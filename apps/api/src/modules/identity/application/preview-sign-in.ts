@@ -169,7 +169,7 @@ export function createExchangePreviewCode(deps: PreviewSignInDeps) {
     readonly origin: string | undefined;
     readonly binder: string | undefined;
   }): Promise<Result<PreviewSession, PreviewExchangeFailure>> =>
-    withSpan('identity.preview-exchange', {}, async () => {
+    withSpan('identity.preview-exchange-code', {}, async () => {
       const refuse = (reason: PreviewExchangeFailure): Result<PreviewSession, PreviewExchangeFailure> => {
         annotateActiveSpan({ outcome: reason });
         return err(reason);

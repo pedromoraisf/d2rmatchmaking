@@ -61,6 +61,8 @@ beforeEach(async () => {
   app.get('/rooms', { preHandler: [guards.requireSession, guards.limitRoomList] }, async () => ({
     rooms: [],
   }));
+  app.get('/preview-start', { preHandler: [guards.limitPreviewStart] }, async () => ({ ok: true }));
+  app.post('/preview-exchange', { preHandler: [guards.limitPreviewExchange] }, async () => ({ ok: true }));
   app.get('/stream-agent', { preHandler: [guards.requireAgent, guards.limitStream] }, async () => ({
     open: true,
   }));
@@ -428,5 +430,42 @@ describe('limitRoomList and limitStream (stream-budget SBG-06)', () => {
     expect(agentFirst.statusCode, "the site's connections do not use up the agent's").toBe(200);
     expect(agent11.statusCode).toBe(429);
     expect(list.statusCode, 'the stream limit does not use up the list limit').toBe(200);
+  });
+});
+
+describe('limitPreviewStart and limitPreviewExchange (preview-sign-in spec threats)', () => {
+  const start = () => app.inject({ method: 'GET', url: '/preview-start', remoteAddress: '203.0.113.7' });
+  const exchange = () =>
+    app.inject({ method: 'POST', url: '/preview-exchange', remoteAddress: '203.0.113.7' });
+
+  it('lets 20 starts a minute through and refuses the 21st with 429 and Retry-After', async () => {
+    for (let call = 0; call < 20; call += 1) {
+      expect((await start()).statusCode).toBe(200);
+    }
+
+    const refused = await start();
+
+    expect(refused.statusCode).toBe(429);
+    expect(refused.json()).toEqual({ error: 'rate-limited' });
+    expect(Number(refused.headers['retry-after'])).toBeGreaterThanOrEqual(1);
+  });
+
+  it('lets 20 exchanges a minute through and refuses the 21st, counting the two routes apart', async () => {
+    for (let call = 0; call < 20; call += 1) {
+      expect((await exchange()).statusCode).toBe(200);
+    }
+
+    expect((await exchange()).statusCode).toBe(429);
+    expect((await start()).statusCode).toBe(200);
+  });
+
+  it('counts each client address on its own', async () => {
+    for (let call = 0; call < 21; call += 1) {
+      await start();
+    }
+
+    const other = await app.inject({ method: 'GET', url: '/preview-start', remoteAddress: '203.0.113.8' });
+
+    expect(other.statusCode).toBe(200);
   });
 });

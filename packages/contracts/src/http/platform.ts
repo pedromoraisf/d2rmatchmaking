@@ -29,8 +29,8 @@ export type SetRegionRequest = z.infer<typeof SetRegionRequest>;
 export const BnetLoginQuery = z.object({ return: z.string().max(256).optional() });
 export type BnetLoginQuery = z.infer<typeof BnetLoginQuery>;
 
-// The body of `POST /v1/auth/bnet/preview-exchange` (PSI-04): the one-use code from the preview's address fragment.
-export const PreviewSignInExchangeRequest = z.object({ code: z.string().min(1).max(128) }).strict();
+// The body of `POST /v1/auth/bnet/preview-exchange` (PSI-04): the one-use code from the preview's address fragment. An empty or malformed code is refused by the use case with the same answer as any other bad code.
+export const PreviewSignInExchangeRequest = z.object({ code: z.string().max(128) }).strict();
 export type PreviewSignInExchangeRequest = z.infer<typeof PreviewSignInExchangeRequest>;
 
 export const ConfigResponse = z.object({

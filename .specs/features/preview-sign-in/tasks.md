@@ -58,7 +58,7 @@ Rules:
       account step; integration test: two concurrent exchanges of one code, one winner; an expired row is gone after a
       new attempt. Gate: the API gate, then
       `pnpm --filter @d2rmm/api exec vitest run -c vitest.integration.config.ts src/modules/identity/adapters/postgres/postgres-preview-sign-in-store.int.test.ts`
-- [ ] T5 — Routes and logging (PSI-01, PSI-03, PSI-04, PSI-05, PSI-07, PSI-08, PSI-10, PSI-11): `login` with `return`,
+- [x] T5 — Routes and logging (PSI-01, PSI-03, PSI-04, PSI-05, PSI-07, PSI-08, PSI-10, PSI-11): `login` with `return`,
       `callback` with the preview attempt first and the normal check second, `POST /v1/auth/bnet/preview-exchange` with
       its own origin and binder checks and one answer for every refusal, the binder cookie, `no-store`, the span
       attributes, the `code` log redaction path; route tests over every row of the scenarios, including the mode off
