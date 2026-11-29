@@ -1,31 +1,7 @@
 {
-  "app": {
-    "title": "D2R Match Making agent"
-  },
-  "pairing": {
-    "requesting": "Requesting a pairing code…",
-    "codeLabel": "Pairing code",
-    "codeHint": "Type this code on the site",
-    "expiresIn": "Expires in {{minutes}} min",
-    "paused": "Pairing paused",
-    "newCode": "Get a new code",
-    "rateLimited": "Too many codes requested. Try again later.",
-    "paired": "Paired",
-    "saveFailed": "Could not save the pairing. Try again."
-  },
-  "connectivity": {
-    "unreachable": "Can't reach the server",
-    "connected": "Connected"
-  },
   "room": {
-    "waiting": "Room {{gameName}} — waiting for the game",
-    "confirmed": "Room {{gameName}} — presence confirmed",
     "elsewhere": "You are in another game (not {{gameName}})",
     "revealHint": "Open the Party panel (P) and click the eye to show the game name."
-  },
-  "update": {
-    "failed": "Update failed — will retry",
-    "required": "Update required"
   },
   "consent": {
     "heading": "Screen capture",
@@ -48,10 +24,6 @@
     "off": "Diagnostics are off. The agent sends none.",
     "notSaved": "Could not save your choice. Try again.",
     "unreadable": "Could not read your diagnostics setting. The switch is shown as on; turn it off if you do not want to send them."
-  },
-  "readyCheck": {
-    "hotkey": "A ready check is open: press {{key}} to accept it.",
-    "unavailable": "The accept hotkey ({{key}}) could not be registered: another program may be using it. Choose another combination in the Hotkeys section of this window. (reason: {{reason}})"
   },
   "hotkeys": {
     "heading": "Hotkeys",

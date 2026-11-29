@@ -21,6 +21,7 @@ afterEach(cleanup);
 const joiningRoom = JOINING_VIEW.room as RoomState;
 const elsewhereRoom = ELSEWHERE_VIEW.room as RoomState;
 const confirmedRoom = CONFIRMED_VIEW.room as RoomState;
+const ALT_Q = 'Alt+Q';
 const HOTKEY_REFUSED: AttentionCause = 'hotkeyRefused';
 const CAUSES = Object.keys(ATTENTION_VIEWS) as AttentionCause[];
 
@@ -114,4 +115,35 @@ describe.each(LANGUAGES)('the states in %s', (_language, t) => {
       screen.getByText(t('window.line.hotkeyRefused', { key: FIXTURE_HOTKEY, reason: 'refused' })),
     ).toBeTruthy();
   });
+
+  it('ready check: names a changed accept hotkey (RDY-07, AST-01; from the old status view tests)', () => {
+    render(<ReadyCheckView {...base} hotkey={ALT_Q} onOpen={vi.fn()} />);
+    expect(screen.getByText(t('window.line.readyCheck', { hotkey: ALT_Q }))).toBeTruthy();
+  });
+
+  it('joining: no reveal hint once the name matched, or when the name is not masked (AGN-04)', () => {
+    const matched: RoomState = { ...joiningRoom, matched: true };
+    const unmasked: RoomState = { ...joiningRoom, needsReveal: false };
+    for (const room of [matched, unmasked]) {
+      render(<JoiningView {...base} room={room} onOpen={vi.fn()} />);
+      expect(screen.queryByText(t('room.revealHint'))).toBeNull();
+      cleanup();
+    }
+  });
+
+  it.each(['no-manager', 'refused', 'unmapped', 'dispatch'] as const)(
+    'needs attention (hotkey refused): shows the reason code %s as its own (AST-08)',
+    (reason) => {
+      render(
+        <AttentionView
+          {...base}
+          cause={HOTKEY_REFUSED}
+          view={{ ...ATTENTION_VIEWS.hotkeyRefused, hotkeyUnavailable: reason }}
+          onOpen={vi.fn()}
+          onNewCode={vi.fn()}
+        />,
+      );
+      expect(screen.getByText(t('window.line.hotkeyRefused', { key: FIXTURE_HOTKEY, reason }))).toBeTruthy();
+    },
+  );
 });

@@ -36,4 +36,37 @@ describe('the window state gallery', () => {
       expect(KEYS.filter((key) => shown.includes(key))).toStrictEqual([]);
     },
   );
+
+  it.each(stories)(
+    '%s is operable by keyboard: every control is focusable and has a name (NFR-13)',
+    (_name, story) => {
+      render(story.render());
+      const controls = [
+        ...document.querySelectorAll<HTMLElement>('button, input, select, textarea, a[href]'),
+      ];
+      expect(controls.length).toBeGreaterThan(0);
+      for (const control of controls) {
+        expect(control.tabIndex, 'in the tab order').toBeGreaterThanOrEqual(0);
+        expect(control.hasAttribute('disabled')).toBe(false);
+        const name =
+          control.getAttribute('aria-label') ||
+          control.textContent ||
+          control.closest('label')?.textContent ||
+          '';
+        expect(name.trim(), 'a name').not.toBe('');
+      }
+    },
+  );
+
+  it.each(stories)(
+    '%s has no status carried by a mark alone: each mark has its words beside it',
+    (_name, story) => {
+      render(story.render());
+      for (const mark of screen.queryAllByRole('img')) {
+        const label = mark.getAttribute('aria-label') ?? '';
+        // A code (`role=img`) or a status dot: both carry their text alternative.
+        expect(label.trim(), 'a text alternative').not.toBe('');
+      }
+    },
+  );
 });

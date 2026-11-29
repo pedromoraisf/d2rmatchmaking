@@ -91,7 +91,7 @@ diagnostics-panel` to `tauri build` for preview and staging; `release-agent.yml`
       `ci.yml`, `nightly.yml` and `ocr-real.yml` are not edited. Workflow tests updated, including the consistency
       test of design.md. Gate:
       `node --test scripts/test/delivery-workflows.test.mjs scripts/test/release-workflows.test.mjs scripts/test/telemetry-flags.test.mjs`
-- [ ] T16 — Remove the views and locale keys nothing uses any more, add the source rule that no component of the window
+- [x] T16 — Remove the views and locale keys nothing uses any more, add the source rule that no component of the window
       holds literal text, and the keyboard and contrast tests of every state (AGW-15, AGW-16). Gate: agent unit gate and
       `node scripts/design/check-tokens.mjs && node --test scripts/test/agent-source-rules.test.mjs`
 - [ ] T17 — Acceptance: `@AGW-17` and `@AGW-18` pass, and the existing `@RDY-07` and `@ARL-03` scenarios still pass;

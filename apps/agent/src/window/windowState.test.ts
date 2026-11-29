@@ -55,6 +55,13 @@ describe('windowState (AGW-02)', () => {
     });
   });
 
+  it('calls an agent offline when the pairing cannot reach the server, paired or not (AGS-11)', () => {
+    expect(windowState({ ...PAIR_VIEW, pairing: 'unreachable' }, true)).toStrictEqual({
+      screen: 'attention',
+      cause: 'offline',
+    });
+  });
+
   it('does not call an unpaired agent offline just because connectivity says so', () => {
     expect(windowState({ ...PAIR_VIEW, connectivity: 'unreachable' }, true)).toStrictEqual({
       screen: 'pair',

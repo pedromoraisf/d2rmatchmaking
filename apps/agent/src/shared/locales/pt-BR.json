@@ -1,31 +1,7 @@
 {
-  "app": {
-    "title": "Agente do D2R Match Making"
-  },
-  "pairing": {
-    "requesting": "Solicitando um código de pareamento…",
-    "codeLabel": "Código de pareamento",
-    "codeHint": "Digite este código no site",
-    "expiresIn": "Expira em {{minutes}} min",
-    "paused": "Pareamento pausado",
-    "newCode": "Obter um novo código",
-    "rateLimited": "Muitos códigos solicitados. Tente novamente mais tarde.",
-    "paired": "Pareado",
-    "saveFailed": "Não foi possível salvar o pareamento. Tente novamente."
-  },
-  "connectivity": {
-    "unreachable": "Não foi possível contatar o servidor",
-    "connected": "Conectado"
-  },
   "room": {
-    "waiting": "Sala {{gameName}} — aguardando o jogo",
-    "confirmed": "Sala {{gameName}} — presença confirmada",
     "elsewhere": "Você está em outro jogo (não {{gameName}})",
     "revealHint": "Abra o painel Party (P) e clique no olho para mostrar o nome do jogo."
-  },
-  "update": {
-    "failed": "Falha na atualização — tentará novamente",
-    "required": "Atualização necessária"
   },
   "consent": {
     "heading": "Captura de tela",
@@ -48,10 +24,6 @@
     "off": "Os diagnósticos estão desligados. O agente não envia nenhum.",
     "notSaved": "Não foi possível salvar sua escolha. Tente de novo.",
     "unreadable": "Não foi possível ler sua configuração de diagnósticos. A chave aparece ligada; desligue-a se não quiser enviá-los."
-  },
-  "readyCheck": {
-    "hotkey": "Há uma confirmação de partida: pressione {{key}} para aceitar.",
-    "unavailable": "Não foi possível registrar o atalho de aceitar ({{key}}): outro programa pode estar usando. Escolha outra combinação na seção Atalhos desta janela. (motivo: {{reason}})"
   },
   "hotkeys": {
     "heading": "Atalhos",
