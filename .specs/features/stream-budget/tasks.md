@@ -33,11 +33,12 @@ run (Q1, Q4 of `spec.md`).
 
 ## Batch 2: cuts that edit no contract
 
-- [x] T4 — Site `room.stage_changed` with `members: []` (SBG-02): the projection, the site's reducer treating an empty list
-      as unchanged, an API unit test, a reducer test, a domain test that every transition emitting `RoomStageChanged`
-      leaves the marks to `room.assigned`, `room.run_opened` or `room.member_changed`, and the `@SBG-02` steps. The
-      agent's copy and the contract are untouched. Gate:
-      `PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/api exec vitest run src/platform src/modules/lobby-room && PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/web exec vitest run src/app && PATH=/opt/node26/bin:$PATH pnpm contracts:check && PATH=/opt/node26/bin:$PATH pnpm arch && PATH=/opt/node26/bin:$PATH pnpm exec turbo run test:acceptance -- --grep @SBG-02`
+- [x] T4 — (done, proof and site half) The domain test that no stage change alone changes a mark but `created`'s (the host's
+      observation confirms the host), the site's reducer reading an empty member list as "unchanged", and the `@SBG-02` steps.
+      The projection that sends `members: []` is **T8b** below: the site parses every event with `SiteStreamEvent`, whose
+      `room.stage_changed` has `members: z.array(Member).min(1)`, so an empty list is dropped by the site until the contract
+      allows it (found by the full acceptance run: the room stayed on "Created"). Gate:
+      `PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/api exec vitest run src/modules/lobby-room && PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/web exec vitest run src/app`
 - [x] T5 — Rate limit per account on `GET /v1/stream` and `GET /v1/rooms` (SBG-06), over `platform/http/route-limit.ts` with
       the conservative defaults, 429 with `Retry-After`, a counter and span attribute without a person's name or id (rule
       10), the whole API integration suite, and the `@SBG-06` steps. A 429 on the routes is a documented answer: if
@@ -58,6 +59,11 @@ run (Q1, Q4 of `spec.md`).
       projection, the site's parsers, the agent's schema if it shares the member type, the regenerated `openapi.json` and
       `asyncapi.json`, and the `@SBG-03` steps. Gate:
       `PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/contracts exec vitest run && PATH=/opt/node26/bin:$PATH pnpm contracts:openapi && git add packages/contracts && PATH=/opt/node26/bin:$PATH pnpm contracts:check && PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/api exec vitest run src/platform && PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/web exec vitest run src/app && cargo nextest run --manifest-path apps/agent/src-tauri/Cargo.toml -p d2rmm-agent-adapters --lib`
+- [ ] T8b — Site `room.stage_changed` with `members: []` (SBG-02, the projection half of T4): the contract
+      `RoomStageChangedEvent.members` accepts an empty list (`min(0)`), the projection lists the members only for `created`,
+      `expired` and `closed` (the change is in `git show f8c47e28 -- apps/api/src/platform`), regenerated `asyncapi.json`, and
+      the `@SBG-02` scenarios green. Gate: as T8, plus
+      `PATH=/opt/node26/bin:$PATH pnpm exec turbo run test:acceptance -- --grep @SBG-02`
 - [ ] T9 — Status and body cuts of SBG-05 (204 where nobody reads the body) that edit `openapi.json`, chosen from the measure:
       handlers, the contract, the journey's and the site's callers, the whole API integration suite. Gate:
       `DOCKER_CONFIG=<empty-config-dir> PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/api exec vitest run -c vitest.integration.config.ts && PATH=/opt/node26/bin:$PATH pnpm contracts:openapi && git add packages/contracts && PATH=/opt/node26/bin:$PATH pnpm contracts:check`

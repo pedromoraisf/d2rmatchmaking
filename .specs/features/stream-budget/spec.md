@@ -115,11 +115,12 @@ feature (see Decisions, Q1). If the run still ends above 125,000, SBG-07 asks fo
   263,000. Recommendation: build the spike first (T3, measurement only, nothing shipped); adopt SBG-04 only if the two
   conditions of SBG-04 hold; otherwise report what remains (SBG-07) and ask the maintainer whether to move the target.
 - **Q2 — SBG-06 limits.** Conservative defaults taken: 10 stream connections and 60 list reads a minute per account.
-- **Q3 — SBG-02 keeps the key.** `members: []` instead of omitting `members` avoids a contract edit and keeps an old
-  site reading the event; the cost is two bytes a frame. The site's reducer treats an empty list as "unchanged".
-- **Q4 — contract order (AD-035).** SBG-03 and any status or body change of SBG-05 edit `packages/contracts`; they wait
+- **Q3 — SBG-02 keeps the key, and edits the contract after all.** `members: []` instead of omitting `members` keeps an old
+  site reading the event, but the site parses `room.stage_changed` with `members: z.array(Member).min(1)`: an empty list is
+  dropped. SBG-02's projection therefore waits for the contracts batch (T8b); the proof and the site's reducer are in.
+- **Q4 — contract order (AD-035).** SBG-02 (the empty list), SBG-03 and any status or body change of SBG-05 edit `packages/contracts`; they wait
   for the orchestrator's turn (after `open-rooms`, unless told otherwise) and are one batch of their own. SBG-01,
-  SBG-02, SBG-04 and SBG-06 do not edit `packages/contracts`.
+  SBG-04 and SBG-06 do not edit `packages/contracts`.
 
 ## Sources
 

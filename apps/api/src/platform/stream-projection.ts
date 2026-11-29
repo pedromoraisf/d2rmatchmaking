@@ -19,9 +19,6 @@ export type Delivery =
       readonly event: Extract<SiteStreamEvent, { type: 'rooms.snapshot' | 'rooms.changed' }>;
     };
 
-/** The stages whose site stage change lists the members (stream-budget SBG-02). */
-const LISTS_MEMBERS: ReadonlySet<string> = new Set(['created', 'expired', 'closed']);
-
 export type CurrentAgentLookup = Pick<AgentsPort, 'currentAgentOf'>;
 
 /**
@@ -78,15 +75,7 @@ export async function projectStreamEvent(
     }
     case 'RoomStageChanged': {
       const { payload } = event;
-      // The site's copy lists the members for three stages only: `created`, the one stage whose change alone confirms a member
-      // (the host who creates the room, LBR-03), and the two that end the room, which stream-egress SEG-01 pins with its
-      // members. Every other change of a mark has its own message (`room.assigned`, `room.run_opened`, `room.member_changed`).
-      // The key stays, empty, so a site from before the cut keeps reading it (stream-budget SBG-02).
-      const data = {
-        roomId: payload.roomId,
-        stage: payload.stage,
-        members: LISTS_MEMBERS.has(payload.stage) ? [...payload.members] : [],
-      };
+      const data = { roomId: payload.roomId, stage: payload.stage, members: [...payload.members] };
       // The agent's copy is the room and the stage: it reads nothing of the members (stream-egress SEG-01).
       const agentData = { roomId: payload.roomId, stage: payload.stage };
       // The agent holds an assignment only while the room lives: it needs to hear the end (ARL-01), and no other stage.

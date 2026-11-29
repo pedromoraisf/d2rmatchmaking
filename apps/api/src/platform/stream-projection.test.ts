@@ -143,43 +143,6 @@ describe('projectStreamEvent', () => {
     }
   });
 
-  it("the site's stage change lists the members for created and the two ending stages only (SBG-02, SEG-01)", async () => {
-    const stages = ['formed', 'awaiting_host', 'created', 'active', 'expired', 'closed'] as const;
-    for (const next of stages) {
-      const event: AnyDomainEvent = {
-        type: 'RoomStageChanged',
-        payload: { roomId: 'room-1', stage: next, members },
-      };
-
-      const deliveries = await projectStreamEvent(event, agents);
-
-      const toSites = deliveries.filter((delivery) => delivery.stream === 'site');
-      expect(toSites).toHaveLength(2);
-      for (const delivery of toSites) {
-        expect(delivery.event).toStrictEqual({
-          type: 'room.stage_changed',
-          data: {
-            roomId: 'room-1',
-            stage: next,
-            members: ['created', 'expired', 'closed'].includes(next) ? members : [],
-          },
-        });
-      }
-    }
-  });
-
-  it('a lean stage change is a fraction of a full one on the wire (SBG-02)', async () => {
-    const wire = async (next: 'created' | 'active'): Promise<number> => {
-      const [first] = await projectStreamEvent(
-        { type: 'RoomStageChanged', payload: { roomId: 'room-1', stage: next, members } },
-        agents,
-      );
-      return JSON.stringify(first?.event.data).length;
-    };
-
-    expect(await wire('active')).toBeLessThan((await wire('created')) / 2);
-  });
-
   it('a new run goes to every member site and current agent with the new name (LBR-06)', async () => {
     const runOpened: AnyDomainEvent = {
       type: 'RoomRunOpened',
