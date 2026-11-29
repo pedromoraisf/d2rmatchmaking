@@ -1,10 +1,15 @@
 // The site's live stream (ADR 007): one EventSource on /api/v1/stream. Each event arrives under its `type` as the SSE
-// name and its JSON as `data`; a malformed event is dropped, never shown.
+// name and its JSON as `data`; a malformed event is never shown, and the caller is told its type so it can read its state again.
 import { SiteStreamEvent } from '@d2rmm/contracts';
 
 export interface SiteStreamHandlers {
   onOpen(): void;
   onEvent(event: SiteStreamEvent): void;
+  /**
+   * An event of the contract's list arrived and did not parse: the API and the site disagree on its shape (a deploy in between).
+   * `type` is the event's SSE name, one of the contract's, never data. The caller reads its state again (SBG-09).
+   */
+  onInvalid?(type: string): void;
 }
 
 export interface StreamSource {
@@ -49,6 +54,8 @@ export function openSiteStream(
       const event = parseEvent(type, message.data);
       if (event !== null) {
         handlers.onEvent(event);
+      } else {
+        handlers.onInvalid?.(type);
       }
     });
   }

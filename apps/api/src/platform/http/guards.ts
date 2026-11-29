@@ -3,7 +3,7 @@ import { AgentVersion, type AgentsPort } from '../../modules/agents/index.ts';
 import type { IdentityPort } from '../../modules/identity/index.ts';
 import type { Cancel, Clock, Scheduler } from '../../shared-kernel/index.ts';
 import { RelayLimiter } from './relay-limiter.ts';
-import { createRouteLimit } from './route-limit.ts';
+import { createRouteLimit, STREAM_LIMIT } from './route-limit.ts';
 
 declare module 'fastify' {
   interface FastifyRequest {
@@ -44,6 +44,10 @@ export interface Guards {
   readonly limitAgentStatus: Guard;
   /** After the guard of a ready-check route: 60 requests a minute per account, agent or site alike (UPK-03). */
   readonly limitReadyCheck: Guard;
+  /** After the session guard of `GET /v1/rooms`: 60 reads a minute per account (stream-budget SBG-06). */
+  readonly limitRoomList: Guard;
+  /** After the stream's own authentication: 10 connections a minute for each account's site streams and for each agent's (SBG-06). */
+  readonly limitStream: Guard;
   /** Sweeps the route limiter's stale keys every 30 s until the returned function is called. `main/` starts it (UPK-02, UPK-03). */
   watchRouteLimits(scheduler: Scheduler): Cancel;
 }
@@ -163,6 +167,15 @@ export function createGuards(deps: GuardDeps): Guards {
   return {
     limitAgentStatus: createRouteLimit(routeLimiter, deps.clock, 'agent-status', accountOf),
     limitReadyCheck: createRouteLimit(routeLimiter, deps.clock, 'ready-check', accountOf),
+    limitRoomList: createRouteLimit(routeLimiter, deps.clock, 'room-list', accountOf),
+    limitStream: createRouteLimit(
+      routeLimiter,
+      deps.clock,
+      'stream',
+      // A site stream counts for its account, an agent stream for its agent: the agent guard knows the agent, not the account.
+      (request) => (request.agentId === undefined ? request.accountId : `agent:${request.agentId}`),
+      STREAM_LIMIT,
+    ),
     watchRouteLimits: (scheduler) => routeLimiter.watch(scheduler),
 
     /** Every agent route: no header, a value that is not a semantic version, or one below the minimum → 426 (AWS-12). */

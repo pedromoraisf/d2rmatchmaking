@@ -3,10 +3,10 @@
 import {
   AgentView,
   ConfigResponse,
+  JoinQueueResponse,
   MeResponse,
   MyCharactersResponse,
   MyQueueTicketResponse,
-  QueueTicketView,
   ReadyCheckView,
   RoomView,
 } from '@d2rmm/contracts';
@@ -63,7 +63,8 @@ export interface ApiClient {
   /** The player's region, set from the profile (PRF-11). */
   setRegion(region: Region): Promise<ApiResult<void>>;
   myQueueTicket(): Promise<ApiResult<MyQueueTicketResponse>>;
-  joinQueue(body: JoinQueueRequest): Promise<ApiResult<QueueTicketView>>;
+  /** The id of the ticket the API made, or null when the answer was 2xx but its body did not parse: the join happened (SBG-09). */
+  joinQueue(body: JoinQueueRequest): Promise<ApiResult<{ readonly id: string | null }>>;
   leaveQueue(ticketId: string): Promise<ApiResult<void>>;
   acceptReadyCheck(checkId: string): Promise<ApiResult<void>>;
   /** The account's open ready check, or null when it is in none (RDY-11: the API answers 204). */
@@ -139,16 +140,18 @@ export function createApiClient(fetcher: Fetcher = (url, init) => fetch(url, ini
   }
 
   // A refusal (409 or 422) is not a failure of the request: its reason is the code the site translates (QUE-15).
-  async function joinQueue(body: JoinQueueRequest): Promise<ApiResult<QueueTicketView>> {
+  async function joinQueue(body: JoinQueueRequest): Promise<ApiResult<{ readonly id: string | null }>> {
     const response = await transmit('POST', '/v1/queue/tickets', body);
     if (response === null) {
       return { ok: false, failure: 'failed' };
     }
     if (response.ok) {
+      // A 2xx is a join: the ticket exists. A body the site cannot parse (a deploy changed its shape) costs the id, not the join; the
+      // caller reads the ticket again either way (SBG-05, SBG-09).
       try {
-        return { ok: true, value: QueueTicketView.parse(await response.json()) };
+        return { ok: true, value: { id: JoinQueueResponse.parse(await response.json()).id } };
       } catch {
-        return { ok: false, failure: 'failed' };
+        return { ok: true, value: { id: null } };
       }
     }
     if (response.status === 409 || response.status === 422) {

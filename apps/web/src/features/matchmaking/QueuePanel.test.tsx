@@ -119,18 +119,18 @@ describe('QueuePanel', () => {
     ).toBeTruthy();
   });
 
-  it('joins the PvP queue with the chosen options and hands the ticket up', async () => {
+  it('joins the PvP queue with the chosen options and hands the ticket id up (SBG-05)', async () => {
     const { fetch, calls } = routeFetch({
-      'POST /api/v1/queue/tickets': () => jsonResponse(201, TICKET),
+      'POST /api/v1/queue/tickets': () => jsonResponse(201, { id: TICKET.id, status: 'waiting' }),
     });
-    const onJoined = vi.fn();
+    const onJoined = vi.fn().mockResolvedValue(undefined);
     renderInLanguage(
       <QueuePanel characters={[SORC]} client={createApiClient(fetch)} notice={null} onJoined={onJoined} />,
     );
 
     await userEvent.setup().click(screen.getByRole('button', { name: 'Find match' }));
 
-    await vi.waitFor(() => expect(onJoined).toHaveBeenCalledWith(TICKET));
+    await vi.waitFor(() => expect(onJoined).toHaveBeenCalledWith({ id: TICKET.id }));
     expect(joinBody(calls)).toStrictEqual({
       mode: 'pvp',
       characterId: 'c-sorc',
@@ -141,11 +141,34 @@ describe('QueuePanel', () => {
     });
   });
 
+  it('keeps the form sending until the ticket has been read, then lets it go (SBG-05)', async () => {
+    const { fetch } = routeFetch({
+      'POST /api/v1/queue/tickets': () => jsonResponse(201, { id: TICKET.id, status: 'waiting' }),
+    });
+    let read: () => void = () => undefined;
+    const reading = new Promise<void>((resolve) => {
+      read = resolve;
+    });
+    const onJoined = vi.fn().mockReturnValue(reading);
+    renderInLanguage(
+      <QueuePanel characters={[SORC]} client={createApiClient(fetch)} notice={null} onJoined={onJoined} />,
+    );
+
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Find match' }));
+    await vi.waitFor(() => expect(onJoined).toHaveBeenCalledOnce());
+
+    expect((screen.getByRole('button', { name: 'Find match' }) as HTMLButtonElement).disabled).toBe(true);
+    read();
+    await vi.waitFor(() =>
+      expect((screen.getByRole('button', { name: 'Find match' }) as HTMLButtonElement).disabled).toBe(false),
+    );
+  });
+
   it('joins the leveling queue with the activity, role and minimum level', async () => {
     const { fetch, calls } = routeFetch({
-      'POST /api/v1/queue/tickets': () => jsonResponse(201, { ...TICKET, mode: 'leveling', band: null }),
+      'POST /api/v1/queue/tickets': () => jsonResponse(201, { id: TICKET.id, status: 'waiting' }),
     });
-    const onJoined = vi.fn();
+    const onJoined = vi.fn().mockResolvedValue(undefined);
     renderInLanguage(
       <QueuePanel characters={[SORC]} client={createApiClient(fetch)} notice={null} onJoined={onJoined} />,
     );

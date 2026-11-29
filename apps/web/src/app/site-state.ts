@@ -1,7 +1,7 @@
 // Applies one live stream event to the site state. Pure: the App owns the state and this computes the next one.
 import type {
   AgentView,
-  Member,
+  SiteMember,
   QueueTicketView,
   ReadyCheckView,
   RoomView,
@@ -77,7 +77,7 @@ export function mergeRoomRead(current: RoomShown, view: RoomShown): RoomShown {
 const UNREAD_AT = new Date(0).toISOString();
 
 /** The members an event lists, each keeping the class and level already read for it (events carry neither). */
-function withMarks(known: readonly RoomMemberShown[], listed: readonly Member[]): RoomMemberShown[] {
+function withMarks(known: readonly RoomMemberShown[], listed: readonly SiteMember[]): RoomMemberShown[] {
   return listed.map((member) => {
     const before = known.find((candidate) => candidate.accountId === member.accountId);
     return {
@@ -127,7 +127,11 @@ export function applyStreamEvent<S extends SiteView>(state: S, event: SiteStream
               // Only `formed` and `awaiting_host` have an expiry (LBR-05) and an event does not carry it: none is shown
               // until the room is read again, which the App asks for when the new stage has one (RSC-07).
               expiresAt: null,
-              members: withMarks(state.room.members, event.data.members),
+              // An empty list is "no mark changed": the API lists the members only for the stages that need them (SBG-02).
+              members:
+                event.data.members.length === 0
+                  ? state.room.members
+                  : withMarks(state.room.members, event.data.members),
             },
           }
         : state;

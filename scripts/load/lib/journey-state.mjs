@@ -272,3 +272,67 @@ export function frameBytes(name, data) {
  * journey makes the same reads, so the metered bytes include them; the site's constant is checked against this one.
  */
 export const PRESENCE_EVERY_SECONDS = 300;
+
+// The HTTP bytes of each route group (stream-budget SBG-01): what the API answers to the journey's requests, headers and
+// body, counted where k6 reads the answer. The rest of the metered "other" bytes is the stream's own overhead (keep-alive
+// comments, response head, chunk framing).
+
+/** The route groups of the journey's HTTP calls; any other route is counted as `other`. */
+export const ROUTE_GROUPS = ['characters', 'queue', 'ready-check', 'lobby-room', 'agents', 'rooms', 'other'];
+
+const GROUP_OF_ROUTE = {
+  'characters-register': 'characters',
+  'characters-list': 'characters',
+  'characters-declare': 'characters',
+  me: 'characters',
+  'queue-join': 'queue',
+  'ready-check-accept': 'ready-check',
+  'room-close': 'lobby-room',
+  observation: 'lobby-room',
+  heartbeat: 'agents',
+  presence: 'agents',
+  rooms: 'rooms',
+};
+
+/**
+ * The route group of a journey route name (`queue-join` is `queue`), `other` for a name the journey does not know.
+ * @param {string} route
+ * @returns {string}
+ */
+export function routeGroupOf(route) {
+  return Object.prototype.hasOwnProperty.call(GROUP_OF_ROUTE, route) ? GROUP_OF_ROUTE[route] : 'other';
+}
+
+/**
+ * The k6 counter of the header or body bytes of one route group: `journey_http_headers_ready_check`.
+ * @param {'headers' | 'body'} part
+ * @param {string} group
+ * @returns {string}
+ */
+export function httpCounterName(part, group) {
+  return 'journey_http_' + part + '_' + String(group).replace(/-/g, '_');
+}
+
+/**
+ * The bytes of an HTTP answer's head as written: the status line, each header as `Name: value` and its line end, and the
+ * blank line. k6 gives the headers as a name to value map, so a header sent twice counts as one line (a small undercount).
+ * @param {{ status: number, status_text?: string, proto?: string, headers?: Record<string, string> }} res
+ * @returns {number}
+ */
+export function httpHeaderBytes(res) {
+  const proto = typeof res.proto === 'string' && res.proto !== '' ? res.proto : 'HTTP/1.1';
+  const text = typeof res.status_text === 'string' ? res.status_text : '';
+  let bytes = utf8Length(proto + ' ' + String(res.status) + ' ' + text) + 2;
+  const headers = res.headers ?? {};
+  for (const name of Object.keys(headers)) bytes += utf8Length(name + ': ' + String(headers[name])) + 2;
+  return bytes + 2;
+}
+
+/**
+ * The bytes of an HTTP answer's body (a string, or nothing when k6 discarded it).
+ * @param {{ body?: string | null }} res
+ * @returns {number}
+ */
+export function httpBodyBytes(res) {
+  return typeof res.body === 'string' ? utf8Length(res.body) : 0;
+}

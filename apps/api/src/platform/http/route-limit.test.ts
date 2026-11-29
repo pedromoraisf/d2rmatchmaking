@@ -1,9 +1,17 @@
 // The per-principal route limit (UPK-02, UPK-03): 60 a minute, Retry-After in whole seconds, no leak between principals or groups.
 import type { FastifyReply, FastifyRequest } from 'fastify';
-import { describe, expect, it } from 'vitest';
+import { trace, type Span } from '@opentelemetry/api';
+import { describe, expect, it, vi } from 'vitest';
 import { FakeClock, FakeScheduler } from '../../shared-kernel/index.ts';
 import { PRINCIPAL_CAP, RelayLimiter } from './relay-limiter.ts';
-import { ROUTE_LIMIT, ROUTE_WINDOW_MS, createRouteLimit, retryAfterSeconds } from './route-limit.ts';
+import {
+  RATE_LIMIT_GROUP_ATTRIBUTE,
+  ROUTE_LIMIT,
+  ROUTE_WINDOW_MS,
+  STREAM_LIMIT,
+  createRouteLimit,
+  retryAfterSeconds,
+} from './route-limit.ts';
 
 const START = new Date('2026-11-02T12:00:00.000Z');
 
@@ -122,5 +130,48 @@ describe('the route limiter sweep (security review of #98)', () => {
     const admitted = replyDouble();
     expect(await guard(requestOf('newcomer'), admitted.reply)).toBeUndefined();
     expect(admitted.sent.code).toBeUndefined();
+  });
+});
+
+describe('createRouteLimit with its own limit (stream-budget SBG-06)', () => {
+  it('holds a stream window of ten and refuses the eleventh', async () => {
+    const clock = new FakeClock(START);
+    const guard = createRouteLimit(
+      new RelayLimiter(clock),
+      clock,
+      'stream',
+      (request) => request.accountId,
+      STREAM_LIMIT,
+    );
+    for (let i = 0; i < STREAM_LIMIT; i += 1) {
+      const { reply, sent } = replyDouble();
+      expect(await guard(requestOf('a'), reply)).toBeUndefined();
+      expect(sent.code).toBeUndefined();
+    }
+
+    const { reply, sent } = replyDouble();
+    await guard(requestOf('a'), reply);
+
+    expect(STREAM_LIMIT).toBe(10);
+    expect(sent.code).toBe(429);
+  });
+
+  it('marks the active span with the group of a refusal and with nothing else, never with the principal', async () => {
+    const attributes: Record<string, unknown> = {};
+    const span = {
+      setAttribute: (key: string, value: unknown) => {
+        attributes[key] = value;
+        return span;
+      },
+    } as unknown as Span;
+    const active = vi.spyOn(trace, 'getActiveSpan').mockReturnValue(span);
+    const { guard } = setup();
+    for (let i = 0; i <= ROUTE_LIMIT; i += 1) {
+      await guard(requestOf('secret-account'), replyDouble().reply);
+    }
+    active.mockRestore();
+
+    expect(attributes).toEqual({ [RATE_LIMIT_GROUP_ATTRIBUTE]: 'group' });
+    expect(JSON.stringify(attributes)).not.toContain('secret-account');
   });
 });

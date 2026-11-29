@@ -304,6 +304,13 @@ function fakeHttp({ throwOn = null } = {}) {
       if (polls === 1) return json(202, { status: 'pending' });
       return json(200, { token: secretsOf(index).token });
     }
+    // The identity the provisioner reads once per player (stream-budget T7b).
+    if (parsed.pathname === '/v1/me/characters') {
+      if (init.method === 'POST') return json(200, {});
+      return json(200, { characters: [{ id: `char-${index}` }] });
+    }
+    if (parsed.pathname.startsWith('/v1/me/characters/')) return json(200, {});
+    if (parsed.pathname === '/v1/me') return json(200, { accountId: `account-${index}` });
     return json(404, { error: 'not-found' });
   }
   return { http, calls };

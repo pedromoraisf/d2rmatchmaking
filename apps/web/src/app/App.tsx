@@ -25,7 +25,7 @@ import { ReadyCheckOverlay } from '../features/matchmaking/ReadyCheckOverlay.tsx
 import { SearchingPanel } from '../features/matchmaking/SearchingPanel.tsx';
 import { StartTestMatchButton } from '../features/lobby-room/StartTestMatchButton.tsx';
 import { type ApiClient, createApiClient } from '../shared/api-client.ts';
-import { setSiteJourney, tracingFetcher } from '../shared/telemetry.ts';
+import { setSiteJourney, tracedAction, tracingFetcher } from '../shared/telemetry.ts';
 import { currentTier, subscribeTier } from '../shared/telemetry-tier.ts';
 import {
   applyRoomListEvent,
@@ -164,6 +164,8 @@ export function App({
   // Stream events applied so far. A read that an event overtook may answer older than that event, so its answer is
   // ignored and the site reads again.
   const streamEvents = useRef(0);
+  // True while the read that an unparseable event asked for is under way: a burst of such events reads once (SBG-09).
+  const rereadingInvalid = useRef(false);
 
   // The characters are read again on every `characters.updated` (CHR-12). Only the latest read may update the list, so
   // a slow answer to an older read never shows over a newer one. A failed read keeps what is on screen.
@@ -265,6 +267,18 @@ export function App({
       {
         onOpen: () => {
           void refreshSite();
+        },
+        // An event the site cannot parse (the room list's two included) is one the API and the site disagree on (a deploy in
+        // between): the state is read again, as on an open, and a span names the event's type, never its data (SBG-09). A burst of
+        // them reads once at a time.
+        onInvalid: (type) => {
+          void tracedAction(`web.stream.invalid-event.${type}`, () => undefined);
+          if (!rereadingInvalid.current) {
+            rereadingInvalid.current = true;
+            void refreshSite().finally(() => {
+              rereadingInvalid.current = false;
+            });
+          }
         },
         onEvent: (event) => {
           streamEvents.current += 1;
@@ -495,12 +509,7 @@ export function App({
           characters={boot.characters}
           client={client}
           notice={queueNotice}
-          onJoined={(ticket) => {
-            setBoot((current) =>
-              current.status === 'ready' ? { ...current, queue: ticket, queueNotice: null } : current,
-            );
-            void refreshQueue();
-          }}
+          onJoined={() => refreshQueue()}
         />
       ) : null}
       {session !== null ? (

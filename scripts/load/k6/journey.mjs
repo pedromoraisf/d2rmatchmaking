@@ -2,11 +2,11 @@
 // Plain k6 JavaScript, run by the k6 container of the step: the orchestrator copies it into the work directory's in/ next
 // to plan.json and journey-state.mjs, and the container mounts in/ read-only at /work/in.
 //
-// The real journey (JRN-04): each player registers a level 90 character with the agent token and declares its ladder and
+// The real journey (JRN-04): each player has registered a level 90 character with the agent token and declared its ladder and
 // era, then the players are queued two by two for a PvP duel, accept the ready check with the agent's token, get a room, and
 // the host's and the member's observations take it to `created` and `active`.
 //
-// Roles per player: a `site` VU registers the character, then holds the site stream (an explicit Cookie header). On each
+// Roles per player: the provisioner registered the character and read the ids once (T7b); a `site` VU holds the site stream (an explicit Cookie header). On each
 // `room.assigned` frame the host settles a stale observation, starts its iteration and posts the observation with the
 // player's agent token; the `created` frame of the room closes the host's iteration (journey-state.mjs). The member starts its
 // iteration at that `created` frame, posts its observation, and the `active` frame closes it; the host then closes the room,
@@ -46,9 +46,14 @@ import {
   EVENT_NAMES,
   PRESENCE_EVERY_SECONDS,
   STREAMS,
+  ROUTE_GROUPS,
   eventCounterName,
   eventKeyOf,
   frameBytes,
+  httpBodyBytes,
+  httpCounterName,
+  httpHeaderBytes,
+  routeGroupOf,
 } from './journey-state.mjs';
 
 const PLAN = JSON.parse(open('/work/in/plan.json'));
@@ -77,14 +82,6 @@ const HEARTBEAT_RATE = Math.max(1, Math.ceil(COUNT / 15));
 const STREAM_SLACK_MS = 1000;
 const GAME_WINDOW = 'Diablo II: Resurrected';
 // The character every player registers and queues with: a level 90 sorceress with every difficulty unlocked.
-const CHARACTER = {
-  name: 'Sorc',
-  class: 'sorceress',
-  level: 90,
-  hardcore: false,
-  unlockedDifficulties: ['normal', 'nightmare', 'hell'],
-};
-const DECLARATION = { ladder: 'ladder', era: 'rotw' };
 const DUEL = { mode: 'pvp', difficulty: 'hell', region: 'americas', format: 'duel', rules: 'gm' };
 
 const requests = new Counter('journey_requests');
@@ -110,13 +107,20 @@ for (const stream of STREAMS) {
     eventCounters[eventCounterName(stream, name)] = new Counter(eventCounterName(stream, name));
 }
 
+// The head and the body of each HTTP answer, by route group (stream-budget SBG-01).
+const httpCounters = {};
+for (const group of ROUTE_GROUPS) {
+  for (const part of ['headers', 'body'])
+    httpCounters[httpCounterName(part, group)] = new Counter(httpCounterName(part, group));
+}
+
 const MEASURED = [
   'journey_requests',
   'journey_errors',
   'journey_iterations',
   'journey_agent_assigned',
   'journey_rooms_created',
-].concat(Object.keys(eventCounters));
+].concat(Object.keys(eventCounters), Object.keys(httpCounters));
 const TOTALS = [
   'journey_matches_posted',
   'journey_iterations_started',
@@ -210,6 +214,14 @@ function tallyFrame(stream, event) {
   eventCounters[eventCounterName(stream, eventKeyOf(event.name))].add(frameBytes(event.name, event.data), {
     window: windowOf(nowMs()),
   });
+}
+
+/** The head and the body of one HTTP answer, in the window or outside it, under the route's group. */
+function tallyHttp(route, res) {
+  const group = routeGroupOf(route);
+  const window = { window: windowOf(nowMs()) };
+  httpCounters[httpCounterName('headers', group)].add(httpHeaderBytes(res), window);
+  httpCounters[httpCounterName('body', group)].add(httpBodyBytes(res), window);
 }
 
 function waitUntil(ms) {
@@ -307,6 +319,7 @@ function journeyCall(index, route, send) {
   const at = nowMs();
   const res = send();
   tally(requests, at);
+  tallyHttp(route, res);
   if (isError(res.status)) {
     fail(statusKind(res.status, route), index, at);
     return null;
@@ -314,40 +327,13 @@ function journeyCall(index, route, send) {
   return res;
 }
 
-/**
- * What a player does before it joins the queue: its agent registers the character, the player declares its ladder and era
- * and reads its own account id (the host is told from its members). Returns the account id, or null after an error.
- */
-function prepare(index, player) {
-  const registered = journeyCall(index, 'characters-register', function () {
-    return http.post(BASE + '/v1/me/characters', JSON.stringify({ characters: [CHARACTER] }), {
-      headers: agentHeaders(player),
-    });
-  });
-  if (registered === null) return null;
-  const listed = journeyCall(index, 'characters-list', function () {
-    return http.get(BASE + '/v1/me/characters', { headers: siteHeaders(player) });
-  });
-  if (listed === null) return null;
-  const characters = JSON.parse(listed.body).characters;
-  const declared = journeyCall(index, 'characters-declare', function () {
-    return http.patch(BASE + '/v1/me/characters/' + characters[0].id, JSON.stringify(DECLARATION), {
-      headers: siteHeaders(player),
-    });
-  });
-  if (declared === null) return null;
-  const me = journeyCall(index, 'me', function () {
-    return http.get(BASE + '/v1/me', { headers: siteHeaders(player) });
-  });
-  return me === null ? null : JSON.parse(me.body).accountId;
-}
-
 /** One site stream for one player: the iterations of its assignments, observations and latency. */
 export function site() {
   const index = exec.scenario.iterationInInstance;
   const player = PLAYERS[index];
   waitUntil((RAMP_MS * index) / COUNT);
-  const accountId = prepare(index, player);
+  // The player's account id was read once by the provisioner, as the site reads it once (stream-budget T7b).
+  const accountId = player.accountId;
 
   let iteration = null;
   // The room the player is in: its `room.assigned` frame and whether the player hosts it.
@@ -381,6 +367,7 @@ export function site() {
     );
     const sent = nowMs();
     tally(requests, sent);
+    tallyHttp('observation', res);
     const before = iteration;
     iteration = settle(before, onStatus(onObservationSent(before, sent), res.status, 'observation'));
   }
@@ -524,6 +511,7 @@ export function heartbeat() {
     headers: agentHeaders(player),
   });
   tally(requests, at);
+  tallyHttp('heartbeat', res);
   if (isError(res.status)) fail(statusKind(res.status, 'heartbeat'), index, at);
 }
 
@@ -534,21 +522,19 @@ export function presence() {
   const at = nowMs();
   const res = http.get(BASE + '/v1/agents/me', { headers: siteHeaders(player) });
   tally(requests, at);
+  tallyHttp('presence', res);
   if (isError(res.status)) fail(statusKind(res.status, 'presence'), index, at);
 }
 
 /** One join of the player into the duel queue. Returns true for a 2xx answer, which is a join. */
 function joinQueue(index) {
   const player = PLAYERS[index];
-  const listed = journeyCall(index, 'characters-list', function () {
-    return http.get(BASE + '/v1/me/characters', { headers: siteHeaders(player) });
-  });
-  if (listed === null) return false;
-  const characters = JSON.parse(listed.body).characters;
+  // The character id was read once by the provisioner: the site's queue form holds its character list in its state and re-reads
+  // it only on `characters.updated`, so a join does not read the list again (stream-budget T7b).
   const joined = journeyCall(index, 'queue-join', function () {
     return http.post(
       BASE + '/v1/queue/tickets',
-      JSON.stringify(Object.assign({ characterId: characters[0].id }, DUEL)),
+      JSON.stringify(Object.assign({ characterId: player.characterId }, DUEL)),
       { headers: siteHeaders(player) },
     );
   });
@@ -614,11 +600,16 @@ function eventBytesOf(data) {
   return bytes;
 }
 
-/**
- * The step file the orchestrator reads. `latencySamplesMs` is empty here: the samples come from the `LB_SAMPLE` lines,
- * which handleSummary cannot see; the orchestrator fills the field from them. `matchesPosted`, `iterationsStarted` and
- * `droppedIterations` cover the whole step; the orchestrator counts their difference as errors.
- */
+/** The bytes of the answers' heads and bodies in the window, by route group: `{ headers: { queue: n, ... }, bodies: { ... } }`. */
+function httpBytesOf(data) {
+  const bytes = { headers: {}, bodies: {} };
+  for (const group of ROUTE_GROUPS) {
+    bytes.headers[group] = measuredOf(data, httpCounterName('headers', group));
+    bytes.bodies[group] = measuredOf(data, httpCounterName('body', group));
+  }
+  return bytes;
+}
+
 /**
  * The fails of the root group's checks whose names start with a prefix, keyed by the rest of the name: one entry per kind
  * (`kind:`) or per quarter (`quarter:`) of a window error. A check with no fail is not in the summary, so it is absent.
@@ -651,6 +642,7 @@ export function handleSummary(data) {
     agentAssignedFrames: measuredOf(data, 'journey_agent_assigned'),
     roomsCreated: measuredOf(data, 'journey_rooms_created'),
     eventBytes: eventBytesOf(data),
+    httpBytes: httpBytesOf(data),
     meterBytes: totalOf(data, 'journey_meter_bytes'),
     sinkBytes: totalOf(data, 'journey_sink_bytes'),
     sinkBytesBySignal: {
