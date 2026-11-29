@@ -13,7 +13,7 @@ const WINDOW_MS = 1000;
 /** NFR-01: a change reaches the site within 2 seconds. */
 const NFR_01_MS = 2000;
 /** What the site and the API need to settle on a first view or a reconnect. */
-const API_WAIT_MS = 15_000;
+export const API_WAIT_MS = 15_000;
 const ANA = 'Ana';
 
 interface ScreenState {
@@ -40,7 +40,7 @@ async function seed(world: World, label: string, kind: SeededRoom): Promise<void
 
 // --- Where the list shows ---------------------------------------------------------------------------------------------------
 
-function listHeading(page: Page): Locator {
+export function listHeading(page: Page): Locator {
   return page.getByRole('heading', { level: 2, name: /^(Open rooms|Salas abertas)$/ });
 }
 
@@ -56,14 +56,14 @@ function rowOf(page: Page, gameName: string): Locator {
   return tableBox(page).getByRole('row').filter({ hasText: gameName });
 }
 
-function rowsShown(page: Page): Locator {
+export function rowsShown(page: Page): Locator {
   return tableBox(page)
     .getByRole('row')
     .filter({ has: page.getByRole('rowheader') });
 }
 
 /** The page Ana is looking at, opened by an earlier step. */
-function pageOf(world: World): Page {
+export function pageOf(world: World): Page {
   const visitor = world.player(ANA).visitor;
   if (visitor === undefined) {
     throw new Error('Ana has no site open in this scenario');
@@ -75,7 +75,7 @@ function pageOf(world: World): Page {
  * Opens the site for Ana once, signed in, and waits until the list heading shows. A second call reuses the page. `before` runs on
  * the page before it opens (the init script of the held stream, a viewport); `width` sets a phone's width.
  */
-async function openListFor(
+export async function openListFor(
   world: World,
   options: { width?: number; before?: (visitor: Visitor) => Promise<void> } = {},
 ): Promise<Page> {

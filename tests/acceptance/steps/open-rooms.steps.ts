@@ -84,7 +84,7 @@ function paladinOf(name: string): QueueCharacter {
   return { ...SORCERESS, name: `${name}Pala`, class: 'paladin', level: 82 };
 }
 
-async function ensurePlayer(world: World, name: string): Promise<void> {
+export async function ensurePlayer(world: World, name: string): Promise<void> {
   const state = stateOf(world);
   if (state.ready.has(name)) {
     return;
@@ -159,7 +159,7 @@ function tagsOf(words: string | undefined): string[] {
 }
 
 /** Creates a room as the player (`POST /v1/rooms`) and keeps the answer and, when it opened, the room. */
-async function createAs(
+export async function createAs(
   world: World,
   name: string | undefined,
   activity: string,
