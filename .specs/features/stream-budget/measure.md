@@ -203,3 +203,23 @@ change, both estimated from the model (a range, to be read from the next run):
 - **`closed` without the member list (SBG-02).** `expired` stays as stream-egress SEG-01 pins it. Estimate: about 1,800.
 
 Both together: about 4,800 to 6,800 before the next run, from 125,108.
+
+## Run 46297463443 (`1d417e2b`: P2) — the number of the exit criterion
+
+**123,925 bytes a player-hour at 100 players**, 60.0 matches, every check of `full-summary.check.mjs` green, RLS-18 included. The target
+is 125,000: **1,075 under (0.9 %)**.
+
+| Run (commit)                                             | Total   | Streams on the wire | "Other" (HTTP) | `streamWireRatio` |
+| -------------------------------------------------------- | ------- | ------------------- | -------------- | ----------------- |
+| 46275434590 (`31fb85ee`, before this feature)            | 418,755 | 296,827 plain       | 121,928        | —                 |
+| 46284401211 (`20ac6cf8`, the split of "other")           | 418,370 | 296,500 plain       | 121,871        | —                 |
+| 46288201529 (`82e9ea3b`, gzip, T7b)                      | 140,482 | 55,737              | 84,743         | about 0.19        |
+| 46292723867 (`8d845354`, lean stage change, join answer) | 125,108 | 55,004              | 70,104         | 0.226             |
+| 46297463443 (`1d417e2b`, P2)                             | 123,925 | 53,821              | 70,104         | 0.264             |
+
+P2 took **1,183 bytes**, not the 4,800 to 6,800 of the estimate: the model folded the character ids better than the real events do,
+and the ratio of what reaches the wire went up (0.226 to 0.264) as the frames that compress best left. The site's
+`room.stage_changed` fell from 16,941 to 12,642. The margin under the target is about the run-to-run spread of the total (two runs of
+the same code on `feat/F3-room-list` differed by 0.7 %, about 900 bytes at this level), so the exit criterion is met with no
+margin to spare; what would give margin (P1, the heartbeat cadence, about 7,200 bytes; cut A, the `Connection` and `Keep-Alive` heads,
+about 28,000 bytes on the meter) is listed for the maintainer in the PR.
