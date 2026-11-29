@@ -9,7 +9,7 @@ with `PATH=/opt/node26/bin:$PATH`.
 
 ## Batch 1 (starts when the orchestrator says `design-system` merged)
 
-- [ ] T1 — Reducer `room-list-state.ts` (`snapshot`, `changed`, `seq` rule), selectors for the filters, `room-fit.ts` mirror
+- [x] T1 — Reducer `room-list-state.ts` (`snapshot`, `changed`, `seq` rule), selectors for the filters, `room-fit.ts` mirror
       run against `room-fit-cases.json`; unit tests — gate:
       `PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/web exec vitest run src/features/room-list`
 - [ ] T2 — Stream: `openSiteStream` takes `rooms: boolean`; the site reopens the stream when the player enters or leaves
