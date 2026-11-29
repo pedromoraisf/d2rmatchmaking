@@ -6,6 +6,7 @@ export default defineConfig({
   esbuild: { jsx: 'automatic' },
   // One React for the app and the design system, whatever the install layout (the package is consumed as source).
   resolve: { dedupe: ['react', 'react-dom'] },
-  build: { outDir: 'dist', emptyOutDir: true },
+  // The CSP says `img-src 'self'`: no asset is inlined as a data: URL (the mascot).
+  build: { outDir: 'dist', emptyOutDir: true, assetsInlineLimit: 0 },
   test: { environment: 'jsdom' },
 });

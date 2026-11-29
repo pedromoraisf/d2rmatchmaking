@@ -29,7 +29,7 @@ Rules:
 
 ## Batch 1 — the six states and the terms, as stories (before any wiring)
 
-- [ ] T1 — `windowState(view, consent)` as one pure function with the priority order of AGW-02, the state fixtures
+- [x] T1 — `windowState(view, consent)` as one pure function with the priority order of AGW-02, the state fixtures
       (`AgentView` per state and cause) and the three mascot vectors; `build.assetsInlineLimit: 0` in `vite.config.ts`
       (CSP). Unit tests over a table of views and consents (AGW-02). Gate: agent unit gate
 - [ ] T2 — The window's strings in English and pt-BR (`window.*`: six states, links, footer, terms, options, errors),

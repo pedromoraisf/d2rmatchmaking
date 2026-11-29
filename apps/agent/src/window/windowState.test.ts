@@ -1,0 +1,92 @@
+// AGW-02, AGW-08: one pure function picks the screen, with this order: terms, needs attention, ready check, presence
+// confirmed, joining, connected, pair this PC.
+import { describe, expect, it } from 'vitest';
+import {
+  ATTENTION_VIEWS,
+  CONFIRMED_VIEW,
+  CONNECTED_VIEW,
+  ELSEWHERE_VIEW,
+  JOINING_VIEW,
+  PAIR_VIEW,
+  READY_CHECK_VIEW,
+} from './fixtures.ts';
+import { attentionCause, windowState } from './windowState.ts';
+
+describe('windowState (AGW-02)', () => {
+  it.each([
+    ['pair', PAIR_VIEW],
+    ['connected', CONNECTED_VIEW],
+    ['readyCheck', READY_CHECK_VIEW],
+    ['joining', JOINING_VIEW],
+    ['joining', ELSEWHERE_VIEW],
+    ['confirmed', CONFIRMED_VIEW],
+  ] as const)('shows %s for its view', (screen, view) => {
+    expect(windowState(view, true)).toStrictEqual({ screen });
+  });
+
+  it('shows the pairing screen before the core publishes its first state', () => {
+    expect(windowState(null, true)).toStrictEqual({ screen: 'pair' });
+  });
+
+  it('shows the capture terms before anything else while there is no consent (AGW-09)', () => {
+    for (const view of [null, PAIR_VIEW, CONFIRMED_VIEW, ATTENTION_VIEWS.offline]) {
+      expect(windowState(view, false)).toStrictEqual({ screen: 'terms' });
+    }
+  });
+
+  it.each(Object.entries(ATTENTION_VIEWS))('needs attention for %s', (cause, view) => {
+    expect(windowState(view, true)).toStrictEqual({ screen: 'attention', cause });
+  });
+
+  it('lets a problem outrank an open ready check and a confirmed room (decision 10)', () => {
+    expect(windowState({ ...READY_CHECK_VIEW, connectivity: 'unreachable' }, true)).toStrictEqual({
+      screen: 'attention',
+      cause: 'offline',
+    });
+    expect(windowState({ ...CONFIRMED_VIEW, update: 'failed' }, true)).toStrictEqual({
+      screen: 'attention',
+      cause: 'updateFailed',
+    });
+  });
+
+  it('lets an open ready check outrank a held room', () => {
+    expect(windowState({ ...JOINING_VIEW, readyCheckOpen: true }, true)).toStrictEqual({
+      screen: 'readyCheck',
+    });
+  });
+
+  it('does not call an unpaired agent offline just because connectivity says so', () => {
+    expect(windowState({ ...PAIR_VIEW, connectivity: 'unreachable' }, true)).toStrictEqual({
+      screen: 'pair',
+    });
+  });
+
+  it('keeps the first cause of the order when several apply', () => {
+    const view = {
+      ...ATTENTION_VIEWS.updateRequired,
+      connectivity: 'unreachable',
+      hotkeyUnavailable: 'refused',
+    } as const;
+    expect(attentionCause(view)).toBe('updateRequired');
+    expect(attentionCause({ ...view, update: 'idle' })).toBe('offline');
+    expect(attentionCause({ ...view, update: 'idle', connectivity: 'connected' })).toBe('hotkeyRefused');
+  });
+
+  it('has no cause for a healthy agent, and a capture that only reads badly is not one', () => {
+    expect(attentionCause(CONNECTED_VIEW)).toBeNull();
+    expect(
+      attentionCause({
+        ...CONNECTED_VIEW,
+        capture: {
+          brightness: 90,
+          blank: false,
+          windowWidth: 1920,
+          windowHeight: 1080,
+          party: null,
+          method: 'print-window',
+          readRatePercent: 80,
+        },
+      }),
+    ).toBeNull();
+  });
+});
