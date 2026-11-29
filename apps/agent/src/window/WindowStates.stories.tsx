@@ -13,7 +13,7 @@ import {
 } from './fixtures.ts';
 import { PairView } from './PairView.tsx';
 import { AttentionView, ConfirmedView, ConnectedView, JoiningView, ReadyCheckView } from './StateViews.tsx';
-import { inBothLanguages, noop } from './storyKit.ts';
+import { inBothLanguages, noop, showsAllWithoutScrolling } from './storyKit.ts';
 import { OptionsView } from './OptionsView.tsx';
 import { FullTermsView, TermsView } from './TermsViews.tsx';
 
@@ -113,12 +113,14 @@ export const AttentionHotkeyRefusedPtBR = hotkeyRefused.ptBR;
 export const AttentionNoFrame = noFrame.en;
 export const AttentionNoFramePtBR = noFrame.ptBR;
 
-const terms = inBothLanguages((translate) => (
-  <TermsView translate={translate} failed={false} onAgree={noop} onReadFull={noop} />
-));
-const termsFailed = inBothLanguages((translate) => (
-  <TermsView translate={translate} failed onAgree={noop} onReadFull={noop} />
-));
+const terms = inBothLanguages(
+  (translate) => <TermsView translate={translate} failed={false} onAgree={noop} onReadFull={noop} />,
+  showsAllWithoutScrolling,
+);
+const termsFailed = inBothLanguages(
+  (translate) => <TermsView translate={translate} failed onAgree={noop} onReadFull={noop} />,
+  showsAllWithoutScrolling,
+);
 const fullTerms = inBothLanguages((translate) => (
   <FullTermsView
     translate={translate}
