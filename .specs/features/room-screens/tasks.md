@@ -49,7 +49,7 @@ Rules:
       plural and `{{ }}` interpolation for the run, the name, the class and the level; no capitals typed. The existing
       parity test stays green and a test lists the new keys in both files. Gate:
       `WEB exec vitest run src/shared/locales/locales.test.ts src/shared/labels.test.ts && node scripts/design/check-tokens.mjs`
-- [ ] T5 — The room screen (RSC-01…RSC-08, RSC-21, RSC-22): `RoomScreen.tsx` and `RoomScreen.module.css` in
+- [x] T5 — The room screen (RSC-01…RSC-08, RSC-21, RSC-22): `RoomScreen.tsx` and `RoomScreen.module.css` in
       `lobby-room/`, from the design system (`Panel`, `Button`, `Tag`, `Dialog`, the new `Stepper` and `PartyTile`):
       headline by role and stage, activity and difficulty, the stepper, the game name card with "No password" and the
       copy fallback of F1, the role's three steps, the countdown from T3, the party with its count, Leave room and Close
