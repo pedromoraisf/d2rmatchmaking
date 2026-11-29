@@ -23,6 +23,13 @@ export const D2R_ROOM_LIST_ROWS = 'd2r.room_list.rows';
 export const D2R_ROOM_LIST_CHANGE = 'd2r.room_list.change';
 export const D2R_ROOM_LIST_FILTERED = 'd2r.room_list.filtered';
 
+// Opening and joining a room from the list (open-rooms OPR-14): how a room came to be (`match` or `list`), why a join was refused,
+// how a create or join ended and how many members the room holds then. Bounded values; no id of a person, no game name.
+export const D2R_ROOM_SOURCE = 'd2r.room.source';
+export const D2R_ROOM_REFUSAL = 'd2r.room.refusal';
+export const D2R_ROOM_OUTCOME = 'd2r.room.outcome';
+export const D2R_ROOM_MEMBERS = 'd2r.room.members';
+
 // Ids a journey is followed by (ADR 037, OBT-03): UUIDs only, in both tiers. They are span attributes, never metric labels.
 export const D2R_ACCOUNT_ID = 'd2r.account.id';
 export const D2R_AGENT_ID = 'd2r.agent.id';

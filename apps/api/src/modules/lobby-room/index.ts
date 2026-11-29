@@ -15,6 +15,17 @@ export type {
   ListingProjectorDeps,
   ListSnapshot,
 } from './application/listing-projector.ts';
+export { createKeyedLock } from './application/keyed-lock.ts';
+export type { KeyedLock } from './application/keyed-lock.ts';
+export { createOpenRoomUseCases } from './application/open-room-use-cases.ts';
+export type {
+  CreateRoomError,
+  CreateRoomRequest,
+  JoinRoomError,
+  JoinRoomRequest,
+  OpenRoomDeps,
+  OpenRoomUseCases,
+} from './application/open-room-use-cases.ts';
 export { createRoomListUseCases } from './application/room-list-use-cases.ts';
 export type {
   ListedRoomRow,
@@ -24,7 +35,15 @@ export type {
   RoomListDeps,
   RoomListUseCases,
 } from './application/room-list-use-cases.ts';
-export type { AccountRegions, CharacterEligibility, RoomListReader } from './application/ports.ts';
+export type {
+  AccountRefusal,
+  AccountRegions,
+  CharacterEligibility,
+  QueueExit,
+  RoomCreationLimits,
+  RoomEntryChecks,
+  RoomListReader,
+} from './application/ports.ts';
 export { LISTED_ACTIVITIES, rowOf } from './domain/room-listing.ts';
 export type { ListedActivity, RoomListing, RoomRowFacts, UnlistedReason } from './domain/room-listing.ts';
 export type { Fit, FitCharacter, FitReason, LevelFloors } from './domain/room-fit.ts';

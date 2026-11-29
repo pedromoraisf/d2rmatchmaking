@@ -208,6 +208,17 @@ describe('room.run_opened and room.member_changed', () => {
     expect(AgentStreamEvent.safeParse(runOpened).success).toBe(false);
   });
 
+  it('accepts the joined change on the site stream (open-rooms OPR-11)', () => {
+    const event = {
+      type: 'room.member_changed',
+      data: { roomId: '4821', change: 'joined', accountId: 'acc-new', members: [...members] },
+    };
+    expect(SiteStreamEvent.parse(event)).toStrictEqual(event);
+    expect(SiteStreamEvent.safeParse({ ...event, data: { ...event.data, change: 'kicked' } }).success).toBe(
+      false,
+    );
+  });
+
   it('accepts the elsewhere and returned changes with the member flag (ARL-10)', () => {
     for (const change of ['elsewhere', 'returned']) {
       const event = {

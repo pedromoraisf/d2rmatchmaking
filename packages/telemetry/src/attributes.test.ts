@@ -21,6 +21,10 @@ import {
   D2R_REGION,
   D2R_ROOM_LIST_CHANGE,
   D2R_ROOM_LIST_FILTERED,
+  D2R_ROOM_MEMBERS,
+  D2R_ROOM_OUTCOME,
+  D2R_ROOM_REFUSAL,
+  D2R_ROOM_SOURCE,
   D2R_ROOM_LIST_ROWS,
   D2R_ROOM_RUN,
   D2R_ROOM_STAGE,
@@ -65,6 +69,17 @@ describe('room list attributes (room-list RLS-16)', () => {
       'd2r.room_list.rows',
       'd2r.room_list.change',
       'd2r.room_list.filtered',
+    ]);
+  });
+});
+
+describe('open room attributes (open-rooms OPR-14)', () => {
+  it('names the source, the refusal, the outcome and the member count', () => {
+    expect([D2R_ROOM_SOURCE, D2R_ROOM_REFUSAL, D2R_ROOM_OUTCOME, D2R_ROOM_MEMBERS]).toStrictEqual([
+      'd2r.room.source',
+      'd2r.room.refusal',
+      'd2r.room.outcome',
+      'd2r.room.members',
     ]);
   });
 });

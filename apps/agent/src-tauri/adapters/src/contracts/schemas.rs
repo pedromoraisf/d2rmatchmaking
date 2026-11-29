@@ -477,6 +477,38 @@ pub const SCHEMAS: &[(&str, &str)] = &[
             "height"
           ],
           "additionalProperties": false
+        },
+        "gameSearchList": {
+          "type": "object",
+          "properties": {
+            "x": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "y": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "width": {
+              "type": "number",
+              "minimum": 0.02,
+              "maximum": 1
+            },
+            "height": {
+              "type": "number",
+              "minimum": 0.02,
+              "maximum": 1
+            }
+          },
+          "required": [
+            "x",
+            "y",
+            "width",
+            "height"
+          ],
+          "additionalProperties": false
         }
       },
       "additionalProperties": false
@@ -516,6 +548,36 @@ pub const SCHEMAS: &[(&str, &str)] = &[
               "minLength": 1,
               "maxLength": 40,
               "pattern": "^[A-Za-z0-9 À-ÖØ-öø-ÿ]+$"
+            },
+            "gameSearchTab": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40,
+              "pattern": "^[A-Za-z0-9 À-ÖØ-öø-ÿ]+$"
+            },
+            "gameSearchPlayers": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40,
+              "pattern": "^[A-Za-z0-9 À-ÖØ-öø-ÿ]+$"
+            },
+            "gameSearchOk": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40,
+              "pattern": "^[A-Za-z0-9 À-ÖØ-öø-ÿ]+$"
+            },
+            "gameSearchMissing": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40,
+              "pattern": "^[A-Za-z0-9 À-ÖØ-öø-ÿ]+$"
+            },
+            "gameSearchFull": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40,
+              "pattern": "^[A-Za-z0-9 À-ÖØ-öø-ÿ]+$"
             }
           },
           "additionalProperties": false
@@ -548,6 +610,36 @@ pub const SCHEMAS: &[(&str, &str)] = &[
               "pattern": "^[A-Za-z0-9 À-ÖØ-öø-ÿ]+$"
             },
             "leftGame": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40,
+              "pattern": "^[A-Za-z0-9 À-ÖØ-öø-ÿ]+$"
+            },
+            "gameSearchTab": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40,
+              "pattern": "^[A-Za-z0-9 À-ÖØ-öø-ÿ]+$"
+            },
+            "gameSearchPlayers": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40,
+              "pattern": "^[A-Za-z0-9 À-ÖØ-öø-ÿ]+$"
+            },
+            "gameSearchOk": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40,
+              "pattern": "^[A-Za-z0-9 À-ÖØ-öø-ÿ]+$"
+            },
+            "gameSearchMissing": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40,
+              "pattern": "^[A-Za-z0-9 À-ÖØ-öø-ÿ]+$"
+            },
+            "gameSearchFull": {
               "type": "string",
               "minLength": 1,
               "maxLength": 40,

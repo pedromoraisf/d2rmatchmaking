@@ -2,6 +2,7 @@ import type { Kysely } from 'kysely';
 import { sql } from 'kysely';
 import type { RoomListReader } from '../../application/ports.ts';
 import { listingOfRecord, type RoomListing } from '../../domain/room-listing.ts';
+import { knownTags } from '../../domain/room-tags.ts';
 import type { LobbyDatabase } from './schema.ts';
 
 /**
@@ -31,6 +32,7 @@ export class PostgresRoomListReader implements RoomListReader {
         'r.ladder',
         'r.era',
         'r.capacity',
+        'r.tags',
         'u.game_name',
       ])
       .select((eb) =>
@@ -56,6 +58,7 @@ export class PostgresRoomListReader implements RoomListReader {
         stage: row.stage,
         gameName: row.game_name,
         members: row.members ?? 0,
+        tags: knownTags(row.tags),
         facts:
           row.ladder !== null && row.era !== null && row.capacity !== null
             ? { region, ladder: row.ladder, era: row.era, capacity: row.capacity }

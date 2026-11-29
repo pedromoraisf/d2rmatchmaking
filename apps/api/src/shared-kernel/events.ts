@@ -60,7 +60,7 @@ export interface RoomRunOpenedPayload {
 }
 
 /** What changed about a member of a room: confirmed, left (and the room's members after it), or the host changed. */
-export type RoomMemberChange = 'confirmed' | 'left' | 'host_changed' | 'elsewhere' | 'returned';
+export type RoomMemberChange = 'confirmed' | 'left' | 'host_changed' | 'elsewhere' | 'returned' | 'joined';
 
 export interface RoomMemberChangedPayload {
   readonly roomId: string;
@@ -173,6 +173,10 @@ export interface ListedRoomPayload {
   readonly stage: RoomStage;
   readonly members: number;
   readonly capacity: number;
+  /** The host's predefined tags; empty for a match's room (open-rooms OPR-02). */
+  readonly tags: readonly (
+    'teleporter' | 'leechers-welcome' | 'no-leechers' | 'beginners-welcome' | 'fast-runs' | 'chill'
+  )[];
 }
 
 /**

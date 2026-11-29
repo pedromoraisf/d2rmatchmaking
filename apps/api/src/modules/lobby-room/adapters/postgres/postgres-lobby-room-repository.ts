@@ -1,13 +1,14 @@
-import type { Kysely } from 'kysely';
+import type { Kysely, Selectable } from 'kysely';
 import { sql } from 'kysely';
 import type { Clock, MatchMember, Transaction } from '../../../../shared-kernel/index.ts';
 import { GameName } from '../../domain/game-name.ts';
 import { LobbyRoom, type RoomMember } from '../../domain/lobby-room.ts';
+import { knownTags } from '../../domain/room-tags.ts';
 import type { LobbyRoomRepository, RoomRunRecord } from '../../application/ports.ts';
 import { executorOf } from './executor.ts';
 import type { LobbyDatabase } from './schema.ts';
 
-type RoomRow = LobbyDatabase['lobby.rooms'];
+type RoomRow = Selectable<LobbyDatabase['lobby.rooms']>;
 
 /** The game name's number is its trailing digits (`mm{activity}{difficulty}-{n}`, ADR 017). */
 function gameNumber(gameName: string): number {
@@ -53,6 +54,8 @@ export class PostgresLobbyRoomRepository implements LobbyRoomRepository {
         era: room.listing?.era ?? null,
         capacity: room.listing?.capacity ?? null,
         next_game_number: room.nextGameName?.number ?? null,
+        tags: [...room.tags],
+        source: room.source,
       })
       .execute();
     await executor
@@ -78,16 +81,23 @@ export class PostgresLobbyRoomRepository implements LobbyRoomRepository {
       })
       .where('id', '=', room.id)
       .execute();
+    // A member the room lists is written whole: a new one is inserted (a join, OPR-06), one who left and came back is
+    // present again, and the others are unchanged but for their role and confirmations.
     for (const member of room.members) {
+      const row = toMemberRow(room.id, member, room.currentRun);
       await executor
-        .updateTable('lobby.members')
-        .set({
-          role: member.role,
-          confirmed_run: member.confirmed ? room.currentRun : null,
-          elsewhere_run: member.elsewhere ? room.currentRun : null,
-        })
-        .where('room_id', '=', room.id)
-        .where('account_id', '=', member.accountId)
+        .insertInto('lobby.members')
+        .values(row)
+        .onConflict((conflict) =>
+          conflict.columns(['room_id', 'account_id']).doUpdateSet({
+            character_id: row.character_id,
+            role: row.role,
+            join_order: row.join_order,
+            confirmed_run: row.confirmed_run,
+            elsewhere_run: row.elsewhere_run,
+            left_at: null,
+          }),
+        )
         .execute();
     }
     // A stored member the room no longer lists has left it (FR-32); the last one to leave stays listed.
@@ -230,6 +240,9 @@ export class PostgresLobbyRoomRepository implements LobbyRoomRepository {
         row.region !== null && row.ladder !== null && row.era !== null && row.capacity !== null
           ? { region: row.region, ladder: row.ladder, era: row.era, capacity: row.capacity }
           : null,
+      // A tag that left the set since it was stored is dropped on read (spec D-01).
+      tags: knownTags(row.tags),
+      source: row.source,
       members: members.map((member) => ({
         accountId: member.account_id,
         characterId: member.character_id,

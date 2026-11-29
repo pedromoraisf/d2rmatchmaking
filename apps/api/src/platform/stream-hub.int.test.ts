@@ -642,6 +642,7 @@ describe('the room list on the stream (room-list RLS-11, RLS-14, RLS-15)', () =>
     stage: 'created' as const,
     members: 3,
     capacity: 8,
+    tags: [],
   };
   const REGION_OF: Readonly<Record<string, 'americas' | 'europe' | 'asia'>> = {
     'account-a': 'americas',

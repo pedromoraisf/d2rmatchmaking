@@ -55,6 +55,11 @@ interface State {
 }
 
 const states = new WeakMap<World, State>();
+
+/** Lets another feature's steps leave their answer where "the request is refused as invalid" reads it (open-rooms). */
+export function recordListAnswer(world: World, status: number, body: Json): void {
+  stateOf(world).answer = { status, body };
+}
 function stateOf(world: World): State {
   const found = states.get(world) ?? { rooms: new Map(), grid: [], seen: 0, seqs: [] };
   states.set(world, found);
@@ -109,6 +114,7 @@ interface Row {
   readonly members: number;
   readonly capacity: number;
   readonly acceptsJoin: boolean;
+  readonly tags?: string[];
   readonly fit?: { ok: boolean; reasons?: string[] };
 }
 
@@ -628,9 +634,12 @@ Then('the row carries counts only', async ({ world }) => {
       'members',
       'origin',
       'stage',
+      // The host's predefined tags, from open-rooms: labels of a closed set, never free text or a name.
+      'tags',
     ].sort(),
   );
   expect(typeof row?.members).toBe('number');
+  expect(Array.isArray(row?.tags)).toBe(true);
 });
 
 Then('the answer names no account, BattleTag or character', async ({ world }) => {

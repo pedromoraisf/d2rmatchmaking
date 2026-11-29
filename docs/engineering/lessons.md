@@ -192,3 +192,13 @@ get`.** Pull the public images with an empty config (`DOCKER_CONFIG=<dir holding
   `--body-file`.
 - **The settings deny rule `Read(./.env.*)` also matches `.env.example`**, so the Write tool refuses it. Ask the
   maintainer to add the lines; do not write the file through the shell around the rule.
+- **A reviewer subagent shares the orchestrator's working tree: tell it to read with `git diff` / `git show <branch>:<path>`
+  only, never `git checkout`.** Why: on 2026-11-29 a reviewer of #232 left the orchestrator's checkout on a detached feature
+  head, and the next `decisions.md` commit and push from that tree failed until it was put back on `phase/F3`.
+- **A GitHub Actions artifact can land on any `productionresultssa<N>.blob.core.windows.net` shard; each new shard needs
+  its own allowed host.** Why: #231's two `visual-actual` artifacts came from sa19 and sa16 within ten minutes, each
+  blocked until the maintainer approved it.
+- **A docs-only push to `phase/F3` cancels the running `ci` of the previous phase commit, and the staging deploy of that
+  commit then refuses to run ("the ci run … is not green").** Why: on 2026-11-29 two `decisions.md`/roadmap pushes
+  cancelled the `ci` that the staging `api` run waited on, twice, and a docs push does not start `api` again. Push docs
+  to the phase branch only when no staging deploy waits on the previous commit's `ci`, or batch them with a merge.

@@ -108,9 +108,9 @@ pub async fn tick<G: ApiGateway + Send + Sync>(
     }
     let frame = Arc::new(frame);
     let config = device.config.borrow().clone();
-    let reading = read_screen(ports, &frame, config).await;
+    let reading = read_screen(ports, &frame, config.clone()).await;
     device.set_screen(reading.screen);
-    device.hold_game_search(game_search_of(ports, &frame, reading.screen).await);
+    device.hold_game_search(game_search_of(ports, &frame, reading.screen, config.clone()).await);
     party::look(device, &ports.party, Arc::clone(&frame)).await;
     // Once the presence is confirmed, the Party panel is read again to tell a player who left for another game (ARL-08).
     elsewhere::look(device, &ports.party, Arc::clone(&frame)).await;
@@ -313,13 +313,14 @@ async fn game_search_of<G>(
     ports: &ScreenPorts<G>,
     frame: &Arc<Rgba>,
     screen: Screen,
+    config: Effective,
 ) -> Option<GameSearchReading> {
     if screen != Screen::Unknown {
         return None;
     }
     let reader = Arc::clone(ports.game_search.as_ref()?);
     let frame = Arc::clone(frame);
-    tokio::task::spawn_blocking(move || reader.read(&frame))
+    tokio::task::spawn_blocking(move || reader.read_with(&frame, &config))
         .await
         .ok()
         .flatten()
@@ -1337,9 +1338,14 @@ mod tests {
     #[tokio::test]
     async fn a_frame_the_screen_reader_left_unknown_is_offered_to_the_game_search_reader() {
         let (rig, _text, frame) = with_game_search();
-        let reading = game_search_of(&rig.ports, &frame, Screen::Unknown)
-            .await
-            .expect("the game-search screen is read");
+        let reading = game_search_of(
+            &rig.ports,
+            &frame,
+            Screen::Unknown,
+            super::Effective::built_in(),
+        )
+        .await
+        .expect("the game-search screen is read");
         assert_eq!(reading.rows.len(), 6);
         assert_eq!(reading.selected, Some(2));
     }
@@ -1348,7 +1354,10 @@ mod tests {
     async fn a_screen_the_reader_knows_is_never_offered_and_costs_no_call() {
         let (rig, text, frame) = with_game_search();
         for screen in [Screen::CharacterSelect, Screen::InGame, Screen::AutomapOpen] {
-            assert_eq!(game_search_of(&rig.ports, &frame, screen).await, None);
+            assert_eq!(
+                game_search_of(&rig.ports, &frame, screen, super::Effective::built_in()).await,
+                None
+            );
         }
         assert_eq!(text.take(), 0, "no OCR call for a known screen");
     }
@@ -1358,7 +1367,13 @@ mod tests {
         let (mut rig, text, frame) = with_game_search();
         rig.ports.game_search = None;
         assert_eq!(
-            game_search_of(&rig.ports, &frame, Screen::Unknown).await,
+            game_search_of(
+                &rig.ports,
+                &frame,
+                Screen::Unknown,
+                super::Effective::built_in()
+            )
+            .await,
             None
         );
         assert_eq!(text.take(), 0);
@@ -1368,7 +1383,13 @@ mod tests {
     #[tokio::test]
     async fn what_is_read_is_held_in_memory_and_dropped_when_nothing_is_read() {
         let (rig, _text, frame) = with_game_search();
-        let reading = game_search_of(&rig.ports, &frame, Screen::Unknown).await;
+        let reading = game_search_of(
+            &rig.ports,
+            &frame,
+            Screen::Unknown,
+            super::Effective::built_in(),
+        )
+        .await;
         rig.device.hold_game_search(reading.clone());
         assert_eq!(rig.device.game_search(), reading);
         show_nothing_read(&rig.device);
@@ -1378,7 +1399,13 @@ mod tests {
     #[tokio::test]
     async fn the_heartbeats_screen_stays_unknown_while_the_game_search_screen_is_read() {
         let (rig, _text, frame) = with_game_search();
-        let reading = game_search_of(&rig.ports, &frame, Screen::Unknown).await;
+        let reading = game_search_of(
+            &rig.ports,
+            &frame,
+            Screen::Unknown,
+            super::Effective::built_in(),
+        )
+        .await;
         rig.device.set_screen(Screen::Unknown);
         rig.device.hold_game_search(reading);
         assert_eq!(*rig.device.screen.borrow(), Screen::Unknown);

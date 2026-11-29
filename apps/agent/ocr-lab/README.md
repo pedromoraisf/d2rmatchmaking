@@ -96,6 +96,39 @@ an archive without them passes both jobs, and one present is read by the same tw
   prints (the rows are other players' game names, which never enter the repository): `{ "<print>.png": { "rows": [{ "name",
 "players" }], "selected": <row index> } }`. Without the file, `ocr-check` checks counts only: the screen is recognised, a list
   has a row, a selected print has a selected row with its details tied, an answer print reads the outcome its name says.
+  **The format of `maintainer-gamesearch-expected.json`** (the maintainer creates it; one JSON object, one entry per print that has an
+  expectation, keyed by the print's exact file name; a print with no entry is checked on counts only):
+
+  - `rows`: the rows the print shows, **top to bottom as they are on screen**, each `{ "name": <the game's name as written>,
+"players": <the count, a whole number from 1 to 8> }`. A print with a scrolled list holds only the rows it shows.
+  - `selected` (optional, whole number from 0): the index in `rows` of the selected game; leave it out when none is selected.
+  - Nothing else is read; an entry with a row lacking its name or its count is ignored whole, and so is a file that is not JSON.
+  - The file lives **inside the encrypted zip only**: the names are other players' games, so it is never committed, printed or
+    pasted. The check prints counts, never a name from it.
+
+  An example with made-up names (these are not real games):
+
+  ```json
+  {
+    "maintainer-gamesearch-en-window-list-top.png": {
+      "rows": [
+        { "name": "Sample Alpha", "players": 2 },
+        { "name": "Sample Bravo", "players": 8 },
+        { "name": "Sample Charlie", "players": 5 }
+      ]
+    },
+    "maintainer-gamesearch-pt-full-selected.png": {
+      "rows": [
+        { "name": "Exemplo Um", "players": 1 },
+        { "name": "Exemplo Dois", "players": 3 }
+      ],
+      "selected": 1
+    }
+  }
+  ```
+
+  A print of an answer dialog (`...-answer-full.png`) needs no entry: its name says the outcome it must read.
+
 - `ocr-check` prints counts and fixed words only (`rows 6/6, refused 0, wrong 0`), never a game name.
 - In `ocr-variations` a game-search print is classified correct, refused or wrong like the others, but **counted apart**: the
   report's `gameSearch` section (`variations`, `correct`, `refused`, `wrong`) is not part of `supported`, so adding prints never

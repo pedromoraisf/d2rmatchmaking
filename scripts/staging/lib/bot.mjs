@@ -13,6 +13,7 @@ import { openStream } from './sse.mjs';
 
 const HEARTBEAT_EVERY_MS = 15_000;
 const CLAIM_POLL_MS = 1_000;
+const POLL_MS = 5_000;
 const CLAIM_POLLS = 30;
 const ACCEPT_DELAY_MS = [2_000, 10_000];
 const GAME_WINDOW = 'Diablo II: Resurrected';
@@ -334,6 +335,8 @@ export function createBot({
     if (stage === 'awaiting_host' || stage === 'created') await refreshAssignment();
     if (stage === 'awaiting_host' && isHost() && plan.hostPolicy === 'bot-reports') await observe(assignment);
     if (stage === 'created' && !isHost()) await observe(assignment);
+    // A member who joined a leveling room that is already `active` is unconfirmed until its agent reads the name (INV-06).
+    if (stage === 'active' && !isHost() && plan.scenario === 'join-open-room') await observe(assignment);
     if (ENDED_STAGES.has(stage)) {
       state.ended = true;
       state.pcState = 'IDLE';
@@ -353,6 +356,71 @@ export function createBot({
     } else {
       throw new BotError(`${name}: the join answered ${answer.status}`);
     }
+  }
+
+  /** What a joiner or a host holds of its room once the API answered with the room's view: the assignment of its run. */
+  const assignmentOf = (view) => ({
+    roomId: view.roomId,
+    run: view.run,
+    expectedGameName: view.expectedGameName,
+    members: view.members,
+  });
+
+  /**
+   * Looks on the room list for the oldest room of the plan's activity and difficulty that takes a join and fits the bot's
+   * character, and joins it; waits and looks again until one does or the run ends (open-rooms OPR-16, FR-26).
+   */
+  async function joinOpenRoom() {
+    const query = new URLSearchParams({
+      activity: plan.room.activity,
+      difficulty: plan.room.difficulty,
+      freeSlot: 'true',
+      joinable: 'true',
+      characterId: state.characterId,
+    });
+    while (!abort.signal.aborted) {
+      const listed = await client.site(`/v1/rooms?${query}`, state.cookie);
+      const room = listed.body?.rooms?.find(
+        (candidate) => candidate.origin === 'platform' && candidate.acceptsJoin && candidate.fit?.ok === true,
+      );
+      if (room === undefined) {
+        say('bot.no-room');
+      } else {
+        const answer = await client.site(`/v1/rooms/${encodeURIComponent(room.id)}/join`, state.cookie, {
+          method: 'POST',
+          body: { characterId: state.characterId },
+        });
+        if (answer.status === 200) {
+          say('bot.joined', { room: answer.body.roomId });
+          await takeAssignment(assignmentOf(answer.body));
+          await catchUpSite();
+          return;
+        }
+        // A room that filled or started between the list and the join: the next look finds another.
+        say('bot.join-refused', { status: answer.status, reason: answer.body?.error });
+      }
+      await sleep(POLL_MS, abort.signal);
+    }
+  }
+
+  /** Opens a room with the plan's activity and difficulty, so a lone maintainer joins it from the list (OPR-16). */
+  async function hostOpenRoom() {
+    const answer = await client.site('/v1/rooms', state.cookie, {
+      method: 'POST',
+      body: {
+        activity: plan.room.activity,
+        difficulty: plan.room.difficulty,
+        tags: [],
+        characterId: state.characterId,
+      },
+    });
+    if (answer.status !== 201) {
+      throw new BotError(
+        `${name}: opening the room answered ${answer.status} ${answer.body?.error ?? ''}`.trim(),
+      );
+    }
+    say('bot.opened', { room: answer.body.roomId });
+    await takeAssignment(assignmentOf(answer.body));
   }
 
   /** The number the site shows as "N jogadores nesta fila", or undefined when the bot holds no ticket. */
@@ -444,6 +512,8 @@ export function createBot({
     provision,
     start,
     join,
+    joinOpenRoom,
+    hostOpenRoom,
     poolSize,
     leaveSteps,
     outcome: () => ({ name, room: state.roomId, stages: state.stages }),

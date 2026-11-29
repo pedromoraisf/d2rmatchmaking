@@ -30,6 +30,8 @@ export const ROUTE_REACH: readonly RouteReach[] = [
   { method: 'DELETE', path: '/v1/agents/{id}', reach: 'session' },
   { method: 'GET', path: '/v1/me/room', reach: 'session' },
   { method: 'GET', path: '/v1/rooms', reach: 'session' },
+  { method: 'POST', path: '/v1/rooms', reach: 'session' },
+  { method: 'POST', path: '/v1/rooms/{id}/join', reach: 'session' },
   { method: 'POST', path: '/v1/lobby-rooms/{id}/runs', reach: 'session' },
   { method: 'POST', path: '/v1/lobby-rooms/{id}/leave', reach: 'session' },
   { method: 'POST', path: '/v1/lobby-rooms/{id}/close', reach: 'session' },
@@ -90,6 +92,13 @@ const BODIES: Readonly<Record<string, unknown>> = {
     confidence: 0.9,
     capturedAt: '2026-10-31T12:00:00.000Z',
   },
+  'POST /v1/rooms': {
+    activity: 'baal',
+    difficulty: 'hell',
+    tags: [],
+    characterId: '5f0c2c1e-0000-4000-8000-000000000001',
+  },
+  'POST /v1/rooms/{id}/join': { characterId: '5f0c2c1e-0000-4000-8000-000000000001' },
   'POST /v1/me/characters': {
     characters: [
       {
