@@ -125,28 +125,28 @@ branch together with its steps).
 | OPR-13 | INV-07, FR-17, LBR-05                                                                                        |
 | OPR-14 | AGENTS rule 10; NFR-09, NFR-04; `docs/engineering/telemetry.md`                                              |
 | OPR-15 | AGENTS rule 2; ADR 020                                                                                       |
-| OPR-16 | Staging bots                                                                                                 | `scripts/test/staging-bots-*` unit tests (plan, workflow) + `staging-bots.int.test.ts` against the real app on a real clock, as SBT-05…SBT-10 are; no scenario (`not-scenario`) |
 | OPR-16 | brief exit criterion "a staging run with bots that join an open room"; `staging-bots` SBT-01…; ADR 032 XII   |
 
 ## Requirement Traceability
 
-| Requirement ID | Story                    | Proof                                                                                 |
-| -------------- | ------------------------ | ------------------------------------------------------------------------------------- |
-| OPR-01         | Create a room            | domain unit tests + integration + acceptance `@OPR-01`                                |
-| OPR-02         | Predefined tags          | schema + domain unit tests + acceptance `@OPR-02` (outline)                           |
-| OPR-03         | Who may create           | use-case unit tests (every refusal) + acceptance `@OPR-03`                            |
-| OPR-04         | One at a time            | use-case unit tests + integration + acceptance `@OPR-04`                              |
-| OPR-05         | Listed while it has room | listing unit tests + stream integration + acceptance `@OPR-05 @NFR-01`                |
-| OPR-06         | Join directly            | domain + use-case unit tests + integration + acceptance `@OPR-06`                     |
-| OPR-07         | Who may join             | use-case unit tests (shared fit case table) + acceptance `@OPR-07`                    |
-| OPR-08         | Stage rule and last slot | domain unit tests (stage table) + concurrency integration test + acceptance `@OPR-08` |
-| OPR-09         | Join an active room      | domain unit tests + acceptance `@OPR-09`                                              |
-| OPR-10         | When a room is active    | domain unit tests (boundaries) + acceptance `@OPR-10`                                 |
-| OPR-11         | The joiner's assignment  | stream projection integration test + acceptance `@OPR-11`                             |
-| OPR-12         | Slots reopen             | domain + projector unit tests + acceptance `@OPR-12`                                  |
-| OPR-13         | Expiry unchanged         | domain unit test on a fake clock + acceptance `@OPR-13`                               |
-| OPR-14         | Telemetry                | unit tests with an in-memory span exporter + `reader.collect()` (no scenario)         |
-| OPR-15         | Contracts first          | `pnpm contracts:check` + `openapi.int.test.ts` (no scenario)                          |
+| Requirement ID | Story                    | Proof                                                                                                                                                                           |
+| -------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| OPR-01         | Create a room            | domain unit tests + integration + acceptance `@OPR-01`                                                                                                                          |
+| OPR-02         | Predefined tags          | schema + domain unit tests + acceptance `@OPR-02` (outline)                                                                                                                     |
+| OPR-03         | Who may create           | use-case unit tests (every refusal) + acceptance `@OPR-03`                                                                                                                      |
+| OPR-04         | One at a time            | use-case unit tests + integration + acceptance `@OPR-04`                                                                                                                        |
+| OPR-05         | Listed while it has room | listing unit tests + stream integration + acceptance `@OPR-05 @NFR-01`                                                                                                          |
+| OPR-06         | Join directly            | domain + use-case unit tests + integration + acceptance `@OPR-06`                                                                                                               |
+| OPR-07         | Who may join             | use-case unit tests (shared fit case table) + acceptance `@OPR-07`                                                                                                              |
+| OPR-08         | Stage rule and last slot | domain unit tests (stage table) + concurrency integration test + acceptance `@OPR-08`                                                                                           |
+| OPR-09         | Join an active room      | domain unit tests + acceptance `@OPR-09`                                                                                                                                        |
+| OPR-10         | When a room is active    | domain unit tests (boundaries) + acceptance `@OPR-10`                                                                                                                           |
+| OPR-11         | The joiner's assignment  | stream projection integration test + acceptance `@OPR-11`                                                                                                                       |
+| OPR-12         | Slots reopen             | domain + projector unit tests + acceptance `@OPR-12`                                                                                                                            |
+| OPR-13         | Expiry unchanged         | domain unit test on a fake clock + acceptance `@OPR-13`                                                                                                                         |
+| OPR-14         | Telemetry                | unit tests with an in-memory span exporter + `reader.collect()` (no scenario)                                                                                                   |
+| OPR-15         | Contracts first          | `pnpm contracts:check` + `openapi.int.test.ts` (no scenario)                                                                                                                    |
+| OPR-16         | Staging bots             | `scripts/test/staging-bots-*` unit tests (plan, workflow) + `staging-bots.int.test.ts` against the real app on a real clock, as SBT-05…SBT-10 are; no scenario (`not-scenario`) |
 
 ## Decisions (conservative defaults; ★ = the maintainer should see it)
 
