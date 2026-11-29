@@ -27,9 +27,13 @@ Conventional Commit per task, scope = `web`.
       `App.tsx` passes (`client`, `agentOnline`, `inRoom`, `onEntered` = the site refresh that shows the room screen); tests on the
       screen and on `App` — gate:
       `PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/web exec vitest run src/features src/app && PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/web typecheck && PATH=/opt/node26/bin:$PATH pnpm arch`
-- [ ] T5 — The 390 px viewport check and the contrast tests of the design system; the form described in the PR with a screenshot —
+- [x] T5 — The 390 px viewport check and the contrast tests of the design system; the form described in the PR with a screenshot —
       gate:
       `PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/web lint && PATH=/opt/node26/bin:$PATH pnpm exec turbo run test:acceptance -- --grep @NFR-13 --trace off`
+      Done with no new code: the form, the Join column and the head button use only tokens (`check-tokens` OK), and every pair they draw
+      (muted and accent text on the panel and the raised surface, the control border) is in the `foundations`, `dialog` and `table`
+      contrast manifests (design-system tests green). The 390 px proof of the new screens is `@OPW-06` in T6; the `@NFR-13` run of
+      the existing scenarios is green (33 passed).
 - [ ] T6 — Acceptance steps for every `@OPW-` scenario; rename `acceptance.draft.feature` to `acceptance.feature` (replacing the stub)
       and add the `## Requirement Traceability` section to `spec.md` (renaming "Requirements to prove"); scenarios not edited — gate:
       `PATH=/opt/node26/bin:$PATH pnpm exec turbo run test:acceptance -- --grep @OPW- --trace off && PATH=/opt/node26/bin:$PATH pnpm acceptance:check`
