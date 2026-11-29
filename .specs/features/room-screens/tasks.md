@@ -61,11 +61,11 @@ Rules:
       and the put-away button of F1 through `dismissed-rooms.ts`, unchanged). Tests per state, the dismissal surviving a
       remount, an open room never dismissable (it is never shown here). The "newer open room over a dismissed old one" test belongs to the container (T10). The one button "Back to open rooms" is also the put-away button (RSC-16…RSC-20): `/` is the same page, so it dismisses and the list shows. Gate:
       `WEB exec vitest run src/features/lobby-room/EndedRoom.test.tsx src/features/lobby-room/dismissed-rooms.test.ts && WEB typecheck`
-- [ ] T7 — Live region, focus and host change (RSC-19, RSC-22): a small hook `useRoomAnnouncements(previous, current)`
+- [x] T7 — Live region, focus and host change (RSC-19, RSC-22): a small hook `useRoomAnnouncements(previous, current)`
       that returns the one polite message for a stage, presence, run or host change (once each, none on the first
       view) and moves the focus to the screen's heading when the screen changes (T3's `screenOf`); the new-host message
       names a class and level only. Hook tests with fake timers; no wall-clock limit. Gate:
-      `WEB exec vitest run src/features/lobby-room/use-room-announcements.test.tsx && WEB typecheck`
+      `WEB exec vitest run src/features/lobby-room/use-room-announcements.test.tsx (it holds the focus hook, `use-screen-focus.ts`, too) && WEB typecheck`
 
 ## Batch 2 — the in-game screen, the contract wait, wiring and deleting the old panel
 
