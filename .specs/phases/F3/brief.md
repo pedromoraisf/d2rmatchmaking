@@ -112,6 +112,7 @@ Every item needs a proof in the phase review.
 | site-home           | Medium  | design-system | yes      | 02      | FR-01, FR-03, FR-29 (entry points)                     |
 | agent-window        | Medium  | design-system | yes      | 08b     | FR-03, FR-05, FR-12, NFR-12                            |
 | stream-budget       | Medium  | room-list     | after it | —       | NFR-14                                                 |
+| preview-sign-in     | Small   | —             | yes      | —       | FR-01 (sign-in on PR previews)                         |
 
 The "Depends on" column names features only (`pnpm phase:status` reads it). Two features also wait for the
 maintainer's prints before their reading work starts: `pt-br-select-screen` (input 7) and `game-search-reading`
@@ -273,3 +274,25 @@ Each is drawn by its feature from the tokens and components, described in the PR
 ## Approval
 
 **Approved**: 2026-11-28 - user: "Aprovo tudo"
+
+## Revision 1 — sign-in on pull-request previews (2026-11-29)
+
+**Why.** A feature PR's preview (`feat-f3-….d2rmatchmaking.pages.dev`) cannot sign in: Battle.net only returns to the
+callback addresses registered on the staging client, so the maintainer cannot try a feature before it merges.
+
+**What changes.** A new Small feature, `preview-sign-in`, with a security review:
+
+- Sign-in started on a preview of the site goes through the address already registered (the staging callback). After
+  the callback, the server sends the browser back to the preview it started from with a one-use code that lives a few
+  seconds; the preview exchanges it, through its own `/api` proxy, for the normal session cookie on its own address.
+- The return address is accepted only when it is an `https://<label>.d2rmatchmaking.pages.dev` origin (one label, no
+  path), checked on the server, and is carried in the signed OAuth state, never trusted from a later request. A code
+  is bound to that origin, used once, and refused after it expires. Production never issues one.
+- Covers feature previews whose `/api` reaches the staging API; a preview with its own API (ADR 030) is out of scope.
+- Signing in on `phase-preview` also works this way, so its callback no longer has to be registered on the staging
+  client.
+
+Dispatched alongside `quick-match` (it touches the API's sign-in, quick-match the site).
+
+**Approved**: 2026-11-29 - user: "Aceito o recomendado" (sign-in on previews, option 1: back through the registered
+address with a one-use code)
