@@ -105,7 +105,7 @@ and the push. The worker reports the counts `N` and `M` it measured.
       print with `GameSearchReader` after `ScreenReader`, the report JSON gains `gameSearch.correct` and `gameSearch.wrong`
       beside `supported`, and the per-print time is counted against the 20-minute budget — gate:
       `cd apps/agent/src-tauri && cargo nextest run -p d2rmm-agent --lib -E 'test(ocr_variations)' && cd ../../.. && node --test scripts/test/ocr-real-workflow.test.mjs`
-- [ ] T13 — The span and `Debug` rules (GSR-12): the new reader's span carries `vision.screen = game_search`, `game_search.rows_read`,
+- [x] T13 — The span and `Debug` rules (GSR-12): the new reader's span carries `vision.screen = game_search`, `game_search.rows_read`,
       `game_search.rows_refused` and `game_search.answer` only; `agent-vision-span-rules.test.mjs` extends to it; a unit test
       over the `Debug` of every new type and the reader's tracing events proves no name appears — gate:
       `cd apps/agent/src-tauri && cargo nextest run -p d2rmm-agent-core --lib && cd ../../.. && node --test scripts/test/agent-vision-span-rules.test.mjs`

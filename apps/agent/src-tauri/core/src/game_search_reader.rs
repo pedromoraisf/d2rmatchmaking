@@ -59,6 +59,15 @@ impl GameSearchReader {
         }
         let look = self.looks.fetch_add(1, Ordering::Relaxed);
         let (_, language) = self.find_marker(frame, look)?;
+        // The look's span carries counts and fixed words only: never a row, a name or a coordinate (GSR-12, ADR 037).
+        let span = tracing::info_span!(
+            "agent.vision.game_search",
+            "vision.screen" = tracing::field::Empty,
+            "game_search.rows_read" = tracing::field::Empty,
+            "game_search.rows_refused" = tracing::field::Empty,
+            "game_search.answer" = tracing::field::Empty,
+        );
+        let _entered = span.enter();
         let words = LANGUAGES[language];
         let list = game_search_region(GameSearchRegion::ListColumn, frame.width, frame.height)?;
         let list_lines = self.reader.read_line_variants(frame, list);
@@ -89,6 +98,14 @@ impl GameSearchReader {
             (Some(index), None) => self.details(frame, &rows[index].1).then_some(index),
             _ => None,
         };
+        let screen_word = "game_search";
+        let rows_read = u64::try_from(rows.len()).unwrap_or(u64::MAX);
+        let rows_refused = u64::try_from(refused.len()).unwrap_or(u64::MAX);
+        let answer_word = answer.map_or("none", JoinAnswer::word);
+        span.record("vision.screen", screen_word);
+        span.record("game_search.rows_read", rows_read);
+        span.record("game_search.rows_refused", rows_refused);
+        span.record("game_search.answer", answer_word);
         Some(GameSearchReading {
             rows: rows.into_iter().map(|(_, game)| game).collect(),
             refused,
@@ -552,5 +569,127 @@ mod tests {
             2,
             "the band and the list: the tracked box is for the old size"
         );
+    }
+
+    // --- The span (GSR-12): counts and fixed words, never a name ---
+
+    type Fields = std::collections::BTreeMap<String, String>;
+
+    #[derive(Default)]
+    struct Spans {
+        recorded: Mutex<Vec<(String, Fields)>>,
+    }
+
+    struct FieldWriter<'a>(&'a mut Fields);
+
+    impl tracing::field::Visit for FieldWriter<'_> {
+        fn record_u64(&mut self, field: &tracing::field::Field, value: u64) {
+            self.0.insert(field.name().to_string(), value.to_string());
+        }
+
+        fn record_str(&mut self, field: &tracing::field::Field, value: &str) {
+            self.0.insert(field.name().to_string(), value.to_string());
+        }
+
+        fn record_debug(&mut self, field: &tracing::field::Field, value: &dyn std::fmt::Debug) {
+            self.0
+                .insert(field.name().to_string(), format!("{value:?}"));
+        }
+    }
+
+    impl tracing::Subscriber for Spans {
+        fn enabled(&self, _metadata: &tracing::Metadata<'_>) -> bool {
+            true
+        }
+
+        fn new_span(&self, attrs: &tracing::span::Attributes<'_>) -> tracing::Id {
+            let mut fields = Fields::new();
+            attrs.record(&mut FieldWriter(&mut fields));
+            let mut recorded = self.recorded.lock().expect("the span lock");
+            recorded.push((attrs.metadata().name().to_string(), fields));
+            tracing::Id::from_u64(recorded.len() as u64)
+        }
+
+        fn record(&self, span: &tracing::Id, values: &tracing::span::Record<'_>) {
+            let mut recorded = self.recorded.lock().expect("the span lock");
+            let index = span.into_u64() as usize - 1;
+            if let Some((_, fields)) = recorded.get_mut(index) {
+                values.record(&mut FieldWriter(fields));
+            }
+        }
+
+        fn record_follows_from(&self, _span: &tracing::Id, _follows: &tracing::Id) {}
+
+        fn event(&self, _event: &tracing::Event<'_>) {}
+
+        fn enter(&self, _span: &tracing::Id) {}
+
+        fn exit(&self, _span: &tracing::Id) {}
+    }
+
+    fn spans_of(json: &str) -> Vec<Fields> {
+        let spans = Arc::new(Spans::default());
+        crate::test_interest::always();
+        let _guard = tracing::subscriber::set_default(Arc::clone(&spans));
+        tracing::callsite::rebuild_interest_cache();
+        read(json);
+        let recorded = spans.recorded.lock().expect("the span lock");
+        recorded
+            .iter()
+            .filter(|(name, _)| name == "agent.vision.game_search")
+            .map(|(_, fields)| fields.clone())
+            .collect()
+    }
+
+    fn only(fields: &[(&str, &str)]) -> Vec<Fields> {
+        vec![
+            fields
+                .iter()
+                .map(|(key, value)| ((*key).to_string(), (*value).to_string()))
+                .collect(),
+        ]
+    }
+
+    #[test]
+    fn the_span_of_a_look_says_the_screen_and_the_counts_and_no_name() {
+        assert_eq!(
+            spans_of(SELECTED),
+            only(&[
+                ("vision.screen", "game_search"),
+                ("game_search.rows_read", "6"),
+                ("game_search.rows_refused", "0"),
+                ("game_search.answer", "none"),
+            ])
+        );
+        assert_eq!(
+            spans_of(IMPOSSIBLE),
+            only(&[
+                ("vision.screen", "game_search"),
+                ("game_search.rows_read", "5"),
+                ("game_search.rows_refused", "1"),
+                ("game_search.answer", "none"),
+            ])
+        );
+        assert_eq!(
+            spans_of(FULL),
+            only(&[
+                ("vision.screen", "game_search"),
+                ("game_search.rows_read", "6"),
+                ("game_search.rows_refused", "0"),
+                ("game_search.answer", "full"),
+            ])
+        );
+    }
+
+    #[test]
+    fn a_frame_that_is_not_the_screen_records_no_game_search_span_and_no_span_holds_a_name() {
+        assert_eq!(spans_of(ONLY_WORDS), Vec::<Fields>::new());
+        for json in [SELECTED, MISSING, COVERED, LOW_CONTRAST] {
+            for fields in spans_of(json) {
+                for (key, value) in fields {
+                    assert!(!value.contains("Drawn"), "{key} holds a name: {value}");
+                }
+            }
+        }
     }
 }
