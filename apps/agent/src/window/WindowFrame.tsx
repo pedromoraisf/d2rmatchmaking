@@ -27,6 +27,8 @@ export interface WindowFrameProps {
   children: ReactNode;
   // The diagnostics panel, only in the builds that have it (AGW-13): the mascot shrinks while it is shown.
   panel?: ReactNode;
+  // A smaller mascot, for a state that has more to say (the pairing code).
+  compact?: boolean;
   // The one link out, as a button the player presses.
   cta?: ReactNode;
   footer: ReactNode;
@@ -39,6 +41,7 @@ export function WindowFrame({
   statusLabel,
   children,
   panel,
+  compact = false,
   cta,
   footer,
 }: WindowFrameProps) {
@@ -49,7 +52,7 @@ export function WindowFrame({
           className={[
             styles['mascot'],
             dimmed ? styles['dimmed'] : '',
-            panel === undefined ? '' : styles['compact'],
+            panel === undefined && !compact ? '' : styles['compact'],
           ].join(' ')}
           src={MASCOTS[mascot]}
           alt=""

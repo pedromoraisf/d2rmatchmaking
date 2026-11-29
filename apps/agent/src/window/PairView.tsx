@@ -50,6 +50,7 @@ export function PairView({ pairing, version, translate, onOpen, onNewCode, panel
       statusLabel={statusText}
       footer={footer}
       panel={panel}
+      compact={code !== null}
       cta={cta}
     >
       {code === null ? null : (

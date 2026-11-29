@@ -55,7 +55,7 @@ export function TermsView({ translate, failed, onAgree, onReadFull }: TermsProps
   return (
     <div className={frameStyles['frame']}>
       <main className={frameStyles['screen']}>
-        <header>
+        <header className={frameStyles['header']}>
           <p className={frameStyles['kicker']}>{kicker}</p>
           <h1 className={frameStyles['title']}>{title}</h1>
         </header>
@@ -102,7 +102,7 @@ export function FullTermsView({ translate, consent, failed, onBack, onAgree, onW
   return (
     <div className={frameStyles['frame']}>
       <main className={frameStyles['screen']}>
-        <header>
+        <header className={frameStyles['header']}>
           <Button variant={GHOST} onClick={onBack}>
             {back}
           </Button>

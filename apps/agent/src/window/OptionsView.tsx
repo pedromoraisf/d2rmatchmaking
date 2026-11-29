@@ -37,7 +37,7 @@ export function OptionsView(props: OptionsViewProps) {
   return (
     <div className={frameStyles['frame']}>
       <main className={frameStyles['screen']}>
-        <header>
+        <header className={frameStyles['header']}>
           <Button variant={GHOST} onClick={props.onBack}>
             {back}
           </Button>
