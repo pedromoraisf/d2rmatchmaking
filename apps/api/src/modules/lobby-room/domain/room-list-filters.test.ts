@@ -14,6 +14,7 @@ const listing: RoomListing = {
   stage: 'created',
   members: 3,
   capacity: 8,
+  tags: [],
 };
 
 describe('matchesFilters (RLS-05)', () => {
@@ -57,6 +58,7 @@ describe('rowOf (RLS-10)', () => {
       stage: 'created',
       members: 3,
       capacity: 8,
+      tags: [],
     });
   });
 });

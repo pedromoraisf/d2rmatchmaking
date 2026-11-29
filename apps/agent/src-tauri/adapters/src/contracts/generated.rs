@@ -66,6 +66,35 @@ pub struct AgentConfigPhrasesEn {
     #[serde(rename = "gameName", skip_serializing_if = "::std::option::Option::is_none")]
     pub game_name: ::std::option::Option<AgentConfigPhrasesEnGameName>,
     #[serde(
+        rename = "gameSearchFull",
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub game_search_full: ::std::option::Option<AgentConfigPhrasesEnGameSearchFull>,
+    #[serde(
+        rename = "gameSearchMissing",
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub game_search_missing: ::std::option::Option<
+        AgentConfigPhrasesEnGameSearchMissing,
+    >,
+    #[serde(
+        rename = "gameSearchOk",
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub game_search_ok: ::std::option::Option<AgentConfigPhrasesEnGameSearchOk>,
+    #[serde(
+        rename = "gameSearchPlayers",
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub game_search_players: ::std::option::Option<
+        AgentConfigPhrasesEnGameSearchPlayers,
+    >,
+    #[serde(
+        rename = "gameSearchTab",
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub game_search_tab: ::std::option::Option<AgentConfigPhrasesEnGameSearchTab>,
+    #[serde(
         rename = "joinedGame",
         skip_serializing_if = "::std::option::Option::is_none"
     )]
@@ -130,6 +159,333 @@ impl ::std::convert::TryFrom<::std::string::String> for AgentConfigPhrasesEnGame
     }
 }
 impl<'de> ::serde::Deserialize<'de> for AgentConfigPhrasesEnGameName {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`AgentConfigPhrasesEnGameSearchFull`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct AgentConfigPhrasesEnGameSearchFull(::std::string::String);
+impl ::std::ops::Deref for AgentConfigPhrasesEnGameSearchFull {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<AgentConfigPhrasesEnGameSearchFull> for ::std::string::String {
+    fn from(value: AgentConfigPhrasesEnGameSearchFull) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for AgentConfigPhrasesEnGameSearchFull {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 40usize {
+            return Err("longer than 40 characters".into());
+        }
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        { ::regress::Regex::new("^[A-Za-z0-9 À-ÖØ-öø-ÿ]+$").unwrap() });
+        if PATTERN.find(value).is_none() {
+            return Err(
+                "doesn't match pattern \"^[A-Za-z0-9 À-ÖØ-öø-ÿ]+$\"".into(),
+            );
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for AgentConfigPhrasesEnGameSearchFull {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for AgentConfigPhrasesEnGameSearchFull {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for AgentConfigPhrasesEnGameSearchFull {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`AgentConfigPhrasesEnGameSearchMissing`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct AgentConfigPhrasesEnGameSearchMissing(::std::string::String);
+impl ::std::ops::Deref for AgentConfigPhrasesEnGameSearchMissing {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<AgentConfigPhrasesEnGameSearchMissing>
+for ::std::string::String {
+    fn from(value: AgentConfigPhrasesEnGameSearchMissing) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for AgentConfigPhrasesEnGameSearchMissing {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 40usize {
+            return Err("longer than 40 characters".into());
+        }
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        { ::regress::Regex::new("^[A-Za-z0-9 À-ÖØ-öø-ÿ]+$").unwrap() });
+        if PATTERN.find(value).is_none() {
+            return Err(
+                "doesn't match pattern \"^[A-Za-z0-9 À-ÖØ-öø-ÿ]+$\"".into(),
+            );
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for AgentConfigPhrasesEnGameSearchMissing {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for AgentConfigPhrasesEnGameSearchMissing {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for AgentConfigPhrasesEnGameSearchMissing {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`AgentConfigPhrasesEnGameSearchOk`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct AgentConfigPhrasesEnGameSearchOk(::std::string::String);
+impl ::std::ops::Deref for AgentConfigPhrasesEnGameSearchOk {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<AgentConfigPhrasesEnGameSearchOk> for ::std::string::String {
+    fn from(value: AgentConfigPhrasesEnGameSearchOk) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for AgentConfigPhrasesEnGameSearchOk {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 40usize {
+            return Err("longer than 40 characters".into());
+        }
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        { ::regress::Regex::new("^[A-Za-z0-9 À-ÖØ-öø-ÿ]+$").unwrap() });
+        if PATTERN.find(value).is_none() {
+            return Err(
+                "doesn't match pattern \"^[A-Za-z0-9 À-ÖØ-öø-ÿ]+$\"".into(),
+            );
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for AgentConfigPhrasesEnGameSearchOk {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for AgentConfigPhrasesEnGameSearchOk {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for AgentConfigPhrasesEnGameSearchOk {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`AgentConfigPhrasesEnGameSearchPlayers`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct AgentConfigPhrasesEnGameSearchPlayers(::std::string::String);
+impl ::std::ops::Deref for AgentConfigPhrasesEnGameSearchPlayers {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<AgentConfigPhrasesEnGameSearchPlayers>
+for ::std::string::String {
+    fn from(value: AgentConfigPhrasesEnGameSearchPlayers) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for AgentConfigPhrasesEnGameSearchPlayers {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 40usize {
+            return Err("longer than 40 characters".into());
+        }
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        { ::regress::Regex::new("^[A-Za-z0-9 À-ÖØ-öø-ÿ]+$").unwrap() });
+        if PATTERN.find(value).is_none() {
+            return Err(
+                "doesn't match pattern \"^[A-Za-z0-9 À-ÖØ-öø-ÿ]+$\"".into(),
+            );
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for AgentConfigPhrasesEnGameSearchPlayers {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for AgentConfigPhrasesEnGameSearchPlayers {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for AgentConfigPhrasesEnGameSearchPlayers {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`AgentConfigPhrasesEnGameSearchTab`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct AgentConfigPhrasesEnGameSearchTab(::std::string::String);
+impl ::std::ops::Deref for AgentConfigPhrasesEnGameSearchTab {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<AgentConfigPhrasesEnGameSearchTab> for ::std::string::String {
+    fn from(value: AgentConfigPhrasesEnGameSearchTab) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for AgentConfigPhrasesEnGameSearchTab {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 40usize {
+            return Err("longer than 40 characters".into());
+        }
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        { ::regress::Regex::new("^[A-Za-z0-9 À-ÖØ-öø-ÿ]+$").unwrap() });
+        if PATTERN.find(value).is_none() {
+            return Err(
+                "doesn't match pattern \"^[A-Za-z0-9 À-ÖØ-öø-ÿ]+$\"".into(),
+            );
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for AgentConfigPhrasesEnGameSearchTab {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for AgentConfigPhrasesEnGameSearchTab {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for AgentConfigPhrasesEnGameSearchTab {
     fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
     where
         D: ::serde::Deserializer<'de>,
@@ -404,6 +760,35 @@ pub struct AgentConfigPhrasesPtBr {
     #[serde(rename = "gameName", skip_serializing_if = "::std::option::Option::is_none")]
     pub game_name: ::std::option::Option<AgentConfigPhrasesPtBrGameName>,
     #[serde(
+        rename = "gameSearchFull",
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub game_search_full: ::std::option::Option<AgentConfigPhrasesPtBrGameSearchFull>,
+    #[serde(
+        rename = "gameSearchMissing",
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub game_search_missing: ::std::option::Option<
+        AgentConfigPhrasesPtBrGameSearchMissing,
+    >,
+    #[serde(
+        rename = "gameSearchOk",
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub game_search_ok: ::std::option::Option<AgentConfigPhrasesPtBrGameSearchOk>,
+    #[serde(
+        rename = "gameSearchPlayers",
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub game_search_players: ::std::option::Option<
+        AgentConfigPhrasesPtBrGameSearchPlayers,
+    >,
+    #[serde(
+        rename = "gameSearchTab",
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub game_search_tab: ::std::option::Option<AgentConfigPhrasesPtBrGameSearchTab>,
+    #[serde(
         rename = "joinedGame",
         skip_serializing_if = "::std::option::Option::is_none"
     )]
@@ -468,6 +853,335 @@ impl ::std::convert::TryFrom<::std::string::String> for AgentConfigPhrasesPtBrGa
     }
 }
 impl<'de> ::serde::Deserialize<'de> for AgentConfigPhrasesPtBrGameName {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`AgentConfigPhrasesPtBrGameSearchFull`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct AgentConfigPhrasesPtBrGameSearchFull(::std::string::String);
+impl ::std::ops::Deref for AgentConfigPhrasesPtBrGameSearchFull {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<AgentConfigPhrasesPtBrGameSearchFull>
+for ::std::string::String {
+    fn from(value: AgentConfigPhrasesPtBrGameSearchFull) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for AgentConfigPhrasesPtBrGameSearchFull {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 40usize {
+            return Err("longer than 40 characters".into());
+        }
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        { ::regress::Regex::new("^[A-Za-z0-9 À-ÖØ-öø-ÿ]+$").unwrap() });
+        if PATTERN.find(value).is_none() {
+            return Err(
+                "doesn't match pattern \"^[A-Za-z0-9 À-ÖØ-öø-ÿ]+$\"".into(),
+            );
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for AgentConfigPhrasesPtBrGameSearchFull {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for AgentConfigPhrasesPtBrGameSearchFull {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for AgentConfigPhrasesPtBrGameSearchFull {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`AgentConfigPhrasesPtBrGameSearchMissing`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct AgentConfigPhrasesPtBrGameSearchMissing(::std::string::String);
+impl ::std::ops::Deref for AgentConfigPhrasesPtBrGameSearchMissing {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<AgentConfigPhrasesPtBrGameSearchMissing>
+for ::std::string::String {
+    fn from(value: AgentConfigPhrasesPtBrGameSearchMissing) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for AgentConfigPhrasesPtBrGameSearchMissing {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 40usize {
+            return Err("longer than 40 characters".into());
+        }
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        { ::regress::Regex::new("^[A-Za-z0-9 À-ÖØ-öø-ÿ]+$").unwrap() });
+        if PATTERN.find(value).is_none() {
+            return Err(
+                "doesn't match pattern \"^[A-Za-z0-9 À-ÖØ-öø-ÿ]+$\"".into(),
+            );
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for AgentConfigPhrasesPtBrGameSearchMissing {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for AgentConfigPhrasesPtBrGameSearchMissing {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for AgentConfigPhrasesPtBrGameSearchMissing {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`AgentConfigPhrasesPtBrGameSearchOk`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct AgentConfigPhrasesPtBrGameSearchOk(::std::string::String);
+impl ::std::ops::Deref for AgentConfigPhrasesPtBrGameSearchOk {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<AgentConfigPhrasesPtBrGameSearchOk> for ::std::string::String {
+    fn from(value: AgentConfigPhrasesPtBrGameSearchOk) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for AgentConfigPhrasesPtBrGameSearchOk {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 40usize {
+            return Err("longer than 40 characters".into());
+        }
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        { ::regress::Regex::new("^[A-Za-z0-9 À-ÖØ-öø-ÿ]+$").unwrap() });
+        if PATTERN.find(value).is_none() {
+            return Err(
+                "doesn't match pattern \"^[A-Za-z0-9 À-ÖØ-öø-ÿ]+$\"".into(),
+            );
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for AgentConfigPhrasesPtBrGameSearchOk {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for AgentConfigPhrasesPtBrGameSearchOk {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for AgentConfigPhrasesPtBrGameSearchOk {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`AgentConfigPhrasesPtBrGameSearchPlayers`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct AgentConfigPhrasesPtBrGameSearchPlayers(::std::string::String);
+impl ::std::ops::Deref for AgentConfigPhrasesPtBrGameSearchPlayers {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<AgentConfigPhrasesPtBrGameSearchPlayers>
+for ::std::string::String {
+    fn from(value: AgentConfigPhrasesPtBrGameSearchPlayers) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for AgentConfigPhrasesPtBrGameSearchPlayers {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 40usize {
+            return Err("longer than 40 characters".into());
+        }
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        { ::regress::Regex::new("^[A-Za-z0-9 À-ÖØ-öø-ÿ]+$").unwrap() });
+        if PATTERN.find(value).is_none() {
+            return Err(
+                "doesn't match pattern \"^[A-Za-z0-9 À-ÖØ-öø-ÿ]+$\"".into(),
+            );
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for AgentConfigPhrasesPtBrGameSearchPlayers {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for AgentConfigPhrasesPtBrGameSearchPlayers {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for AgentConfigPhrasesPtBrGameSearchPlayers {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`AgentConfigPhrasesPtBrGameSearchTab`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct AgentConfigPhrasesPtBrGameSearchTab(::std::string::String);
+impl ::std::ops::Deref for AgentConfigPhrasesPtBrGameSearchTab {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<AgentConfigPhrasesPtBrGameSearchTab>
+for ::std::string::String {
+    fn from(value: AgentConfigPhrasesPtBrGameSearchTab) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for AgentConfigPhrasesPtBrGameSearchTab {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 40usize {
+            return Err("longer than 40 characters".into());
+        }
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        { ::regress::Regex::new("^[A-Za-z0-9 À-ÖØ-öø-ÿ]+$").unwrap() });
+        if PATTERN.find(value).is_none() {
+            return Err(
+                "doesn't match pattern \"^[A-Za-z0-9 À-ÖØ-öø-ÿ]+$\"".into(),
+            );
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for AgentConfigPhrasesPtBrGameSearchTab {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for AgentConfigPhrasesPtBrGameSearchTab {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for AgentConfigPhrasesPtBrGameSearchTab {
     fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
     where
         D: ::serde::Deserializer<'de>,
@@ -745,6 +1459,11 @@ pub struct AgentConfigRegions {
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub automap_area: ::std::option::Option<AgentConfigRegionsAutomapArea>,
+    #[serde(
+        rename = "gameSearchList",
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub game_search_list: ::std::option::Option<AgentConfigRegionsGameSearchList>,
     #[serde(rename = "hudBand", skip_serializing_if = "::std::option::Option::is_none")]
     pub hud_band: ::std::option::Option<AgentConfigRegionsHudBand>,
     #[serde(
@@ -757,6 +1476,15 @@ pub struct AgentConfigRegions {
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct AgentConfigRegionsAutomapArea {
+    pub height: f64,
+    pub width: f64,
+    pub x: f64,
+    pub y: f64,
+}
+///`AgentConfigRegionsGameSearchList`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct AgentConfigRegionsGameSearchList {
     pub height: f64,
     pub width: f64,
     pub x: f64,

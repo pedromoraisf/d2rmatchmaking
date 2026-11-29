@@ -116,15 +116,16 @@ orchestrator makes it with the first task that creates a module (T3), and a work
 ## The words, regions and the remote configuration
 
 - **Now**: the words are `GameSearchWords` in `game_search.rs` and the boxes in `game_search_layout.rs`, with built-in values; unit tests pin them (and the fixtures draw the same words). A word or a box the prints do not confirm is a draft until batch 3: the words are data and `ocr-real` is the proof.
-- **Later, waits for `room-list`**: the remote configuration (`docs/engineering/remote-config.md`) may override the list
-  region and the phrases: `regions.gameSearchList` (a region) and `phrases.<lang>.gameSearch`, `.gameSearchList`,
-  `.answerMissing`, `.answerFull` (phrases, 1 to 40 characters from the allowed set). That means (a) the `AgentConfig` Zod
-  schema, its generated JSON Schema and `openapi.json` in `packages/contracts` (**held by `room-list`**, PR #225), (b) the
-  served `agent-config.json` and its range tests in `apps/api`, (c) `FIELDS` and `Ranges` in `domain/src/remote_config.rs`
-  (a reading module; the closed `FIELDS` list's test fails until the change is reviewed, RCF-10) and `adapters/src/
-remote_config.rs`. A configured region reads no more pixels than the built-in one, as for every region. This is one
-  task (T15) that waits for PR #225 to merge; nothing else depends on it, and the reader takes `Effective` already, so the
-  built-in values keep working without it. The worker does not edit `packages/contracts`.
+- **Remote configuration (T15, done)**: the configuration (`docs/engineering/remote-config.md`) may override the list region and
+  the words: `regions.gameSearchList` (a region) and, per language, the phrases `gameSearchTab`, `gameSearchPlayers`,
+  `gameSearchOk`, `gameSearchMissing` and `gameSearchFull` (1 to 40 characters from the allowed set). Contracts first (rule 2):
+  the `AgentConfig` Zod schema, its JSON Schema and `openapi.json` (only the `/v1/agents/config` block; `asyncapi.json` is
+  unchanged), then the agent's generated contract, the API's range tests, `FIELDS` (21 to 32), `Words`, `Regions`, the wire
+  reader and `Effective`. A configured region reads no more pixels than the built-in column (the same integer rule as
+  `layout.rs`, written in `game_search_layout.rs` so that reading module is not edited). Two configured answers too close to
+  tell apart, or a tab and a heading that read alike, are ignored together (`GameSearchWords::configured`): a configuration
+  cannot make the reader read one answer as the other. `GameSearchReader::read_with(frame, config)` takes the configuration;
+  the screen loop passes the one in force at each look. The served `agent-config.json` still holds only the agent defaults.
 
 ## The OCR budget (GSR-09, NFR-02)
 

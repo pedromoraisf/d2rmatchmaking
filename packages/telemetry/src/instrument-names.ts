@@ -17,4 +17,7 @@ export const INSTRUMENT_NAMES = {
   roomTimeToActive: 'd2r.room.time_to_active',
   // The room list's changes sent, by kind (room-list RLS-16).
   roomListChanges: 'd2r.room_list.changes',
+  // Rooms opened, by how (a match or the list), and joins refused, by reason (open-rooms OPR-14).
+  roomsOpened: 'd2r.rooms.opened',
+  roomJoinRefused: 'd2r.rooms.join_refused',
 } as const;

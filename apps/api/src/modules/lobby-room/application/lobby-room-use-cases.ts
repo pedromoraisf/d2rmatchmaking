@@ -32,7 +32,7 @@ import {
   type SpanDetail,
   type UnitOfWork,
 } from '../../../shared-kernel/index.ts';
-import { createKeyedLock } from './keyed-lock.ts';
+import { createKeyedLock, type KeyedLock } from './keyed-lock.ts';
 import { GameName } from '../domain/game-name.ts';
 import { LobbyRoom, type RoomChange, type RoomMember } from '../domain/lobby-room.ts';
 import { Observation, type ObservationType } from '../domain/observation.ts';
@@ -64,6 +64,8 @@ export interface LobbyRoomDeps {
   readonly spanDetail?: SpanDetail;
   /** How long a member's agent may stay offline, or their site stream closed, before they leave the room (FR-32). */
   readonly dropToleranceMs: number;
+  /** The per-key lock the room's changes run under; the open-room use cases share it so a join and an observation never interleave. */
+  readonly lock?: KeyedLock;
 }
 
 /** A member as the room panel shows it: the room's member with the character's class and level. */
@@ -88,7 +90,11 @@ export interface RoomSnapshot {
   /** The reader's own account. */
   readonly you: string;
   readonly members: readonly RoomMemberSnapshot[];
-  readonly runs: readonly { readonly run: number; readonly gameName: string }[];
+  readonly runs: readonly { readonly run: number; readonly gameName: string; readonly openedAt: string }[];
+  /** The name the next run will have, reserved by the room, or null while none is (RSC-13). */
+  readonly nextGameName: string | null;
+  /** ISO instant the room opened (RSC-15). */
+  readonly openedAt: string;
   /** ISO instant the room expires if the host has not created the game, or null. */
   readonly expiresAt: string | null;
   /** ISO instant of the server's clock when the snapshot was read. */
@@ -168,7 +174,7 @@ function toAssignmentSnapshot(room: LobbyRoom): AssignmentSnapshot {
  * observation span is `lobby.record-observation` (AWS-35).
  */
 export function createLobbyRoomUseCases(deps: LobbyRoomDeps) {
-  const { locked } = createKeyedLock();
+  const { locked } = deps.lock ?? createKeyedLock();
 
   /** Writes the changed room and its events in one transaction. */
   async function persist(change: RoomChange): Promise<void> {
@@ -225,7 +231,9 @@ export function createLobbyRoomUseCases(deps: LobbyRoomDeps) {
           return err('unsupported-difficulty');
         }
         const n = await deps.sequence.next();
-        const opened = LobbyRoom.fromMatch(match, n, deps.ids, deps.clock.now());
+        // The name of the run after this one is drawn now, so the site shows it before the host starts the run (RSC-13).
+        const reservedN = await deps.sequence.next();
+        const opened = LobbyRoom.fromMatch(match, n, deps.ids, deps.clock.now(), reservedN);
         if (!opened.ok) {
           return err('unsupported-difficulty');
         }
@@ -240,6 +248,7 @@ export function createLobbyRoomUseCases(deps: LobbyRoomDeps) {
             await deps.traceContexts.record(tx, room.id, traceparent);
           }
         });
+        deps.roomMetrics.opened('match');
         return ok('created');
       },
     );
@@ -494,11 +503,26 @@ export function createLobbyRoomUseCases(deps: LobbyRoomDeps) {
   /** The host opens the next run of an active room: a new name from the sequence, confirmations cleared (LBR-06). */
   function openNextRun(input: { readonly accountId: string; readonly roomId: string }) {
     return roomAction('lobby.open-next-run', input, async (room) => {
-      const name = GameName.of(room.activity, room.difficulty, await deps.sequence.next());
-      if (!name.ok) {
-        return err('unsupported');
+      // A request the room refuses spends no number: the sequence is drawn from only once the host may start the run.
+      const refusal = room.nextRunRefusal(input.accountId);
+      if (refusal !== null) {
+        return err(refusal);
       }
-      return room.openNextRun(input.accountId, name.value, deps.clock.now());
+      // The run takes the name reserved when the room last opened a run (RSC-13); a room that holds none (opened before
+      // the reservation existed) draws one as it always did. One more number is reserved for the run after it.
+      const draw = async () => GameName.of(room.activity, room.difficulty, await deps.sequence.next());
+      let name = room.nextGameName;
+      if (name === null) {
+        const drawn = await draw();
+        if (!drawn.ok) {
+          return err('unsupported');
+        }
+        name = drawn.value;
+      }
+      // The run after this one. `after` is not ok only for a difficulty with no name code; opening a room refuses such a
+      // difficulty, so this is defensive: a room that somehow holds one still starts its run and simply reserves nothing.
+      const after = await draw();
+      return room.openNextRun(input.accountId, name, deps.clock.now(), after.ok ? after.value : null);
     });
   }
 
@@ -539,7 +563,13 @@ export function createLobbyRoomUseCases(deps: LobbyRoomDeps) {
       password: room.password,
       you: accountId,
       members,
-      runs: await deps.rooms.runsOf(room.id),
+      runs: (await deps.rooms.runsOf(room.id)).map((run) => ({
+        run: run.run,
+        gameName: run.gameName,
+        openedAt: run.openedAt.toISOString(),
+      })),
+      nextGameName: room.nextGameName?.value ?? null,
+      openedAt: room.createdAt.toISOString(),
       expiresAt: room.expiresAt?.toISOString() ?? null,
       serverNow: deps.clock.now().toISOString(),
     };

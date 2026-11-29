@@ -63,7 +63,7 @@ export const RoomMemberChangedEvent = z.object({
   type: z.literal('room.member_changed'),
   data: z.object({
     roomId: Id,
-    change: z.enum(['confirmed', 'left', 'host_changed', 'elsewhere', 'returned']),
+    change: z.enum(['confirmed', 'left', 'host_changed', 'elsewhere', 'returned', 'joined']),
     accountId: Id,
     members: z.array(Member),
   }),

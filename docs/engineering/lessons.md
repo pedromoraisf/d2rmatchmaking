@@ -192,3 +192,9 @@ get`.** Pull the public images with an empty config (`DOCKER_CONFIG=<dir holding
   `--body-file`.
 - **The settings deny rule `Read(./.env.*)` also matches `.env.example`**, so the Write tool refuses it. Ask the
   maintainer to add the lines; do not write the file through the shell around the rule.
+- **A reviewer subagent shares the orchestrator's working tree: tell it to read with `git diff` / `git show <branch>:<path>`
+  only, never `git checkout`.** Why: on 2026-11-29 a reviewer of #232 left the orchestrator's checkout on a detached feature
+  head, and the next `decisions.md` commit and push from that tree failed until it was put back on `phase/F3`.
+- **A GitHub Actions artifact can land on any `productionresultssa<N>.blob.core.windows.net` shard; each new shard needs
+  its own allowed host.** Why: #231's two `visual-actual` artifacts came from sa19 and sa16 within ten minutes, each
+  blocked until the maintainer approved it.

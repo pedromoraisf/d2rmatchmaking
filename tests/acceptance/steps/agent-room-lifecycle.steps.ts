@@ -23,6 +23,7 @@ import {
   toStage,
 } from './lobby-rooms.steps.ts';
 import { HEARTBEAT_EVERY_MS, ONLINE, openSiteFor, roomOf } from './queues.steps.ts';
+import { closeRoomOnSite, roomScreen } from '../support/room-ui.ts';
 import type { World } from '../support/world.ts';
 
 /** The stack's clock moves this far between two heartbeats of a headless agent (the API marks it offline at 45 s). */
@@ -70,7 +71,7 @@ When('the host does not create the game in time and the room expires', async ({ 
 });
 
 When('the host closes the room on the site', async ({ world }) => {
-  await pageOf(world, 'Alice').getByRole('button', { name: 'Close room', exact: true }).click();
+  await closeRoomOnSite(pageOf(world, 'Alice'));
   await expectStage(world, 'Alice', 'closed');
 });
 
@@ -117,15 +118,14 @@ Given("Alice's room expired and the site shows it as ended", async ({ world }) =
   await expectStage(world, 'Alice', 'expired');
   const page = pageOf(world, 'Alice');
   await page.reload();
-  await expect(
-    page.getByText(/The room expired because the game was not created in time/),
-    'the ended room on the site',
-  ).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText('The room expired', { exact: true }), 'the ended room on the site').toBeVisible(
+    { timeout: 15_000 },
+  );
 });
 
 When('Alice dismisses the room and reloads the site', async ({ world }) => {
   const page = pageOf(world, 'Alice');
-  await page.getByRole('button', { name: 'Dismiss', exact: true }).click();
+  await page.getByRole('button', { name: 'Back to open rooms', exact: true }).click();
   await page.reload();
   await expect(page.getByText('Signed in as Alice', { exact: true })).toBeVisible({ timeout: 15_000 });
 });
@@ -134,8 +134,8 @@ Then('the site does not show the ended room', async ({ world }) => {
   const page = pageOf(world, 'Alice');
   // The API still holds the ended room: the site hides it because Alice put it away, not because it is gone.
   expect((await roomOf(world, 'Alice'))?.stage, 'the room the API still reads').toBe('expired');
-  await expect(page.getByRole('heading', { name: 'Your room', exact: true })).toHaveCount(0);
-  await expect(page.getByText(/The room expired because the game was not created in time/)).toHaveCount(0);
+  await expect(roomScreen(page)).toHaveCount(0);
+  await expect(page.getByText('The room expired', { exact: true })).toHaveCount(0);
 });
 
 // --- ARL-06: presence after a reconnect -----------------------------------------------------------------------------
@@ -265,9 +265,12 @@ Then("Alice's agent window still says presence confirmed", ({ world }) => {
   ).toBe(false);
 });
 
+/** What a party tile says for each presence the scenarios name: "Confirmed by the agent" is the tile's "In game". */
+const PRESENCE_ON_TILE: Record<string, string> = { 'Confirmed by the agent': 'In game' };
+
 Then("Bob's site shows Alice {string}", async ({ world }, text: string) => {
   await expect(memberRow(pageOf(world, 'Bob'), 'Alice'), `Alice's presence on Bob's site`).toContainText(
-    text,
+    PRESENCE_ON_TILE[text] ?? text,
     { timeout: ELSEWHERE_WAIT_MS },
   );
 });

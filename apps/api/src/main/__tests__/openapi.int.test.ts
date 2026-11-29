@@ -39,6 +39,8 @@ const ROUTES: readonly {
   { method: 'post', url: '/v1/lobby-rooms/:id/close', path: '/v1/lobby-rooms/{id}/close' },
   { method: 'get', url: '/v1/me/room', path: '/v1/me/room' },
   { method: 'get', url: '/v1/rooms', path: '/v1/rooms' },
+  { method: 'post', url: '/v1/rooms', path: '/v1/rooms' },
+  { method: 'post', url: '/v1/rooms/:id/join', path: '/v1/rooms/{id}/join' },
   { method: 'post', url: '/v1/staging/match-formed', path: '/v1/staging/match-formed' },
   { method: 'post', url: '/v1/queue/tickets', path: '/v1/queue/tickets' },
   { method: 'get', url: '/v1/queue/tickets/me', path: '/v1/queue/tickets/me' },
