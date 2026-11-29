@@ -491,6 +491,9 @@
     "pvp": "PvP",
     "cancel": "Cancelar",
     "search": "Buscar",
-    "minLevelHint": "De {{floor}} a {{max}} nesta dificuldade."
+    "minLevelHint": "De {{floor}} a {{max}} nesta dificuldade.",
+    "ended": {
+      "joined-room": "Sua busca terminou porque você entrou em uma sala."
+    }
   }
 }
