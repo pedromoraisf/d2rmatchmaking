@@ -19,9 +19,3 @@ declare module '*.css?raw' {
   const css: string;
   export default css;
 }
-
-// CSS modules of the site's own features (the design system ships the same typing for its sources).
-declare module '*.module.css' {
-  const classes: { readonly [className: string]: string };
-  export default classes;
-}
