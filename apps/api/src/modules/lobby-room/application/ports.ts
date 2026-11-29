@@ -110,3 +110,31 @@ export interface RoomListMetrics {
   /** `count` rooms were sent as `kind` in one window (`d2r.room_list.changes`). */
   changes(kind: 'added' | 'changed' | 'removed', count: number): void;
 }
+
+/** Why an account may not enter a room at all (INV-03, FR-31): the same three checks queueing makes, in the same order. */
+export type AccountRefusal = 'not-linked' | 'agent-offline' | 'site-not-open';
+
+/**
+ * What an account must be, to create or join a room, besides its character: a linked Battle.net account, an online paired
+ * agent and an open site stream (INV-03), and not in an open ready check (INV-04). Implemented in `main/` over Identity,
+ * Agents, the stream hub and Matchmaking, the three ports the queue uses.
+ */
+export interface RoomEntryChecks {
+  /** The first failing check in the order `not-linked`, `agent-offline`, `site-not-open`, or null when all pass. */
+  accountRefusal(accountId: string): Promise<AccountRefusal | null>;
+  /** Whether the account is a member of an open ready check. */
+  inReadyCheck(accountId: string): Promise<boolean>;
+}
+
+/** What creating or joining a room does to a quick-match ticket (INV-04 as revised). Implemented in `main/` over Matchmaking. */
+export interface QueueExit {
+  /** Removes the account's waiting ticket, if it has one; a no-op otherwise. */
+  leaveQueueOf(accountId: string): Promise<void>;
+}
+
+/** The instants an account created a room, for the creation limit (OPR-04). In memory, ADR 006. */
+export interface RoomCreationLimits {
+  /** The creations of the account the limit still counts; older ones may be forgotten. */
+  timestamps(accountId: string): Promise<readonly Date[]>;
+  record(accountId: string, at: Date): Promise<void>;
+}

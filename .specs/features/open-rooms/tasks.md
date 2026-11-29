@@ -26,7 +26,7 @@ Commit per task, scope = module (`feat(lobby-room): …`). The first task of a s
       unit and integration tests (insert, restore, a join persisted, null tags on an old room, tag check rejects a bad value) —
       gate:
       `DOCKER_CONFIG=<empty-config-dir> PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/api exec vitest run -c vitest.integration.config.ts src/modules/lobby-room`
-- [ ] T3 — Application: `createRoom` and `joinRoom` with the ports `RoomEntryChecks`, `QueueExit`, `OpenCheckOf` and
+- [x] T3 — Application: `createRoom` and `joinRoom` with the ports `RoomEntryChecks`, `QueueExit`, `OpenCheckOf` and
       `RoomCreationLimits` (Result outcomes for every refusal of OPR-03, OPR-04, OPR-07, OPR-08); unit tests with fakes (every
       refusal alone and combined in the design's order, the ticket survives a refused join, the ticket goes on a success, the
       limit counts only successes, a case from `room-fit-cases.json`) — gate:

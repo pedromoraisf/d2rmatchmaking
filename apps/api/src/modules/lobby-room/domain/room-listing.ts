@@ -1,5 +1,6 @@
 import type { RoomStage } from '../../../shared-kernel/index.ts';
 import type { GameDifficulty } from './game-name.ts';
+import type { FitRoom } from './room-fit.ts';
 
 /** Where a room is and who it is for: the facts the room list needs (RLS-01). Absent on a room opened before they were kept. */
 export interface RoomListingFacts {
@@ -240,4 +241,19 @@ export function listingAcceptsJoin(listing: RoomListing): boolean {
     members: listing.members,
     capacity: listing.capacity,
   });
+}
+
+/** What a room asks of a character, for `fitOf`: its mode and difficulty and the ladder, core and era of its facts. */
+export function fitRoomOf(room: {
+  readonly mode: 'pvp' | 'leveling';
+  readonly difficulty: GameDifficulty;
+  readonly listing: RoomListingFacts;
+}): FitRoom {
+  return {
+    mode: room.mode,
+    difficulty: room.difficulty,
+    ladder: room.listing.ladder.endsWith('-ladder') ? 'ladder' : 'non-ladder',
+    core: room.listing.ladder.startsWith('hc') ? 'hardcore' : 'softcore',
+    era: room.listing.era,
+  };
 }

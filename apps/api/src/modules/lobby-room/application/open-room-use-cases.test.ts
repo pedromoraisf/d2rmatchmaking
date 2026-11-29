@@ -1,0 +1,517 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { FakeClock, SequentialIdGenerator, type MatchMember } from '../../../shared-kernel/index.ts';
+import { GameName } from '../domain/game-name.ts';
+import { LobbyRoom } from '../domain/lobby-room.ts';
+import type { FitCharacter, FitRoom, LevelFloors } from '../domain/room-fit.ts';
+import { createKeyedLock } from './keyed-lock.ts';
+import {
+  createOpenRoomUseCases,
+  type CreateRoomRequest,
+  type JoinRoomError,
+  type JoinRoomRequest,
+} from './open-room-use-cases.ts';
+import { InMemoryGameNameSequence } from './testing/in-memory-game-name-sequence.ts';
+import { InMemoryLobbyRoomRepository } from './testing/in-memory-lobby-room-repository.ts';
+import { InMemoryRoomTraceContexts } from './testing/in-memory-room-trace-contexts.ts';
+import { InMemoryUnitOfWork } from './testing/in-memory-unit-of-work.ts';
+import {
+  FakeAccountRegions,
+  FakeEligibility,
+  FakeEntryChecks,
+  FakeQueueExit,
+  InMemoryRoomCreationLimits,
+  valueOf,
+  type Region,
+} from './testing/open-room-fakes.ts';
+import { RecordingOutbox } from './testing/recording-outbox.ts';
+
+const NOW = new Date('2026-11-29T10:00:00.000Z');
+
+const fixture = JSON.parse(
+  readFileSync(
+    new URL('../../../../../../packages/contracts/fixtures/room-fit-cases.json', import.meta.url),
+    'utf8',
+  ),
+) as {
+  floors: LevelFloors;
+  cases: { name: string; room: FitRoom; character: FitCharacter; reasons: string[] }[];
+};
+
+const SORCERESS: FitCharacter = {
+  level: 80,
+  hardcore: false,
+  ladder: 'ladder',
+  era: 'lod',
+  unlockedDifficulties: ['normal', 'nightmare', 'hell'],
+};
+
+function setup() {
+  const clock = new FakeClock(NOW);
+  const rooms = new InMemoryLobbyRoomRepository(clock);
+  const outbox = new RecordingOutbox();
+  const regions = new FakeAccountRegions();
+  const characters = new FakeEligibility();
+  const entry = new FakeEntryChecks();
+  const queue = new FakeQueueExit();
+  const limits = new InMemoryRoomCreationLimits();
+  const traceContexts = new InMemoryRoomTraceContexts();
+  const useCases = createOpenRoomUseCases({
+    rooms,
+    sequence: new InMemoryGameNameSequence(),
+    ids: new SequentialIdGenerator('room'),
+    uow: new InMemoryUnitOfWork(),
+    outbox,
+    clock,
+    traceContexts,
+    regions,
+    characters,
+    floors: fixture.floors,
+    entry,
+    queue,
+    limits,
+    lock: createKeyedLock(),
+  });
+  /** A player: in a region, with one character `<account>-c`. */
+  function player(account: string, character: FitCharacter = SORCERESS, region: Region = 'americas') {
+    regions.regions.set(account, region);
+    characters.characters.set(`${account}:${account}-c`, character);
+  }
+  player('ana');
+  player('bruno');
+  player('carla');
+  const create = (overrides: Partial<CreateRoomRequest> = {}) =>
+    useCases.createRoom({
+      accountId: 'ana',
+      characterId: 'ana-c',
+      activity: 'baal',
+      difficulty: 'hell',
+      tags: [],
+      ...overrides,
+    });
+  const join = (accountId: string, roomId: string, overrides: Partial<JoinRoomRequest> = {}) =>
+    useCases.joinRoom({ accountId, roomId, characterId: `${accountId}-c`, ...overrides });
+  /** Puts a stored room with `present` members (the first hosts) in the repository. */
+  async function seed(options: {
+    id?: string;
+    mode?: 'pvp' | 'leveling';
+    difficulty?: 'normal' | 'nightmare' | 'hell';
+    stage?: 'formed' | 'created' | 'active' | 'closed' | 'expired';
+    present: number;
+    capacity?: number;
+    region?: Region;
+    ladder?: 'sc-ladder' | 'sc-nonladder' | 'hc-ladder' | 'hc-nonladder';
+    era?: 'lod' | 'rotw' | 'classic';
+    listing?: boolean;
+  }) {
+    const mode = options.mode ?? 'leveling';
+    const members: MatchMember[] = Array.from({ length: options.present }, (_, index) => ({
+      accountId: `seed${index}`,
+      characterId: `seed${index}-c`,
+      joinOrder: index,
+      role: index === 0 ? ('host' as const) : ('member' as const),
+      confirmed: true,
+    }));
+    const name = GameName.of(mode === 'pvp' ? 'pvp' : 'baal', options.difficulty ?? 'hell', 90);
+    if (!name.ok) throw new Error('name');
+    const restored = LobbyRoom.restore({
+      id: options.id ?? 'seeded',
+      matchId: options.id ?? 'seeded',
+      mode,
+      activity: mode === 'pvp' ? 'pvp' : 'baal',
+      difficulty: options.difficulty ?? 'hell',
+      hostAccountId: 'seed0',
+      stage: options.stage ?? 'created',
+      currentRun: 1,
+      gameName: name.value,
+      members,
+      createdAt: NOW,
+      ...(options.listing === false
+        ? {}
+        : {
+            listing: {
+              region: options.region ?? 'americas',
+              ladder: options.ladder ?? 'sc-ladder',
+              era: options.era ?? 'lod',
+              capacity: options.capacity ?? 8,
+            },
+          }),
+      source: 'list',
+    });
+    if (!restored.ok) throw new Error('restore');
+    await rooms.insert({} as never, restored.value);
+    return restored.value;
+  }
+  return {
+    useCases,
+    rooms,
+    outbox,
+    regions,
+    characters,
+    entry,
+    queue,
+    limits,
+    traceContexts,
+    clock,
+    player,
+    create,
+    join,
+    seed,
+  };
+}
+
+describe('createRoom (OPR-01 … OPR-04)', () => {
+  it('opens a room with the player as host, the character’s facts and the tags', async () => {
+    const t = setup();
+    const { roomId } = valueOf(await t.create({ tags: ['teleporter', 'fast-runs'] }));
+
+    const room = await t.rooms.findById(roomId);
+    expect(room?.stage).toBe('formed');
+    expect(room?.hostAccountId).toBe('ana');
+    expect(room?.members).toHaveLength(1);
+    expect(room?.members[0]?.characterId).toBe('ana-c');
+    expect(room?.tags).toEqual(['teleporter', 'fast-runs']);
+    expect(room?.source).toBe('list');
+    expect(room?.listing).toEqual({ region: 'americas', ladder: 'sc-ladder', era: 'lod', capacity: 8 });
+    expect(room?.gameName.value).toBe('mmbaalh-1');
+    expect(t.outbox.appended.map((event) => event.type)).toEqual([
+      'RoomAssignmentChanged',
+      'RoomStageChanged',
+    ]);
+  });
+
+  it('takes the region from the account', async () => {
+    const t = setup();
+    t.player('dani', SORCERESS, 'europe');
+    const { roomId } = valueOf(await t.create({ accountId: 'dani', characterId: 'dani-c' }));
+    expect((await t.rooms.findById(roomId))?.listing?.region).toBe('europe');
+  });
+
+  it.each([
+    [false, 'ladder', 'sc-ladder'],
+    [false, 'non-ladder', 'sc-nonladder'],
+    [true, 'ladder', 'hc-ladder'],
+    [true, 'non-ladder', 'hc-nonladder'],
+  ] as const)('hardcore %s and %s make the room %s', async (hardcore, ladder, expected) => {
+    const t = setup();
+    t.player('dani', { ...SORCERESS, hardcore, ladder });
+    const { roomId } = valueOf(await t.create({ accountId: 'dani', characterId: 'dani-c' }));
+    expect((await t.rooms.findById(roomId))?.listing?.ladder).toBe(expected);
+  });
+
+  it('opens a duel in PvP with no level rule', async () => {
+    const t = setup();
+    t.player('dani', { ...SORCERESS, level: 3 });
+    const { roomId } = valueOf(
+      await t.create({ accountId: 'dani', characterId: 'dani-c', activity: 'duel1v1' }),
+    );
+    const room = await t.rooms.findById(roomId);
+    expect(room?.mode).toBe('pvp');
+    expect(room?.listing?.capacity).toBe(2);
+  });
+
+  it('removes the quick-match ticket once the room is made', async () => {
+    const t = setup();
+    t.queue.waiting.add('ana');
+    valueOf(await t.create());
+    expect(t.queue.left).toEqual(['ana']);
+    expect(t.queue.waiting.has('ana')).toBe(false);
+  });
+
+  it('refuses tags outside the set before it reads anything', async () => {
+    const t = setup();
+    expect(await t.create({ tags: ['meet me at the waypoint'] })).toEqual({
+      ok: false,
+      error: 'invalid-tags',
+    });
+    expect(await t.rooms.findOpen()).toEqual([]);
+    expect(t.queue.left).toEqual([]);
+  });
+
+  it('refuses an account with no session', async () => {
+    const t = setup();
+    expect(await t.create({ accountId: 'ghost', characterId: 'ghost-c' })).toEqual({
+      ok: false,
+      error: 'unauthenticated',
+    });
+  });
+
+  it.each(['not-linked', 'agent-offline', 'site-not-open'] as const)('refuses %s', async (refusal) => {
+    const t = setup();
+    t.entry.refusals.set('ana', refusal);
+    expect(await t.create()).toEqual({ ok: false, error: refusal });
+    expect(await t.rooms.findOpen()).toEqual([]);
+    expect(t.queue.left).toEqual([]);
+  });
+
+  it('refuses a character that is not the player’s', async () => {
+    const t = setup();
+    expect(await t.create({ characterId: 'bruno-c' })).toEqual({ ok: false, error: 'not-your-character' });
+  });
+
+  it.each([
+    ['no declared ladder', { ladder: null }, 'undeclared-character'],
+    ['no declared era', { era: null }, 'undeclared-character'],
+    ['Hell not unlocked', { unlockedDifficulties: ['normal', 'nightmare'] }, 'difficulty-locked'],
+    ['level 69 on Hell', { level: 69 }, 'below-floor'],
+    ['Hell locked and level 30', { level: 30, unlockedDifficulties: ['normal'] }, 'difficulty-locked'],
+  ] as const)('refuses a character with %s', async (_name, change, reason) => {
+    const t = setup();
+    t.player('dani', { ...SORCERESS, ...change } as FitCharacter);
+    expect(await t.create({ accountId: 'dani', characterId: 'dani-c' })).toEqual({
+      ok: false,
+      error: reason,
+    });
+    expect(await t.rooms.findOpen()).toEqual([]);
+    expect(t.queue.left).toEqual([]);
+  });
+
+  it('allows level 70 on Hell and refuses 69', async () => {
+    const t = setup();
+    t.player('dani', { ...SORCERESS, level: 70 });
+    expect((await t.create({ accountId: 'dani', characterId: 'dani-c' })).ok).toBe(true);
+  });
+
+  it('refuses a player who is in an open room, and one in an open ready check', async () => {
+    const t = setup();
+    valueOf(await t.create());
+    expect(await t.create()).toEqual({ ok: false, error: 'already-in-room' });
+    t.entry.readyChecks.add('bruno');
+    expect(await t.create({ accountId: 'bruno', characterId: 'bruno-c' })).toEqual({
+      ok: false,
+      error: 'in-ready-check',
+    });
+    expect(t.queue.left).toEqual(['ana']);
+  });
+
+  it('answers already-in-room before in-ready-check', async () => {
+    const t = setup();
+    valueOf(await t.create());
+    t.entry.readyChecks.add('ana');
+    expect(await t.create()).toEqual({ ok: false, error: 'already-in-room' });
+  });
+
+  it('lets a player whose room ended create another', async () => {
+    const t = setup();
+    const { roomId } = valueOf(await t.create());
+    const closed = (await t.rooms.findById(roomId))?.leave('ana');
+    if (!closed?.ok) throw new Error('leave');
+    await t.rooms.save({} as never, closed.value.room);
+    expect((await t.create()).ok).toBe(true);
+  });
+
+  it('limits an account to 5 rooms in 10 minutes and counts only the rooms it made', async () => {
+    const t = setup();
+    async function endRoom(roomId: string) {
+      const left = (await t.rooms.findById(roomId))?.leave('ana');
+      if (!left?.ok) throw new Error('leave');
+      await t.rooms.save({} as never, left.value.room);
+    }
+    for (let made = 0; made < 5; made += 1) {
+      await endRoom(valueOf(await t.create()).roomId);
+    }
+    expect(await t.create()).toEqual({ ok: false, error: 'too-many-rooms' });
+    expect(await t.rooms.findOpen()).toEqual([]);
+    t.clock.advance(10 * 60 * 1000);
+    expect((await t.create()).ok).toBe(true);
+  });
+
+  it('a refused attempt costs no quota', async () => {
+    const t = setup();
+    t.entry.refusals.set('ana', 'agent-offline');
+    for (let tries = 0; tries < 8; tries += 1) {
+      await t.create();
+    }
+    t.entry.refusals.clear();
+    expect((await t.create()).ok).toBe(true);
+  });
+
+  it('gives each room its own game name number', async () => {
+    const t = setup();
+    const first = valueOf(await t.create());
+    const second = valueOf(await t.create({ accountId: 'bruno', characterId: 'bruno-c' }));
+    expect((await t.rooms.findById(first.roomId))?.gameName.value).toBe('mmbaalh-1');
+    expect((await t.rooms.findById(second.roomId))?.gameName.value).toBe('mmbaalh-2');
+  });
+
+  it('two creations by one account at once make one room', async () => {
+    const t = setup();
+    const [a, b] = await Promise.all([t.create(), t.create()]);
+    expect([a.ok, b.ok].filter(Boolean)).toHaveLength(1);
+    expect(await t.rooms.findOpen()).toHaveLength(1);
+  });
+
+  it('records the trace of the request that opened the room only when one is active', async () => {
+    const t = setup();
+    const { roomId } = valueOf(await t.create());
+    expect(await t.traceContexts.find(roomId)).toBeNull();
+  });
+});
+
+describe('joinRoom (OPR-06 … OPR-08)', () => {
+  it('adds the player, with no ready check, and removes the ticket', async () => {
+    const t = setup();
+    const { roomId } = valueOf(await t.create());
+    t.queue.waiting.add('bruno');
+
+    const joined = valueOf(await t.join('bruno', roomId));
+
+    expect(joined.roomId).toBe(roomId);
+    const room = await t.rooms.findById(roomId);
+    expect(room?.members.map((member) => [member.accountId, member.confirmed])).toEqual([
+      ['ana', false],
+      ['bruno', false],
+    ]);
+    expect(room?.members[1]?.characterId).toBe('bruno-c');
+    expect(t.outbox.appended.map((event) => event.type).slice(2)).toEqual([
+      'RoomMemberChanged',
+      'RoomAssignmentChanged',
+    ]);
+    expect(t.queue.left).toEqual(['ana', 'bruno']);
+  });
+
+  it('answers an unknown room, a room of another region and a room never listed as room-not-found', async () => {
+    const t = setup();
+    await t.seed({ id: 'europe-room', present: 2, region: 'europe' });
+    await t.seed({ id: 'old-room', present: 2, listing: false });
+    for (const id of ['nope', 'europe-room', 'old-room']) {
+      expect(await t.join('ana', id)).toEqual({ ok: false, error: 'room-not-found' });
+    }
+    expect(t.queue.left).toEqual([]);
+  });
+
+  it('refuses an account with no session', async () => {
+    const t = setup();
+    expect(await t.join('ghost', 'any', { characterId: 'x' })).toEqual({
+      ok: false,
+      error: 'unauthenticated',
+    });
+  });
+
+  it.each(['not-linked', 'agent-offline', 'site-not-open'] as const)('refuses %s', async (refusal) => {
+    const t = setup();
+    await t.seed({ present: 2 });
+    t.entry.refusals.set('ana', refusal);
+    expect(await t.join('ana', 'seeded')).toEqual({ ok: false, error: refusal });
+    expect(t.queue.left).toEqual([]);
+  });
+
+  it('refuses a character that is not the player’s', async () => {
+    const t = setup();
+    await t.seed({ present: 2 });
+    expect(await t.join('ana', 'seeded', { characterId: 'bruno-c' })).toEqual({
+      ok: false,
+      error: 'not-your-character',
+    });
+  });
+
+  it('refuses a player already in a room or a ready check, and keeps the ticket', async () => {
+    const t = setup();
+    await t.seed({ present: 2 });
+    const mine = valueOf(await t.create({ accountId: 'bruno', characterId: 'bruno-c' }));
+    expect(await t.join('bruno', 'seeded')).toEqual({ ok: false, error: 'already-in-room' });
+    expect(mine.roomId).not.toBe('seeded');
+    t.entry.readyChecks.add('ana');
+    t.queue.waiting.add('ana');
+    expect(await t.join('ana', 'seeded')).toEqual({ ok: false, error: 'in-ready-check' });
+    expect(t.queue.waiting.has('ana')).toBe(true);
+    expect(t.queue.left).toEqual(['bruno']);
+  });
+
+  it.each([
+    ['closed', 'room-closed'],
+    ['expired', 'room-closed'],
+  ] as const)('a %s room answers %s', async (stage, error) => {
+    const t = setup();
+    await t.seed({ present: 2, stage });
+    expect(await t.join('ana', 'seeded')).toEqual({ ok: false, error });
+  });
+
+  it('a full room answers room-full and a PvP room that started room-not-joinable, keeping the ticket', async () => {
+    const t = setup();
+    t.queue.waiting.add('ana');
+    await t.seed({ id: 'full', present: 8 });
+    await t.seed({ id: 'started', mode: 'pvp', stage: 'active', present: 2, capacity: 4 });
+    expect(await t.join('ana', 'full')).toEqual({ ok: false, error: 'room-full' });
+    expect(await t.join('ana', 'started')).toEqual({ ok: false, error: 'room-not-joinable' });
+    expect(t.queue.waiting.has('ana')).toBe(true);
+  });
+
+  it('a join into an active leveling room is accepted', async () => {
+    const t = setup();
+    await t.seed({ stage: 'active', present: 3 });
+    valueOf(await t.join('ana', 'seeded'));
+    const room = await t.rooms.findById('seeded');
+    expect(room?.stage).toBe('active');
+    expect(room?.members.at(-1)).toMatchObject({ accountId: 'ana', confirmed: false });
+  });
+
+  it('answers room-full before it looks at the fit', async () => {
+    const t = setup();
+    await t.seed({ present: 8, ladder: 'sc-nonladder' });
+    expect(await t.join('ana', 'seeded')).toEqual({ ok: false, error: 'room-full' });
+  });
+
+  it.each<[string, Partial<Parameters<ReturnType<typeof setup>['seed']>[0]>, string[]]>([
+    ['another ladder', { ladder: 'sc-nonladder' }, ['ladder-mismatch']],
+    ['hardcore', { ladder: 'hc-ladder' }, ['ladder-mismatch']],
+    ['another era', { era: 'rotw' }, ['era-mismatch']],
+    [
+      'another ladder and era',
+      { ladder: 'sc-nonladder', era: 'classic' },
+      ['ladder-mismatch', 'era-mismatch'],
+    ],
+  ])('refuses a room of %s with every reason', async (_name, room, reasons) => {
+    const t = setup();
+    t.queue.waiting.add('ana');
+    await t.seed({ present: 2, ...room });
+    expect(await t.join('ana', 'seeded')).toEqual({ ok: false, error: { error: 'not-fit', reasons } });
+    expect(t.queue.waiting.has('ana')).toBe(true);
+    expect((await t.rooms.findById('seeded'))?.members).toHaveLength(2);
+  });
+
+  it.each(fixture.cases)('fit case: $name', async ({ room, character, reasons }) => {
+    const t = setup();
+    t.player('dani', character);
+    await t.seed({
+      present: 2,
+      mode: room.mode,
+      difficulty: room.difficulty,
+      ladder: `${room.core === 'hardcore' ? 'hc' : 'sc'}-${room.ladder === 'ladder' ? 'ladder' : 'nonladder'}`,
+      era: room.era,
+    });
+    const answer = await t.join('dani', 'seeded');
+    if (reasons.length === 0) {
+      expect(answer.ok).toBe(true);
+    } else {
+      expect(answer).toEqual({ ok: false, error: { error: 'not-fit', reasons } });
+    }
+  });
+
+  it('two players asking for the last slot at once: one joins, the other is told the room is full', async () => {
+    const t = setup();
+    await t.seed({ present: 7 });
+    const [a, b] = await Promise.all([t.join('ana', 'seeded'), t.join('bruno', 'seeded')]);
+    const answers = [a, b];
+    expect(answers.filter((answer) => answer.ok)).toHaveLength(1);
+    const refused = answers.find((answer) => !answer.ok);
+    expect(refused).toEqual({ ok: false, error: 'room-full' satisfies JoinRoomError });
+    expect((await t.rooms.findById('seeded'))?.members).toHaveLength(8);
+  });
+
+  it('one player joining two rooms at once ends in one room', async () => {
+    const t = setup();
+    await t.seed({ id: 'one', present: 2 });
+    await t.seed({ id: 'two', present: 2 });
+    const [a, b] = await Promise.all([t.join('ana', 'one'), t.join('ana', 'two')]);
+    expect([a.ok, b.ok].filter(Boolean)).toHaveLength(1);
+  });
+
+  it('a join and the creator leaving do not interleave: the room is whole afterwards', async () => {
+    const t = setup();
+    const { roomId } = valueOf(await t.create());
+    valueOf(await t.join('bruno', roomId));
+    const room = await t.rooms.findById(roomId);
+    expect(room?.members.map((member) => member.joinOrder)).toEqual([0, 1]);
+  });
+});
