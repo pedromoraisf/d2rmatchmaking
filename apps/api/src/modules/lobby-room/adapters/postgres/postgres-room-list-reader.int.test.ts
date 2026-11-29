@@ -112,6 +112,7 @@ describe('Postgres RoomListReader (RLS-01, RLS-02, RLS-04)', () => {
         stage: 'formed',
         members: 7,
         capacity: 8,
+        tags: [],
       },
     ]);
   });
