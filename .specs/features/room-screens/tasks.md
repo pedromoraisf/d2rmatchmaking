@@ -92,7 +92,7 @@ Rules:
       `room.css` are removed (their assertions move to T5, T6, T9 and T10 first, never deleted outright), the `room.*`
       keys no screen reads are removed in both languages, and `STEPPER_STAGES` and `isCurrentStep` move to
       `room-logic.ts`. Gate: `WEB exec vitest run && WEB typecheck && pnpm lint && pnpm arch`
-- [ ] T12 — Keyboard and contrast (RSC-22, RSC-23): a component test that renders both screens and walks Tab through them
+- [x] T12 — Keyboard and contrast (RSC-22, RSC-23): a component test that renders both screens and walks Tab through them
       in the order of RSC-22, and the contrast manifests of the two new components (the design-system test fails a colour
       token the CSS uses and the manifest does not cover). The 390 px proof is the `@RSC-25` scenario (T17) and the
       stories' snapshots at 390 px, as in `design-system` (no `apps/web/e2e` exists). Gate:

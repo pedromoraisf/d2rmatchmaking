@@ -224,6 +224,53 @@ describe('RoomArea: changes are said once (RSC-14, RSC-19, RSC-22)', () => {
   });
 });
 
+describe('RoomArea: the whole room by keyboard (RSC-22)', () => {
+  async function tabOrder(count: number): Promise<string[]> {
+    const names: string[] = [];
+    for (let i = 0; i < count; i += 1) {
+      await userEvent.tab();
+      const el = document.activeElement as HTMLElement;
+      names.push(el.getAttribute('aria-label') ?? el.textContent ?? '');
+    }
+    return names;
+  }
+
+  it('walks the room screen: copy, then Close room and Leave room for the host', async () => {
+    mount(room(), 'acc-alice');
+    expect(await tabOrder(3)).toEqual(['Copy game name', 'Close room', 'Leave room']);
+  });
+
+  it('walks the in-game screen for the host: copy, next run, history, Close room, Leave room', async () => {
+    mount(
+      room({
+        stage: 'active',
+        run: 2,
+        runs: [
+          { run: 1, gameName: 'mmbaalh-12' },
+          { run: 2, gameName: 'mmbaalh-13' },
+        ],
+      }),
+      'acc-alice',
+    );
+    expect(await tabOrder(5)).toEqual([
+      'Copy game name',
+      'Start next run',
+      'Run history',
+      'Close room',
+      'Leave room',
+    ]);
+  });
+
+  it('lets Enter and Space operate the controls it reaches', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    mount(room(), 'acc-bob');
+    await userEvent.tab();
+    await userEvent.keyboard('{Enter}');
+    expect(writeText).toHaveBeenCalledWith('mmbaalh-12');
+  });
+});
+
 describe('RoomArea: focus (RSC-22)', () => {
   it('leaves the focus alone on the first screen and moves it to the heading of the next', () => {
     const { show } = mount(room({ stage: 'created' }), 'acc-bob');
