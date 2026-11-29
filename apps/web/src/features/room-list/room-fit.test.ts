@@ -52,6 +52,7 @@ const row: RoomRow = {
   stage: 'created',
   members: 3,
   capacity: 8,
+  tags: [],
 };
 
 const sorceress: CharacterView = {

@@ -122,6 +122,7 @@ describe('the stream of the room list (RLU-06)', () => {
       stage: 'created' as const,
       members: 3,
       capacity: 8,
+      tags: [],
     };
     act(() => {
       handlers?.onEvent({ type: 'rooms.snapshot', data: { region: 'americas', seq: 7, rooms: [row] } });

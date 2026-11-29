@@ -22,6 +22,7 @@ const row = (n: number, over: Partial<RoomRow> = {}): RoomRow => ({
   stage: 'created',
   members: 3,
   capacity: 8,
+  tags: [],
   ...over,
 });
 const snapshot = (seq: number, rooms: RoomRow[]): SiteStreamEvent => ({

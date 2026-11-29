@@ -350,6 +350,7 @@ const HELD_ROOM = {
   stage: 'created',
   members: 3,
   capacity: 8,
+  tags: [],
 } as const;
 
 Given('a client holds a list with sequence number {int}', async ({ world }, seq: number) => {
