@@ -20,7 +20,8 @@ export interface IdentityDatabase {
   /** A sign-in started on a feature preview: the attempt, then its one-use code (migration 0015). Secrets are hashes. */
   'identity.preview_sign_ins': {
     state_hash: string;
-    verifier: string;
+    /** The PKCE verifier of an attempt; null on a code's row, so it never outlives the callback. */
+    verifier: string | null;
     return_origin: string;
     binder_hash: string;
     code_hash: string | null;

@@ -52,7 +52,7 @@ Rules:
 - [x] T3 — Contract and migration (PSI-12, D-04): `PreviewSignInExchangeRequest`, the `return` query on login, the exchange
       route's answers in `packages/contracts`; migration `identity.preview_sign_ins`; Kysely schema type; regenerate
       `openapi.json` and commit. Gate: `pnpm contracts:check && pnpm --filter @d2rmm/api typecheck`
-- [ ] T4 — Port, store adapter and use cases (PSI-01, PSI-03 to PSI-06): `PreviewSignInStore`, the Postgres adapter
+- [x] T4 — Port, store adapter and use cases (PSI-01, PSI-03 to PSI-06): `PreviewSignInStore`, the Postgres adapter
       (`takeAttempt`, `attachCode`, `takeCode` each one atomic statement, `sweep`), `startPreviewSignIn`,
       `completePreviewCallback`, `exchangePreviewCode` with `FakeClock`, a fake store and spans without secrets; the shared
       account step; integration test: two concurrent exchanges of one code, one winner; an expired row is gone after a
