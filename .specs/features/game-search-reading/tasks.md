@@ -109,7 +109,7 @@ and the push. The worker reports the counts `N` and `M` it measured.
       `game_search.rows_refused` and `game_search.answer` only; `agent-vision-span-rules.test.mjs` extends to it; a unit test
       over the `Debug` of every new type and the reader's tracing events proves no name appears — gate:
       `cd apps/agent/src-tauri && cargo nextest run -p d2rmm-agent-core --lib && cd ../../.. && node --test scripts/test/agent-vision-span-rules.test.mjs`
-- [ ] T14 — Whole-repo sensors and the spec checks — gate:
+- [x] T14 — Whole-repo sensors and the spec checks — gate:
       `pnpm typecheck && pnpm lint && pnpm arch && pnpm format:check && pnpm specs:check && cd apps/agent/src-tauri && cargo clippy -p d2rmm-agent-domain -p d2rmm-agent-core -p d2rmm-agent-adapters -p xtask --all-targets -- -D warnings`
 
 **Batch 2 ends with** the push; the orchestrator then opens the pull request, `ocr-real` and `ocr-variations` run (the
