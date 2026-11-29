@@ -77,7 +77,7 @@ same fixtures in both languages as the state gallery.
       dynamically imported `DiagnosticsPanel` open by default with its own locale files and the data of today's
       `DiagnosticsView`, tests of the panel and of the flag in both values (AGW-13, AGW-14, AGW-15). Gate: agent unit gate
       and `D2RMM_CHANNEL=preview pnpm --filter @d2rmm/agent build && pnpm --filter @d2rmm/agent build`
-- [ ] T14 — The source-rule test of `design.md`: builds the window for production, preview and staging, scans the
+- [x] T14 — The source-rule test of `design.md`: builds the window for production, preview and staging, scans the
       output, fails on an unknown channel, and rejects a leaking fixture. Gate:
       `node --test scripts/test/agent-window-channel.test.mjs && pnpm test:harness`
 
