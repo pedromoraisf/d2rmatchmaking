@@ -16,7 +16,7 @@ with `PATH=/opt/node26/bin:$PATH`.
       the list screen (resume by `Last-Event-ID`); `App` lands a signed-in player on the list; tests (fake stream,
       reconnect gets a new snapshot) — gate:
       `PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/web exec vitest run src/app src/shared && PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/web lint`
-- [ ] T3 — `RoomListScreen`, `RoomRow`, `RoomFilters` from `design-system` components and tokens, fit badge with its reason,
+- [x] T3 — `RoomListScreen`, `RoomRow`, `RoomFilters` from `design-system` components and tokens, fit badge with its reason,
       "not joinable now" rows; component tests including keyboard use — gate:
       `PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/web exec vitest run src/features/room-list && PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/web lint`
 - [ ] T4 — Empty state with its two calls as disabled entry points and their reason; tests — gate:

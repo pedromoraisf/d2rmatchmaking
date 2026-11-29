@@ -484,5 +484,72 @@
       "signIn": "Sign in to start",
       "getAgent": "Get the agent"
     }
+  },
+  "roomList": {
+    "heading": "Open rooms",
+    "summary": "{{rooms}} rooms · {{players}} players inside",
+    "tableLabel": "Room list",
+    "columns": {
+      "room": "Room",
+      "stage": "Stage",
+      "party": "Party",
+      "status": "Status"
+    },
+    "partyLabel": "{{members}} of {{capacity}} players",
+    "party": "{{members}} / {{capacity}}",
+    "origin": {
+      "platform": "D2RMM room",
+      "spotted": "Spotted in game"
+    },
+    "activities": {
+      "baal": "Baal",
+      "chaos": "Chaos",
+      "cows": "Cows",
+      "tz": "Terror Zone",
+      "heralds": "Heralds",
+      "duel1v1": "Duel 1v1",
+      "duel2v2": "Duel 2v2",
+      "arena6": "Arena 6"
+    },
+    "filters": {
+      "label": "Filters",
+      "clear": "Clear",
+      "origin": "Origin",
+      "originAll": "All",
+      "activity": "Activity",
+      "activityAll": "All activities",
+      "difficulty": "Difficulty",
+      "difficultyAll": "All difficulties",
+      "ladder": "Ladder",
+      "ladderAll": "Ladder and non-ladder",
+      "core": "Mode",
+      "coreAll": "Softcore and hardcore",
+      "freeSlot": "Only rooms with a free slot",
+      "joinable": "Only rooms my character can join",
+      "character": "My character",
+      "characterOption": "{{name}}, {{characterClass}}, level {{level}}",
+      "noCharacter": "No character read yet: open the game with the agent running to see which rooms fit you."
+    },
+    "status": {
+      "full": "Full",
+      "notJoinable": "Not joinable now",
+      "fits": "Your character fits",
+      "doesNotFit": "Your character does not fit: {{reasons}}"
+    },
+    "reasons": {
+      "undeclared-character": "declare its ladder and era first",
+      "difficulty-locked": "this difficulty is locked",
+      "below-floor": "level too low",
+      "ladder-mismatch": "another ladder or mode",
+      "era-mismatch": "another era"
+    },
+    "empty": {
+      "title": "No room matches these filters",
+      "body": "Open one yourself and it shows up here for everyone, or use quick match and we build the party from these filters.",
+      "create": "Create a room",
+      "quick": "Quick match",
+      "soon": "Not available yet: this opens with the room and quick match features."
+    },
+    "waiting": "Waiting for the list…"
   }
 }

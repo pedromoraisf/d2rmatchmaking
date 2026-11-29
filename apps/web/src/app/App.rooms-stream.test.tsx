@@ -1,6 +1,6 @@
 // The site stream carries the room list only while the list is on screen (RLU-06, D-09): opened with `rooms`, reopened
 // without it when the player has a room, and with it again when the room ends.
-import { act, cleanup } from '@testing-library/react';
+import { act, cleanup, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SiteStreamHandlers, SiteStreamOptions, StreamOpener } from '../shared/stream.ts';
 import { createApiClient } from '../shared/api-client.ts';
@@ -101,5 +101,50 @@ describe('the stream of the room list (RLU-06)', () => {
     });
     await vi.waitFor(() => expect(stream.opened.at(-1)?.options.rooms).toBe(false));
     expect(first?.closed).toBe(true);
+  });
+
+  it('lands a signed-in player on the list and follows its stream: snapshot, change, new snapshot (RLU-01, RLU-06)', async () => {
+    const stream = recordingStream();
+    const { fetch } = routeFetch(routes(() => jsonResponse(404)));
+    renderInLanguage(<App client={createApiClient(fetch)} openStream={stream.openStream} />);
+    expect(await screen.findByRole('heading', { name: 'Open rooms' })).toBeTruthy();
+    await vi.waitFor(() => expect(stream.opened.length).toBeGreaterThan(0));
+    const { handlers } = stream.opened[0] ?? { handlers: undefined };
+    const row = {
+      id: '00000000-0000-4000-8000-000000000001',
+      origin: 'platform' as const,
+      gameName: 'mmbaalhell-1',
+      activity: 'baal' as const,
+      difficulty: 'hell' as const,
+      ladder: 'ladder' as const,
+      core: 'softcore' as const,
+      era: 'lod' as const,
+      stage: 'created' as const,
+      members: 3,
+      capacity: 8,
+    };
+    act(() => {
+      handlers?.onEvent({ type: 'rooms.snapshot', data: { region: 'americas', seq: 7, rooms: [row] } });
+    });
+    expect(await screen.findByText('3 / 8')).toBeTruthy();
+    act(() => {
+      handlers?.onEvent({
+        type: 'rooms.changed',
+        data: { seq: 7, added: [], changed: [{ id: row.id, members: 5, stage: 'created' }], removed: [] },
+      });
+    });
+    expect(screen.getByText('3 / 8')).toBeTruthy();
+    act(() => {
+      handlers?.onEvent({
+        type: 'rooms.changed',
+        data: { seq: 8, added: [], changed: [{ id: row.id, members: 4, stage: 'created' }], removed: [] },
+      });
+    });
+    expect(screen.getByText('4 / 8')).toBeTruthy();
+    // A reconnect brings the server's list as it stands: the snapshot replaces what was held.
+    act(() => {
+      handlers?.onEvent({ type: 'rooms.snapshot', data: { region: 'americas', seq: 12, rooms: [] } });
+    });
+    expect(screen.queryByText('4 / 8')).toBeNull();
   });
 });

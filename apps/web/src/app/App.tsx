@@ -30,6 +30,7 @@ import {
   EMPTY_ROOM_LIST,
   type RoomListState,
 } from '../features/room-list/room-list-state.ts';
+import { RoomListScreen } from '../features/room-list/RoomListScreen.tsx';
 import { openSiteStream, type StreamOpener } from '../shared/stream.ts';
 import { AGENT_DOWNLOAD_URL, Layout } from './Layout.tsx';
 import { readWhenAwake, type WakeOptions } from './wake-retry.ts';
@@ -155,7 +156,7 @@ export function App({
 
   // The list of open rooms comes from the stream only (RLU-06); it is shown while the player is in no room, and the stream
   // carries it (`rooms=1`) only then (D-09). Leaving the list drops it, and the next open brings a new snapshot.
-  const [, setRoomList] = useState<RoomListState>(EMPTY_ROOM_LIST);
+  const [roomList, setRoomList] = useState<RoomListState>(EMPTY_ROOM_LIST);
   const listShown = signedIn && boot.status === 'ready' && boot.room === null;
 
   // Stream events applied so far. A read that an event overtook may answer older than that event, so its answer is
@@ -434,6 +435,7 @@ export function App({
       {session !== null && readyCheck !== null ? (
         <ReadyCheckOverlay key={readyCheck.id} readyCheck={readyCheck} client={client} />
       ) : null}
+      {listShown ? <RoomListScreen list={roomList} characters={boot.characters} /> : null}
       {session !== null ? (
         <RoomArea room={room} you={session.accountId} client={client} onActed={() => void refreshSite()} />
       ) : null}
