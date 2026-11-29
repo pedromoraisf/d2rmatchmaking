@@ -162,3 +162,12 @@ test('a run without the split reports none and the report still builds', () => {
   assert.equal(load.steps[0].otherBreakdown, null);
   assert.doesNotMatch(toMarkdown(reportOf(load)), /What "other" holds/);
 });
+
+test('a compressed run says so under the table, a plain run does not (SBG-04)', () => {
+  const compressed = fromLoadSummary(summary({ steps: [step(100, { streamWireRatio: 0.123456 })] }));
+  assert.equal(compressed.steps[0].streamWireRatio, 0.123);
+  assert.match(toMarkdown(reportOf(compressed)), /The streams were compressed.*0\.123/);
+  const plain = fromLoadSummary(summary({ steps: [step(100, { streamWireRatio: 1 })] }));
+  assert.doesNotMatch(toMarkdown(reportOf(plain)), /The streams were compressed/);
+  assert.equal(fromLoadSummary(summary()).steps[0].streamWireRatio, null);
+});

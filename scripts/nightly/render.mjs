@@ -105,10 +105,17 @@ function byEventSection(load) {
     'Bytes per player-hour by event type at 100 players:',
     table(['Stream', 'Event', 'Bytes per player-hour', 'Share'], lines),
     otherSection(step.otherBreakdown),
+    compressionNote(step.streamWireRatio),
     cadence,
   ]
     .filter(Boolean)
     .join('\n\n');
+}
+
+/** The note under the by-event table when the streams were compressed: the events are their frames scaled to the wire (SBG-04). */
+function compressionNote(ratio) {
+  if (typeof ratio !== 'number' || ratio >= 1) return null;
+  return `The streams were compressed: the journey counts each frame as written, so the event rows are the frames times ${ratio}, the share of them that reached the wire (an estimate that treats every event alike).`;
 }
 
 /** What "other" holds at 100 players: the answers' heads and bodies by route group, and the stream's own overhead (SBG-01). */

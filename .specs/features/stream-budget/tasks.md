@@ -50,6 +50,11 @@ run (Q1, Q4 of `spec.md`).
       and the agent's stream tests); the `@SBG-04` scenarios move from `acceptance.draft.feature` to `acceptance.feature` with
       their steps. Gate:
       `PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/api exec vitest run src/platform && DOCKER_CONFIG=<empty-config-dir> PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/api exec vitest run -c vitest.integration.config.ts && cargo nextest run --manifest-path apps/agent/src-tauri/Cargo.toml -p d2rmm-agent-adapters --lib && (cd apps/agent/src-tauri && cargo deny --locked check) && PATH=/opt/node26/bin:$PATH pnpm exec turbo run test:acceptance -- --grep @SBG-04`
+- [x] T6b — The load summary reads a compressed stream (SBG-04, SBG-01): the journey counts each frame decoded, so with gzip the
+      frames outweigh the metered bytes; the summary scales each event to the wire (`streamWireRatio`, the metered bytes minus the
+      HTTP answers over the frames), says so in the nightly report, and keeps the stream overhead inside the compressed streams.
+      Unit tests first. Gate:
+      `PATH=/opt/node26/bin:$PATH node --test scripts/test/load/*.test.mjs scripts/test/load-scripts.test.mjs scripts/test/nightly*.test.mjs`
 - [ ] T7 — HTTP headers and bodies the SBG-01 measure ranks first, that need no contract edit (SBG-05): the headers of the JSON
       routes the journey calls; a test per route of the headers it sends and the ones it must keep (cookie, CORS,
       `no-store`). The tasks that change a status or a body are in Batch 3. Gate: the whole API integration suite and

@@ -65,6 +65,8 @@ export function fromLoadSummary(summary, budget = EGRESS_BYTES_PER_PLAYER_HOUR, 
       bytesPerPlayerHour: perHour,
       bytesByEvent: byEventOfStep(step),
       otherBreakdown: otherOfStep(step),
+      streamWireRatio:
+        typeof step.streamWireRatio === 'number' ? Math.round(step.streamWireRatio * 1000) / 1000 : null,
       matchesPerPlayerHour: oneDecimal(step.matchesPerPlayerHour),
       bytesPerMatch: oneDecimal(step.bytesPerMatch),
       budget,
