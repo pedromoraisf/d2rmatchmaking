@@ -97,7 +97,7 @@ Rules:
       token the CSS uses and the manifest does not cover). The 390 px proof is the `@RSC-25` scenario (T17) and the
       stories' snapshots at 390 px, as in `design-system` (no `apps/web/e2e` exists). Gate:
       `DS test && WEB exec vitest run src/features/lobby-room`
-- [ ] T13 — Telemetry check (rule 10): the actions that exist keep their spans (`web.action.next-run`,
+- [x] T13 — Telemetry check (rule 10): the actions that exist keep their spans (`web.action.next-run`,
       `close-room`, `leave-room`), the copy action and the screen change add no span and no request; a test pins
       the names and that opening the screens makes no fetch beyond the stream. Gate:
       `WEB exec vitest run src/shared/telemetry.test.ts src/features/lobby-room`
