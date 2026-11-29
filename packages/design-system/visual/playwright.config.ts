@@ -13,6 +13,8 @@ export default defineConfig({
   outputDir: './diff',
   fullyParallel: true,
   forbidOnly: true,
+  // A missing baseline is a failure that writes nothing; `--update-snapshots=all` (the dispatch) is the only way to write one.
+  updateSnapshots: 'none',
   retries: 0,
   reporter: [['list']],
   use: {

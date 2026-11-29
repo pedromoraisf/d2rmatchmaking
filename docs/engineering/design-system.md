@@ -87,7 +87,9 @@ separate test, when it proves the story's state.
 
 ## Visual snapshots and their baselines
 
-`test:visual` takes one screenshot of every story at 1280 px and at 390 px and compares it with the baseline in
+`test:visual` takes one screenshot of every story at 1280 px and at 390 px, once Storybook says the story's render and its `play`
+function have finished (not when an element appears: a modal dialog lives in the top layer), and fails with a clear message for a story
+that errors or never gets there. It compares the screenshot with the baseline in
 `visual/__screenshots__/<desktop|phone>/<story-id>.png`. Baselines are **drawn UI only**: never game art, a Blizzard asset or
 a capture of the game. `scripts/check-images.mjs` allows PNGs in that folder and refuses a file name that says `capture`,
 `print`, `screenshot` or `maintainer`, so a story is named to avoid those words (a test checks every story id).

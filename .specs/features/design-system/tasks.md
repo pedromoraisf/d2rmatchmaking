@@ -145,5 +145,10 @@ Rules:
 - [x] T39 — `update-baselines` passes `--update-snapshots=all` explicitly; the workflow test pins the exact value (reviewer 4, DSY-13). Gate: `node --test "scripts/test/design-system-workflow.test.mjs"`
 - [x] T40 — `visual/serve.mjs` compares against the root plus a separator and answers 400 on a malformed URL; a test (reviewer 5). Gate: `node --test "scripts/test/design-system-visual-serve.test.mjs"`
 - [x] T41 — The `TableBox` busy state keeps its height (an inset shadow instead of a border); a story test for no height change (reviewer 6, DSY-12). Gate: `pnpm --filter @d2rmm/design-system test:stories`
-- [ ] T42 — Commit the visual baselines taken from the `visual-actual` artifact of the CI run of the commit that includes T41, after looking
+- [x] T43 — Every story reaches a defined ready state before its screenshot: the harness waits for Storybook's render to finish
+      (the play function included), not for an element (a modal dialog sits in the top layer and leaves the story root empty);
+      a story that errors or never gets there fails with a clear message, `updateSnapshots: 'none'` makes a missing baseline a
+      failure that writes nothing, and a test proves the guard (orchestrator, run 46204583054: six Dialog stories timed out).
+      Gate: `pnpm --filter @d2rmm/design-system test:visual:list`
+- [ ] T44 — Commit the visual baselines taken from the `visual-actual` artifact of the CI run of the commit that includes T41, after looking
       at a sample at 1280 and 390 px (DSY-13). Gate: `node scripts/check-images.mjs && pnpm --filter @d2rmm/design-system test:visual:list`
