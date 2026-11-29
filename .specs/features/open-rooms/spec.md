@@ -125,6 +125,7 @@ branch together with its steps).
 | OPR-13 | INV-07, FR-17, LBR-05                                                                                        |
 | OPR-14 | AGENTS rule 10; NFR-09, NFR-04; `docs/engineering/telemetry.md`                                              |
 | OPR-15 | AGENTS rule 2; ADR 020                                                                                       |
+| OPR-16 | Staging bots                                                                                                 | `scripts/test/staging-bots-*` unit tests (plan, workflow) + `staging-bots.int.test.ts` against the real app on a real clock, as SBT-05…SBT-10 are; no scenario (`not-scenario`) |
 | OPR-16 | brief exit criterion "a staging run with bots that join an open room"; `staging-bots` SBT-01…; ADR 032 XII   |
 
 ## Requirement Traceability
@@ -146,15 +147,6 @@ branch together with its steps).
 | OPR-13         | Expiry unchanged         | domain unit test on a fake clock + acceptance `@OPR-13`                               |
 | OPR-14         | Telemetry                | unit tests with an in-memory span exporter + `reader.collect()` (no scenario)         |
 | OPR-15         | Contracts first          | `pnpm contracts:check` + `openapi.int.test.ts` (no scenario)                          |
-
-## Requirements to prove
-
-OPR-16 (the staging bots) joins the table above with its scenarios and steps in task T12; until then its scenarios are in
-`acceptance.draft.feature` (lessons: a feature's file reaches the phase branch together with its steps).
-
-| Requirement ID | Story        | Proof                                                                                      |
-| -------------- | ------------ | ------------------------------------------------------------------------------------------ |
-| OPR-16         | Staging bots | `scripts/staging` unit tests + dry run against the acceptance stack + acceptance `@OPR-16` |
 
 ## Decisions (conservative defaults; ★ = the maintainer should see it)
 

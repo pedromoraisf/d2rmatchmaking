@@ -149,9 +149,9 @@ input before any request (SBT-01).
   stop with a message. `human_first` does not apply (the room is the human's).
 - `host-open-room`: one bot creates the room with `POST /v1/rooms`, its fake agent reports the game name (the room becomes
   `created`) and stays `minutes`; the maintainer joins from the list, and the bot's agent confirms the maintainer's presence is
-  the agent's own job, so the bot reports nothing else. A second run of the workflow first closes the previous bot room.
+  the agent's own job, so the bot reports nothing else. The bot leaves the room when the run ends (SBT-10's leave steps), which closes it when it is the last member.
 - Only reads and the two new routes; same refusal of any non-staging target (SBT-02). The skill `staging-bots` gains the two
-  phrases ("bots entram na minha sala", "bot cria uma sala").
+  phrases ("bots entram na minha sala", "bot cria uma sala") and the runbook `docs/engineering/staging-bots.md` a section.
 
 ## Site (Part B)
 

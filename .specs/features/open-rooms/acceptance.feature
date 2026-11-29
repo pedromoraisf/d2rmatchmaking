@@ -1,6 +1,6 @@
 # Acceptance scenarios for open-rooms (ADR 023). English Gherkin. Executed as-is by tests/acceptance (playwright-bdd).
-# This feature is the API part (@api, OPR-). The staging bots' scenarios (OPR-16) arrive with their steps in T12; the screen's
-# scenarios (OPW-) belong to open-rooms-screen.
+# This feature is the API part (@api, OPR-). The screen's scenarios (OPW-) belong to open-rooms-screen.
+# not-scenario: OPR-16 — the bots run against a real API on a real clock, which the acceptance stack's controlled clock and browser do not give; proved by unit tests and `apps/api/src/main/__tests__/staging-bots.int.test.ts`, as the SBT requirements are (staging-bots notes.md)
 # not-scenario: OPR-14 — proved by unit tests with an in-memory span exporter and a counter read with reader.collect()
 # not-scenario: OPR-15 — proved by `pnpm contracts:check` and openapi.int.test.ts, which pins every route
 

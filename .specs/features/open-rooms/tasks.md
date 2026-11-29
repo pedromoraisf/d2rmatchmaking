@@ -1,6 +1,6 @@
 # Open rooms — Tasks
 
-Spec: `spec.md` · Design: `design.md` · Scenarios: `acceptance.draft.feature` (moves to `acceptance.feature` in T10) · Branch: `feat/F3-open-rooms` → `phase/F3`
+Spec: `spec.md` · Design: `design.md` · Scenarios: `acceptance.feature` · Branch: `feat/F3-open-rooms` → `phase/F3`
 
 Rules: domain pure (`now` passed in, no I/O); no test weakened, `acceptance.feature` and the scenarios not edited to pass; no
 `packages/contracts` edit and no regeneration of `openapi.json` / `asyncapi.json` before the orchestrator says it is this
@@ -74,10 +74,10 @@ Commit per task, scope = module (`feat(lobby-room): …`). The first task of a s
 
 ## Batch 4: staging bots
 
-- [ ] T12 — Bots: the input `scenario` (`queue` | `join-open-room` | `host-open-room`) in `staging-bots.yml` and
+- [x] T12 — Bots: the input `scenario` (`queue` | `join-open-room` | `host-open-room`) in `staging-bots.yml` and
       `scripts/staging/bots.mjs`, the two scenarios of the design § Staging bots, a refusal of a non-staging target before
-      any request, the skill `staging-bots` and its notes; unit tests in `scripts/staging` (input validation, the room
-      choice, the refusal) and a dry run against the acceptance stack for `@OPR-16` — gate:
-      `PATH=/opt/node26/bin:$PATH pnpm exec node --test scripts/staging && PATH=/opt/node26/bin:$PATH pnpm exec turbo run test:acceptance -- --grep @OPR-16 --trace off`
+      any request, the skill `staging-bots` and its notes; unit tests in `scripts/test/staging-bots-*` (the plan, the workflow) and
+      two runs against the real app on a real clock in `staging-bots.int.test.ts` (OPR-16 has no acceptance scenario, as SBT-05…SBT-10 have none) — gate:
+      `PATH=/opt/node26/bin:$PATH node --test scripts/test/staging-bots-*.test.mjs && DOCKER_CONFIG=<empty-config-dir> PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/api exec vitest run -c vitest.integration.config.ts src/main/__tests__/staging-bots`
 
 Part B (the site) is the feature `open-rooms-screen`, split off by T11 (done in this batch's commit), which waits for `design-system` and `room-list-screen`.
