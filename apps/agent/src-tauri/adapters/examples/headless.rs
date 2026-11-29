@@ -848,6 +848,7 @@ fn start(
             tokens: std::sync::Arc::clone(&tokens),
         },
         screen: d2rmm_agent_core::watch_screen::ScreenPorts {
+            game_search: None,
             party: d2rmm_agent_core::party::PartyPorts {
                 read: ReadPorts {
                     reader: panel,

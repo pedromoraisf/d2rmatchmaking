@@ -122,6 +122,7 @@ fn ports(app: AppHandle, gateway: Arc<HttpGateway>) -> Groups<HttpGateway> {
             processes: Arc::clone(&processes),
         },
         screen: ScreenPorts {
+            game_search: None,
             gateway: Arc::clone(&gateway),
             tokens: Arc::clone(&tokens),
             processes,

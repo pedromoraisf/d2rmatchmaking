@@ -324,6 +324,7 @@ mod tests {
                 tokens: tokens.clone(),
             },
             screen: ScreenPorts {
+                game_search: None,
                 gateway: Arc::clone(&gateway),
                 tokens: tokens.clone(),
                 processes: Arc::new(NoProcesses),

@@ -1219,3 +1219,115 @@ test('removing any disallowed type or method from clippy.toml fails', () => {
     );
   }
 });
+
+// game-search-reading GSR-06, GSR-12 (ADR 010, ADR 040): the agent reads the game-search screen for itself and sends nothing of
+// it. Only the core and the domain name the reading; the gateway, the HTTP adapters, the wire translation, the messages the
+// agent sends, the view the window shows, the generated contract and the shared contracts never do. The headless example (a
+// fixture-only build that prints counts) and the OCR tooling that reads the maintainer's prints are the two other places.
+const GAME_SEARCH_NAMES = /game_search|GameSearch|game-search|gameSearch|GameRow|JoinAnswer/;
+const GAME_SEARCH_ALLOWED = [
+  'adapters/examples/headless.rs', // fixture-read only: one line of counts per look
+  'src/ocr_check.rs', // the maintainer's prints, read from a local folder
+];
+const GAME_SEARCH_ALLOWED_DIRS = ['src/ocr_variations/'];
+const GAME_SEARCH_SILENT = [
+  'core/src/messages.rs',
+  'core/src/ports.rs',
+  'core/src/view.rs',
+  'core/src/hub.rs',
+  'core/src/post_observation.rs',
+  'adapters/src/contracts/generated.rs',
+  'adapters/src/http/translate.rs',
+];
+
+/** The files of `files` ({ path, text }, paths relative to apps/agent/src-tauri) that name the game-search reading where they must not. */
+export function gameSearchLeaks(files) {
+  return (
+    files
+      // The production agent passes `game_search: None` in its ports: the one mention allowed anywhere. Passing a reader there
+      // is F4's change, with the opt-in (ADR 040), and fails this rule until F4 amends it.
+      .filter((file) => GAME_SEARCH_NAMES.test(file.text.replace(/game_search:\s*None,?/g, '')))
+      .filter((file) => {
+        if (GAME_SEARCH_SILENT.includes(file.path)) return true;
+        if (GAME_SEARCH_ALLOWED.includes(file.path)) return false;
+        if (GAME_SEARCH_ALLOWED_DIRS.some((dir) => file.path.startsWith(dir))) return false;
+        return file.path.startsWith('adapters/src/') || file.path.startsWith('src/');
+      })
+      .map((file) => file.path)
+  );
+}
+
+function rustFilesUnder(dir) {
+  const out = [];
+  for (const entry of readdirSync(path.join(root, agentTauri, dir), { withFileTypes: true })) {
+    const relative = `${dir}/${entry.name}`;
+    if (entry.isDirectory()) out.push(...rustFilesUnder(relative));
+    else if (entry.name.endsWith('.rs')) out.push(relative);
+  }
+  return out;
+}
+
+test('nothing of the game-search reading is sent: only the core and the domain name it (GSR-06)', () => {
+  const files = ['adapters/src', 'adapters/examples', 'src', 'core/src']
+    .flatMap((dir) => rustFilesUnder(dir))
+    .map((file) => ({ path: file, text: readText(`${agentTauri}/${file}`) }));
+  assert.deepEqual(gameSearchLeaks(files), []);
+  const contracts = readText('packages/contracts/src/http/common.ts');
+  assert.doesNotMatch(
+    contracts,
+    GAME_SEARCH_NAMES,
+    'the shared contracts do not know the game-search screen',
+  );
+});
+
+test('the game-search rule fails on each place the reading must not appear (GSR-06)', () => {
+  const planted = (file) => [{ path: file, text: 'use d2rmm_agent_domain::game_search::GameRow;' }];
+  for (const file of [
+    'adapters/src/http/gateway.rs',
+    'adapters/src/http/translate.rs',
+    'adapters/src/contracts/generated.rs',
+    'src/main.rs',
+    'src/app.rs',
+    'core/src/messages.rs',
+    'core/src/ports.rs',
+    'core/src/view.rs',
+    'core/src/post_observation.rs',
+  ]) {
+    assert.deepEqual(gameSearchLeaks(planted(file)), [file], file);
+  }
+  for (const file of [
+    'core/src/game_search_reader.rs',
+    'core/src/watch_screen.rs',
+    'core/src/device_state.rs',
+    'adapters/examples/headless.rs',
+    'src/ocr_check.rs',
+    'src/ocr_variations/run.rs',
+  ]) {
+    assert.deepEqual(gameSearchLeaks(planted(file)), [], file);
+  }
+  assert.deepEqual(gameSearchLeaks([{ path: 'src/main.rs', text: 'fn main() {}' }]), []);
+  assert.deepEqual(
+    gameSearchLeaks([{ path: 'src/main.rs', text: 'game_search: None,' }]),
+    [],
+    'the field left empty',
+  );
+  assert.deepEqual(
+    gameSearchLeaks([{ path: 'src/main.rs', text: 'game_search: Some(Arc::new(reader)),' }]),
+    ['src/main.rs'],
+    'a reader passed in production',
+  );
+  for (const name of [
+    'game_search',
+    'GameSearchReading',
+    'game-search',
+    'gameSearch',
+    'GameRow',
+    'JoinAnswer',
+  ]) {
+    assert.deepEqual(
+      gameSearchLeaks([{ path: 'src/main.rs', text: `let x = ${name};` }]),
+      ['src/main.rs'],
+      name,
+    );
+  }
+});

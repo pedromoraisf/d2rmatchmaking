@@ -70,7 +70,7 @@ steps). No task before T10 runs an acceptance gate, and the orchestrator opens t
       unchanged at `N`, a search look `M + 1`, a resting look `M`, steady game-search `M + 2` and `M + 3`, an unsupported
       size 0), and a test that a frame the existing reader claims is never offered to the new reader — gate:
       `cd apps/agent/src-tauri && cargo nextest run -p d2rmm-agent-core --lib`
-- [ ] T7 — The call site and the source rule: `watch_screen.rs` asks `GameSearchReader` only after `ScreenReader` reads
+- [x] T7 — The call site and the source rule: `watch_screen.rs` asks `GameSearchReader` only after `ScreenReader` reads
       `Unknown` and holds the reading in memory for the look; `scripts/test/agent-source-rules.test.mjs` fails when
       `game_search*` is imported by the adapters, the app crate, the HTTP gateway or `translate.rs`, or when its types
       appear in the observation messages or the gateway trait, with a planted violation for each (GSR-06) — gate:

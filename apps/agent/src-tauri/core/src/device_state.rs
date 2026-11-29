@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use chrono::{DateTime, Utc};
 use d2rmm_agent_domain::chat::ChatTracker;
+use d2rmm_agent_domain::game_search::GameSearchReading;
 use d2rmm_agent_domain::hotkey::HotkeyChoice;
 use d2rmm_agent_domain::language::LanguagePack;
 use d2rmm_agent_domain::paired_device::{DeviceEffect, PairedDevice};
@@ -49,6 +50,9 @@ pub struct DeviceState {
     pub config_fetch: watch::Sender<ConfigFetch>,
     /// What the capture is doing, for the heartbeat (CAP-07). It does not wake the heartbeat: it rides the next beat.
     capture_report: Mutex<CaptureReport>,
+    /// What the last look read on the game-search screen (game-search-reading GSR-06): held in memory for that look and replaced
+    /// at the next. Never sent, never logged; nothing reads it but the headless agent's fixture line and the tests.
+    game_search: Mutex<Option<GameSearchReading>>,
     /// Observations dropped after their retries ran out or were overtaken (AD-051).
     observations_dropped: AtomicU64,
     /// What the Party step has seen for the held run (AGN-05). It follows the assignment and is forgotten with it.
@@ -94,6 +98,7 @@ impl DeviceState {
             config: watch::channel(Effective::built_in()).0,
             config_fetch: watch::channel(ConfigFetch::default()).0,
             capture_report: Mutex::new(CaptureReport::default()),
+            game_search: Mutex::new(None),
             observations_dropped: AtomicU64::new(0),
             party: Mutex::new(PartyProgress::default()),
             chat: Mutex::new(ChatTracker::default()),
@@ -176,6 +181,22 @@ impl DeviceState {
             .capture_report
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Holds what the last look read on the game-search screen, or nothing. Memory only: no loop sends it (GSR-06).
+    pub fn hold_game_search(&self, reading: Option<GameSearchReading>) {
+        *self
+            .game_search
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = reading;
+    }
+
+    /// What the last look read on the game-search screen.
+    pub fn game_search(&self) -> Option<GameSearchReading> {
+        self.game_search
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
     }
 
     /// Records the screen the last frame showed. Only a change wakes the heartbeat (CHR-05).
