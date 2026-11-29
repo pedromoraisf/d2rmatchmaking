@@ -99,6 +99,16 @@ describe('stream events', () => {
     expect(SiteStreamEvent.safeParse(lean).success).toBe(false);
   });
 
+  it('lets the site stage change carry an empty member list, and still needs the key (SBG-02)', () => {
+    const lean = { type: 'room.stage_changed', data: { roomId: '4821', stage: 'active', members: [] } };
+    expect(RoomStageChangedEvent.parse(lean)).toStrictEqual(lean);
+    expect(SiteStreamEvent.parse(lean)).toStrictEqual(lean);
+    expect(
+      SiteStreamEvent.safeParse({ type: 'room.stage_changed', data: { roomId: '4821', stage: 'active' } })
+        .success,
+    ).toBe(false);
+  });
+
   it('keeps the members on the site stream stage change', () => {
     expect(SiteStreamEvent.parse(stageChanged)).toStrictEqual(stageChanged);
     expect(

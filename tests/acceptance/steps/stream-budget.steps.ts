@@ -7,7 +7,7 @@ import { Given, Then, When } from '../fixtures.ts';
 import type { EventStream, StreamEvent } from '../support/sse.ts';
 import { SESSION_COOKIE, type World } from '../support/world.ts';
 import { formRoom, roomViewOf } from './lobby-rooms.steps.ts';
-import { ONLINE } from './queues.steps.ts';
+import { ONLINE, SORC_OF_ALICE, joinAs, readyPlayer } from './queues.steps.ts';
 
 const STREAM_WAIT_MS = 15_000;
 const PLAYERS = ['Alice', 'Bob'] as const;
@@ -212,9 +212,19 @@ Then('the answer is 429 with a retry-after', ({ world }) => {
   expect(Number(answer?.retryAfter), 'the retry-after, in seconds').toBeGreaterThanOrEqual(1);
 });
 
-Then('the streams the player already holds stay open', ({ world }) => {
-  const open = askedOf(world).held.filter((stream) => !stream.closed && !stream.ended);
-  expect(open.length, 'the streams still open (five at most are held, the sixth closes the oldest)').toBe(5);
+Then('the streams the player already holds stay open', async ({ world }) => {
+  const held = askedOf(world).held;
+  // The hub closes the oldest streams as the newer ones open (five at most are held), and the client sees an end a moment later.
+  await expect
+    .poll(() => held.filter((stream) => !stream.closed && !stream.ended).length, {
+      message: 'the streams still open: the last five',
+      timeout: STREAM_WAIT_MS,
+    })
+    .toBe(5);
+  expect(
+    held.slice(-5).every((stream) => !stream.closed && !stream.ended),
+    'the five newest',
+  ).toBe(true);
 });
 
 Given('a signed-in player whose stream dropped', async ({ world }) => {
@@ -360,4 +370,56 @@ Then('the plain stream has the ten events as text, in order', ({ world }) => {
   const text = textOf(streamsOf(world).plain);
   expect(presenceEvents(text), 'the events as text').toBe(10);
   expect(text, 'the frames as the API writes them').toContain('event: agent.presence_changed\ndata: {');
+});
+
+// --- SBG-05: a join answers the ticket's id only, and the view follows on the stream -------------------------------------------
+
+Given(
+  'a signed-in player whose agent is online, with a character that may join a PvP duel on Hell',
+  async ({ world }) => {
+    await readyPlayer(world, 'Alice', SORC_OF_ALICE, 'browser');
+  },
+);
+
+Given("the player's site is watching the stream", async ({ world }) => {
+  await world.siteStreamOf('Alice');
+});
+
+When('the player joins the PvP duel queue on Hell in the Americas', async ({ world }) => {
+  await joinAs(world, 'Alice', 'PvP', 'Sorc', 'Hell', 'Americas', { format: 'duel', rules: 'gm' });
+  expect(world.last?.status, 'the join').toBe(201);
+});
+
+Then("the answer holds the ticket's id and nothing else", ({ world }) => {
+  const body = world.last?.body as { id?: unknown } | undefined;
+  expect(Object.keys(body ?? {}), 'the fields of the answer').toEqual(['id']);
+  expect(typeof body?.id, 'the id').toBe('string');
+});
+
+Then(
+  "the player's site is told the waiting ticket with its mode, options, joined time and pool size",
+  async ({ world }) => {
+    const stream = await world.siteStreamOf('Alice');
+    const event = await stream.waitFor(
+      (candidate) =>
+        candidate.type === 'queue.updated' && (candidate.data as { status?: string }).status === 'waiting',
+      STREAM_WAIT_MS,
+    );
+    const ticket = event.data as {
+      mode?: string;
+      options?: unknown;
+      joinedAt?: unknown;
+      poolSize?: unknown;
+    };
+    expect(ticket.mode, 'mode').toBe('pvp');
+    expect(ticket.options, 'options').toBeDefined();
+    expect(typeof ticket.joinedAt, 'joined time').toBe('string');
+    expect(typeof ticket.poolSize, 'pool size').toBe('number');
+    received.set(world, new Map([['Alice', event]]));
+  },
+);
+
+Then('the ticket in that message has the id the answer gave', ({ world }) => {
+  const event = receivedOf(world).get('Alice');
+  expect((event?.data as { id?: string }).id).toBe((world.last?.body as { id?: string }).id);
 });

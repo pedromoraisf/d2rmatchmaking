@@ -86,13 +86,13 @@ feature (see Decisions, Q1). If the run still ends above 125,000, SBG-07 asks fo
   feature) and read the stream through it. Confirmed by the orchestrator (2026-11-29) after the spike of `measure.md`: gzip with
   a sync flush saves 91 % of the site stream and 70 % of the agent's, with p95 1 ms to read an event. The time to first byte
   through Render and the Cloudflare Pages proxy is an **open check** for the staging environment, not a proved fact.
-- **SBG-05** — Each HTTP answer the journey receives (`GET /v1/me/characters`, `POST /v1/queue/tickets`,
-  `POST /v1/ready-checks/:id/accept`, `POST /v1/lobby-rooms/:id/observations`, `POST /v1/lobby-rooms/:id/close`,
-  `POST /v1/agents/heartbeat`, `GET /v1/agents/me`) SHALL carry only the headers and the body fields its caller reads: no
-  header that is meaningless on a JSON answer, and an empty body (204) where nobody reads the body, the cuts being those
-  the SBG-01 measure shows to be worth the most. The contract SHALL change where a status or a body changes
-  (`openapi.json` regenerated), and no security header that protects a page, a cookie or a cross-origin read is
-  removed.
+- **SBG-05** — `POST /v1/queue/tickets` SHALL answer the id of the ticket and nothing else (`{ "id": … }`), because the view of the
+  ticket reaches the site twice already: as `queue.updated` on its stream and from `GET /v1/queue/tickets/me`, which the site reads
+  right after a join. The site keeps its join form sending until that read has returned (NFR-01: the player sees the waiting panel
+  as soon as the view is read, no later than the stream's event). `openapi.json` SHALL be regenerated. The other HTTP answers keep
+  their bodies. The `Connection` and `Keep-Alive` heads Node writes on every answer are a **held** cut (T7, about 28,000 bytes on
+  the meter): Render's proxy writes its own heads, so the gain may be the meter's and not the bill's, and it waits for a staging
+  check. No security header is removed.
 - **SBG-06** — The API SHALL limit, per account for the site's streams and per agent for the agent's, the stream connections
   (`GET /v1/stream`), and per account `GET /v1/rooms`, and SHALL answer 429 `rate-limited` with `Retry-After` over the
   limit. The conservative defaults are 10 connections and 60 list reads a minute (`.specs/phases/F3/decisions.md`, "Two
@@ -119,8 +119,8 @@ feature (see Decisions, Q1). If the run still ends above 125,000, SBG-07 asks fo
 - **Q3 — SBG-02 keeps the key, and edits the contract after all.** `members: []` instead of omitting `members` keeps an old
   site reading the event, but the site parses `room.stage_changed` with `members: z.array(Member).min(1)`: an empty list is
   dropped. SBG-02's projection therefore waits for the contracts batch (T8b); the proof and the site's reducer are in.
-- **Q4 — contract order (AD-035).** SBG-02 (the empty list) and any status or body change of SBG-05 edit `packages/contracts`; they wait
-  for the orchestrator's turn (after `open-rooms`, unless told otherwise) and are one batch of their own. SBG-01,
+- **Q4 — contract order (AD-035).** SBG-02 (the empty list) and SBG-05 (the join answer) edit `packages/contracts`; they were one batch, run in the
+  turn the orchestrator gave (2026-11-29). SBG-01,
   SBG-04 and SBG-06 do not edit `packages/contracts`.
 
 ## Sources

@@ -23,7 +23,7 @@ agent's parser (`apps/agent/src-tauri/adapters/src/http/sse.rs`).
 | Event                    | Sent to                                           | Fields                                                                                                                                            | Frame bytes (sample)                                        |
 | ------------------------ | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
 | `room.assigned`          | site; agent (members emptied, SEG-03)             | `roomId`, `run`, `expectedGameName`, `members[]`                                                                                                  | 436                                                         |
-| `room.stage_changed`     | site (all stages), agent (`expired` and `closed`) | `roomId`, `stage`, `members[]`                                                                                                                    | 419                                                         |
+| `room.stage_changed`     | site (all stages), agent (`expired` and `closed`) | `roomId`, `stage`, `members[]` (listed for `created`, `expired` and `closed` only, `[]` for every other stage, SBG-02)                            | 419 (101 with `members: []`)                                |
 |                          | agent's copy                                      | `roomId`, `stage` (lean since SEG-01)                                                                                                             | 101 (was 419)                                               |
 | `room.run_opened`        | site; agent (members emptied, SEG-03)             | `roomId`, `run`, `expectedGameName`, `members[]`                                                                                                  | 438                                                         |
 | `room.member_changed`    | site                                              | `roomId`, `change`, `accountId`, `members[]`                                                                                                      | 474                                                         |
@@ -108,3 +108,34 @@ into view or the stream reconnects (SEG-05, ARL-06). The API tells the site once
   (`max(0)` in `packages/contracts/src/events/stream.ts`), so the API can send nothing else. The agent accepts both shapes, an
   empty list and a full one, and the Rust tests cover both on purpose: an agent must keep working with an API that has not
   been cut yet. The contract describes what the API sends now, the agent's tests what it tolerates.
+
+## After stream-budget (NFR-14)
+
+What the cuts of `stream-budget` did, measured by the nightly's load run (`82e9ea3b`, run 46288201529, 100 players, 60 matches a
+player-hour): **418,370 → 140,482 bytes a player-hour** (the target is 125,000; what is left is in
+`.specs/features/stream-budget/measure.md`).
+
+| Cut                                                                                                             | Requirement | Saves, per player-hour (about)                      |
+| --------------------------------------------------------------------------------------------------------------- | ----------- | --------------------------------------------------- |
+| The stream gzip-compressed with a sync flush after every write, for a client that sends `Accept-Encoding: gzip` | SBG-04      | 262,000 on the frames (0.19 of them reach the wire) |
+| The journey reads the character list once per player, as the site does                                          | T7b         | 25,200                                              |
+| `POST /v1/queue/tickets` answers `{ id }`; the view comes from the stream and the read after the join           | SBG-05      | about 15,700 of 18,400 bytes of body                |
+| The site's `room.stage_changed` lists the members only for `created`, `expired` and `closed`                    | SBG-02      | a few thousand once compressed                      |
+| A per-account limit on stream connections (10 a minute) and on `GET /v1/rooms` (60 a minute)                    | SBG-06      | none: a cost bound on a loop                        |
+
+- **Compression.** The API gzips a stream whose request sends `Accept-Encoding: gzip` and writes each event, and each keep-alive,
+  with a sync flush, so the client reads it as soon as it is written. Without the header the stream is plain, as before. The site's
+  browser and the load journey (Go's transport) ask for it on their own; the agent asks with the `gzip` feature of its HTTP client.
+  The Pages Function forwards no `accept-encoding`; whether the proxy compresses toward the browser is a **staging check** still open
+  (`measure.md`), and Render counts what the API sends. No frame holds a secret next to text the requester chose, and no compressor is
+  shared between connections (the BREACH note of `measure.md`).
+- **The empty list.** `room.stage_changed.members` may be empty for the site (the key stays, so an older site reads it). The site keeps
+  the members and marks it holds when the list is empty. `created` lists them because the host's observation confirms the host in
+  that one change with no other message; `expired` and `closed` list them because stream-egress SEG-01 pins them. A domain test proves
+  every other stage change leaves the marks to `room.assigned`, `room.run_opened` and `room.member_changed`.
+- **Held, not done.** The `Connection` and `Keep-Alive` heads Node writes on every answer (about 28,000 bytes on the meter) wait for a
+  staging check of what Render's proxy sends the client. Dropping `characterId` and `team` from the members (about 3,000 once
+  compressed) was dropped (SBG-03).
+- **What the run's by-event numbers are.** The load journey counts each frame as the API writes it. With a compressed stream the
+  event rows are those frames times `streamWireRatio`, the share of them that reached the wire: an estimate that treats every event
+  type alike. The total is the meter's, and exact.

@@ -27,7 +27,9 @@ export const RoomStageChangedEvent = z.object({
   data: z.object({
     roomId: Id,
     stage: RoomStage,
-    members: z.array(Member).min(1),
+    // The site's copy lists the members only for `created`, `expired` and `closed`; for any other stage the list is empty and the
+    // site keeps the members and marks it holds (stream-budget SBG-02). Every change of a mark has its own event.
+    members: z.array(Member),
   }),
 });
 export type RoomStageChangedEvent = z.infer<typeof RoomStageChangedEvent>;

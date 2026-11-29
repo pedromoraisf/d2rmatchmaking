@@ -69,18 +69,20 @@ run (Q1, Q4 of `spec.md`).
 ## Batch 3: contract cuts (wait for the orchestrator: AD-035)
 
 - ~~T8 — Members of stream events without `characterId` and `team` (SBG-03)~~ — dropped, see `spec.md`.
-- [ ] T8b — Site `room.stage_changed` with `members: []` (SBG-02, the projection half of T4): the contract
+- [x] T8b — Site `room.stage_changed` with `members: []` (SBG-02, the projection half of T4): the contract
       `RoomStageChangedEvent.members` accepts an empty list (`min(0)`), the projection lists the members only for `created`,
       `expired` and `closed` (the change is in `git show f8c47e28 -- apps/api/src/platform`), regenerated `asyncapi.json`, and
       the `@SBG-02` scenarios green. Gate: as T8, plus
       `PATH=/opt/node26/bin:$PATH pnpm exec turbo run test:acceptance -- --grep @SBG-02`
-- [ ] T9 — Status and body cuts of SBG-05 (204 where nobody reads the body) that edit `openapi.json`, chosen from the measure:
-      handlers, the contract, the journey's and the site's callers, the whole API integration suite. Gate:
-      `DOCKER_CONFIG=<empty-config-dir> PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/api exec vitest run -c vitest.integration.config.ts && PATH=/opt/node26/bin:$PATH pnpm contracts:openapi && git add packages/contracts && PATH=/opt/node26/bin:$PATH pnpm contracts:check`
+- [x] T9 — `POST /v1/queue/tickets` answers `{ id }` only (SBG-05): the contract (`JoinQueueResponse`), the route, the site's client, the
+      queue form (it stays sending until the queue read that follows has returned) and the app (`onJoined` reads the queue); the site
+      already read the ticket again right after a join, and `queue.updated` carries the same view. Tests name SBG-05; the `@SBG-05`
+      scenario is in `acceptance.feature`. Gate:
+      `DOCKER_CONFIG=<empty-config-dir> PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/api exec vitest run -c vitest.integration.config.ts && PATH=/opt/node26/bin:$PATH pnpm contracts:openapi && git add packages/contracts && PATH=/opt/node26/bin:$PATH pnpm contracts:check && PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/web exec vitest run`
 
 ## Batch 4: proof
 
-- [ ] T10 — `stream-events.md` after the cuts (fields, readers, measured bytes, each saving) (SBG-08), the load journey checks
+- [x] T10 — `stream-events.md` after the cuts (fields, readers, measured bytes, each saving) (SBG-08), the load journey checks
       unchanged (RLS-18 still 15,000), `full-summary.check.mjs` expecting the new per-step fields. Gate:
       `PATH=/opt/node26/bin:$PATH pnpm format:check && PATH=/opt/node26/bin:$PATH pnpm specs:check && node --test scripts/load/check/full-summary.check.mjs`
 - [ ] T11 — The nightly's `load` run on the last commit, dispatched by the orchestrator (`gh workflow run nightly.yml --ref
