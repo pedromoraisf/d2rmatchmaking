@@ -69,11 +69,12 @@ export const QueueTicketView = z.object({
 export type QueueTicketView = z.infer<typeof QueueTicketView>;
 
 /**
- * `POST /v1/queue/tickets` answers the id of the ticket and nothing else (stream-budget SBG-05). The view of the ticket reaches the
+ * `POST /v1/queue/tickets` answers the id of the ticket and its status, and nothing else (stream-budget SBG-05; queues QUE-01 says a join
+ * answers a waiting ticket). The view of the ticket reaches the
  * site twice already, as `queue.updated` on its stream and from `GET /v1/queue/tickets/me`, which the site reads right after a join;
  * the id is what the site needs before either arrives, to leave the queue.
  */
-export const JoinQueueResponse = z.object({ id: Id });
+export const JoinQueueResponse = z.object({ id: Id, status: z.literal('waiting') });
 export type JoinQueueResponse = z.infer<typeof JoinQueueResponse>;
 
 /** Why a ticket left the queue without the player asking for it (QUE-14), or after a match (QUE-12). */

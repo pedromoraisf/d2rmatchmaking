@@ -56,7 +56,7 @@ Feature: A player-hour costs few bytes, and nothing the player sees is lost
     Given a signed-in player whose agent is online, with a character that may join a PvP duel on Hell
     And the player's site is watching the stream
     When the player joins the PvP duel queue on Hell in the Americas
-    Then the answer holds the ticket's id and nothing else
+    Then the answer holds the ticket's id and its status and nothing else
     And the player's site is told the waiting ticket with its mode, options, joined time and pool size
     And the ticket in that message has the id the answer gave
 

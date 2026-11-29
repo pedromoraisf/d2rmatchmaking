@@ -3660,10 +3660,17 @@
                       "type": "string",
                       "minLength": 1,
                       "maxLength": 64
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "waiting"
+                      ]
                     }
                   },
                   "required": [
-                    "id"
+                    "id",
+                    "status"
                   ],
                   "additionalProperties": false
                 }

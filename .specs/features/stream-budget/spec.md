@@ -86,7 +86,7 @@ feature (see Decisions, Q1). If the run still ends above 125,000, SBG-07 asks fo
   feature) and read the stream through it. Confirmed by the orchestrator (2026-11-29) after the spike of `measure.md`: gzip with
   a sync flush saves 91 % of the site stream and 70 % of the agent's, with p95 1 ms to read an event. The time to first byte
   through Render and the Cloudflare Pages proxy is an **open check** for the staging environment, not a proved fact.
-- **SBG-05** — `POST /v1/queue/tickets` SHALL answer the id of the ticket and nothing else (`{ "id": … }`), because the view of the
+- **SBG-05** — `POST /v1/queue/tickets` SHALL answer the id of the ticket and its status and nothing else (`{ "id": …, "status": "waiting" }`; queues QUE-01 pins "a waiting ticket"), because the view of the
   ticket reaches the site twice already: as `queue.updated` on its stream and from `GET /v1/queue/tickets/me`, which the site reads
   right after a join. The site keeps its join form sending until that read has returned (NFR-01: the player sees the waiting panel
   as soon as the view is read, no later than the stream's event). `openapi.json` SHALL be regenerated. The other HTTP answers keep

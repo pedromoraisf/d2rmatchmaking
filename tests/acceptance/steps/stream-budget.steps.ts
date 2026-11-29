@@ -390,9 +390,10 @@ When('the player joins the PvP duel queue on Hell in the Americas', async ({ wor
   expect(world.last?.status, 'the join').toBe(201);
 });
 
-Then("the answer holds the ticket's id and nothing else", ({ world }) => {
-  const body = world.last?.body as { id?: unknown } | undefined;
-  expect(Object.keys(body ?? {}), 'the fields of the answer').toEqual(['id']);
+Then("the answer holds the ticket's id and its status and nothing else", ({ world }) => {
+  const body = world.last?.body as { id?: unknown; status?: unknown } | undefined;
+  expect(Object.keys(body ?? {}).sort(), 'the fields of the answer').toEqual(['id', 'status']);
+  expect(body?.status, 'the status').toBe('waiting');
   expect(typeof body?.id, 'the id').toBe('string');
 });
 

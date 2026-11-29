@@ -121,7 +121,7 @@ describe('QueuePanel', () => {
 
   it('joins the PvP queue with the chosen options and hands the ticket id up (SBG-05)', async () => {
     const { fetch, calls } = routeFetch({
-      'POST /api/v1/queue/tickets': () => jsonResponse(201, { id: TICKET.id }),
+      'POST /api/v1/queue/tickets': () => jsonResponse(201, { id: TICKET.id, status: 'waiting' }),
     });
     const onJoined = vi.fn().mockResolvedValue(undefined);
     renderInLanguage(
@@ -130,7 +130,7 @@ describe('QueuePanel', () => {
 
     await userEvent.setup().click(screen.getByRole('button', { name: 'Find match' }));
 
-    await vi.waitFor(() => expect(onJoined).toHaveBeenCalledWith({ id: TICKET.id }));
+    await vi.waitFor(() => expect(onJoined).toHaveBeenCalledWith({ id: TICKET.id, status: 'waiting' }));
     expect(joinBody(calls)).toStrictEqual({
       mode: 'pvp',
       characterId: 'c-sorc',
@@ -143,7 +143,7 @@ describe('QueuePanel', () => {
 
   it('keeps the form sending until the ticket has been read, then lets it go (SBG-05)', async () => {
     const { fetch } = routeFetch({
-      'POST /api/v1/queue/tickets': () => jsonResponse(201, { id: TICKET.id }),
+      'POST /api/v1/queue/tickets': () => jsonResponse(201, { id: TICKET.id, status: 'waiting' }),
     });
     let read: () => void = () => undefined;
     const reading = new Promise<void>((resolve) => {
@@ -166,7 +166,7 @@ describe('QueuePanel', () => {
 
   it('joins the leveling queue with the activity, role and minimum level', async () => {
     const { fetch, calls } = routeFetch({
-      'POST /api/v1/queue/tickets': () => jsonResponse(201, { id: TICKET.id }),
+      'POST /api/v1/queue/tickets': () => jsonResponse(201, { id: TICKET.id, status: 'waiting' }),
     });
     const onJoined = vi.fn().mockResolvedValue(undefined);
     renderInLanguage(

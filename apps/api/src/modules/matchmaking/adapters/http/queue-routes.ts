@@ -72,8 +72,8 @@ export function queueRoutes(app: FastifyInstance, deps: QueueRouteDeps): void {
         }
         return reply.code(422).send({ error: joined.error.error, secondsLeft: joined.error.secondsLeft });
       }
-      // The ticket's view reaches the site on its stream and from the read after the join; the answer is the id (SBG-05).
-      return reply.code(201).send({ id: joined.value.id });
+      // The ticket's view reaches the site on its stream and from the read after the join; the answer is its id and status (SBG-05; QUE-01).
+      return reply.code(201).send({ id: joined.value.id, status: 'waiting' as const });
     },
   );
 

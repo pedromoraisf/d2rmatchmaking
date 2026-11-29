@@ -119,7 +119,7 @@ player-hour): **418,370 → 140,482 bytes a player-hour** (the target is 125,000
 | --------------------------------------------------------------------------------------------------------------- | ----------- | --------------------------------------------------- |
 | The stream gzip-compressed with a sync flush after every write, for a client that sends `Accept-Encoding: gzip` | SBG-04      | 262,000 on the frames (0.19 of them reach the wire) |
 | The journey reads the character list once per player, as the site does                                          | T7b         | 25,200                                              |
-| `POST /v1/queue/tickets` answers `{ id }`; the view comes from the stream and the read after the join           | SBG-05      | about 15,700 of 18,400 bytes of body                |
+| `POST /v1/queue/tickets` answers `{ id, status }`; the view comes from the stream and the read after the join   | SBG-05      | about 14,600 of 18,400 bytes of body                |
 | The site's `room.stage_changed` lists the members only for `created`, `expired` and `closed`                    | SBG-02      | a few thousand once compressed                      |
 | A per-account limit on stream connections (10 a minute) and on `GET /v1/rooms` (60 a minute)                    | SBG-06      | none: a cost bound on a loop                        |
 

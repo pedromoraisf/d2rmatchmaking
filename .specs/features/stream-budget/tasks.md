@@ -74,7 +74,7 @@ run (Q1, Q4 of `spec.md`).
       `expired` and `closed` (the change is in `git show f8c47e28 -- apps/api/src/platform`), regenerated `asyncapi.json`, and
       the `@SBG-02` scenarios green. Gate: as T8, plus
       `PATH=/opt/node26/bin:$PATH pnpm exec turbo run test:acceptance -- --grep @SBG-02`
-- [x] T9 — `POST /v1/queue/tickets` answers `{ id }` only (SBG-05): the contract (`JoinQueueResponse`), the route, the site's client, the
+- [x] T9 — `POST /v1/queue/tickets` answers `{ id, status }` only (SBG-05; the status keeps queues QUE-01's "waiting ticket" true): the contract (`JoinQueueResponse`), the route, the site's client, the
       queue form (it stays sending until the queue read that follows has returned) and the app (`onJoined` reads the queue); the site
       already read the ticket again right after a join, and `queue.updated` carries the same view. Tests name SBG-05; the `@SBG-05`
       scenario is in `acceptance.feature`. Gate:
