@@ -1,6 +1,7 @@
 //! Runs the variations: for each screenshot, each variation is made in memory, read with the production reading and
 //! classified, then dropped. Nothing is written to disk and nothing printed names a character or a game name. The readings
 //! run one after another: the Windows OCR engine's thread safety is not something the check relies on.
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Instant;
@@ -10,9 +11,10 @@ use d2rmm_agent_core::screen_reader::ScreenReader;
 use d2rmm_agent_domain::language::LanguagePack;
 
 use super::catalogue::{DEFAULT_COMBOS, Variation, catalogue};
-use super::outcome::classify_image_detailed;
+use super::outcome::{classify_game_search_image, classify_image_detailed};
 use super::popup_fields::{MemoReader, card_field_stats, lifted_card_field_stats};
 use super::report::{Report, VariantResult, short_name};
+use crate::game_search_check::{Expected, expectations, game_search_print};
 #[cfg(test)]
 use crate::ocr_check::SCREENSHOTS;
 use crate::ocr_check::{
@@ -133,6 +135,7 @@ pub fn run_images(
     variations: &[Variation],
     seed: u64,
     combos: usize,
+    game_search_expected: &BTreeMap<String, Expected>,
     progress: &mut dyn FnMut(&str),
 ) -> Report {
     let pack = LanguagePack::english();
@@ -153,12 +156,23 @@ pub fn run_images(
         for (index, variation) in variations.iter().enumerate() {
             let varied = variation.apply(image);
             memo.next_frame();
-            let (verdict, field_variants) = classify_image_detailed(
-                name,
-                &*reader,
-                screens_for(name, &screens, &pt_screens),
-                &varied,
-            );
+            let (verdict, field_variants) = match game_search_print(name) {
+                Some(print) => (
+                    classify_game_search_image(
+                        &print,
+                        &reader,
+                        &varied,
+                        game_search_expected.get(name),
+                    ),
+                    None,
+                ),
+                None => classify_image_detailed(
+                    name,
+                    &*reader,
+                    screens_for(name, &screens, &pt_screens),
+                    &varied,
+                ),
+            };
             let card_fields = (name == POPUP_PRINT).then(|| {
                 let mut fields = card_field_stats(&*reader, &varied, &pack, &MAINTAINER_CARDS);
                 // A popup whose column read no card: what the column agrees on once lifted (every third variation, for the
@@ -275,6 +289,7 @@ pub fn run_folder(
         &variations,
         SEED,
         combos,
+        &expectations(dir),
         progress,
     ))
 }
@@ -480,6 +495,7 @@ mod tests {
             &variations,
             3,
             0,
+            &BTreeMap::new(),
             &mut |line| lines.push(line.to_string()),
         );
         assert_eq!(report.results.len(), 9);
@@ -693,5 +709,138 @@ mod tests {
         }
         assert_eq!(english.read(&frame).screen, Screen::Unknown);
         assert_eq!(portuguese.read(&frame).screen, Screen::CharacterSelect);
+    }
+
+    /// The drawn list's lines answer the area that holds them (the committed sidecar of the drawn fixture, never a capture).
+    struct DrawnList(Vec<TextLine>);
+
+    impl TextReader for DrawnList {
+        fn read(&self, _image: &Rgba, _region: Region) -> Result<ReadText, ReadError> {
+            Err(ReadError::Failed)
+        }
+
+        fn read_lines(&self, _image: &Rgba, area: Region) -> Vec<TextLine> {
+            self.0
+                .iter()
+                .filter(|line| {
+                    let (x, y) = (line.region.middle_x(), line.region.middle_y());
+                    area.x <= x && x < area.right() && area.y <= y && y < area.bottom()
+                })
+                .cloned()
+                .collect()
+        }
+    }
+
+    fn drawn_list() -> DrawnList {
+        let value: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../fixtures/game-search/game-search-list.png.json"
+        ))
+        .expect("the sidecar is JSON");
+        let number = |line: &serde_json::Value, key: &str| {
+            u32::try_from(line[key].as_u64().expect("a number")).expect("fits")
+        };
+        DrawnList(
+            value["lines"]
+                .as_array()
+                .expect("lines")
+                .iter()
+                .map(|line| TextLine {
+                    text: line["text"].as_str().expect("a text").to_string(),
+                    region: Region {
+                        x: number(line, "x"),
+                        y: number(line, "y"),
+                        width: number(line, "width"),
+                        height: number(line, "height"),
+                    },
+                })
+                .collect(),
+        )
+    }
+
+    /// A game-search print is classified by its own rules, counted apart from the ratchet's totals, and a size the layout does
+    /// not support is refused (GSR-05, GSR-11).
+    #[test]
+    fn a_game_search_print_is_classified_and_counted_apart() {
+        let print = "maintainer-gamesearch-en-window-list-top.png".to_string();
+        let images = vec![
+            (
+                print.clone(),
+                Rgba {
+                    width: 1920,
+                    height: 1056,
+                    pixels: vec![0; 1920 * 1056 * 4],
+                },
+            ),
+            ("maintainer-select-screen.png".to_string(), frame()),
+        ];
+        let variations = vec![
+            variation("identity", vec![]),
+            variation("aspect-4x3", vec![Transform::CropAspect { w: 4, h: 3 }]),
+        ];
+        let mut lines = Vec::new();
+        let report = run_images(
+            &images,
+            Arc::new(drawn_list()),
+            &variations,
+            3,
+            0,
+            &BTreeMap::new(),
+            &mut |line| lines.push(line.to_string()),
+        );
+        let totals = report.totals(Some(&print));
+        assert_eq!(
+            (totals.correct, totals.refused, totals.wrong),
+            (1, 1, 0),
+            "{totals:?}"
+        );
+        let game_search = report.game_search_counts();
+        assert_eq!(
+            (game_search.correct, game_search.refused, game_search.wrong),
+            (1, 0, 0)
+        );
+        assert_eq!(report.json()["gameSearch"]["variations"], 1);
+        let all = report.json();
+        assert_eq!(
+            all["supported"],
+            serde_json::json!({"variations": 1, "correct": 0, "refused": 1, "wrong": 0}),
+            "the ratchet's totals hold the other print's one supported refusal, and none of the game-search print's"
+        );
+        assert!(
+            lines.iter().all(|line| !line.contains("Drawn")),
+            "{lines:?}"
+        );
+    }
+
+    /// The expected rows make a row read as another WRONG, and the run counts it as such.
+    #[test]
+    fn an_expected_file_turns_a_wrong_row_into_a_wrong_variation() {
+        use crate::game_search_check::Expected;
+        let print = "maintainer-gamesearch-en-window-list-top.png".to_string();
+        let images = vec![(
+            print.clone(),
+            Rgba {
+                width: 1920,
+                height: 1056,
+                pixels: vec![0; 1920 * 1056 * 4],
+            },
+        )];
+        let wrong = BTreeMap::from([(
+            print.clone(),
+            Expected {
+                rows: vec![("Other 01".to_string(), 1)],
+                selected: None,
+            },
+        )]);
+        let report = run_images(
+            &images,
+            Arc::new(drawn_list()),
+            &[variation("identity", vec![])],
+            3,
+            0,
+            &wrong,
+            &mut |_| {},
+        );
+        assert_eq!(report.totals(Some(&print)).wrong, 1);
+        assert_eq!(report.game_search_counts().wrong, 1);
     }
 }

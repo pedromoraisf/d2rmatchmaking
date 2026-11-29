@@ -17,6 +17,7 @@ examine_globs = [
   "core/src/screen_reader.rs",
   "core/src/automap_name.rs",
   "core/src/chat_step.rs",
+  "core/src/game_search_reader.rs",
   "adapters/src/http/translate.rs",
   "adapters/src/http/sse.rs",
   "adapters/src/telemetry/queue.rs",

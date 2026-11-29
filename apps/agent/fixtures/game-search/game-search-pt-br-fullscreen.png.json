@@ -1,0 +1,103 @@
+{
+  "height": 1080,
+  "lines": [
+    {
+      "text": "Entrar em jogo",
+      "x": 732,
+      "y": 73,
+      "width": 178,
+      "height": 23
+    },
+    {
+      "text": "Jogadores",
+      "x": 981,
+      "y": 167,
+      "width": 115,
+      "height": 23
+    },
+    {
+      "text": "Drawn 01",
+      "x": 479,
+      "y": 241,
+      "width": 314,
+      "height": 23
+    },
+    {
+      "text": "1/8",
+      "x": 981,
+      "y": 241,
+      "width": 73,
+      "height": 23
+    },
+    {
+      "text": "Drawn 02",
+      "x": 479,
+      "y": 283,
+      "width": 314,
+      "height": 23
+    },
+    {
+      "text": "3/8",
+      "x": 981,
+      "y": 283,
+      "width": 73,
+      "height": 23
+    },
+    {
+      "text": "Drawn 03",
+      "x": 479,
+      "y": 325,
+      "width": 314,
+      "height": 23
+    },
+    {
+      "text": "8/8",
+      "x": 981,
+      "y": 325,
+      "width": 73,
+      "height": 23
+    },
+    {
+      "text": "Drawn 04",
+      "x": 479,
+      "y": 367,
+      "width": 314,
+      "height": 23
+    },
+    {
+      "text": "2/8",
+      "x": 981,
+      "y": 367,
+      "width": 73,
+      "height": 23
+    },
+    {
+      "text": "Drawn 05",
+      "x": 479,
+      "y": 409,
+      "width": 314,
+      "height": 23
+    },
+    {
+      "text": "5/8",
+      "x": 981,
+      "y": 409,
+      "width": 73,
+      "height": 23
+    },
+    {
+      "text": "Drawn 06",
+      "x": 479,
+      "y": 451,
+      "width": 314,
+      "height": 23
+    },
+    {
+      "text": "7/8",
+      "x": 981,
+      "y": 451,
+      "width": 73,
+      "height": 23
+    }
+  ]
+}

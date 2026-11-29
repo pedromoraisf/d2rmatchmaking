@@ -800,6 +800,11 @@ fn start(
             std::sync::Arc::clone(&panel),
             std::sync::Arc::new(shipped_words()),
         ));
+    // The game-search reader reads the shown frame's sidecar like the screen reader (game-search-reading T9); what it reads is
+    // printed as one counts-only `reading` line per look and never sent.
+    let game_search = std::sync::Arc::new(
+        d2rmm_agent_core::game_search_reader::GameSearchReader::new(std::sync::Arc::clone(&panel)),
+    );
     let tokens: std::sync::Arc<dyn TokenStore + Send + Sync> =
         std::sync::Arc::new(MemoryTokens::default());
     let export = ExportConfig {
@@ -848,6 +853,7 @@ fn start(
             tokens: std::sync::Arc::clone(&tokens),
         },
         screen: d2rmm_agent_core::watch_screen::ScreenPorts {
+            game_search: Some(std::sync::Arc::clone(&game_search)),
             party: d2rmm_agent_core::party::PartyPorts {
                 read: ReadPorts {
                     reader: panel,
@@ -959,6 +965,7 @@ where
     if arguments.config_dir.is_some() {
         report_configuration(&handle, &config_events);
     }
+    report_game_search(&handle, &config_events);
 
     let mut lines = BufReader::new(input).lines();
     while let Some(line) = lines
@@ -1011,6 +1018,36 @@ fn report_configuration(
         while fetches.changed().await.is_ok() {
             let outcome = fetches.borrow_and_update().outcome;
             let _ = events.send(config_line(&handle.config(), outcome));
+        }
+    });
+}
+
+/// One line per look at the game-search screen: `{"event":"reading","screen":"game_search","rows":<n>,"refused":<n>,
+/// "selected":<bool>,"details":<bool>,"answer":"none|missing|full|other"}`. Counts and fixed words only, never a game name
+/// (GSR-12); it exists only in this fixture-read example, and nothing is sent.
+fn reading_line(reading: &d2rmm_agent_domain::game_search::GameSearchReading) -> Value {
+    json!({
+        "event": "reading",
+        "screen": "game_search",
+        "rows": reading.rows.len(),
+        "refused": reading.refused.len(),
+        "selected": reading.selected.is_some(),
+        "details": reading.details.is_some(),
+        "answer": reading
+            .answer
+            .map_or("none", d2rmm_agent_domain::game_search::JoinAnswer::word),
+    })
+}
+
+fn report_game_search(handle: &std::sync::Arc<Handle<Reporting>>, events: &UnboundedSender<Value>) {
+    let mut looks = handle.game_search_looks();
+    let events = events.clone();
+    tokio::spawn(async move {
+        while looks.changed().await.is_ok() {
+            let line = looks.borrow_and_update().as_ref().map(reading_line);
+            if let Some(line) = line {
+                let _ = events.send(line);
+            }
         }
     });
 }
@@ -1247,6 +1284,70 @@ mod tests {
             "one read posts one observation"
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The fixture line of the game-search reading holds counts and fixed words, never a name (GSR-12).
+    #[test]
+    fn the_reading_line_holds_counts_and_fixed_words_only() {
+        use d2rmm_agent_domain::game_search::{GameRow, GameSearchReading, JoinAnswer, Refusal};
+        let reading = GameSearchReading {
+            rows: vec![
+                GameRow::new("SecretOne".to_string(), 3),
+                GameRow::new("SecretTwo".to_string(), 8),
+            ],
+            refused: vec![Refusal::Shape],
+            selected: Some(1),
+            details: Some(1),
+            answer: Some(JoinAnswer::Full),
+        };
+        let line = super::reading_line(&reading);
+        assert_eq!(
+            line,
+            serde_json::json!({
+                "event": "reading", "screen": "game_search", "rows": 2, "refused": 1,
+                "selected": true, "details": true, "answer": "full",
+            })
+        );
+        assert!(!line.to_string().contains("Secret"));
+        let keys: Vec<&String> = line.as_object().expect("an object").keys().collect();
+        assert_eq!(keys.len(), 7, "{keys:?}");
+    }
+
+    /// A game-search fixture shown to the agent prints its reading and sends nothing (GSR-06): the scenarios read this line.
+    #[tokio::test]
+    async fn a_game_search_fixture_prints_one_reading_and_posts_no_observation() {
+        let (base, observations) = start_fake().await;
+        let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../fixtures/game-search/game-search-selected.png");
+        let args = [
+            "--api-base".to_string(),
+            base,
+            "--party-fixture".to_string(),
+            fixture.display().to_string(),
+            "--consent".to_string(),
+        ];
+        let (typed, input) = tokio::io::duplex(1024);
+        let (output, printed) = tokio::io::duplex(64 * 1024);
+        let example = tokio::spawn(async move { run(&args, input, output).await });
+        let mut printed = BufReader::new(printed).lines();
+        let mut seen = Vec::new();
+        wait_for(&mut printed, &mut seen, "reading").await;
+        let reading: Value =
+            serde_json::from_str(seen.last().expect("the reading line")).expect("JSON");
+        assert_eq!(reading["rows"], 6, "{reading}");
+        assert_eq!(reading["selected"], true);
+        assert_eq!(reading["details"], true);
+        assert_eq!(reading["answer"], "none");
+        assert!(
+            !reading.to_string().contains("Drawn"),
+            "no name in the line"
+        );
+        drop(typed);
+        example
+            .await
+            .expect("the example task joins")
+            .expect("the example returns Ok when its input ends");
+        assert_eq!(observations.load(Ordering::SeqCst), 0, "nothing is posted");
     }
 
     /// The input lines of the example: `read`, `show <png>`, `consent on|off`; any other line changes nothing.

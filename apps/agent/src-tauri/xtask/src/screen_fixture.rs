@@ -84,8 +84,13 @@ fn ink_of(line: &Value) -> [u8; 3] {
 
 /// The PNG of one screen, drawn from its sidecar. Deterministic: the same font, sidecar and encoder give the same bytes.
 pub fn render_screen_png(file: &str) -> Result<Vec<u8>, Box<dyn Error>> {
-    let sidecar = screen_sidecar(file)?;
-    let height = frame_height_of(&sidecar)?;
+    render_sidecar_png(&screen_sidecar(file)?)
+}
+
+/// The PNG of a screen drawn from its parsed sidecar. The `gold` mark is one box or a list of boxes (the selected card, the
+/// selected game). Deterministic.
+pub fn render_sidecar_png(sidecar: &Value) -> Result<Vec<u8>, Box<dyn Error>> {
+    let height = frame_height_of(sidecar)?;
     let mut pixels = vec![0u8; (WIDTH * height * 4) as usize];
     let (rgba, _remainder) = pixels.as_chunks_mut::<4>();
     for pixel in rgba {
@@ -93,7 +98,12 @@ pub fn render_screen_png(file: &str) -> Result<Vec<u8>, Box<dyn Error>> {
     }
     let font =
         FontRef::try_from_slice(FONT).map_err(|_| "the fixture font is not a readable font")?;
-    if let Some(gold) = sidecar.get("gold") {
+    let golds: Vec<&Value> = match sidecar.get("gold") {
+        Some(Value::Array(list)) => list.iter().collect(),
+        Some(one) => vec![one],
+        None => Vec::new(),
+    };
+    for gold in golds {
         let area = box_of(gold)?;
         for y in area.y..(area.y + area.height).min(height) {
             for x in area.x..(area.x + area.width).min(WIDTH) {
@@ -109,8 +119,8 @@ pub fn render_screen_png(file: &str) -> Result<Vec<u8>, Box<dyn Error>> {
         .unwrap_or_default();
     // A frame that holds a title bar (capture-cascade): the lines are in client coordinates and are drawn below the bar, at the
     // client's offset; the `chrome` lines (the title) are drawn where they say, outside the client.
-    let (client_x, client_y) = client_offset(&sidecar);
-    for ((text, mut area), line) in sidecar_lines(&sidecar)?.into_iter().zip(&raw_lines) {
+    let (client_x, client_y) = client_offset(sidecar);
+    for ((text, mut area), line) in sidecar_lines(sidecar)?.into_iter().zip(&raw_lines) {
         area.x += client_x;
         area.y += client_y;
         draw_left(&mut pixels, &font, &text, 18.0, area, ink_of(line));

@@ -132,6 +132,12 @@ export function mergeShards(partials, count) {
     addCounts(merged.totals, partial.totals);
     merged.supported.variations += partial.supported.variations;
     addCounts(merged.supported, partial.supported);
+    // The game-search prints' own counts (game-search-reading GSR-11): present when a shard's report carries them.
+    if (partial.gameSearch) {
+      merged.gameSearch ??= { variations: 0, correct: 0, refused: 0, wrong: 0 };
+      merged.gameSearch.variations += partial.gameSearch.variations;
+      addCounts(merged.gameSearch, partial.gameSearch);
+    }
     Object.assign(merged.totals_by_screenshot, partial.totals_by_screenshot);
     Object.assign(merged.elapsed_seconds, partial.elapsed_seconds);
     for (const [family, perPrint] of Object.entries(partial.families)) {

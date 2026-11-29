@@ -62,6 +62,13 @@ fn draw_screens() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
+fn draw_game_search() -> Result<(), Box<dyn Error>> {
+    for path in xtask::game_search_fixture::draw_game_search_fixtures()? {
+        println!("wrote {}", path.display());
+    }
+    Ok(())
+}
+
 fn draw_automap_name() -> Result<(), Box<dyn Error>> {
     for path in draw_automap_name_fixtures()? {
         println!("wrote {}", path.display());
@@ -121,6 +128,13 @@ fn main() -> ExitCode {
                     ExitCode::FAILURE
                 }
             },
+            Some("game-search") => match draw_game_search() {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(error) => {
+                    eprintln!("xtask draw-fixture game-search: {error}");
+                    ExitCode::FAILURE
+                }
+            },
             Some("automap-name") => match draw_automap_name() {
                 Ok(()) => ExitCode::SUCCESS,
                 Err(error) => {
@@ -137,14 +151,14 @@ fn main() -> ExitCode {
             },
             Some(_) => {
                 eprintln!(
-                    "usage: cargo run -p xtask -- draw-fixture [party | characters | fullscreen | screens | automap-name | chat]"
+                    "usage: cargo run -p xtask -- draw-fixture [party | characters | fullscreen | screens | game-search | automap-name | chat]"
                 );
                 ExitCode::from(2)
             }
         },
         _ => {
             eprintln!(
-                "usage: cargo run -p xtask -- contracts | draw-fixture [party | characters | fullscreen | screens | automap-name | chat]"
+                "usage: cargo run -p xtask -- contracts | draw-fixture [party | characters | fullscreen | screens | game-search | automap-name | chat]"
             );
             ExitCode::from(2)
         }

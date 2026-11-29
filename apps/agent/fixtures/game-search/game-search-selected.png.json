@@ -1,0 +1,116 @@
+{
+  "height": 1056,
+  "lines": [
+    {
+      "text": "Join Game",
+      "x": 716,
+      "y": 72,
+      "width": 174,
+      "height": 22
+    },
+    {
+      "text": "Players",
+      "x": 980,
+      "y": 164,
+      "width": 112,
+      "height": 22
+    },
+    {
+      "text": "Drawn 01",
+      "x": 489,
+      "y": 235,
+      "width": 307,
+      "height": 22
+    },
+    {
+      "text": "1/8",
+      "x": 980,
+      "y": 235,
+      "width": 72,
+      "height": 22
+    },
+    {
+      "text": "Drawn 02",
+      "x": 489,
+      "y": 276,
+      "width": 307,
+      "height": 22
+    },
+    {
+      "text": "3/8",
+      "x": 980,
+      "y": 276,
+      "width": 72,
+      "height": 22
+    },
+    {
+      "text": "Drawn 03",
+      "x": 489,
+      "y": 317,
+      "width": 307,
+      "height": 22
+    },
+    {
+      "text": "8/8",
+      "x": 980,
+      "y": 317,
+      "width": 72,
+      "height": 22
+    },
+    {
+      "text": "Drawn 04",
+      "x": 489,
+      "y": 358,
+      "width": 307,
+      "height": 22
+    },
+    {
+      "text": "2/8",
+      "x": 980,
+      "y": 358,
+      "width": 72,
+      "height": 22
+    },
+    {
+      "text": "Drawn 05",
+      "x": 489,
+      "y": 399,
+      "width": 307,
+      "height": 22
+    },
+    {
+      "text": "5/8",
+      "x": 980,
+      "y": 399,
+      "width": 72,
+      "height": 22
+    },
+    {
+      "text": "Drawn 06",
+      "x": 489,
+      "y": 440,
+      "width": 307,
+      "height": 22
+    },
+    {
+      "text": "7/8",
+      "x": 980,
+      "y": 440,
+      "width": 72,
+      "height": 22
+    },
+    {
+      "text": "Drawn 03",
+      "x": 1347,
+      "y": 235,
+      "width": 307,
+      "height": 22
+    }
+  ],
+  "gold": {
+    "x": 462,
+    "y": 319,
+    "width": 20,
+    "height": 3
+  }
+}

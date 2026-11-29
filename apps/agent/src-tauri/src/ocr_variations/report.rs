@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 use super::catalogue::{COMBO_FAMILY, FAMILIES};
 use super::outcome::{Outcome, UNSUPPORTED_SIZE, Verdict};
 use super::popup_fields::FieldStats;
+use crate::game_search_check::game_search_print;
 
 /// How many variations of a family read correctly, were refused and read wrong.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -272,6 +273,16 @@ impl Report {
             all.refused,
             all.wrong
         ));
+        let game_search = self.game_search_counts();
+        if game_search.total() > 0 {
+            lines.push(format!(
+                "Game-search totals: {} variations, {} correct, {} refused, {} wrong.",
+                game_search.total(),
+                game_search.correct,
+                game_search.refused,
+                game_search.wrong
+            ));
+        }
         lines.extend(
             self.card_field_table()
                 .lines()
@@ -282,10 +293,26 @@ impl Report {
     }
 
     /// The counts of the variations of `screenshot` (all when `None`) without the unsupported-size refusals.
+    /// The game-search prints are kept out of the totals of all the prints (`None`): the ratchet's `supported` numbers are the
+    /// other screens', and adding prints must not move them. They have their own (`game_search_counts`).
     fn supported_counts(&self, screenshot: Option<&str>) -> Counts {
         let mut counts = Counts::default();
         for result in &self.results {
             if screenshot.is_none_or(|name| result.screenshot == name)
+                && (screenshot.is_some() || game_search_print(&result.screenshot).is_none())
+                && result.verdict.reason != UNSUPPORTED_SIZE.reason
+            {
+                counts.add(result.verdict.outcome);
+            }
+        }
+        counts
+    }
+
+    /// The counts of the game-search prints' variations, without the unsupported-size refusals (game-search-reading GSR-11).
+    pub fn game_search_counts(&self) -> Counts {
+        let mut counts = Counts::default();
+        for result in &self.results {
+            if game_search_print(&result.screenshot).is_some()
                 && result.verdict.reason != UNSUPPORTED_SIZE.reason
             {
                 counts.add(result.verdict.outcome);
@@ -561,6 +588,13 @@ impl Report {
             "refused": all.refused,
             "wrong": all.wrong,
         });
+        let game_search_counts = self.game_search_counts();
+        let game_search = json!({
+            "variations": game_search_counts.total(),
+            "correct": game_search_counts.correct,
+            "refused": game_search_counts.refused,
+            "wrong": game_search_counts.wrong,
+        });
         let mut totals = serde_json::Map::new();
         for name in self.screenshots() {
             totals.insert(name.to_string(), counts_json(self.totals(Some(name))));
@@ -617,6 +651,7 @@ impl Report {
             },
             "totals": counts_json(self.totals(None)),
             "supported": supported,
+            "gameSearch": game_search,
             "totals_by_screenshot": totals,
             "families": families,
             "elapsed_seconds": elapsed,
@@ -1217,5 +1252,65 @@ mod tests {
             text.contains("| refused | reason | 3 | 0 | 0 | 0 | 0 | 0 | 3 | 2 | 1 | 1 | 0 | 2 |"),
             "{text}"
         );
+    }
+
+    /// The game-search prints are counted apart (GSR-11): they never move the totals the ratchet reads as `supported`.
+    #[test]
+    fn the_game_search_prints_are_counted_apart_from_the_supported_totals() {
+        let with = |screenshot: &str, outcome, reason: &'static str| VariantResult {
+            verdict: Verdict {
+                outcome,
+                reason: reason.into(),
+            },
+            ..result(screenshot, "a", "tone", outcome)
+        };
+        let game = "maintainer-gamesearch-en-window-list-top.png";
+        let report = Report {
+            results: vec![
+                with("maintainer-select-screen.png", Outcome::Correct, "fine"),
+                with(
+                    "maintainer-select-screen.png",
+                    Outcome::Wrong,
+                    "card0-level",
+                ),
+                with(game, Outcome::Correct, "read"),
+                with(game, Outcome::Correct, "read"),
+                with(game, Outcome::Refused, "no-rows"),
+                with(game, Outcome::Wrong, "row-read-as-another"),
+                with(game, Outcome::Refused, "unsupported-size"),
+            ],
+            ..Report::default()
+        };
+        let value = report.json();
+        assert_eq!(
+            value["supported"],
+            json!({"variations": 2, "correct": 1, "refused": 0, "wrong": 1}),
+            "the ratchet's totals hold the other prints only"
+        );
+        assert_eq!(
+            value["gameSearch"],
+            json!({"variations": 4, "correct": 2, "refused": 1, "wrong": 1}),
+            "the unsupported-size variation is left out"
+        );
+        let log = report.log_lines().join("\n");
+        assert!(
+            log.contains("Supported totals: 2 variations, 1 correct, 0 refused, 1 wrong."),
+            "{log}"
+        );
+        assert!(
+            log.contains("Game-search totals: 4 variations, 2 correct, 1 refused, 1 wrong."),
+            "{log}"
+        );
+        // A run with no game-search print reports zeros and prints no line for them.
+        let none = Report {
+            results: vec![with(
+                "maintainer-select-screen.png",
+                Outcome::Correct,
+                "fine",
+            )],
+            ..Report::default()
+        };
+        assert_eq!(none.json()["gameSearch"]["variations"], 0);
+        assert!(!none.log_lines().join("\n").contains("Game-search totals"));
     }
 }

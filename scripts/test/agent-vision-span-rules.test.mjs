@@ -32,7 +32,14 @@ const ALLOWED_FIELDS = new Set([
   'config.version',
   // The other-game post's span (`agent.other_game.post`): whether the post went through, as a fixed word.
   'post.outcome',
+  // The game-search reader's span (game-search-reading GSR-12, ADR 037): the counts of rows read and refused and the answer's
+  // fixed word, never a row, a name or a coordinate.
+  'game_search.rows_read',
+  'game_search.rows_refused',
+  'game_search.answer',
 ]);
+// The only values a `game_search.*` field may be recorded with: the counts and the answer's fixed word.
+const GAME_SEARCH_WORDS = new Set(['rows_read', 'rows_refused', 'answer_word']);
 // The only values a `vision.*` field may be recorded with: the fixed-word variables of `vision_words`.
 const WORD_VARIABLES = new Set(['screen_word', 'search_word', 'area_class']);
 // The only values a `capture.*` field may be declared or recorded with: a method's fixed word, the outcome words and the
@@ -82,6 +89,12 @@ export function visionSpanViolations(source, file = '') {
         if (!CONFIG_WORDS.has(value)) {
           violations.push(`the field ${name} is declared with ${value}, not a fixed word`);
         }
+      } else if (name.startsWith('game_search.')) {
+        const declared = span[1].match(new RegExp(`"${name.replace('.', '\\.')}"\\s*=\\s*([^,]+)`));
+        const value = declared?.[1].trim() ?? '';
+        if (value !== 'tracing::field::Empty') {
+          violations.push(`the field ${name} is declared with ${value}, not empty`);
+        }
       } else if (name.startsWith('capture.')) {
         const declared = span[1].match(new RegExp(`"${name.replace('.', '\\.')}"\\s*=\\s*([^,]+)`));
         const value = declared?.[1].trim() ?? '';
@@ -103,6 +116,9 @@ export function visionSpanViolations(source, file = '') {
     }
     if (name.startsWith('capture.') && !CAPTURE_WORDS.has(value.trim())) {
       violations.push(`the field ${name} is recorded with ${value.trim()}, not a fixed word`);
+    }
+    if (name.startsWith('game_search.') && !GAME_SEARCH_WORDS.has(value.trim())) {
+      violations.push(`the field ${name} is recorded with ${value.trim()}, not a count or a fixed word`);
     }
   }
   return violations;
@@ -200,4 +216,35 @@ test('the rule accepts the fixed words and leaves other spans alone', () => {
   assert.deepEqual(visionSpanViolations(fine), []);
   const other = `fn f() { let span = tracing::info_span!("agent.beat", text = 1); }`;
   assert.deepEqual(visionSpanViolations(other), []);
+});
+
+test('the rule sees the game-search span of the reader and accepts its counts and fixed words', () => {
+  const source = readFileSync(path.join(coreSrc, 'game_search_reader.rs'), 'utf8');
+  assert.match(nonTest(source), /info_span!\(\s*"agent\.vision\.game_search"/);
+  assert.match(nonTest(source), /span\.record\("game_search\.rows_read", rows_read\)/);
+  assert.match(nonTest(source), /span\.record\("game_search\.answer", answer_word\)/);
+  assert.deepEqual(visionSpanViolations(source, 'game_search_reader.rs'), []);
+});
+
+test('the rule rejects a row, a name or a coordinate in the game-search span', () => {
+  const span = (extra) =>
+    `fn f() { let span = tracing::info_span!("agent.vision.game_search", "game_search.rows_read" = tracing::field::Empty${extra}); }`;
+  assert.deepEqual(visionSpanViolations(span(', "game_search.name" = tracing::field::Empty')), [
+    'the span declares the field game_search.name',
+  ]);
+  assert.deepEqual(visionSpanViolations(span(', "game_search.answer" = row.name()')), [
+    'the field game_search.answer is declared with row.name(), not empty',
+  ]);
+  const recorded = `fn f() { let span = tracing::info_span!("agent.vision.game_search", "game_search.answer" = tracing::field::Empty);
+    span.record("game_search.answer", row_name); }`;
+  assert.deepEqual(visionSpanViolations(recorded), [
+    'the field game_search.answer is recorded with row_name, not a count or a fixed word',
+  ]);
+  const name = `fn f() { let span = tracing::info_span!("agent.vision.game_search"); span.record("game_search.row", name); }`;
+  assert.deepEqual(visionSpanViolations(name), [
+    'the span records the field game_search.row',
+    'the field game_search.row is recorded with name, not a count or a fixed word',
+  ]);
+  const coordinate = `fn f() { let span = tracing::info_span!("agent.vision.game_search"); span.record("x", 3); }`;
+  assert.deepEqual(visionSpanViolations(coordinate), ['the span records the field x']);
 });
