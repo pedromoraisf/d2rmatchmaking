@@ -288,7 +288,8 @@ describe('lobby-room use cases', () => {
     const room = await useCases.getCurrentRoom({ accountId: 'account-1' });
 
     expect(room?.roomId).toBe('room-2');
-    expect(room?.expectedGameName).toBe('mmbaalh-2');
+    // Each room reserves the number after its own for its next run (RSC-13): the second room starts at 3.
+    expect(room?.expectedGameName).toBe('mmbaalh-3');
   });
 
   it('returns the same assignment to the agent of a member', async () => {
@@ -446,6 +447,8 @@ describe('the room trace context', () => {
       'you',
       'members',
       'runs',
+      'nextGameName',
+      'openedAt',
       'expiresAt',
       'serverNow',
     ]);

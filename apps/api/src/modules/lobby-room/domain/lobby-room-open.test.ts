@@ -122,6 +122,19 @@ describe('LobbyRoom.open (OPR-01, OPR-02)', () => {
     expect(opened({ activity: 'tz', difficulty: 'nightmare' }, 3).gameName.value).toBe('mmtzm-3');
   });
 
+  it('reserves the name of the next run when it is given the number, as a match room does (RSC-13)', () => {
+    const result = LobbyRoom.open(
+      input({ activity: 'duel1v1' }),
+      7,
+      new SequentialIdGenerator('room'),
+      NOW,
+      8,
+    );
+    if (!result.ok) throw new Error('open');
+    expect(result.value.room.nextGameName?.value).toBe('mmpvph-8');
+    expect(opened().nextGameName).toBeNull();
+  });
+
   it('is its own match: the match id is the room id', () => {
     const room = opened();
     expect(room.matchId).toBe(room.id);

@@ -16,7 +16,8 @@ import { PresencePanel } from '../features/agents/PresencePanel.tsx';
 import { HomePage } from '../features/home/HomePage.tsx';
 import { CharacterList } from '../features/identity/CharacterList.tsx';
 import { BNET_LOGIN_PATH, SignInPanel } from '../features/identity/SignInPanel.tsx';
-import { type RoomShown, RoomPanel } from '../features/lobby-room/RoomPanel.tsx';
+import { RoomArea } from '../features/lobby-room/RoomArea.tsx';
+import type { RoomShown } from '../features/lobby-room/room-shown.ts';
 import { QueuePanel } from '../features/matchmaking/QueuePanel.tsx';
 import { ReadyCheckOverlay } from '../features/matchmaking/ReadyCheckOverlay.tsx';
 import { SearchingPanel } from '../features/matchmaking/SearchingPanel.tsx';
@@ -29,7 +30,7 @@ import { AGENT_DOWNLOAD_URL, Layout } from './Layout.tsx';
 import { readWhenAwake, type WakeOptions } from './wake-retry.ts';
 import { clearSignInFailure, signInFailedIn } from './sign-in-failure.ts';
 import { CODE_SIGNING_PATH, REPOSITORY_URL } from './signing-policy.ts';
-import { applyStreamEvent, shownRoom, type SiteNotice } from './site-state.ts';
+import { applyStreamEvent, mergeRoomRead, shownRoom, type SiteNotice } from './site-state.ts';
 
 export interface AppProps {
   client?: ApiClient;
@@ -174,27 +175,19 @@ export function App({
     }
   }, [client]);
 
-  // A room the stream announces lists its members without class and level (events carry neither, LBR-12): the marks are
-  // read from the room itself and merged in, leaving the stage and everything else the events set untouched.
-  const refreshRoomMarks = useCallback(
+  // A room the stream announces carries neither its expiry, the server's time, its activity nor its members' class and level
+  // (events carry none, LBR-12, RSC-07): the room is read again and the read is merged into what the events built, so a
+  // stage or run the events already reached is never rolled back by an older read.
+  const refreshRoom = useCallback(
     async (roomId: string) => {
       const read = await client.myRoom();
       if (!read.ok || read.value.roomId !== roomId) {
         return;
       }
-      const marks = new Map(read.value.members.map((member) => [member.accountId, member]));
+      const view = shownRoom(read.value);
       setBoot((current) =>
         current.status === 'ready' && current.room?.roomId === roomId
-          ? {
-              ...current,
-              room: {
-                ...current.room,
-                members: current.room.members.map((member) => {
-                  const mark = marks.get(member.accountId);
-                  return mark === undefined ? member : { ...member, class: mark.class, level: mark.level };
-                }),
-              },
-            }
+          ? { ...current, room: mergeRoomRead(current.room, view) }
           : current,
       );
     },
@@ -266,16 +259,19 @@ export function App({
         }
         if (
           event.type === 'room.assigned' ||
+          (event.type === 'room.stage_changed' &&
+            (event.data.stage === 'formed' || event.data.stage === 'awaiting_host')) ||
+          event.type === 'room.run_opened' ||
           (event.type === 'room.member_changed' &&
             event.data.change !== 'confirmed' &&
             event.data.change !== 'elsewhere' &&
             event.data.change !== 'returned')
         ) {
-          void refreshRoomMarks(event.data.roomId);
+          void refreshRoom(event.data.roomId);
         }
       },
     });
-  }, [signedIn, openStream, refreshSite, refreshCharacters, refreshRoomMarks]);
+  }, [signedIn, openStream, refreshSite, refreshCharacters, refreshRoom]);
 
   // The agent is read again while it shows online (ARL-06, SEG-05). The API marks an agent offline 45 s after its last
   // heartbeat and says so once, as a transient event that is never replayed; a browser keeps a half-dead event stream open
@@ -419,14 +415,8 @@ export function App({
       {session !== null && readyCheck !== null ? (
         <ReadyCheckOverlay key={readyCheck.id} readyCheck={readyCheck} client={client} />
       ) : null}
-      {session !== null && room !== null ? (
-        <RoomPanel
-          key={room.roomId}
-          room={room}
-          you={session.accountId}
-          client={client}
-          onActed={() => void refreshSite()}
-        />
+      {session !== null ? (
+        <RoomArea room={room} you={session.accountId} client={client} onActed={() => void refreshSite()} />
       ) : null}
       {session !== null && queue !== null ? (
         <SearchingPanel

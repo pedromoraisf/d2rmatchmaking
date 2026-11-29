@@ -23,6 +23,8 @@ export interface LobbyDatabase {
     ladder: 'sc-ladder' | 'sc-nonladder' | 'hc-ladder' | 'hc-nonladder' | null;
     era: 'lod' | 'rotw' | 'classic' | null;
     capacity: number | null;
+    /** The number of the game name reserved for the next run; null while none is (room-screens RSC-27). */
+    next_game_number: number | null;
     /** The predefined tags the host put on the room (OPR-02); empty for a match's room. */
     tags: Generated<string[]>;
     /** Whether a match or the room list opened the room (D-08). */

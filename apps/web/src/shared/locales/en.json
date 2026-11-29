@@ -125,9 +125,7 @@
   },
   "room": {
     "heading": "Your room",
-    "gameName": "Game name",
     "noPassword": "No password",
-    "stage": "Stage",
     "stagesLabel": "Room stages",
     "stages": {
       "formed": "Formed",
@@ -141,35 +139,130 @@
     "copied": "Game name copied.",
     "copyFailed": "Could not copy. The game name is selected: press Ctrl+C.",
     "stepsLabel": "What to do",
-    "steps": {
-      "hostCreate": "You create a public game named {{name}} with no password.",
-      "hostParty": "In the game, open the Party panel and click the eye so the agent can read the name.",
-      "memberWait": "The host creates a public game named {{name}} with no password.",
-      "memberJoin": "Join that game from the Game List.",
-      "memberParty": "After joining, open the Party panel and click the eye so the agent can read the name.",
-      "expiry": "If the game is not created within 3 minutes the room expires and everyone is released."
-    },
-    "membersLabel": "Members",
-    "host": "Host",
-    "you": "You",
-    "classLevel": "{{characterClass}}, level {{level}}",
-    "unknownCharacter": "Character not shown",
-    "presence": {
-      "waiting": "Waiting",
-      "confirmed": "Confirmed by the agent",
-      "elsewhere": "In another game"
-    },
-    "runsLabel": "Runs",
     "run": "Run {{run}}",
-    "runCurrent": "current",
     "leave": "Leave room",
-    "nextRun": "Next run",
     "close": "Close room",
-    "dismiss": "Dismiss",
     "actionFailed": "The action did not go through. Try again.",
-    "ended": {
-      "closed": "The host closed the room. You are free to join a queue again.",
-      "expired": "The room expired because the game was not created in time. You are free to join a queue again."
+    "context": "{{activity}} · {{difficulty}}",
+    "activities": {
+      "pvp": "PvP",
+      "baal": "Baal",
+      "chaos": "Chaos",
+      "cows": "Cows",
+      "tz": "Terror Zone",
+      "heralds": "Heralds"
+    },
+    "level": "Level {{level}}",
+    "screenLabel": "Room",
+    "headline": {
+      "host": {
+        "formed": "Your party is formed",
+        "awaiting_host": "Create the game",
+        "created": "Game created. Party joining.",
+        "active": "Everyone is in. Good hunting."
+      },
+      "member": {
+        "formed": "Your party is formed",
+        "awaiting_host": "Waiting for the host",
+        "created": "You are in. Join the game.",
+        "active": "Everyone is in. Good hunting."
+      }
+    },
+    "stateLabels": {
+      "reached": "Reached",
+      "current": "Current step",
+      "upcoming": "To come"
+    },
+    "gameNameCard": "Game name for this run",
+    "countdown": {
+      "label": "Time left to create the game",
+      "value": "{{time}}"
+    },
+    "stepsHost": {
+      "create": "You are the host. Create a public game named {{name}} with no password.",
+      "party": "In the game, open the Party panel and click the eye so the agent can read the name.",
+      "expiry": "If the game is not created within 3 minutes, the room expires and everyone is released."
+    },
+    "stepsMember": {
+      "join": "The host creates a public game named {{name}} with no password. Join it from the Game List.",
+      "party": "After joining, open the Party panel and click the eye so the agent can read the name.",
+      "update": "This screen updates on its own as soon as the agent sees you in the game."
+    },
+    "party": {
+      "heading": "Party",
+      "count": "{{inGame}} / {{total}} in game",
+      "agentNote": "Presence is confirmed by each player's desktop agent.",
+      "slotNote": "A free slot opens in the room list when someone leaves.",
+      "presence": {
+        "waiting": "Waiting",
+        "inGame": "In game",
+        "elsewhere": "In another game"
+      },
+      "hostMark": "Host",
+      "youMark": "You",
+      "unknown": "Character not shown"
+    },
+    "closeDialog": {
+      "title": "Close the room?",
+      "body": "Closing the room releases everyone in it. The game you created stays open in D2R, but the group is released.",
+      "confirm": "Close room",
+      "cancel": "Keep room open"
+    },
+    "inGame": {
+      "label": "In game",
+      "run": "Run {{run}}",
+      "clockLabel": "Time since this run opened",
+      "currentGame": "Current game",
+      "agentConfirmed": "Confirmed by your agent",
+      "agentWaiting": "Waiting for your agent to see the new game",
+      "agentNote": "The agent reads the game name from the Party panel. Nothing else on your screen is captured.",
+      "next": {
+        "heading": "Next run",
+        "hostLine": "Start it when the party is ready to move on.",
+        "memberLine": "The host starts the next run.",
+        "none": "The next game name is not ready yet.",
+        "start": "Start next run"
+      },
+      "runsHeading": "Runs",
+      "runsLabel": "Run history",
+      "roomAge": "Room open for {{time}}",
+      "now": "Now",
+      "duration": "{{time}}"
+    },
+    "announce": {
+      "stage": "The room is now {{stage}}.",
+      "presenceIn": "A player is now in the game.",
+      "runOpened": "Run {{run}} opened. The game name is {{name}}.",
+      "newHost": "The room has a new host: the {{characterClass}}, level {{level}}.",
+      "youHost": "You are now the host.",
+      "newHostUnknown": "The room has a new host."
+    },
+    "hostSteps": "You are the host",
+    "ending": {
+      "back": "Back to open rooms",
+      "runsHeading": "Runs in this room",
+      "expired": {
+        "title": "The room expired",
+        "body": "The game was not created within 3 minutes. Everyone was released and can queue or join another room."
+      },
+      "closed": {
+        "title": "The room was closed",
+        "body": "The host closed the room. Everyone was released and can queue or join another room."
+      },
+      "left": {
+        "title": "You left the room",
+        "body": "Your slot reopens on the room list while the room has room for it."
+      },
+      "removed": {
+        "title": "You are no longer in this room",
+        "body": "The server removed you from the room. Your slot reopens on the room list while the room has room for it."
+      }
+    },
+    "history": {
+      "run": "Run",
+      "gameName": "Game name",
+      "time": "Time",
+      "empty": "No runs yet."
     }
   },
   "testMatch": {

@@ -359,12 +359,14 @@ describe('createRoom (OPR-01 … OPR-04)', () => {
     expect((await t.create()).ok).toBe(true);
   });
 
-  it('gives each room its own game name number', async () => {
+  it('gives each room its own game name number, and reserves the name of the next run with it (RSC-13)', async () => {
     const t = setup();
     const first = valueOf(await t.create());
     const second = valueOf(await t.create({ accountId: 'bruno', characterId: 'bruno-c' }));
-    expect((await t.rooms.findById(first.roomId))?.gameName.value).toBe('mmbaalh-1');
-    expect((await t.rooms.findById(second.roomId))?.gameName.value).toBe('mmbaalh-2');
+    const a = await t.rooms.findById(first.roomId);
+    const b = await t.rooms.findById(second.roomId);
+    expect([a?.gameName.value, a?.nextGameName?.value]).toEqual(['mmbaalh-1', 'mmbaalh-2']);
+    expect([b?.gameName.value, b?.nextGameName?.value]).toEqual(['mmbaalh-3', 'mmbaalh-4']);
   });
 
   it('two creations by one account at once make one room', async () => {

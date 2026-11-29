@@ -20,10 +20,11 @@ export interface LobbyRoomRepository {
   runsOf(roomId: string): Promise<readonly RoomRunRecord[]>;
 }
 
-/** One run of a room: its number and game name. */
+/** One run of a room: its number, game name and the instant it opened (`lobby.runs.opened_at`). */
 export interface RoomRunRecord {
   readonly run: number;
   readonly gameName: string;
+  readonly openedAt: Date;
 }
 
 /**

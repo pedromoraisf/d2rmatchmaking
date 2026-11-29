@@ -81,6 +81,8 @@ export interface RestoredRoomProps {
   readonly tags?: readonly RoomTag[];
   /** How the room came to be; absent means a match. */
   readonly source?: RoomSource;
+  /** The name the next run will have, reserved when the current run opened; null or absent for a room that holds none. */
+  readonly nextGameName?: GameName | null;
 }
 
 export interface LobbyRoomProps {
@@ -98,6 +100,7 @@ export interface LobbyRoomProps {
   readonly listing: RoomListingFacts | null;
   readonly tags: readonly RoomTag[];
   readonly source: RoomSource;
+  readonly nextGameName: GameName | null;
 }
 
 function isTerminal(stage: RoomStage): boolean {
@@ -129,6 +132,12 @@ export class LobbyRoom {
   readonly tags: readonly RoomTag[];
   /** Whether a match or the room list opened the room. */
   readonly source: RoomSource;
+  /**
+   * The name run n + 1 will have, drawn from the sequence when run n opened so the site can show it before the host starts
+   * the run (room-screens RSC-13). Null when none is reserved and in a room that is over: a reserved number that is never
+   * used leaves a gap in the sequence, which ADR 017 allows.
+   */
+  readonly nextGameName: GameName | null;
   readonly password = '' as const;
 
   private constructor(props: LobbyRoomProps) {
@@ -146,6 +155,7 @@ export class LobbyRoom {
     this.listing = props.listing;
     this.tags = props.tags;
     this.source = props.source;
+    this.nextGameName = props.nextGameName;
   }
 
   /** The account of the host: the member the room names as host (the lowest join order when none is named). */
@@ -179,11 +189,15 @@ export class LobbyRoom {
     n: number,
     ids: IdGenerator,
     now: Date,
+    reservedN?: number,
   ): Result<RoomChange, 'unsupported-difficulty'> {
     const gameName = GameName.of(match.activity, match.difficulty, n);
     if (!gameName.ok) {
       return err('unsupported-difficulty');
     }
+    // The next run's name is reserved with the first (room-screens RSC-13); the difficulty was checked just above.
+    const reserved =
+      reservedN === undefined ? null : GameName.of(match.activity, match.difficulty, reservedN);
     const ordered = [...match.members].sort((a, b) => a.joinOrder - b.joinOrder);
     const named = ordered.findIndex((member) => member.role === 'host');
     const hostIndex = named === -1 ? 0 : named;
@@ -211,6 +225,7 @@ export class LobbyRoom {
       },
       tags: [],
       source: 'match',
+      nextGameName: reserved?.ok === true ? reserved.value : null,
     });
     return ok({
       room,
@@ -234,6 +249,7 @@ export class LobbyRoom {
     n: number,
     ids: IdGenerator,
     now: Date,
+    reservedN?: number,
   ): Result<RoomChange, 'unsupported-difficulty' | 'invalid-tags'> {
     const tags = parseTags(input.tags);
     if (!tags.ok) {
@@ -244,6 +260,11 @@ export class LobbyRoom {
     if (!gameName.ok) {
       return err('unsupported-difficulty');
     }
+    // The next run's name is reserved with the first, as a match's room does (room-screens RSC-13).
+    const reserved =
+      reservedN === undefined
+        ? null
+        : GameName.of(mode === 'pvp' ? 'pvp' : input.activity, input.difficulty, reservedN);
     const id = ids.next();
     const host: RoomMember = {
       accountId: input.hostAccountId,
@@ -273,6 +294,7 @@ export class LobbyRoom {
       },
       tags: tags.value,
       source: 'list',
+      nextGameName: reserved?.ok === true ? reserved.value : null,
     });
     return ok({
       room,
@@ -333,6 +355,7 @@ export class LobbyRoom {
         listing: props.listing ?? null,
         tags: props.tags ?? [],
         source: props.source ?? 'match',
+        nextGameName: props.nextGameName ?? null,
       }),
     );
   }
@@ -450,20 +473,24 @@ export class LobbyRoom {
 
   /**
    * The host opens the next run of an `active` room with `nextName`: run n + 1, confirmations cleared, back to
-   * `awaiting_host` with the 3 minutes starting at `now` (LBR-06).
+   * `awaiting_host` with the 3 minutes starting at `now` (LBR-06). `reserveAfter` is the name reserved for the run after it
+   * (null when none is).
    */
-  openNextRun(by: string, nextName: GameName, now: Date): Result<RoomChange, RoomRefusal> {
-    const refusal = this.#refusal(by, { host: true });
+  openNextRun(
+    by: string,
+    nextName: GameName,
+    now: Date,
+    reserveAfter: GameName | null = null,
+  ): Result<RoomChange, RoomRefusal> {
+    const refusal = this.nextRunRefusal(by);
     if (refusal !== null) {
       return err(refusal);
-    }
-    if (this.stage !== 'active') {
-      return err('wrong-stage');
     }
     const room = this.#with({
       stage: 'awaiting_host',
       currentRun: this.currentRun + 1,
       gameName: nextName,
+      nextGameName: reserveAfter,
       awaitingSince: now,
       members: this.members.map((member) => ({ ...member, confirmed: false, elsewhere: false })),
     });
@@ -564,7 +591,7 @@ export class LobbyRoom {
     }
     const remaining = this.members.filter((member) => member.accountId !== accountId);
     if (remaining.length === 0) {
-      const closed = this.#with({ stage: 'closed', awaitingSince: null });
+      const closed = this.#with({ stage: 'closed', awaitingSince: null, nextGameName: null });
       return ok({
         room: closed,
         events: [closed.#memberEvent('left', accountId), closed.#stageEvent()],
@@ -597,6 +624,18 @@ export class LobbyRoom {
       return err(refusal);
     }
     return ok(this.#stageChange({ stage: 'closed', awaitingSince: null }));
+  }
+
+  /**
+   * Why `by` cannot open the next run now, or null when they can: not a member, not the host, or the room is not `active`.
+   * The use case asks before it draws a number from the sequence, so a refused request spends none.
+   */
+  nextRunRefusal(by: string): RoomRefusal | null {
+    const refusal = this.#refusal(by, { host: true });
+    if (refusal !== null) {
+      return refusal;
+    }
+    return this.stage === 'active' ? null : 'wrong-stage';
   }
 
   /** Refuses an account that is no member, a non-host where the host is required, and a room that is over. */
@@ -632,6 +671,8 @@ export class LobbyRoom {
     const room = this.#with({
       stage: next.stage,
       awaitingSince: next.awaitingSince,
+      // A room that is over holds no reservation (room-screens RSC-27).
+      nextGameName: isTerminal(next.stage) ? null : this.nextGameName,
       members: this.members.map((member) =>
         member.accountId === next.confirm ? { ...member, confirmed: true } : member,
       ),
@@ -655,6 +696,7 @@ export class LobbyRoom {
       listing: this.listing,
       tags: this.tags,
       source: this.source,
+      nextGameName: this.nextGameName,
       ...changes,
     });
   }

@@ -30,6 +30,7 @@ describe('migrate', () => {
       '0010_lobby_room_stages',
       '0011_lobby_member_elsewhere',
       '0012_room_listing',
+      '0013_lobby_next_game_number',
       '0014_open_rooms',
     ]);
 

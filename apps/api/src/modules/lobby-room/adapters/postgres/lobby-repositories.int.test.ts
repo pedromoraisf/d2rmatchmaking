@@ -287,9 +287,60 @@ describe('the room stages in Postgres (lobby-rooms)', () => {
     expect(found?.gameName.value).toBe('mmbaalh-22');
     expect(found?.members.every((member) => !member.confirmed)).toBe(true);
     expect(await rooms.runsOf(room.id)).toEqual([
-      { run: 1, gameName: room.gameName.value },
-      { run: 2, gameName: 'mmbaalh-22' },
+      { run: 1, gameName: room.gameName.value, openedAt: NOW },
+      { run: 2, gameName: 'mmbaalh-22', openedAt: NOW },
     ]);
+  });
+
+  it('stores the reserved name of the next run, reads it back, and clears it when the room ends (RSC-27)', async () => {
+    const payload = match();
+    const opened = LobbyRoom.fromMatch(payload, 31, ids, NOW, 32);
+    if (!opened.ok) {
+      throw new Error('expected the room to open');
+    }
+    const room = opened.value.room;
+    await inTransaction((tx) => rooms.insert(tx, room));
+    expect((await rooms.findById(room.id))?.nextGameName?.value).toBe('mmbaalh-32');
+    const column = await database.pool.query('select next_game_number from lobby.rooms where id = $1', [
+      room.id,
+    ]);
+    expect(column.rows[0]).toEqual({ next_game_number: 32 });
+
+    const closed = room.close(room.hostAccountId);
+    if (!closed.ok) {
+      throw new Error('expected the room to close');
+    }
+    await save(closed.value.room);
+
+    expect((await rooms.findById(room.id))?.nextGameName).toBeNull();
+    const cleared = await database.pool.query('select next_game_number from lobby.rooms where id = $1', [
+      room.id,
+    ]);
+    expect(cleared.rows[0]).toEqual({ next_game_number: null });
+  });
+
+  it('reads a room stored with no reservation as holding none, and the next run keeps the reservation it was given', async () => {
+    const room = trio();
+    await inTransaction((tx) => rooms.insert(tx, room));
+    expect((await rooms.findById(room.id))?.nextGameName).toBeNull();
+    const [host, second, third] = room.members.map((member) => member.accountId) as [string, string, string];
+    let current = seen(changed(room.markAssignmentDelivered(host, NOW)), host);
+    current = seen(seen(current, second), third);
+    const name = GameName.of('baal', 'hell', 40);
+    const after = GameName.of('baal', 'hell', 41);
+    if (!name.ok || !after.ok) {
+      throw new Error('expected names');
+    }
+    const next = current.openNextRun(host, name.value, LATER, after.value);
+    if (!next.ok) {
+      throw new Error('expected a next run');
+    }
+
+    await save(next.value.room);
+
+    const found = await rooms.findById(room.id);
+    expect(found?.gameName.value).toBe('mmbaalh-40');
+    expect(found?.nextGameName?.value).toBe('mmbaalh-41');
   });
 
   it('keeps a member who left out of the room, passes the host role on and skips the room for them', async () => {

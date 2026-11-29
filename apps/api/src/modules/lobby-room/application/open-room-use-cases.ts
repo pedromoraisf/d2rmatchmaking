@@ -182,6 +182,8 @@ export function createOpenRoomUseCases(deps: OpenRoomDeps): OpenRoomUseCases {
         return err(busy);
       }
       const n = await deps.sequence.next();
+      // The run after this one is named now so the site shows it before the host starts it (room-screens RSC-13).
+      const reservedN = await deps.sequence.next();
       const opened = LobbyRoom.open(
         {
           hostAccountId: request.accountId,
@@ -196,6 +198,7 @@ export function createOpenRoomUseCases(deps: OpenRoomDeps): OpenRoomUseCases {
         n,
         deps.ids,
         now,
+        reservedN,
       );
       if (!opened.ok) {
         return err(opened.error);
