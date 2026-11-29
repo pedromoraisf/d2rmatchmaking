@@ -1322,6 +1322,18 @@ test('the game-search rule fails on each place the reading must not appear (GSR-
     ['src/main.rs'],
     'a reader passed in production',
   );
+  assert.deepEqual(
+    gameSearchLeaks([{ path: 'src/lib.rs', text: 'pub mod game_search_check;' }]),
+    [],
+    'the app crate declares the prints check',
+  );
+  assert.deepEqual(
+    gameSearchLeaks([
+      { path: 'src/lib.rs', text: 'pub use d2rmm_agent_core::game_search_reader::GameSearchReader;' },
+    ]),
+    ['src/lib.rs'],
+    'but not a reader',
+  );
   for (const name of [
     'game_search',
     'GameSearchReading',
