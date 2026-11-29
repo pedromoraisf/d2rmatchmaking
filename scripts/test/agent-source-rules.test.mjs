@@ -1241,6 +1241,19 @@ const GAME_SEARCH_SILENT = [
   'adapters/src/http/translate.rs',
 ];
 
+// The only files of the core that may name the reading, each for a reason: the reader itself; the screen loop that asks it after
+// `Unknown` (`ScreenPorts.game_search`); the device state that holds the reading in memory; the runtime handle's accessor for
+// the headless agent's line; `lib.rs`'s `mod` line; and `reading_pins.rs`, whose test-only comments name the feature. Any other
+// core module naming it (a sender, a message, a view) fails, so a new module cannot carry the reading out unnoticed.
+const GAME_SEARCH_CORE = [
+  'core/src/game_search_reader.rs',
+  'core/src/watch_screen.rs',
+  'core/src/device_state.rs',
+  'core/src/runtime.rs',
+  'core/src/lib.rs',
+  'core/src/reading_pins.rs',
+];
+
 /** The files of `files` ({ path, text }, paths relative to apps/agent/src-tauri) that name the game-search reading where they must not. */
 export function gameSearchLeaks(files) {
   return (
@@ -1254,6 +1267,7 @@ export function gameSearchLeaks(files) {
       )
       .filter((file) => {
         if (GAME_SEARCH_SILENT.includes(file.path)) return true;
+        if (file.path.startsWith('core/src/')) return !GAME_SEARCH_CORE.includes(file.path);
         if (GAME_SEARCH_ALLOWED.includes(file.path)) return false;
         if (GAME_SEARCH_ALLOWED_DIRS.some((dir) => file.path.startsWith(dir))) return false;
         return file.path.startsWith('adapters/src/') || file.path.startsWith('src/');
@@ -1304,6 +1318,9 @@ test('the game-search rule fails on each place the reading must not appear (GSR-
     'core/src/game_search_reader.rs',
     'core/src/watch_screen.rs',
     'core/src/device_state.rs',
+    'core/src/runtime.rs',
+    'core/src/lib.rs',
+    'core/src/reading_pins.rs',
     'adapters/examples/headless.rs',
     'src/ocr_check.rs',
     'src/game_search_check.rs',
@@ -1311,6 +1328,20 @@ test('the game-search rule fails on each place the reading must not appear (GSR-
   ]) {
     assert.deepEqual(gameSearchLeaks(planted(file)), [], file);
   }
+  // A new core module that names the reading, whatever it is called, is a leak until it is reviewed into the list above.
+  for (const file of [
+    'core/src/spotted_rooms.rs',
+    'core/src/sender.rs',
+    'core/src/chat_post.rs',
+    'core/src/party.rs',
+  ]) {
+    assert.deepEqual(gameSearchLeaks(planted(file)), [file], file);
+  }
+  assert.deepEqual(
+    gameSearchLeaks([{ path: 'core/src/spotted_rooms.rs', text: 'fn quiet() {}' }]),
+    [],
+    'a new core module that does not name it is fine',
+  );
   assert.deepEqual(gameSearchLeaks([{ path: 'src/main.rs', text: 'fn main() {}' }]), []);
   assert.deepEqual(
     gameSearchLeaks([{ path: 'src/main.rs', text: 'game_search: None,' }]),
