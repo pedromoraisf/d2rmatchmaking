@@ -22,7 +22,15 @@ test('the four jobs exist, read-only, and run on pull requests and phase pushes 
   assert.deepEqual(workflow.permissions, { contents: 'read' });
   for (const trigger of ['pull_request', 'push']) {
     const paths = workflow.on[trigger].paths;
-    for (const wanted of ['packages/design-system/**', 'apps/web/**', 'apps/agent/**']) {
+    for (const wanted of [
+      'packages/design-system/**',
+      'apps/web/**',
+      'apps/agent/**',
+      'scripts/design/**',
+      'scripts/lib/design-tokens.mjs',
+      'scripts/lib/design-stories.mjs',
+      'scripts/test/design-*.test.mjs',
+    ]) {
       assert.ok(paths.includes(wanted), `${trigger} watches ${wanted}`);
     }
   }
@@ -85,7 +93,9 @@ test('visual builds Storybook, compares, and always uploads the screenshots as v
 test('baselines are written only when the dispatch asks, and are uploaded, never pushed', () => {
   const compare = stepsOf('visual').find((s) => typeof s.run === 'string' && s.run.includes('test:visual'));
   assert.equal(compare.env.UPDATE_BASELINES, '${{ inputs.update-baselines }}');
-  assert.match(compare.run, /--update-snapshots/u);
+  // The bare flag means `changed` on recent Playwright: the dispatch asks for `all`, so every baseline is rewritten.
+  assert.match(compare.run, /--update-snapshots=all(?!\S)/u);
+  assert.doesNotMatch(compare.run, /--update-snapshots(?!=all)/u);
   const baselines = stepsOf('visual').find((s) => s.with?.name === 'visual-baselines');
   assert.ok(baselines, 'a step uploads the regenerated baselines');
   assert.ok(!/git (push|commit)/u.test(text), 'the workflow never commits or pushes');

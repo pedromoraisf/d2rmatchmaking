@@ -13,6 +13,10 @@ on:
       - 'packages/design-system/**'
       - 'apps/web/**'
       - 'apps/agent/**'
+      - 'scripts/design/**'
+      - 'scripts/lib/design-tokens.mjs'
+      - 'scripts/lib/design-stories.mjs'
+      - 'scripts/test/design-*.test.mjs'
       - '.github/workflows/design-system.yml'
   push:
     branches: [main, 'phase/**']
@@ -20,6 +24,10 @@ on:
       - 'packages/design-system/**'
       - 'apps/web/**'
       - 'apps/agent/**'
+      - 'scripts/design/**'
+      - 'scripts/lib/design-tokens.mjs'
+      - 'scripts/lib/design-stories.mjs'
+      - 'scripts/test/design-*.test.mjs'
       - '.github/workflows/design-system.yml'
   workflow_dispatch:
     inputs:
@@ -123,7 +131,7 @@ jobs:
           UPDATE_BASELINES: ${{ inputs.update-baselines }}
         run: |
           if [ "$UPDATE_BASELINES" = "true" ]; then
-            pnpm --filter @d2rmm/design-system test:visual -- --update-snapshots
+            pnpm --filter @d2rmm/design-system test:visual -- --update-snapshots=all
           else
             pnpm --filter @d2rmm/design-system test:visual
           fi
