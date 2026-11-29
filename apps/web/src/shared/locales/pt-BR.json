@@ -12,7 +12,8 @@
   },
   "nav": {
     "label": "Seções",
-    "play": "Partida"
+    "openRooms": "Salas abertas",
+    "skip": "Pular para o conteúdo"
   },
   "header": {
     "agent": {

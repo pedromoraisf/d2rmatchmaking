@@ -1,0 +1,107 @@
+// Proves the design-token rule (DSY-03) on drawn fixtures: raw colours and font names fail outside tokens.css, tokens
+// pass, and the legacy list only shrinks.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import {
+  TOKENS_FILE,
+  checkAgainstLegacy,
+  findInCss,
+  findInScript,
+  findRawValues,
+  scanTree,
+} from '../lib/design-tokens.mjs';
+
+const kinds = (findings) => findings.map((f) => f.kind);
+
+test('a hex colour, rgb(), hsl() and a named colour in CSS are raw colours', () => {
+  assert.deepEqual(kinds(findInCss('a { color: #fff; }')), ['colour']);
+  assert.deepEqual(kinds(findInCss('a { background: rgba(0, 0, 0, 0.2); }')), ['colour']);
+  assert.deepEqual(kinds(findInCss('a { border: 1px solid hsl(10 20% 30%); }')), ['colour']);
+  assert.deepEqual(kinds(findInCss('a { color: red; }')), ['colour']);
+  assert.deepEqual(kinds(findInCss('a { box-shadow: 0 0 4px black; }')), ['colour']);
+});
+
+test('a custom property that defines a raw colour outside tokens.css is refused', () => {
+  assert.deepEqual(kinds(findInCss(':root { --mine: #123456; }')), ['colour']);
+});
+
+test('tokens, transparent, currentColor and gradients of tokens pass', () => {
+  const css = `
+    a { color: var(--color-text); background: transparent; border: var(--border-width) solid currentColor; }
+    b { background: linear-gradient(180deg, var(--color-panel), transparent); }
+    c { background: color-mix(in srgb, var(--dc) 14%, transparent); }
+    d { background: url(#gradient); margin: 0 }
+    e { content: "red"; animation-name: red; }
+  `;
+  assert.deepEqual(findInCss(css), []);
+});
+
+test('a font-family that is not a token is refused; a token or inherit passes', () => {
+  assert.deepEqual(kinds(findInCss("a { font-family: 'Cinzel', serif; }")), ['font-family']);
+  assert.deepEqual(kinds(findInCss('a { font-family: Arial; }')), ['font-family']);
+  assert.deepEqual(findInCss('a { font-family: var(--font-body); }'), []);
+  assert.deepEqual(findInCss('a { font-family: inherit; }'), []);
+});
+
+test('comments are ignored and the line is reported', () => {
+  const findings = findInCss('/* color: #fff; */\n\na { color: #abc; }');
+  assert.equal(findings.length, 1);
+  assert.equal(findings[0].line, 3);
+});
+
+test('an inline style in TSX with a raw colour or font is refused', () => {
+  assert.deepEqual(kinds(findInScript('const s = { color: "#d6b46c" };')), ['colour']);
+  assert.deepEqual(kinds(findInScript("const s = { border: '1px solid rgb(1, 2, 3)' };")), ['colour']);
+  assert.deepEqual(kinds(findInScript("const s = { color: 'red' };")), ['colour']);
+  assert.deepEqual(kinds(findInScript("const s = { fontFamily: 'Cinzel' };")), ['font-family']);
+});
+
+test('a token reference, an id selector and a comment in TSX pass', () => {
+  const tsx = `
+    const s = { color: 'var(--color-text)', fontFamily: 'var(--font-body)' };
+    const sample = { fontFamily: token };
+    const el = document.querySelector('#root');
+    const ids = ['#a-b-c-d-e'];
+    // color: '#fff'
+  `;
+  assert.deepEqual(findInScript(tsx), []);
+});
+
+test('tokens.css is the one file allowed to hold raw values', () => {
+  assert.deepEqual(findRawValues(TOKENS_FILE, ':root { --c: #fff; font-family: Cinzel; }'), []);
+  assert.equal(findRawValues('packages/design-system/src/x.module.css', 'a { color: #fff; }').length, 1);
+});
+
+test('the legacy list: a new offender, a clean listed file and a longer list all fail', () => {
+  const offender = new Map([['apps/web/src/new.css', [{ line: 2, kind: 'colour', text: 'color: #fff' }]]]);
+  const legacy = { ceiling: 1, files: ['apps/web/src/old.css'] };
+  const errors = checkAgainstLegacy(offender, legacy);
+  assert.equal(errors.length, 2);
+  assert.match(errors[0], /new\.css:2 raw colour outside tokens\.css/);
+  assert.match(errors[1], /old\.css is clean/);
+  const longer = checkAgainstLegacy(
+    new Map([
+      ['a.css', [{ line: 1, kind: 'colour', text: 'x' }]],
+      ['b.css', [{ line: 1, kind: 'colour', text: 'x' }]],
+    ]),
+    {
+      ceiling: 1,
+      files: ['a.css', 'b.css'],
+    },
+  );
+  assert.equal(longer.length, 1);
+  assert.match(longer[0], /above its ceiling of 1/);
+  assert.deepEqual(checkAgainstLegacy(new Map(), { ceiling: 0, files: [] }), []);
+});
+
+test('the repository passes with its committed legacy list, and the list stays under its ceiling', () => {
+  const legacy = JSON.parse(readFileSync(new URL('../design/token-legacy.json', import.meta.url), 'utf8'));
+  assert.deepEqual(checkAgainstLegacy(scanTree(process.cwd()), legacy), []);
+  assert.ok(legacy.files.length <= legacy.ceiling);
+});
+
+test('the command exits 0 on the repository', () => {
+  execFileSync(process.execPath, ['scripts/design/check-tokens.mjs'], { encoding: 'utf8' });
+});

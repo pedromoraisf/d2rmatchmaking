@@ -4,6 +4,8 @@ import { defineConfig } from 'vitest/config';
 // tests in jsdom.
 export default defineConfig({
   esbuild: { jsx: 'automatic' },
+  // One React for the app and the design system, whatever the install layout (the package is consumed as source).
+  resolve: { dedupe: ['react', 'react-dom'] },
   build: { outDir: 'dist', emptyOutDir: true },
   test: { environment: 'jsdom' },
 });

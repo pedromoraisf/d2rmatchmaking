@@ -95,6 +95,18 @@ module.exports = {
       to: { path: '^(apps|packages/(telemetry|config))/' },
     },
     {
+      name: 'design-system-is-leaf',
+      comment:
+        'packages/design-system is consumed by the site and the agent window (ADR 041); it imports nothing from apps/ or another workspace package.',
+      severity: 'error',
+      // Tooling config files (eslint, vite, vitest, storybook) may extend the repository's shared presets; the code may not.
+      from: {
+        path: '^packages/design-system/',
+        pathNot: [TESTS, '(^|/)[^/]+\\.config\\.[cm]?[jt]s$', '/\\.storybook/'],
+      },
+      to: { path: '^(apps|packages/(?!design-system/))' },
+    },
+    {
       name: 'apps-do-not-import-each-other',
       severity: 'error',
       from: { path: '^apps/([^/]+)/' },
@@ -152,7 +164,10 @@ module.exports = {
   options: {
     doNotFollow: { path: 'node_modules' },
     exclude: {
-      path: ['(^|/)(dist|coverage|target|reports|\\.features-gen)/', '\\.claude/skills/tlc-spec-driven/'],
+      path: [
+        '(^|/)(dist|coverage|target|reports|storybook-static|\\.features-gen)/',
+        '\\.claude/skills/tlc-spec-driven/',
+      ],
     },
     tsPreCompilationDeps: true,
     combinedDependencies: true,

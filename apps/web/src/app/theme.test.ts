@@ -1,7 +1,15 @@
 // SHL-01: every text colour meets WCAG AA on each surface it sits on (4.5:1), and every control boundary meets 3:1
 // (NFR-13). The colours are read from theme.css itself, so a token change that breaks a pair fails here.
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import themeCss from './theme.css?raw';
+
+// The design system's tokens, read as text (vitest blanks a stylesheet it does not whitelist).
+const tokensCss = readFileSync(
+  join(import.meta.dirname, '..', '..', '..', '..', 'packages', 'design-system', 'tokens.css'),
+  'utf8',
+);
 
 /** The `--name: #rrggbb` declarations of the stylesheet, by token name. */
 function tokens(css: string): Map<string, string> {
@@ -111,9 +119,15 @@ describe('theme tokens', () => {
     expect(rule).toMatch(/padding:\s*0/);
   });
 
-  it('keeps the page on the dark stone, with the prototype fonts', () => {
-    expect(themeCss).toContain("--display: 'Cinzel'");
-    expect(themeCss).toContain("--body: 'Alegreya Sans'");
-    expect(themeCss).toContain("--mono: 'IBM Plex Mono'");
+  // DSY-02: the three families are the design system's (ADR 041); the legacy stylesheet only points at its tokens, so the
+  // site names no font of its own and loads no other family.
+  it('takes its three font families from the design system tokens', () => {
+    expect(themeCss).toContain('--display: var(--font-display);');
+    expect(themeCss).toContain('--body: var(--font-body);');
+    expect(themeCss).toContain('--mono: var(--font-numeric);');
+    expect(tokensCss).toMatch(/--font-display:\s*'Cinzel'/);
+    expect(tokensCss).toMatch(/--font-body:\s*'Alegreya Sans'/);
+    expect(tokensCss).toMatch(/--font-numeric:\s*'Saira Condensed'/);
+    expect(themeCss).not.toMatch(/font-family:\s*['"]/);
   });
 });

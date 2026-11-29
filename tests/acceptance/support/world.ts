@@ -152,6 +152,8 @@ export class World {
   site: Endpoint;
   /** The browser language a visitor's context prefers (AWS-37); undefined keeps the default. */
   locale: string | undefined;
+  /** The visitors' systems ask for reduced motion (`prefers-reduced-motion: reduce`). */
+  reducedMotion = false;
   /** A session cookie value the visitors' browsers hold before the site loads (AWS-04); undefined when none. */
   pendingSessionCookie: string | undefined;
   /** The last HTTP answer a step recorded. */
@@ -267,6 +269,7 @@ export class World {
   async newVisitor(): Promise<Visitor> {
     const context = await this.#browser.newContext({
       ...(this.locale === undefined ? {} : { locale: this.locale }),
+      ...(this.reducedMotion ? { reducedMotion: 'reduce' as const } : {}),
     });
     const page = await context.newPage();
     const requests: RecordedRequest[] = [];
