@@ -144,7 +144,7 @@ describe('RoomScreen: game name and steps (RSC-03, RSC-04)', () => {
     const steps = within(screen.getByRole('list', { name: 'What to do' })).getAllByRole('listitem');
     expect(steps).toHaveLength(3);
     expect(steps[0]?.textContent).toContain('Create a public game named mmbaalh-12 with no password');
-    expect(steps[1]?.textContent).toContain('Party panel');
+    expect(steps[1]?.textContent).toContain('Party panel and click the eye');
     expect(steps[2]?.textContent).toContain('3 minutes');
   });
 
@@ -152,7 +152,8 @@ describe('RoomScreen: game name and steps (RSC-03, RSC-04)', () => {
     show(room(), 'acc-bob');
     const steps = within(screen.getByRole('list', { name: 'What to do' })).getAllByRole('listitem');
     expect(steps).toHaveLength(3);
-    expect(steps[0]?.textContent).toContain('join the game named mmbaalh-12');
+    expect(steps[0]?.textContent).toContain('The host creates a public game named mmbaalh-12');
+    expect(steps[1]?.textContent).toContain('click the eye');
     expect(steps[2]?.textContent).toContain('updates on its own');
   });
 });

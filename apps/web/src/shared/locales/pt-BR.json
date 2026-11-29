@@ -161,12 +161,12 @@
     },
     "stepsHost": {
       "create": "Você é o anfitrião. Crie um jogo público chamado {{name}} sem senha.",
-      "party": "No jogo, abra o painel Party para o agente conseguir ler o nome do jogo.",
+      "party": "No jogo, abra o painel Party e clique no olho para o agente conseguir ler o nome.",
       "expiry": "Se o jogo não for criado em 3 minutos, a sala expira e todos são liberados."
     },
     "stepsMember": {
-      "join": "No lobby do jogo, entre no jogo chamado {{name}}. Não há senha.",
-      "party": "Abra o painel Party para o agente confirmar que você está dentro.",
+      "join": "O anfitrião cria um jogo público chamado {{name}} sem senha. Entre nele pela Lista de Jogos.",
+      "party": "Depois de entrar, abra o painel Party e clique no olho para o agente conseguir ler o nome.",
       "update": "Esta tela se atualiza sozinha assim que o agente vir você no jogo."
     },
     "party": {

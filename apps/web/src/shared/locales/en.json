@@ -161,12 +161,12 @@
     },
     "stepsHost": {
       "create": "You are the host. Create a public game named {{name}} with no password.",
-      "party": "In the game, open the Party panel so the agent can read the game name.",
+      "party": "In the game, open the Party panel and click the eye so the agent can read the name.",
       "expiry": "If the game is not created within 3 minutes, the room expires and everyone is released."
     },
     "stepsMember": {
-      "join": "In the game lobby, join the game named {{name}}. There is no password.",
-      "party": "Open the Party panel so the agent can confirm you are inside.",
+      "join": "The host creates a public game named {{name}} with no password. Join it from the Game List.",
+      "party": "After joining, open the Party panel and click the eye so the agent can read the name.",
       "update": "This screen updates on its own as soon as the agent sees you in the game."
     },
     "party": {

@@ -107,7 +107,7 @@ Rules:
 
 ## Batch 3 — acceptance, the decisions file and the whole-feature gate
 
-- [ ] T21 — **Adapt the existing acceptance steps to the new markup and copy** (found in T11: the old panel is gone). These
+- [x] T21 — **Adapt the existing acceptance steps to the new markup and copy** (found in T11: the old panel is gone). These
       steps read the F1 panel and must keep proving the same behaviour on the new screens, with no scenario edited:
       `lobby-room.steps.ts` (`ol.stepper li[aria-current]`), `lobby-rooms.steps.ts` (the `Members` list and "Confirmed by the
       agent", the "Your room" heading, "Next run", the steps text and `Game name copied.`), `journeys-j2.steps.ts`

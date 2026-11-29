@@ -16,6 +16,15 @@ import { After, Given, Then, When, test } from '../fixtures.ts';
 import { AGENT_VERSION } from '../support/agent-client.ts';
 import { apiBaseFor } from '../support/agent-wire.ts';
 import { HeadlessAgent, preparePartyFixture, setPartyPanel } from '../support/headless-agent.ts';
+import {
+  expectShownStage,
+  gameNameOf,
+  partyTile,
+  partyTiles,
+  roomScreen,
+  runRow,
+  stageLabels,
+} from '../support/room-ui.ts';
 import { submitPairingCode, type World } from '../support/world.ts';
 import {
   HAMMER_OF_BOB,
@@ -37,8 +46,8 @@ const SITE_LIMIT_MS = 2_000;
 /** What a stage change may take beyond the sites: the API stores it from a request or a sweep. */
 const API_WAIT_MS = 15_000;
 
-/** The label the site shows for a character: its class and level, which is how a member row is told apart. */
-const ROW_TEXT: Record<string, string> = { Alice: 'Sorceress, level 90', Bob: 'Warlock, level 90' };
+/** What the site shows for a character: its class and level, which is how a party tile is told apart. */
+const ROW_TEXT: Record<string, RegExp> = { Alice: /Sorceress.*Level 90/, Bob: /Warlock.*Level 90/ };
 const STAGE_BY_LABEL: Record<string, string> = {
   Formed: 'formed',
   'Awaiting host': 'awaiting_host',
@@ -113,27 +122,21 @@ export async function expectStage(world: World, name: string, stage: string, run
 
 // --- The pages ------------------------------------------------------------------------------------------------------
 
-/** The step of the stepper the room is in. */
-function currentStep(page: Page): Locator {
-  return page.getByRole('list', { name: 'Room stages', exact: true }).locator('li[aria-current="step"]');
-}
-
-function memberRows(page: Page): Locator {
-  return page.getByRole('list', { name: 'Members', exact: true }).getByRole('listitem');
-}
-
-/** The row of a player in the members list, found by the class and level of the player's character. */
+/** The tile of a player in the party, found by the class and level of the player's character. */
 export function memberRow(page: Page, name: string): Locator {
-  return memberRows(page).filter({ hasText: ROW_TEXT[name] ?? name });
+  return partyTile(page, ROW_TEXT[name] ?? new RegExp(name));
 }
+
+/** The tiles of the party: the in-game screen and the room screen list the members the same way. */
+const memberRows = partyTiles;
 
 export async function expectSiteStage(page: Page, label: string): Promise<void> {
-  await expect(currentStep(page), `the room as ${label}`).toHaveText(label, { timeout: SITE_LIMIT_MS });
+  await expectShownStage(page, label, SITE_LIMIT_MS);
 }
 
 async function expectConfirmed(page: Page, names: readonly string[]): Promise<void> {
   for (const name of names) {
-    await expect(memberRow(page, name), `${name} confirmed`).toContainText('Confirmed by the agent', {
+    await expect(memberRow(page, name), `${name} confirmed`).toHaveAttribute('data-presence', 'in-game', {
       timeout: SITE_LIMIT_MS,
     });
   }
@@ -143,12 +146,7 @@ async function expectConfirmed(page: Page, names: readonly string[]): Promise<vo
 async function showRoomOn(world: World, name: string): Promise<void> {
   const page = pageOf(world, name);
   await page.reload();
-  await expect(
-    page.getByRole('heading', { name: 'Your room', exact: true }),
-    `${name}'s room panel`,
-  ).toBeVisible({
-    timeout: 15_000,
-  });
+  await expect(roomScreen(page), `${name}'s room screen`).toBeVisible({ timeout: 15_000 });
 }
 
 // --- The headless agents (@agent) -----------------------------------------------------------------------------------
@@ -436,7 +434,7 @@ Then(
 // --- LBR-06: the next run -------------------------------------------------------------------------------------------
 
 When('Alice opens the next run on the site', async ({ world }) => {
-  await pageOf(world, 'Alice').getByRole('button', { name: 'Next run', exact: true }).click();
+  await pageOf(world, 'Alice').getByRole('button', { name: 'Start next run', exact: true }).click();
 });
 
 Then('both sites show run 2 with a new game name and the room Awaiting host', async ({ world }) => {
@@ -450,12 +448,9 @@ Then('both sites show run 2 with a new game name and the room Awaiting host', as
   for (const player of PLAYERS) {
     const page = pageOf(world, player);
     await expectSiteStage(page, 'Awaiting host');
-    await expect(
-      page
-        .getByRole('list', { name: 'Runs', exact: true })
-        .getByText(`Run 2: ${room.expectedGameName} (current)`),
-      `${player} sees run 2`,
-    ).toBeVisible({ timeout: SITE_LIMIT_MS });
+    await expect(runRow(page, 2, room.expectedGameName), `${player} sees run 2`).toBeVisible({
+      timeout: SITE_LIMIT_MS,
+    });
   }
 });
 
@@ -492,7 +487,7 @@ Given('Cara joined the room third', async ({ world }) => {
     world.pendingSessionCookie = previous;
   }
   world.player('Cara').visitor = visitor;
-  await expect(visitor.page.getByRole('heading', { name: 'Your room', exact: true })).toBeVisible();
+  await expect(roomScreen(visitor.page)).toBeVisible();
   await expect(memberRows(visitor.page), 'the three members').toHaveCount(3);
 });
 
@@ -561,9 +556,13 @@ Then(
   async ({ world }) => {
     const page = pageOf(world, 'Bob');
     const room = await roomViewOf(world, 'Bob');
-    const stages = page.getByRole('list', { name: 'Room stages', exact: true }).getByRole('listitem');
-    await expect(stages, 'the four stages').toHaveText(['Formed', 'Awaiting host', 'Created', 'Active']);
-    await expect(page.getByText(room.expectedGameName, { exact: true }), 'the game name').toBeVisible();
+    await expect(stageLabels(page), 'the four stages').toHaveText([
+      'Formed',
+      'Awaiting host',
+      'Created',
+      'Active',
+    ]);
+    await expect(gameNameOf(page), 'the game name').toHaveText(room.expectedGameName);
     await expect(
       page.getByRole('button', { name: 'Copy game name', exact: true }),
       'the copy button',

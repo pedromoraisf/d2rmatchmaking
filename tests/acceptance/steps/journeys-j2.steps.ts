@@ -6,15 +6,9 @@ import { expect, type Page } from '@playwright/test';
 import { After, Given, Then, When, test } from '../fixtures.ts';
 import { HeadlessAgent, setPartyPanel } from '../support/headless-agent.ts';
 import { HEADLESS_START_TIMEOUT_MS } from '../support/scenario-state.ts';
+import { confirmedTiles, expectShownStage, runRow } from '../support/room-ui.ts';
 import type { World } from '../support/world.ts';
-import {
-  API_WAIT_MS,
-  SITE_LIMIT_MS,
-  currentStep,
-  headlessOf,
-  pageOf,
-  pairHeadless,
-} from './journeys.steps.ts';
+import { API_WAIT_MS, SITE_LIMIT_MS, headlessOf, pageOf, pairHeadless } from './journeys.steps.ts';
 import {
   SORC_OF_ALICE,
   answerAs,
@@ -162,14 +156,10 @@ When(
 /** The stage on a page, and how many members it shows as confirmed. */
 async function pageShows(page: Page, who: string, label: string, since: number, confirmed: number) {
   const left = () => Math.max(1, since + SITE_LIMIT_MS - Date.now());
-  await expect(currentStep(page), `${who}'s room as ${label}`).toHaveText(label, { timeout: left() });
-  await expect(
-    page
-      .getByRole('list', { name: 'Members', exact: true })
-      .getByRole('listitem')
-      .filter({ hasText: 'Confirmed by the agent' }),
-    `${who} sees ${confirmed} members confirmed`,
-  ).toHaveCount(confirmed, { timeout: left() });
+  await expectShownStage(page, label, left(), `${who}'s room as ${label}`);
+  await expect(confirmedTiles(page), `${who} sees ${confirmed} members confirmed`).toHaveCount(confirmed, {
+    timeout: left(),
+  });
 }
 
 Then(
@@ -188,7 +178,7 @@ Then(
 
 When('the host opens the next run on the site', async ({ world }) => {
   stateOf(world).since = Date.now();
-  await pageOf(world, TELEPORTER).getByRole('button', { name: 'Next run', exact: true }).click();
+  await pageOf(world, TELEPORTER).getByRole('button', { name: 'Start next run', exact: true }).click();
 });
 
 Then(
@@ -216,12 +206,9 @@ Then(
     state.nextName = next;
     const left = () => Math.max(1, since + SITE_LIMIT_MS - Date.now());
     for (const name of [TELEPORTER, BO]) {
-      await expect(
-        pageOf(world, name)
-          .getByRole('list', { name: 'Runs', exact: true })
-          .getByText(`Run 2: ${next} (current)`),
-        `${name} sees run 2`,
-      ).toBeVisible({ timeout: left() });
+      await expect(runRow(pageOf(world, name), 2, next), `${name} sees run 2`).toBeVisible({
+        timeout: left(),
+      });
     }
     for (const { name } of PLAYERS) {
       await headlessOf(world, name).agent.waitFor('assignment', left(), (item) => item['room'] === next);
