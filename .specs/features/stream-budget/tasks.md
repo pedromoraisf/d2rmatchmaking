@@ -22,7 +22,7 @@ run (Q1, Q4 of `spec.md`).
       `load:publish` and the nightly's load section show it. The unit tests come first and assert bytes in every step,
       not only in the total (lessons: a per-step check). Gate:
       `PATH=/opt/node26/bin:$PATH node --test scripts/test/load/*.test.mjs scripts/test/load-scripts.test.mjs scripts/test/nightly*.test.mjs`
-- [ ] T2 — Model the "other" bytes of the 46275434590 run from the journey's calls (count per match × measured
+- [x] T2 — Model the "other" bytes of the 46275434590 run from the journey's calls (count per match × measured
       response size), and write the split with the per-route headers into `.specs/features/stream-budget/measure.md`, so
       the orchestrator can pick SBG-05's cuts before a nightly spends a run. Gate: `pnpm format:check` and a unit test that
       the model's total is within 2 % of the run's 121,928.

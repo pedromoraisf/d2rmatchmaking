@@ -54,7 +54,52 @@ string, never in a frame). The session cookie and the agent token are request he
 headers are not compressed. Compression is per connection: no two principals share a compressor, so one player's events
 never feed another's dictionary (CRIME-style cross-user leaks need a shared context).
 
-## T2 — "other"
+## T2 — "other" (run 46284401211, `20ac6cf8`, 100 players, 418,370 bytes a player-hour, 60 matches)
 
-Pending the nightly `load` run on the branch with T1: the split of "other" (heads and bodies by route group, and the stream's
-overhead) comes from the run, not from a model. It will be written here when the run is in.
+The nightly's load log printed the split T1 added. "Other" is **121,871** bytes a player-hour: 74,022 of response heads, 35,879 of
+response bodies, 11,970 of stream overhead (keep-alive comments, the stream's response head, chunk framing).
+
+| Route group (calls the journey makes)                            | Heads  | Bodies | Both    | About, per call    |
+| ---------------------------------------------------------------- | ------ | ------ | ------- | ------------------ |
+| agents (heartbeat every 15 s = 240 an hour, presence 12 an hour) | 31,344 | 1,920  | 33,264  | head 124, body 8   |
+| characters (`GET /v1/me/characters`, once per match)             | 10,560 | 14,640 | 25,200  | head 176, body 244 |
+| queue (`POST /v1/queue/tickets`, once per match)                 | 10,860 | 18,420 | 29,280  | head 181, body 307 |
+| lobby-room (observation, close)                                  | 14,340 | 900    | 15,240  | head about 160     |
+| ready-check (`POST …/accept`, once per match)                    | 6,960  | 0      | 6,960   | head 116           |
+| stream overhead (two streams)                                    |        |        | 11,970  |                    |
+| **Total**                                                        | 74,022 | 35,879 | 121,871 |                    |
+
+What it says:
+
+- **A head is 116 to 181 bytes: already near the least HTTP/1.1 can send.** What a head holds that Node adds on its own is
+  `Connection: keep-alive` (24 bytes) and `Keep-Alive: timeout=…` (about 22): about 46 of the 124 of a heartbeat's. Both are
+  redundant on HTTP/1.1, and `response.removeHeader('connection')` stops Node writing them. Over the 612 calls a player-hour makes
+  that is about **28,000** bytes of the meter, **but only if Render counts the API-to-proxy leg**: the browser and the agent are
+  served by Render's proxy, which writes its own heads. Whether the bill counts this leg is not known here: it is an **open
+  check** (a staging read of what the proxy sends the client), and the gain is the meter's, not necessarily the bill's.
+- **The bodies of `queue` (18,420) and `characters` (14,640) are the two big ones: 33,060 together, the size of the gap to
+  125,000 (about 31,000).**
+  - `GET /v1/me/characters` once per match is **the journey's own habit, not the site's**: the site's queue form takes
+    `characters` from its state (`QueuePanel.tsx`, a prop) and re-reads the list only on `characters.updated`. The journey
+    reads it before every join to take the character id, so it is heavier than the product by 25,200 bytes. Reading it once
+    per player, as the site does, makes the yardstick match the product. That is a change to the journey, so it needs the
+    orchestrator's word (the yardstick must not shrink just to pass).
+  - `POST /v1/queue/tickets` answers with the whole ticket view and the site **reads it** (`onJoined(joined.value)`);
+    `queue.updated` sends the same view on the stream. Cutting the body (up to 18,420) means the site takes the ticket from the
+    stream instead: a site change with an NFR-01 risk, and an `openapi.json` edit (a contracts-batch task, T9). Compressed, the
+    stream's copy costs about 4,000, so the cheaper cut is the body, not the event.
+- **Heartbeats are the biggest single call** (33,264 with presence) and the product's own cadence (15 s, with a 45 s offline limit):
+  not a cut to make here.
+
+### The way to 125,000 (before the next run)
+
+| Step                                                                  | Bytes a player-hour | Total (about) |
+| --------------------------------------------------------------------- | ------------------- | ------------- |
+| Run 46284401211                                                       |                     | 418,370       |
+| Streams compressed (SBG-04; site 24.1K, agent 9.9K, from the spike)   | −262,800            | ≈ 155,600     |
+| `Connection` / `Keep-Alive` heads dropped (T7, if the bill counts it) | −28,000             | ≈ 127,600     |
+| `POST /v1/queue/tickets` with an empty body (T9, contract)            | −18,400             | ≈ 109,200     |
+| (or) the journey reading the character list once, like the site       | −25,200             |               |
+
+Estimates from the spike's model and the run's split; the next run on the branch says what compression really does. The stream
+overhead (11,970) is inside the compressed streams from now on.
