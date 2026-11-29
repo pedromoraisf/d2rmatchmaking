@@ -485,6 +485,73 @@
       "getAgent": "Pegar o agente"
     }
   },
+  "roomList": {
+    "heading": "Salas abertas",
+    "summary": "{{rooms}} salas · {{players}} jogadores dentro",
+    "tableLabel": "Lista de salas",
+    "columns": {
+      "room": "Sala",
+      "stage": "Etapa",
+      "party": "Grupo",
+      "status": "Situação"
+    },
+    "partyLabel": "{{members}} de {{capacity}} jogadores",
+    "party": "{{members}} / {{capacity}}",
+    "origin": {
+      "platform": "Sala D2RMM",
+      "spotted": "Vista no jogo"
+    },
+    "activities": {
+      "baal": "Baal",
+      "chaos": "Chaos",
+      "cows": "Vacas",
+      "tz": "Zona de Terror",
+      "heralds": "Arautos",
+      "duel1v1": "Duelo 1v1",
+      "duel2v2": "Duelo 2v2",
+      "arena6": "Arena 6"
+    },
+    "filters": {
+      "label": "Filtros",
+      "clear": "Limpar",
+      "origin": "Origem",
+      "originAll": "Todas",
+      "activity": "Atividade",
+      "activityAll": "Todas as atividades",
+      "difficulty": "Dificuldade",
+      "difficultyAll": "Todas as dificuldades",
+      "ladder": "Ladder",
+      "ladderAll": "Ladder e sem ladder",
+      "core": "Modo",
+      "coreAll": "Softcore e hardcore",
+      "freeSlot": "Só salas com vaga livre",
+      "joinable": "Só salas em que meu personagem pode entrar",
+      "character": "Jogar como",
+      "characterOption": "{{name}}, {{characterClass}}, nível {{level}}",
+      "noCharacter": "Nenhum personagem lido ainda: abra o jogo com o agente rodando para ver em quais salas você cabe."
+    },
+    "status": {
+      "full": "Cheia",
+      "notJoinable": "Não aceita entrada agora",
+      "fits": "Seu personagem se encaixa",
+      "doesNotFit": "Seu personagem não se encaixa: {{reasons}}"
+    },
+    "reasons": {
+      "undeclared-character": "Declare a escada e a era para entrar na fila com este personagem",
+      "difficulty-locked": "esta dificuldade está bloqueada",
+      "below-floor": "nível baixo demais",
+      "ladder-mismatch": "outra ladder ou outro modo",
+      "era-mismatch": "outra era"
+    },
+    "empty": {
+      "title": "Nenhuma sala combina com estes filtros",
+      "body": "Abra uma você mesmo e ela aparece aqui para todos, ou use a partida rápida e montamos o grupo com estes filtros.",
+      "create": "Criar sala",
+      "quick": "Partida rápida",
+      "soon": "Ainda indisponível: abre com as funções de criar sala e partida rápida."
+    },
+    "waiting": "Aguardando a lista…"
+  },
   "profile": {
     "title": "Perfil",
     "account": {
