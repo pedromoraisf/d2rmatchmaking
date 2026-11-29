@@ -1,3 +1,5 @@
+import '@d2rmm/design-system/tokens.css';
+import './window/global.css';
 import { createRoot } from 'react-dom/client';
 import { App } from './app/App.tsx';
 import { createAgentI18n, translatorFor } from './shared/i18n.ts';

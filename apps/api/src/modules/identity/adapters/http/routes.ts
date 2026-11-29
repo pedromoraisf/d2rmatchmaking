@@ -106,9 +106,11 @@ export function identityRoutes(app: FastifyInstance, deps: IdentityRouteDeps): v
           ...SECURE_COOKIE,
           maxAge: SESSION_MAX_AGE_SECONDS,
         });
-        return reply
-          .code(200)
-          .send({ accountId: signedIn.value.accountId, displayName: signedIn.value.displayName });
+        return reply.code(200).send({
+          accountId: signedIn.value.accountId,
+          displayName: signedIn.value.displayName,
+          region: signedIn.value.region,
+        });
       },
     );
   }
@@ -219,7 +221,11 @@ export function identityRoutes(app: FastifyInstance, deps: IdentityRouteDeps): v
       if (!me.ok) {
         return reply.code(401).send({ error: 'unauthenticated' });
       }
-      return reply.code(200).send({ accountId: me.value.accountId, displayName: me.value.displayName });
+      return reply.code(200).send({
+        accountId: me.value.accountId,
+        displayName: me.value.displayName,
+        region: me.value.region,
+      });
     },
   );
 }

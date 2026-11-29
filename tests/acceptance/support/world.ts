@@ -347,13 +347,16 @@ export class World {
     return stream;
   }
 
-  /** Opens a site stream with the given session (after a close, with the id the stream stopped at). */
-  async openSiteStream(session: string, lastEventId?: string): Promise<EventStream> {
+  /**
+   * Opens a site stream with the given session (after a close, with the id the stream stopped at). `query` is added to the
+   * address, for a stream that watches the room list (`rooms=1`).
+   */
+  async openSiteStream(session: string, lastEventId?: string, query = ''): Promise<EventStream> {
     const headers: Record<string, string> = { Cookie: `${SESSION_COOKIE}=${session}` };
     if (lastEventId !== undefined) {
       headers['Last-Event-ID'] = lastEventId;
     }
-    const stream = await EventStream.open(`${this.site.api}/v1/stream`, headers);
+    const stream = await EventStream.open(`${this.site.api}/v1/stream${query}`, headers);
     this.#streams.push(stream);
     return stream;
   }

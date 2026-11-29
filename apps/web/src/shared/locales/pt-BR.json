@@ -8,12 +8,16 @@
     "downloadAgent": "Baixar o agente",
     "smartScreenNote": "O instalador ainda não tem assinatura de código, por isso o Windows SmartScreen pode avisar antes de executá-lo.",
     "codeSigningLink": "Política de assinatura de código",
-    "recordingNotice": "Tudo o que você faz neste ambiente é gravado para depuração, incluindo sua BattleTag e os nomes dos seus personagens."
+    "recordingNotice": "Tudo o que você faz neste ambiente é gravado para depuração, incluindo sua BattleTag e os nomes dos seus personagens.",
+    "trademark": "Diablo é uma marca registrada da Blizzard Entertainment, Inc.",
+    "sourceCode": "Código-fonte · MIT"
   },
   "nav": {
     "label": "Seções",
     "openRooms": "Salas abertas",
-    "skip": "Pular para o conteúdo"
+    "skip": "Pular para o conteúdo",
+    "howItWorks": "Como funciona",
+    "theAgent": "O agente"
   },
   "header": {
     "agent": {
@@ -41,7 +45,22 @@
     "submit": "Parear agente",
     "paired": "Agente pareado",
     "invalidCode": "Este código é inválido ou expirou.",
-    "tooManyAttempts": "Muitas tentativas. Tente novamente em alguns minutos."
+    "tooManyAttempts": "Muitas tentativas. Tente novamente em alguns minutos.",
+    "title": "Conecte o seu agente",
+    "steps": {
+      "install": {
+        "title": "Baixe e instale o agente",
+        "help": "Um app pequeno para Windows que só olha a janela do jogo."
+      },
+      "code": {
+        "title": "Abra o agente, aceite os termos de captura e leia o código",
+        "help": "O agente pede o seu consentimento uma vez e mostra um código de 6 dígitos."
+      },
+      "type": {
+        "title": "Digite o código aqui",
+        "help": "O código vale por 5 minutos."
+      }
+    }
   },
   "revoke": {
     "button": "Revogar agente",
@@ -366,5 +385,104 @@
     "privacyData": "Depois que você pareia o agente com a sua conta, ele informa ao servidor do D2R Match Making o que reconheceu: se o jogo está aberto, qual tela aparece, nome, classe e nível dos seus personagens, o nome da partida e os nomes dos jogadores que entram ou saem da sua sala. Ele não envia capturas de tela nem vídeo, e só lê a janela do jogo enquanto você tiver dado consentimento.",
     "source": "Código-fonte",
     "contact": "Falar com o mantenedor"
+  },
+  "home": {
+    "hero": {
+      "eyebrow": "Matchmaking e salas abertas · Diablo II: Resurrected",
+      "headline": "Encontre seu grupo. Pule o lobby.",
+      "line": "Salas abertas com os filtros que o jogo nunca teve. Você joga. A gente organiza.",
+      "browse": "Ver salas abertas",
+      "how": "Veja como funciona"
+    },
+    "why": {
+      "title": "Um clássico atemporal, finalmente organizado",
+      "p1": "O lobby do jogo é uma parede de nomes. Sem filtros, sem saber quem está mesmo lá dentro, sem como distinguir uma corrida de Baal cheia de uma vazia.",
+      "p2": "Aqui cada sala mostra para que serve, quem está nela e se o jogo está mesmo rodando, porque um agente de desktop somente de leitura confirma isso pela janela do jogo.",
+      "filtersLabel": "Pelo que você pode filtrar",
+      "activity": "Atividade",
+      "activityValue": "Corridas de Baal, Caos, Vacas, Zonas de terror, Arautos e PvP",
+      "difficulty": "Dificuldade",
+      "mode": "Modo",
+      "normal": "Normal",
+      "nightmare": "Pesadelo",
+      "hell": "Inferno",
+      "ladder": "Ladder",
+      "nonLadder": "Fora da ladder",
+      "softcore": "Softcore",
+      "hardcore": "Hardcore",
+      "match": "Salas compatíveis com o seu personagem",
+      "freeSlot": "Só salas com vaga livre"
+    },
+    "features": {
+      "title": "Recursos",
+      "intro": "Só o que leva você a um jogo mais rápido. Nada além disso na tela.",
+      "openRooms": {
+        "title": "Salas abertas com filtros",
+        "text": "Filtre por atividade, dificuldade, ladder, modo e vagas livres. Entre com um clique."
+      },
+      "quickMatch": {
+        "title": "Partida rápida com confirmação",
+        "text": "Um clique usa os seus filtros para achar um grupo. Quando ele está completo, todos confirmam."
+      },
+      "presence": {
+        "title": "Presença em que você pode confiar",
+        "text": "O agente confirma quem está mesmo dentro do jogo, então as salas nunca mostram fantasmas."
+      },
+      "names": {
+        "title": "Nomes de jogo gerados",
+        "text": "Um nome de jogo público e curto é criado para a sala. O anfitrião copia e abre o jogo."
+      },
+      "languages": {
+        "title": "Inglês e português",
+        "text": "Feito primeiro em inglês, com tradução completa para o português do Brasil desde o primeiro dia."
+      }
+    },
+    "how": {
+      "title": "Como começa",
+      "intro": "Quatro passos desta página até a sua primeira sala.",
+      "signIn": {
+        "title": "Entre com a Battle.net",
+        "help": "Sua conta Battle.net é como o site reconhece você. Nós nunca vemos a sua senha."
+      },
+      "install": {
+        "title": "Baixe e instale o agente",
+        "help": "Um app pequeno para Windows que só olha a janela do jogo."
+      },
+      "terms": {
+        "title": "Aceite os termos de captura e leia o código",
+        "help": "O agente pede o seu consentimento uma vez e mostra um código de 6 dígitos."
+      },
+      "code": {
+        "title": "Digite o código aqui",
+        "help": "O site pareia o agente com a sua conta. Depois disso, as salas confirmam que você está no jogo."
+      }
+    },
+    "agent": {
+      "title": "Um agente somente de leitura",
+      "intro": "Um app pequeno de desktop olha a janela do jogo e avisa a sala que você está mesmo lá. É só isso que ele faz.",
+      "doesTitle": "O que ele faz",
+      "does1": "Olha os pixels da janela do Diablo II: Resurrected e sinais do sistema operacional.",
+      "does2": "Avisa a sala se você está no jogo esperado.",
+      "does3": "Envia apenas leituras estruturadas, nunca imagens da sua tela.",
+      "neverTitle": "O que ele nunca faz",
+      "never1": "Nunca lê nem escreve a memória do jogo.",
+      "never2": "Nunca injeta código nem intercepta a placa de vídeo.",
+      "never3": "Nunca intercepta o tráfego de rede.",
+      "never4": "Nunca envia cliques ou teclas para o jogo.",
+      "never5": "Nunca captura nada fora da janela do jogo.",
+      "openTitle": "Código aberto",
+      "open1": "O agente, o site e o servidor são publicados sob a licença MIT.",
+      "open2": "Cada versão é construída em público, então qualquer pessoa pode conferir o que o app faz."
+    },
+    "download": {
+      "title": "Baixe o agente para Windows",
+      "text": "O instalador se atualiza sozinho a partir da última versão. Parear leva cerca de um minuto."
+    },
+    "final": {
+      "title": "Comece a sua próxima corrida",
+      "text": "Entre com a Battle.net, escolha um personagem e entre numa sala em menos de um minuto.",
+      "signIn": "Entre para começar",
+      "getAgent": "Pegar o agente"
+    }
   }
 }

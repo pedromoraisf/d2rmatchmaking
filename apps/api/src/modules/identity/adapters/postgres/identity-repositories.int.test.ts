@@ -46,8 +46,18 @@ describe('Identity Postgres repositories', () => {
     const account = testAccount('PlayerOne');
     await accounts.insertTestAccount(account);
 
-    expect(await accounts.findTestAccount('playerone')).toEqual(account);
-    expect(await accounts.findById(account.id)).toEqual(account);
+    expect(await accounts.findTestAccount('playerone')).toEqual({ ...account, region: 'americas' });
+    expect(await accounts.findById(account.id)).toEqual({ ...account, region: 'americas' });
+  });
+
+  it('gives a new account the Americas as its region, and refuses a region outside the glossary', async () => {
+    const account = testAccount('PlayerOne');
+    await accounts.insertTestAccount(account);
+
+    expect((await accounts.findById(account.id))?.region).toBe('americas');
+    await expect(
+      database.pool.query("update identity.accounts set region = 'moon' where id = $1", [account.id]),
+    ).rejects.toMatchObject({ code: '23514' });
   });
 
   it('refuses a second account with the same test key', async () => {
@@ -92,7 +102,7 @@ describe('Identity Postgres repositories', () => {
     const account = { id: randomUUID(), battletag: 'Alice#1234', displayName: 'Alice', bnetSub: 'sub-alice' };
     await accounts.insertBattleNetAccount(account);
 
-    expect(await accounts.findByBnetSub('sub-alice')).toEqual(account);
+    expect(await accounts.findByBnetSub('sub-alice')).toEqual({ ...account, region: 'americas' });
     expect(await accounts.findByBnetSub('sub-unknown')).toBeNull();
     expect(await accounts.findTestAccount('alice')).toBeNull();
   });
@@ -131,6 +141,7 @@ describe('Identity Postgres repositories', () => {
       battletag: 'Alicia#5678',
       displayName: 'Alicia',
       bnetSub: 'sub-a',
+      region: 'americas',
     });
   });
 

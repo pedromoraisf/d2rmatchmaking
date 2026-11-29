@@ -30,7 +30,7 @@ packages/design-system/
   visual/                    the visual snapshots: Playwright config and spec, and the committed baselines
 ```
 
-Components: Button (primary, accept, ghost), Panel, Chip, Switch, StatusDot, Tag, PartyPips, TableBox/TableRow/TableCell,
+Components: Button (primary, accept, ghost) and ButtonLink (its link form), Panel, Chip, Switch, StatusDot, Tag, PartyPips, TableBox/TableRow/TableCell,
 Dialog, Select, Progress, PageShell, Header, ProfileChip. They are plain React and CSS modules: no component library, no CSS
 framework, no `any`. **A component holds no user-facing string**: text arrives as `children` or as a prop (a `label`, an
 `aria-label` text), so every string stays in the app's translation files (English source, pt-BR; AGENTS.md rule 9).

@@ -40,6 +40,7 @@ describe('the outbox migrations', () => {
       '0009_matchmaking_penalties',
       '0010_lobby_room_stages',
       '0011_lobby_member_elsewhere',
+      '0012_room_listing',
     ]);
     expect(await traceContextColumn()).toEqual({ data_type: 'text', is_nullable: 'YES' });
 
@@ -57,6 +58,7 @@ describe('the outbox migrations', () => {
       '0009_matchmaking_penalties',
       '0010_lobby_room_stages',
       '0011_lobby_member_elsewhere',
+      '0012_room_listing',
     ]);
     expect(await traceContextColumn()).toEqual({ data_type: 'text', is_nullable: 'YES' });
   });

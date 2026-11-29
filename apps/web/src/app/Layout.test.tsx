@@ -144,3 +144,47 @@ describe('the recording notice (OBT-12)', () => {
     expect(screen.getByRole('note')).toBeTruthy();
   });
 });
+
+describe('Layout, landing frame (SHM-01, SHM-04, SHM-09)', () => {
+  it('keeps the brand as the page heading by default', () => {
+    renderInLanguage(<Layout>{null}</Layout>);
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('D2R Match Making');
+  });
+
+  it('makes the brand a link to / and no heading on the landing, with its own anchors and no status column', () => {
+    renderInLanguage(<Layout landing>{null}</Layout>);
+    expect(screen.queryByRole('heading', { level: 1 })).toBeNull();
+    const banner = screen.getByRole('banner');
+    expect(within(banner).getByRole('link', { name: 'D2R Match Making' }).getAttribute('href')).toBe('/');
+    expect(within(banner).getByRole('link', { name: 'How it works' }).getAttribute('href')).toBe(
+      '#how-it-works',
+    );
+    expect(within(banner).getByRole('link', { name: 'The agent' }).getAttribute('href')).toBe('#agent');
+    expect(within(banner).queryByRole('link', { name: 'Open rooms' })).toBeNull();
+    expect(screen.queryByRole('complementary')).toBeNull();
+  });
+
+  it('draws the brand mark from the mascot file the site serves, hidden from assistive technology', () => {
+    const { container } = renderInLanguage(<Layout>{null}</Layout>);
+    const mark = container.querySelector('header img');
+    expect(mark?.getAttribute('src')).toBe('/brand/d2rmm-mascot-primary.svg');
+    expect(mark?.getAttribute('alt')).toBe('');
+  });
+
+  it('leaves the download out of the status column when the page carries it itself', () => {
+    renderInLanguage(<Layout showDownload={false}>{null}</Layout>);
+    expect(screen.queryByRole('link', { name: 'Download the agent' })).toBeNull();
+  });
+
+  it('shows the notice, the trademark line and the source link in the footer, in both languages', () => {
+    renderInLanguage(<Layout landing>{null}</Layout>, ['pt-BR']);
+    const footer = screen.getByRole('contentinfo');
+    expect(within(footer).getByText(/não é afiliado à Blizzard/u)).toBeTruthy();
+    expect(
+      within(footer).getByText('Diablo é uma marca registrada da Blizzard Entertainment, Inc.'),
+    ).toBeTruthy();
+    expect(within(footer).getByRole('link', { name: 'Código-fonte · MIT' }).getAttribute('href')).toBe(
+      'https://github.com/pedromoraisf/d2rmatchmaking',
+    );
+  });
+});

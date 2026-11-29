@@ -274,3 +274,16 @@ test('chat-no-phrase ops are counted under the bare class and never printed', ()
   assert.deepEqual(counts, { 'chat-no-phrase': 2, 'no-card': 1 });
   assert.equal(formatRefusals(counts), 'refused: chat-no-phrase 2, no-card 1');
 });
+
+// game-search-reading GSR-11: each shard's `gameSearch` counts add up to the merged ones; a report without them merges as before.
+test('the merge sums the game-search counts of the shards that carry them and omits them otherwise', () => {
+  const withCounts = all(3).map((shard, n) => ({
+    ...shard,
+    gameSearch: { variations: 10 + n, correct: 8 + n, refused: 2, wrong: n === 2 ? 1 : 0 },
+  }));
+  const merged = mergeShards(withCounts, 3);
+  assert.deepEqual(merged.gameSearch, { variations: 33, correct: 27, refused: 6, wrong: 1 });
+  assert.equal('gameSearch' in mergeShards(all(3), 3), false);
+  const some = [withCounts[0], ...all(3).slice(1)];
+  assert.deepEqual(mergeShards(some, 3).gameSearch, { variations: 10, correct: 8, refused: 2, wrong: 0 });
+});

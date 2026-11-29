@@ -50,6 +50,19 @@ export interface Endpoint {
   readonly site: string;
 }
 
+/** A room the room-list scenarios seed (`POST /__test/rooms`); every field has a default but the member count. */
+export interface SeededRoom {
+  readonly members: number;
+  readonly region?: string;
+  readonly activity?: string;
+  readonly difficulty?: string;
+  readonly ladder?: string;
+  readonly era?: string;
+  readonly stage?: string;
+  readonly ageSeconds?: number;
+  readonly legacy?: boolean;
+}
+
 export interface Stack {
   /** The API with staging endpoints on (test sign-in, test matches). */
   readonly staging: Endpoint;
@@ -96,6 +109,14 @@ export interface Stack {
    * host role to. The rows are the ones the room's own use cases write; the API reads them as any other member's.
    */
   seedRoomMember(roomId: string, accountId: string): Promise<void>;
+  /**
+   * Seeds a room of any kind on the staging API, with a number of members who are not accounts of the platform (room-list):
+   * the room list needs rooms with a free slot in a region, on a ladder, of an activity, and joining a room past the queue is
+   * `open-rooms`. The room is announced on the API's bus, so its list window starts. Answers the room's id and game name.
+   */
+  seedRoom(kind: SeededRoom): Promise<{ roomId: string; gameName: string }>;
+  /** Changes a seeded room: its members (who join or leave) and its stage. The change is announced on the bus. */
+  changeRoom(roomId: string, change: { members?: number; stage?: string }): Promise<void>;
   /**
    * How many observations the API stored for the room. A chat sighting answers the same whether it matched or not
    * (server-name-match SNM-03), so the scenarios read what was kept from the table, not from the answer.
@@ -481,6 +502,19 @@ async function startStackProcesses(workerIndex: number): Promise<Stack> {
       const answer = await controls(`${origins.stagingApi}/__test/redeliver-match-formed`);
       if (answer.status !== 204) {
         throw new Error(`redelivery of ${origins.stagingApi} answered ${answer.status}`);
+      }
+    },
+    async seedRoom(kind: SeededRoom) {
+      const answer = await controls(`${origins.stagingApi}/__test/rooms`, kind);
+      if (answer.status !== 201) {
+        throw new Error(`seeding a room on ${origins.stagingApi} answered ${answer.status}`);
+      }
+      return (await answer.json()) as { roomId: string; gameName: string };
+    },
+    async changeRoom(roomId: string, change: { members?: number; stage?: string }) {
+      const answer = await controls(`${origins.stagingApi}/__test/rooms/${roomId}`, change);
+      if (answer.status !== 204) {
+        throw new Error(`changing room ${roomId} on ${origins.stagingApi} answered ${answer.status}`);
       }
     },
     async siteStreamCount(accountId: string) {

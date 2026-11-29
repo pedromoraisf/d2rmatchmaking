@@ -119,39 +119,6 @@ a {
   white-space: nowrap;
 }
 
-/* header: the brand and the agent state; the frame itself is the design system's Header (ADR 041) */
-
-.brand {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex: none;
-}
-
-.brand h1 {
-  font-size: 24px;
-  line-height: 1;
-}
-
-.bnet {
-  max-width: 100%;
-}
-
-.bnet {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-  padding: 5px 12px 5px 12px;
-  border: 1px solid var(--line-2);
-  border-radius: 3px;
-}
-
-.bnet strong {
-  font-weight: 700;
-  font-size: 14px;
-}
-
 /* page: a main column and a status column, one column under 980 px */
 
 .play {
@@ -459,35 +426,6 @@ dd {
 
 [role='status'] {
   color: var(--ok);
-}
-
-/* the header's sign-in controls and the agent panel's forms: stacked fields that wrap, never wider than the screen */
-
-.sign-in form,
-.pairing form {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 10px;
-}
-
-.sign-in label,
-.pairing label {
-  display: grid;
-  gap: 4px;
-  min-width: 0;
-  font-size: 14px;
-  color: var(--ash);
-}
-
-.sign-in input,
-.pairing input {
-  width: 100%;
-  min-width: 0;
-}
-
-.sign-in h2 {
-  margin-bottom: 8px;
 }
 
 .presence p {

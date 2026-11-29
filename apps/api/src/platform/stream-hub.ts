@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { Kysely } from 'kysely';
 import type { ServerResponse } from 'node:http';
 import { trace, type Meter, type UpDownCounter } from '@opentelemetry/api';
+import type { SiteStreamEvent } from '@d2rmm/contracts';
 import { D2R_STREAM_KIND, INSTRUMENT_NAMES } from '@d2rmm/telemetry';
 import type { AnyDomainEvent, BusEvent, Cancel, EventBus, Scheduler } from '../shared-kernel/index.ts';
 import type { Guards } from './http/guards.ts';
@@ -42,6 +43,7 @@ const SUBSCRIBED_TYPES = [
   'ReadyCheckStarted',
   'ReadyCheckUpdated',
   'ReadyCheckResolved',
+  'RoomListingChanged',
 ] as const;
 
 /** Query parameters that would carry a credential: refused with 400 so tokens never reach a URL (AWS-11). */
@@ -51,6 +53,23 @@ const CREDENTIAL_QUERY_KEYS: ReadonlySet<string> = new Set([
   'authorization',
   'session',
 ]);
+
+/** A region of the room list. */
+export type ListRegion = 'americas' | 'europe' | 'asia';
+
+/**
+ * What the hub needs to start a watching stream with the list (room-list RLS-11). Typed structurally, as the other hub ports
+ * are: `main/` passes the Lobby Room's projector and Identity's region lookup.
+ */
+export interface RoomListFeed {
+  /** The region of the account's list, or null when the account has none. */
+  regionOf(accountId: string): Promise<ListRegion | null>;
+  /** The whole list of the region at `seq`, as rows of the wire (no region inside). */
+  snapshot(region: ListRegion): Promise<{
+    readonly seq: number;
+    readonly rooms: readonly Extract<SiteStreamEvent, { type: 'rooms.snapshot' }>['data']['rooms'][number][];
+  }>;
+}
 
 export interface StreamHubDeps {
   readonly db: Kysely<PlatformDatabase>;
@@ -62,6 +81,8 @@ export interface StreamHubDeps {
   readonly log: ErrorLog;
   /** The meter of `sse.connections` (the application meter). */
   readonly meter: Meter;
+  /** The room list: a site stream opened with `rooms=1` starts with it and then takes its changes (RLS-11, RLS-15). */
+  readonly roomList?: RoomListFeed;
 }
 
 /** The tracer of the API's own spans, as in shared-kernel/tracing.ts. */
@@ -100,6 +121,8 @@ class Connection {
   readonly #buffer: PendingDispatch[] = [];
   #replaying: boolean;
   #transientCount = 0;
+  /** The region of the room list this stream watches, or null; and the `seq` its snapshot holds (RLS-14). */
+  #watching: { readonly region: ListRegion; seq: number } | null = null;
   #closed = false;
 
   constructor(options: {
@@ -126,6 +149,16 @@ class Connection {
       return this.principal.kind === 'site' && this.principal.accountId === principal.accountId;
     }
     return this.principal.kind === 'agent' && this.principal.agentId === principal.agentId;
+  }
+
+  /** Starts watching the list of a region: from now this stream takes its deliveries, from the snapshot's `seq` on. */
+  watch(region: ListRegion, seq: number): void {
+    this.#watching = { region, seq };
+  }
+
+  /** Stops watching: what was held for the list is dropped when the replay ends. */
+  unwatch(): void {
+    this.#watching = null;
   }
 
   track(cancel: Cancel): void {
@@ -198,6 +231,14 @@ class Connection {
   }
 
   #accepts(delivery: Delivery): boolean {
+    if (delivery.stream === 'rooms') {
+      return (
+        this.principal.kind === 'site' &&
+        this.#watching?.region === delivery.region &&
+        // A change the snapshot already includes is not sent again (RLS-14).
+        (delivery.event.type !== 'rooms.changed' || delivery.event.data.seq > this.#watching.seq)
+      );
+    }
     if (this.principal.kind === 'site') {
       return delivery.stream === 'site' && delivery.accountId === this.principal.accountId;
     }
@@ -325,11 +366,16 @@ export class StreamHub {
       'X-Accel-Buffering': 'no',
     });
     raw.flushHeaders();
+    const watching =
+      principal.kind === 'site' &&
+      this.#deps.roomList !== undefined &&
+      (request.query as { rooms?: unknown } | undefined)?.rooms === '1';
     const connection = new Connection({
       principal,
       raw,
       cursor: afterId ?? 0n,
-      replaying: afterId !== undefined,
+      // Live events wait while the connection sends the list and replays what it missed, so none is sent before them.
+      replaying: afterId !== undefined || watching,
       onClose: (closing) => {
         if (this.#connections.delete(closing)) {
           this.#sseConnections.add(-1, { [D2R_STREAM_KIND]: closing.principal.kind });
@@ -354,10 +400,47 @@ export class StreamHub {
         }),
       );
     }
+    if (watching && principal.kind === 'site') {
+      await this.#startList(connection, principal.accountId);
+    }
     if (afterId !== undefined) {
       await this.#replay(connection, afterId);
+    } else if (watching) {
+      connection.endReplay();
     }
     return reply;
+  }
+
+  /**
+   * Sends the room list as the stream's first event and starts the stream watching its region (RLS-11). A region the account
+   * does not have, or a list that cannot be read, leaves the stream not watching: it still carries everything else.
+   */
+  async #startList(connection: Connection, accountId: string): Promise<void> {
+    const feed = this.#deps.roomList;
+    if (feed === undefined) {
+      return;
+    }
+    try {
+      const region = await feed.regionOf(accountId);
+      if (region === null) {
+        return;
+      }
+      // Watching starts before the list is read, so a change that arrives meanwhile is held with the replay and sent after the
+      // list, unless the list already includes it (its `seq` is not above the snapshot's).
+      connection.watch(region, Number.NEGATIVE_INFINITY);
+      const snapshot = await feed.snapshot(region);
+      connection.watch(region, snapshot.seq);
+      connection.emit(undefined, [
+        {
+          stream: 'rooms',
+          region,
+          event: { type: 'rooms.snapshot', data: { region, seq: snapshot.seq, rooms: [...snapshot.rooms] } },
+        },
+      ]);
+    } catch {
+      connection.unwatch();
+      this.#deps.log.error('the room list could not be read for a stream; the stream goes on without it');
+    }
   }
 
   /** Tells the listeners when the last site stream of an account has closed. */

@@ -85,3 +85,20 @@ temperature), `blur` (gaussian and unsharp), `jpeg` (quality 90 to 30), `noise`,
    repository secret `OCR_PRINTS_PASSWORD` (change the secret and the zip together if you want a new password). Tick
    nothing else; do not use ZipCrypto.
 3. Name it `real-prints.zip` and commit it at `apps/agent/ocr-lab/real-prints.zip` (the pre-commit sensor checks it).
+
+## The game-search prints (game-search-reading)
+
+The archive may also hold the game-search screen's prints, named `maintainer-gamesearch-<en|pt>-<window|full>-<case>.png` with
+`<case>` one of `list-top`, `list-scrolled`, `selected`, `answer-missing`, `answer-full`, `answer-other`. They are **optional**:
+an archive without them passes both jobs, and one present is read by the same two jobs.
+
+- What each print must read is in the optional file `maintainer-gamesearch-expected.json`, **inside the encrypted zip** with the
+  prints (the rows are other players' game names, which never enter the repository): `{ "<print>.png": { "rows": [{ "name",
+"players" }], "selected": <row index> } }`. Without the file, `ocr-check` checks counts only: the screen is recognised, a list
+  has a row, a selected print has a selected row with its details tied, an answer print reads the outcome its name says.
+- `ocr-check` prints counts and fixed words only (`rows 6/6, refused 0, wrong 0`), never a game name.
+- In `ocr-variations` a game-search print is classified correct, refused or wrong like the others, but **counted apart**: the
+  report's `gameSearch` section (`variations`, `correct`, `refused`, `wrong`) is not part of `supported`, so adding prints never
+  moves the ratchet's existing numbers. The maintainer adds the game-search metrics to `.quality-baseline.json` after the first
+  green run (the correct count as a floor, wrong at 0), reading `/gameSearch/correct` and `/gameSearch/wrong`.
+- Each print adds 5 to 16 runner minutes to its shard (lesson): count them against the shard budget before adding many.

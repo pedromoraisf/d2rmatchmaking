@@ -14,6 +14,15 @@ import type { Observation } from './observation.ts';
 /** The room expires when the host has not created the game this long after the room entered `awaiting_host` (INV-07). */
 export const AWAITING_HOST_EXPIRY_MS = 3 * 60 * 1000;
 
+/** Where a room is and who it is for: the facts the room list needs (RLS-01). Absent on a room opened before they were kept. */
+export interface RoomListingFacts {
+  readonly region: 'americas' | 'europe' | 'asia';
+  readonly ladder: 'sc-ladder' | 'sc-nonladder' | 'hc-ladder' | 'hc-nonladder';
+  readonly era: 'lod' | 'rotw' | 'classic';
+  /** How many members the room holds: 2, 4 or 6 in PvP by format, 8 in leveling. */
+  readonly capacity: number;
+}
+
 /** A member of a room: the match's member and whether the member's agent confirmed the current run (INV-06). */
 export type RoomMember = MatchMember & { readonly confirmed: boolean; readonly elsewhere: boolean };
 
@@ -46,6 +55,8 @@ export interface RestoredRoomProps {
   readonly awaitingSince?: Date | null;
   /** When the room opened (LBR-05: a room still `formed` 3 minutes after it opened expires). */
   readonly createdAt: Date;
+  /** The listing facts; null or absent for a room opened before they were kept (RLS-01). */
+  readonly listing?: RoomListingFacts | null;
 }
 
 export interface LobbyRoomProps {
@@ -60,6 +71,7 @@ export interface LobbyRoomProps {
   readonly members: readonly RoomMember[];
   readonly awaitingSince: Date | null;
   readonly createdAt: Date;
+  readonly listing: RoomListingFacts | null;
 }
 
 function isTerminal(stage: RoomStage): boolean {
@@ -85,6 +97,8 @@ export class LobbyRoom {
   readonly awaitingSince: Date | null;
   /** When the room opened. */
   readonly createdAt: Date;
+  /** Region, ladder, era and capacity (RLS-01); null on a room that predates them, which is never listed. */
+  readonly listing: RoomListingFacts | null;
   readonly password = '' as const;
 
   private constructor(props: LobbyRoomProps) {
@@ -99,6 +113,7 @@ export class LobbyRoom {
     this.members = props.members;
     this.awaitingSince = props.awaitingSince;
     this.createdAt = props.createdAt;
+    this.listing = props.listing;
   }
 
   /** The account of the host: the member the room names as host (the lowest join order when none is named). */
@@ -156,6 +171,12 @@ export class LobbyRoom {
       members: assigned.map((member) => ({ ...member, confirmed: false, elsewhere: false })),
       awaitingSince: null,
       createdAt: now,
+      listing: {
+        region: match.region,
+        ladder: match.ladder,
+        era: match.era,
+        capacity: match.members.length,
+      },
     });
     return ok({
       room,
@@ -213,6 +234,7 @@ export class LobbyRoom {
         })),
         awaitingSince: props.stage === 'awaiting_host' ? awaitingSince : null,
         createdAt: props.createdAt,
+        listing: props.listing ?? null,
       }),
     );
   }
@@ -466,6 +488,7 @@ export class LobbyRoom {
       members: this.members,
       awaitingSince: this.awaitingSince,
       createdAt: this.createdAt,
+      listing: this.listing,
       ...changes,
     });
   }

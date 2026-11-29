@@ -135,8 +135,12 @@ jobs:
         if: inputs.app == 'agent'
         run: pnpm install --frozen-lockfile
 
+      # The window is told its channel at build time: the diagnostics panel is compiled into preview and staging windows
+      # only, and a production build (no variable) has none (AGW-14).
       - name: Build the agent window (Tauri reads frontendDist)
         if: inputs.app == 'agent'
+        env:
+          D2RMM_CHANNEL: ${{ inputs.channel }}
         run: pnpm --filter @d2rmm/agent build
 
       - name: Set up Rust
@@ -166,7 +170,10 @@ jobs:
           D2RMM_API_BASE: ${{ steps.agent_api.outputs.base }}
           D2RMM_CHANNEL: ${{ inputs.channel }}
           TAURI_CHANNEL_CONFIG: ${{ steps.agent_channel.outputs.config }}
-        run: pnpm exec tauri build --ci --config "$TAURI_CHANNEL_CONFIG" -- --locked
+          # The binary's side of the same switch: the diagnostics data path exists in preview and staging only. The
+          # `--self-check` below fails a build whose feature and channel disagree (AGW-14).
+          AGENT_FEATURES: ${{ inputs.channel != 'production' && '--features diagnostics-panel' || '' }}
+        run: pnpm exec tauri build --ci --config "$TAURI_CHANNEL_CONFIG" -- --locked $AGENT_FEATURES
 
       # The binary a human will install must start, and reach its channel's API: --self-check --online runs the startup
       # steps with no window and prints one JSON line. The release exe has no console, so stdout goes to a file.

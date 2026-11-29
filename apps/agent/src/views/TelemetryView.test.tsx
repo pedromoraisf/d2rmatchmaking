@@ -44,8 +44,8 @@ describe('telemetry view (OBT-14, OBT-15, OBT-17)', () => {
     const onChange = vi.fn();
     render(<TelemetryView enabled tier={production} failed={false} translate={en} onChange={onChange} />);
 
-    const control = screen.getByRole('switch', { name: 'Send diagnostics' }) as HTMLInputElement;
-    expect(control.checked).toBe(true);
+    const control = screen.getByRole('switch', { name: 'Send diagnostics' }) as HTMLElement;
+    expect(control.getAttribute('aria-checked')).toBe('true');
     expect(screen.getByText('Diagnostics are on.')).toBeTruthy();
     fireEvent.click(control);
 
@@ -58,8 +58,8 @@ describe('telemetry view (OBT-14, OBT-15, OBT-17)', () => {
       <TelemetryView enabled={false} tier={production} failed={false} translate={en} onChange={onChange} />,
     );
 
-    const control = screen.getByRole('switch', { name: 'Send diagnostics' }) as HTMLInputElement;
-    expect(control.checked).toBe(false);
+    const control = screen.getByRole('switch', { name: 'Send diagnostics' }) as HTMLElement;
+    expect(control.getAttribute('aria-checked')).toBe('false');
     expect(screen.getByText('Diagnostics are off. The agent sends none.')).toBeTruthy();
     expect(screen.getByText(/Heartbeats and everything matchmaking needs are sent either way/)).toBeTruthy();
     fireEvent.click(control);

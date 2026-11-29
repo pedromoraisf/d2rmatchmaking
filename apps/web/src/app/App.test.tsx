@@ -22,7 +22,7 @@ const config = {
   bnetSignIn: false,
   telemetryTier: 'production',
 };
-const player = { accountId: 'acc-1', displayName: 'PlayerOne' };
+const player = { accountId: 'acc-1', displayName: 'PlayerOne', region: 'americas' as const };
 const pairedAgent = {
   status: 'paired',
   agentId: 'agent-1',

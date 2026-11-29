@@ -261,3 +261,20 @@ describe('shownRoom and mergeRoomRead (RSC-07, RSC-24)', () => {
     expect(mergeRoomRead(other, shownRoom(view))).toEqual(other);
   });
 });
+
+describe('applyStreamEvent: the room list (room-list, read by room-list-screen)', () => {
+  it('changes nothing for the list events until the list screen reads them', () => {
+    const state = { room: null, readyCheck: null } as unknown as Parameters<typeof applyStreamEvent>[0];
+    const snapshot: SiteStreamEvent = {
+      type: 'rooms.snapshot',
+      data: { region: 'americas', seq: 0, rooms: [] },
+    };
+    const changed: SiteStreamEvent = {
+      type: 'rooms.changed',
+      data: { seq: 1, added: [], changed: [], removed: [] },
+    };
+
+    expect(applyStreamEvent(state, snapshot)).toBe(state);
+    expect(applyStreamEvent(state, changed)).toBe(state);
+  });
+});

@@ -16,6 +16,11 @@ export interface LobbyDatabase {
     awaiting_since: Date | null;
     /** When the room became `closed` or `expired`. */
     closed_at: Date | null;
+    /** The listing facts (RLS-01); all null on a room opened before they were kept, which is never listed. */
+    region: 'americas' | 'europe' | 'asia' | null;
+    ladder: 'sc-ladder' | 'sc-nonladder' | 'hc-ladder' | 'hc-nonladder' | null;
+    era: 'lod' | 'rotw' | 'classic' | null;
+    capacity: number | null;
   };
   'lobby.members': {
     room_id: string;
