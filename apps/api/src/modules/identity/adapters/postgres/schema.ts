@@ -17,6 +17,16 @@ export interface IdentityDatabase {
     account_id: string;
     expires_at: Date;
   };
+  /** A sign-in started on a feature preview: the attempt, then its one-use code (migration 0015). Secrets are hashes. */
+  'identity.preview_sign_ins': {
+    state_hash: string;
+    verifier: string;
+    return_origin: string;
+    binder_hash: string;
+    code_hash: string | null;
+    account_id: string | null;
+    expires_at: Date;
+  };
   'identity.characters': {
     id: Generated<string>;
     account_id: string;

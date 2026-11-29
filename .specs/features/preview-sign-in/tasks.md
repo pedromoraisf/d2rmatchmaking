@@ -49,7 +49,7 @@ Rules:
       `PREVIEW_SIGN_IN_CODE_TTL_SECONDS` (whole number 5–60, default 30), `loadConfig` refuses `D2RMM_ENV=production`
       with the domain set; tests for each refusal and the defaults; `render.ts` composition test that production builds
       the routes with the mode off. Gate: `pnpm --filter @d2rmm/api exec vitest run src/main/config && pnpm --filter @d2rmm/api typecheck`
-- [ ] T3 — Contract and migration (PSI-12, D-04): `PreviewSignInExchangeRequest`, the `return` query on login, the exchange
+- [x] T3 — Contract and migration (PSI-12, D-04): `PreviewSignInExchangeRequest`, the `return` query on login, the exchange
       route's answers in `packages/contracts`; migration `identity.preview_sign_ins`; Kysely schema type; regenerate
       `openapi.json` and commit. Gate: `pnpm contracts:check && pnpm --filter @d2rmm/api typecheck`
 - [ ] T4 — Port, store adapter and use cases (PSI-01, PSI-03 to PSI-06): `PreviewSignInStore`, the Postgres adapter
