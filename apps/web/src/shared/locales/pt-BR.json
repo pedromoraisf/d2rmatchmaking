@@ -609,5 +609,27 @@
         "failed": "Não foi possível salvar a região. Tente de novo."
       }
     }
+  },
+  "roomEntry": {
+    "refusals": {
+      "invalid-tags": "Essas etiquetas não são permitidas. Escolha até três da lista.",
+      "unsupported-difficulty": "Essa dificuldade não está disponível para essa atividade.",
+      "too-many-rooms": "Você abriu salas demais. Espere alguns minutos e tente de novo.",
+      "not-linked": "Vincule uma conta Battle.net para abrir ou entrar em uma sala.",
+      "agent-offline": "Seu agente está offline. Abra-o neste PC e tente de novo.",
+      "site-not-open": "Mantenha este site aberto para abrir ou entrar em uma sala.",
+      "not-your-character": "Esse personagem não está na sua conta. Escolha outro.",
+      "undeclared-character": "Declare antes o ladder e a era deste personagem.",
+      "difficulty-locked": "Esta dificuldade está bloqueada neste personagem.",
+      "below-floor": "Este personagem está abaixo do nível desta dificuldade.",
+      "already-in-room": "Você já está em uma sala.",
+      "in-ready-check": "Você está em uma confirmação de partida. Responda a ela primeiro.",
+      "room-not-found": "Esta sala não está mais na lista.",
+      "room-full": "Esta sala está cheia.",
+      "room-not-joinable": "Esta sala não aceita entradas agora.",
+      "room-closed": "Esta sala foi fechada.",
+      "not-fit": "Este personagem não se encaixa nesta sala."
+    },
+    "failed": "Não foi possível falar com a sala. Tente de novo."
   }
 }

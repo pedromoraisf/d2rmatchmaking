@@ -11,7 +11,7 @@ Conventional Commit per task, scope = `web`.
 
 ## Batch 1
 
-- [ ] T1 — API client `createRoom` and `joinRoom` (typed `RoomRefusal` with `reasons`), the pure map from a refusal to its message
+- [x] T1 — API client `createRoom` and `joinRoom` (typed `RoomRefusal` with `reasons`), the pure map from a refusal to its message
       keys (`room-refusal.ts`: one key per code of `ROOM_REFUSALS`, `not-fit` listing its reasons), i18n en and pt-BR with key
       parity; unit tests (every code has a key in both languages, 201, each refusal status, a network failure) — gate:
       `PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/web exec vitest run src/shared src/features/room-list`

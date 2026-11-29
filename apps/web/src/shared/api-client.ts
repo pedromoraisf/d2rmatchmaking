@@ -8,10 +8,18 @@ import {
   MyQueueTicketResponse,
   QueueTicketView,
   ReadyCheckView,
+  RoomRefusal,
   RoomView,
 } from '@d2rmm/contracts';
 import { QueueRefusal } from '@d2rmm/contracts';
-import type { DeclareCharacterRequest, JoinQueueRequest, QueueRefusalCode, Region } from '@d2rmm/contracts';
+import type {
+  CreateRoomRequest,
+  DeclareCharacterRequest,
+  JoinQueueRequest,
+  JoinRoomRequest,
+  QueueRefusalCode,
+  Region,
+} from '@d2rmm/contracts';
 
 export interface Parser<T> {
   parse(input: unknown): T;
@@ -22,7 +30,14 @@ export type ApiFailure =
   'unauthenticated' | 'not-found' | 'invalid' | 'rate-limited' | 'refused' | 'waking' | 'failed';
 export type ApiResult<T> =
   | { ok: true; value: T }
-  | { ok: false; failure: ApiFailure; refusal?: QueueRefusalCode; secondsLeft?: number };
+  | {
+      ok: false;
+      failure: ApiFailure;
+      refusal?: QueueRefusalCode;
+      secondsLeft?: number;
+      /** `refused` by `POST /v1/rooms` or a join: the reason, with the fit reasons for `not-fit` (OPR-03 … OPR-08). */
+      roomRefusal?: RoomRefusal;
+    };
 export type Fetcher = (url: string, init: RequestInit) => Promise<Response>;
 
 type Sent = { ok: true; response: Response } | { ok: false; failure: ApiFailure };
@@ -63,6 +78,10 @@ export interface ApiClient {
   /** The player's region, set from the profile (PRF-11). */
   setRegion(region: Region): Promise<ApiResult<void>>;
   myQueueTicket(): Promise<ApiResult<MyQueueTicketResponse>>;
+  /** Opens a room from the list (OPR-01); a refusal comes back as `failure: 'refused'` with `roomRefusal`. */
+  createRoom(body: CreateRoomRequest): Promise<ApiResult<RoomView>>;
+  /** Joins an open room directly (OPR-06); a refusal comes back as `failure: 'refused'` with `roomRefusal`. */
+  joinRoom(roomId: string, body: JoinRoomRequest): Promise<ApiResult<RoomView>>;
   joinQueue(body: JoinQueueRequest): Promise<ApiResult<QueueTicketView>>;
   leaveQueue(ticketId: string): Promise<ApiResult<void>>;
   acceptReadyCheck(checkId: string): Promise<ApiResult<void>>;
@@ -170,6 +189,32 @@ export function createApiClient(fetcher: Fetcher = (url, init) => fetch(url, ini
     return { ok: false, failure: failureFor(response.status) };
   }
 
+  // Opening or joining a room: 400, 404, 409, 422 and 429 carry the reason as a `RoomRefusal` (OPR-03, OPR-04, OPR-07, OPR-08).
+  async function enterRoom(path: string, body: unknown): Promise<ApiResult<RoomView>> {
+    const response = await transmit('POST', path, body);
+    if (response === null) {
+      return { ok: false, failure: 'failed' };
+    }
+    if (response.ok) {
+      try {
+        return { ok: true, value: RoomView.parse(await response.json()) };
+      } catch {
+        return { ok: false, failure: 'failed' };
+      }
+    }
+    if ([400, 404, 409, 422, 429].includes(response.status)) {
+      try {
+        const reason = RoomRefusal.safeParse(await response.json());
+        if (reason.success) {
+          return { ok: false, failure: 'refused', roomRefusal: reason.data };
+        }
+      } catch {
+        // A body that is not a refusal is the plain failure of its status, below.
+      }
+    }
+    return { ok: false, failure: failureFor(response.status) };
+  }
+
   // A 204 is "no open check" (RDY-11): a successful answer with no body.
   async function myReadyCheck(): Promise<ApiResult<ReadyCheckView | null>> {
     const sent = await send('GET', '/v1/ready-checks/me');
@@ -201,6 +246,8 @@ export function createApiClient(fetcher: Fetcher = (url, init) => fetch(url, ini
       write(`/v1/me/characters/${encodeURIComponent(characterId)}`, body, 'PATCH'),
     setRegion: (region) => write('/v1/me/region', { region }, 'PUT'),
     myQueueTicket: () => read('/v1/queue/tickets/me', MyQueueTicketResponse),
+    createRoom: (body) => enterRoom('/v1/rooms', body),
+    joinRoom: (roomId, body) => enterRoom(`/v1/rooms/${encodeURIComponent(roomId)}/join`, body),
     joinQueue: (body) => joinQueue(body),
     leaveQueue: (ticketId) => write(`/v1/queue/tickets/${encodeURIComponent(ticketId)}`, {}, 'DELETE'),
     acceptReadyCheck: (checkId) => write(`/v1/ready-checks/${encodeURIComponent(checkId)}/accept`, {}),

@@ -609,5 +609,27 @@
         "failed": "The region was not saved. Try again."
       }
     }
+  },
+  "roomEntry": {
+    "refusals": {
+      "invalid-tags": "Those tags are not allowed. Pick up to three from the list.",
+      "unsupported-difficulty": "This difficulty is not available for that activity.",
+      "too-many-rooms": "You opened too many rooms. Wait a few minutes and try again.",
+      "not-linked": "Link a Battle.net account to open or join a room.",
+      "agent-offline": "Your agent is offline. Open it on this PC and try again.",
+      "site-not-open": "Keep this site open to open or join a room.",
+      "not-your-character": "That character is not on your account. Pick another one.",
+      "undeclared-character": "Declare the ladder and era of this character first.",
+      "difficulty-locked": "This difficulty is locked on this character.",
+      "below-floor": "This character is under the level for this difficulty.",
+      "already-in-room": "You are already in a room.",
+      "in-ready-check": "You are in a ready check. Answer it first.",
+      "room-not-found": "This room is no longer listed.",
+      "room-full": "This room is full.",
+      "room-not-joinable": "This room is not taking joins right now.",
+      "room-closed": "This room has closed.",
+      "not-fit": "This character does not fit this room."
+    },
+    "failed": "The room could not be reached. Try again."
   }
 }
