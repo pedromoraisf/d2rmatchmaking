@@ -32,7 +32,7 @@ Rules:
 - [x] T1 — `windowState(view, consent)` as one pure function with the priority order of AGW-02, the state fixtures
       (`AgentView` per state and cause) and the three mascot vectors; `build.assetsInlineLimit: 0` in `vite.config.ts`
       (CSP). Unit tests over a table of views and consents (AGW-02). Gate: agent unit gate
-- [ ] T2 — The window's strings in English and pt-BR (`window.*`: six states, links, footer, terms, options, errors),
+- [x] T2 — The window's strings in English and pt-BR (`window.*`: six states, links, footer, terms, options, errors),
       with `locales.test.ts` extended: same keys in both files, no empty value (AGW-15). Gate: agent unit gate
 - [ ] T3 — `WindowFrame` (320 × 440 box, mascot, status line, text, one link, footer with Settings, Terms, version)
       and state 1, "pair this PC": the code in two groups, minutes left, "Get a new code" when paused or rate

@@ -133,5 +133,72 @@
       "unsupported-key": "Use a letter, a digit or F1 to F12 (for example Ctrl+Shift+F).",
       "not-saved": "Could not save the hotkey. Try again."
     }
+  },
+  "window": {
+    "status": {
+      "notPaired": "Not paired",
+      "connected": "Connected",
+      "partyFound": "Party found",
+      "lookingForYou": "Looking for you in the game",
+      "presenceConfirmed": "Presence confirmed",
+      "offline": "Offline",
+      "updateRequired": "Update required",
+      "updateFailed": "Update failed",
+      "hotkeyRefused": "Hotkey unavailable",
+      "pairingFailed": "Pairing not saved",
+      "noFrame": "Cannot read the game"
+    },
+    "line": {
+      "pair": "Type this code on the site, in your profile.",
+      "pairExpires": "The code expires in {{minutes}} min.",
+      "pairRequesting": "Requesting a pairing code…",
+      "pairPaused": "Pairing is paused. Ask for a new code.",
+      "pairRateLimited": "Too many codes requested. Try again later.",
+      "connected": "Open the game whenever you want. The agent is watching for it.",
+      "readyCheck": "Answer on the site, or press {{hotkey}} in the game.",
+      "joining": "Join this game and open the Party panel.",
+      "confirmed": "You are in. Nothing else to do here.",
+      "offline": "The agent cannot reach the site. It keeps trying on its own.",
+      "updateRequired": "This version is too old. Install the latest agent.",
+      "updateFailed": "The update did not finish. The agent will try again.",
+      "pairingFailed": "The pairing could not be saved on this PC. Get a new code.",
+      "noFrame": "The game is running, but the agent gets no picture of its window."
+    },
+    "cta": {
+      "pair": "Pair on the site",
+      "rooms": "Open rooms",
+      "readyCheck": "Answer now",
+      "room": "Open your room",
+      "help": "Get help",
+      "newCode": "Get a new code"
+    },
+    "footer": {
+      "settings": "Settings",
+      "terms": "Terms",
+      "version": "v{{version}}",
+      "label": "Agent links"
+    },
+    "codeLabel": "Pairing code {{code}}",
+    "gameNameLabel": "Game name",
+    "terms": {
+      "kicker": "Before we start",
+      "title": "The agent only reads",
+      "readsHeading": "It reads, from the game window",
+      "reads": {
+        "gameName": "The game name in the Party panel",
+        "characters": "Your character list",
+        "screen": "Which screen the game is on"
+      },
+      "neverHeading": "It never",
+      "never": {
+        "memory": "Touches game memory or network",
+        "input": "Clicks or types for you in the game",
+        "outside": "Looks outside the game window"
+      },
+      "agree": "I agree",
+      "readFull": "Read the full capture terms",
+      "back": "Back",
+      "fullTitle": "Capture terms"
+    }
   }
 }

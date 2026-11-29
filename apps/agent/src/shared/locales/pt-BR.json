@@ -133,5 +133,72 @@
       "unsupported-key": "Use uma letra, um dígito ou F1 a F12 (por exemplo Ctrl+Shift+F).",
       "not-saved": "Não foi possível salvar o atalho. Tente de novo."
     }
+  },
+  "window": {
+    "status": {
+      "notPaired": "Não pareado",
+      "connected": "Conectado",
+      "partyFound": "Grupo encontrado",
+      "lookingForYou": "Procurando você no jogo",
+      "presenceConfirmed": "Presença confirmada",
+      "offline": "Offline",
+      "updateRequired": "Atualização necessária",
+      "updateFailed": "Falha na atualização",
+      "hotkeyRefused": "Atalho indisponível",
+      "pairingFailed": "Pareamento não salvo",
+      "noFrame": "Não consigo ler o jogo"
+    },
+    "line": {
+      "pair": "Digite este código no site, no seu perfil.",
+      "pairExpires": "O código expira em {{minutes}} min.",
+      "pairRequesting": "Pedindo um código de pareamento…",
+      "pairPaused": "O pareamento está pausado. Peça um novo código.",
+      "pairRateLimited": "Códigos demais pedidos. Tente de novo mais tarde.",
+      "connected": "Abra o jogo quando quiser. O agente fica de olho nele.",
+      "readyCheck": "Responda no site ou aperte {{hotkey}} no jogo.",
+      "joining": "Entre neste jogo e abra o painel do grupo.",
+      "confirmed": "Você está dentro. Não há mais nada a fazer aqui.",
+      "offline": "O agente não consegue falar com o site. Ele continua tentando sozinho.",
+      "updateRequired": "Esta versão é antiga demais. Instale o agente mais recente.",
+      "updateFailed": "A atualização não terminou. O agente vai tentar de novo.",
+      "pairingFailed": "Não foi possível salvar o pareamento neste PC. Peça um novo código.",
+      "noFrame": "O jogo está aberto, mas o agente não recebe imagem da janela dele."
+    },
+    "cta": {
+      "pair": "Parear no site",
+      "rooms": "Abrir salas",
+      "readyCheck": "Responder agora",
+      "room": "Abrir sua sala",
+      "help": "Pedir ajuda",
+      "newCode": "Pedir um novo código"
+    },
+    "footer": {
+      "settings": "Configurações",
+      "terms": "Termos",
+      "version": "v{{version}}",
+      "label": "Links do agente"
+    },
+    "codeLabel": "Código de pareamento {{code}}",
+    "gameNameLabel": "Nome do jogo",
+    "terms": {
+      "kicker": "Antes de começar",
+      "title": "O agente só lê",
+      "readsHeading": "Ele lê, da janela do jogo",
+      "reads": {
+        "gameName": "O nome do jogo no painel do grupo",
+        "characters": "A lista dos seus personagens",
+        "screen": "Em que tela o jogo está"
+      },
+      "neverHeading": "Ele nunca",
+      "never": {
+        "memory": "Mexe na memória ou na rede do jogo",
+        "input": "Clica ou digita por você no jogo",
+        "outside": "Olha fora da janela do jogo"
+      },
+      "agree": "Concordo",
+      "readFull": "Ler os termos completos de captura",
+      "back": "Voltar",
+      "fullTitle": "Termos de captura"
+    }
   }
 }
