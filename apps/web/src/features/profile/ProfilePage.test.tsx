@@ -10,7 +10,7 @@ afterEach(cleanup);
 
 const STEPS = 'pairing steps';
 
-const alice: MeResponse = { accountId: 'acc-1', displayName: 'Alice' };
+const alice: MeResponse = { accountId: 'acc-1', displayName: 'Alice', region: 'americas' };
 
 function renderPage(status = 204, languages: readonly string[] = ['en-US']) {
   const requests: string[] = [];

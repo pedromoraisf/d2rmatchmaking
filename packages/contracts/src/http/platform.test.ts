@@ -4,6 +4,7 @@ import {
   ErrorResponse,
   MatchFormedRequest,
   MeResponse,
+  SetRegionRequest,
   TestLoginRequest,
 } from './platform.ts';
 
@@ -74,5 +75,22 @@ describe('ErrorResponse', () => {
 describe('MatchFormedRequest', () => {
   it('accepts the empty JSON object', () => {
     expect(MatchFormedRequest.parse({})).toStrictEqual({});
+  });
+});
+
+describe('SetRegionRequest (PRF-11)', () => {
+  it.each(['americas', 'europe', 'asia'])('accepts %s', (region) => {
+    expect(SetRegionRequest.parse({ region })).toStrictEqual({ region });
+  });
+
+  it.each([
+    {},
+    { region: 'mars' },
+    { region: 'Europe' },
+    { region: '' },
+    { region: null },
+    { region: 'europe', extra: 1 },
+  ])('rejects %j', (body) => {
+    expect(SetRegionRequest.safeParse(body).success).toBe(false);
   });
 });

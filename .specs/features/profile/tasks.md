@@ -72,7 +72,7 @@ Rules:
 Before T8: `git fetch origin && git merge origin/phase/F3` on `feat/F3-profile`, then run the Web gate and
 `pnpm --filter @d2rmm/contracts test` once to see the baseline; a red baseline is reported, not fixed here.
 
-- [ ] T8 — Contract: `SetRegionRequest` (`{ region }` from the existing `Region`), `PUT /v1/me/region` in the OpenAPI
+- [x] T8 — Contract: `SetRegionRequest` (`{ region }` from the existing `Region`), `PUT /v1/me/region` in the OpenAPI
       document (204, 400, 401, 403), `MeResponse.region` already exists from #225; `pnpm contracts:openapi` and the
       committed JSON (PRF-11, PRF-16). Gate: `pnpm --filter @d2rmm/contracts test && pnpm contracts:check`
 - [ ] T9 — API: `setRegion` use case in the identity module (pure rule: only the three regions; stores

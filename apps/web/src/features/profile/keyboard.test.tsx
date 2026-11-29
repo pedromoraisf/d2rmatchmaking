@@ -23,7 +23,7 @@ const zon: CharacterView = {
   readAt: '2026-11-10T12:00:00.000Z',
 };
 
-const alice: MeResponse = { accountId: 'acc-1', displayName: 'Alice' };
+const alice: MeResponse = { accountId: 'acc-1', displayName: 'Alice', region: 'americas' };
 const agent: AgentView = {
   status: 'paired',
   agentId: 'agent-1',

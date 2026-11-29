@@ -23,7 +23,8 @@ describe('App, the profile', () => {
   it('shows the profile to a signed-in player, and the header chip leads to it', async () => {
     const { fetch } = routeFetch({
       'GET /api/v1/config': () => jsonResponse(200, config),
-      'GET /api/v1/me': () => jsonResponse(200, { accountId: 'acc-1', displayName: 'PlayerOne' }),
+      'GET /api/v1/me': () =>
+        jsonResponse(200, { accountId: 'acc-1', displayName: 'PlayerOne', region: 'americas' }),
       'GET /api/v1/agents/me': () => jsonResponse(200, { status: 'none' }),
       'GET /api/v1/rooms/me': () => jsonResponse(404),
       'GET /api/v1/characters': () => jsonResponse(200, { characters: [] }),
