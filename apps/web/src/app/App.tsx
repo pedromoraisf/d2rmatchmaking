@@ -11,7 +11,7 @@ import type {
 } from '@d2rmm/contracts';
 import { useTranslation } from 'react-i18next';
 import { AgentPill } from '../features/agents/AgentPill.tsx';
-import { PairingForm } from '../features/agents/PairingForm.tsx';
+import { PairingSteps } from '../features/agents/PairingSteps.tsx';
 import { PresencePanel } from '../features/agents/PresencePanel.tsx';
 import { HomePage } from '../features/home/HomePage.tsx';
 import { CharacterList } from '../features/identity/CharacterList.tsx';
@@ -380,6 +380,7 @@ export function App({
   return (
     <Layout
       installerSigned={installerSigned}
+      showDownload={!showPairing}
       agent={<AgentPill agent={agent} />}
       account={account}
       status={
@@ -400,9 +401,11 @@ export function App({
               />
             ) : null}
             {showPairing ? (
-              <PairingForm
+              <PairingSteps
                 client={client}
                 paired={pairedNotice}
+                downloadUrl={AGENT_DOWNLOAD_URL}
+                installerSigned={installerSigned}
                 onPaired={() => {
                   setBoot((current) =>
                     current.status === 'ready' ? { ...current, pairedNotice: true } : current,
