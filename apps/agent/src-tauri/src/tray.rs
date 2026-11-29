@@ -57,11 +57,35 @@ pub struct TrayLabels {
     pub quit: String,
 }
 
-/// A label as the tray shows it: control characters dropped, trimmed, capped. `None` when nothing is left.
+/// The Unicode format characters (category Cf) that can reorder or hide text in a menu: the bidirectional marks and
+/// overrides, the zero-width characters and joiners, the invisible operators, the soft hyphen, the byte-order mark and the
+/// tag characters. Letters with accents, digits, spaces and the ellipsis are none of them.
+fn is_format(character: char) -> bool {
+    matches!(
+        character,
+        '\u{00AD}'
+            | '\u{0600}'..='\u{0605}'
+            | '\u{061C}'
+            | '\u{06DD}'
+            | '\u{070F}'
+            | '\u{180E}'
+            | '\u{200B}'..='\u{200F}'
+            | '\u{202A}'..='\u{202E}'
+            | '\u{2060}'..='\u{2064}'
+            | '\u{2066}'..='\u{206F}'
+            | '\u{FEFF}'
+            | '\u{FFF9}'..='\u{FFFB}'
+            | '\u{E0001}'
+            | '\u{E0020}'..='\u{E007F}'
+    )
+}
+
+/// A label as the tray shows it: control and format characters dropped (a bidi override cannot reorder the menu), the `&`
+/// dropped (Windows reads it as a mnemonic marker), trimmed, capped. `None` when nothing is left.
 pub fn clean_label(raw: &str) -> Option<String> {
     let cleaned: String = raw
         .chars()
-        .filter(|character| !character.is_control())
+        .filter(|character| !character.is_control() && !is_format(*character) && *character != '&')
         .collect();
     let trimmed = cleaned.trim();
     if trimmed.is_empty() {
@@ -245,6 +269,49 @@ mod tests {
             clean_label(&"y".repeat(40)).map(|l| l.chars().count()),
             Some(40)
         );
+    }
+
+    #[test]
+    fn a_bidi_override_cannot_reorder_the_label() {
+        // U+202E (right-to-left override) and the isolates and marks around it are dropped.
+        assert_eq!(
+            clean_label("Quit\u{202E}txet\u{202C}").as_deref(),
+            Some("Quittxet")
+        );
+        assert_eq!(
+            clean_label("\u{2066}Open\u{2069}\u{200E}\u{200F}\u{061C} window").as_deref(),
+            Some("Open window")
+        );
+    }
+
+    #[test]
+    fn zero_width_and_invisible_characters_are_dropped() {
+        assert_eq!(
+            clean_label("Q\u{200D}u\u{200B}i\u{2060}t\u{FEFF}\u{00AD}").as_deref(),
+            Some("Quit")
+        );
+        assert_eq!(clean_label("\u{200D}\u{200B}\u{FEFF}"), None);
+    }
+
+    #[test]
+    fn an_ampersand_cannot_make_a_menu_mnemonic() {
+        assert_eq!(clean_label("&Quit").as_deref(), Some("Quit"));
+        assert_eq!(clean_label("Open && close").as_deref(), Some("Open  close"));
+        assert_eq!(clean_label("&"), None);
+    }
+
+    #[test]
+    fn the_real_english_and_pt_br_labels_are_unchanged() {
+        for label in [
+            "Open window",
+            "Agent options…",
+            "Quit",
+            "Abrir janela",
+            "Opções do agente…",
+            "Sair",
+        ] {
+            assert_eq!(clean_label(label).as_deref(), Some(label), "{label}");
+        }
     }
 
     #[test]
