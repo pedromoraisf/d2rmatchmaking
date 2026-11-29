@@ -96,7 +96,7 @@ and the push. The worker reports the counts `N` and `M` it measured.
       run `bddgen` over the whole suite and the feature again after the last edit (lesson) — gate:
       `pnpm exec turbo run test:acceptance -- --grep "@GSR-" --trace off` (needs `dockerd` running with an empty
       `DOCKER_CONFIG`; the same command form with `@CHR-04` passed 4 of 4 when I ran it)
-- [ ] T11 — `ocr-check` learns the prints: `GameSearchExpectation`, `check_game_search`, the optional-name rule
+- [x] T11 — `ocr-check` learns the prints: `GameSearchExpectation`, `check_game_search`, the optional-name rule
       (`maintainer-gamesearch-<lang>-<mode>-<case>.png`), the optional `maintainer-gamesearch-expected.json` read from the
       folder (never printed), counts-only output; `scripts/agent/ocr-check.mjs` keeps `SCREENSHOTS` and its test pins that a
       missing optional print is not a problem — gate:

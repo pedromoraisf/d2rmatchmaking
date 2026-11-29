@@ -1228,6 +1228,7 @@ const GAME_SEARCH_NAMES = /game_search|GameSearch|game-search|gameSearch|GameRow
 const GAME_SEARCH_ALLOWED = [
   'adapters/examples/headless.rs', // fixture-read only: one line of counts per look
   'src/ocr_check.rs', // the maintainer's prints, read from a local folder
+  'src/game_search_check.rs', // the verdict on those prints: counts and fixed words only
 ];
 const GAME_SEARCH_ALLOWED_DIRS = ['src/ocr_variations/'];
 const GAME_SEARCH_SILENT = [
@@ -1246,7 +1247,11 @@ export function gameSearchLeaks(files) {
     files
       // The production agent passes `game_search: None` in its ports: the one mention allowed anywhere. Passing a reader there
       // is F4's change, with the opt-in (ADR 040), and fails this rule until F4 amends it.
-      .filter((file) => GAME_SEARCH_NAMES.test(file.text.replace(/game_search:\s*None,?/g, '')))
+      .filter((file) =>
+        GAME_SEARCH_NAMES.test(
+          file.text.replace(/game_search:\s*None,?/g, '').replace(/pub mod game_search_check;/g, ''),
+        ),
+      )
       .filter((file) => {
         if (GAME_SEARCH_SILENT.includes(file.path)) return true;
         if (GAME_SEARCH_ALLOWED.includes(file.path)) return false;
@@ -1301,6 +1306,7 @@ test('the game-search rule fails on each place the reading must not appear (GSR-
     'core/src/device_state.rs',
     'adapters/examples/headless.rs',
     'src/ocr_check.rs',
+    'src/game_search_check.rs',
     'src/ocr_variations/run.rs',
   ]) {
     assert.deepEqual(gameSearchLeaks(planted(file)), [], file);

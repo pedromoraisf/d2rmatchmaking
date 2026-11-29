@@ -5,6 +5,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
+use d2rmm_agent_core::game_search_reader::GameSearchReader;
 use d2rmm_agent_core::messages::FrameReading;
 use d2rmm_agent_core::party::read_panel_for;
 use d2rmm_agent_core::ports::{FrameReader, Rgba, TextReader};
@@ -17,6 +18,8 @@ use d2rmm_agent_domain::layout::{PanelRegion, ScreenRegion, panel_region, screen
 use d2rmm_agent_domain::name_diff::closest_reading_diff;
 use d2rmm_agent_domain::presence::Screen;
 use d2rmm_agent_domain::vision::{Region, TextLine};
+
+use crate::game_search_check::{check_game_search, expectations, game_search_print};
 
 /// The five screenshots the check reads, in the order it prints them: three Party frames, then the selection screen and its
 /// difficulty popup. `scripts/agent/ocr-check.mjs` names the same five files.
@@ -599,6 +602,7 @@ pub fn folder_screenshots(dir: &Path) -> Vec<String> {
                     .is_some_and(|expected| expected.language == PrintLanguage::Portuguese)
                 || automap_expectation(file).is_some()
                 || chat_expectation(file).is_some()
+                || game_search_print(file).is_some()
         })
         .collect();
     extra.sort();
@@ -1257,6 +1261,8 @@ pub fn check_folder(
         .ok()
         .map(|pack| ScreenReader::new(Arc::clone(&reader), Arc::new(pack)));
     let mut failed = Vec::new();
+    // What the game-search prints must read (never printed); empty when the archive carries no expected file.
+    let game_search_expected = expectations(dir);
     for name in &folder_screenshots(dir) {
         let name = name.as_str();
         let path = dir.join(name);
@@ -1306,6 +1312,17 @@ pub fn check_folder(
                     for line in chat_diagnostics(&read_chat(&*reader, &image)) {
                         println!("{line}");
                     }
+                }
+                if let Some(print) = game_search_print(name) {
+                    // A fresh reader per print: its first look searches the band, as the agent's first look does.
+                    let reading = GameSearchReader::new(Arc::clone(&reader)).read(&image);
+                    let counts = check_game_search(
+                        &print,
+                        reading.as_ref(),
+                        game_search_expected.get(name),
+                    )?;
+                    println!("  {name}: {counts}");
+                    return Ok(());
                 }
                 let verdict_screens = screens_for_print(name, &english_screens, &shipped_screens);
                 verdict(name, &*reader, verdict_screens, &image, show)
@@ -2238,6 +2255,36 @@ mod tests {
                 "maintainer-select-pt-difficulty.png",
                 "maintainer-select-pt-screen.png"
             ]
+        );
+    }
+
+    #[test]
+    fn a_game_search_print_is_optional_listed_when_present_and_the_expected_file_is_not_a_print() {
+        let dir = std::env::temp_dir().join(format!("d2rmm-gs-prints-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("a folder");
+        assert_eq!(
+            super::folder_screenshots(&dir),
+            super::SCREENSHOTS,
+            "absent prints are not required"
+        );
+        for file in [
+            "maintainer-gamesearch-pt-full-answer-full.png",
+            "maintainer-gamesearch-en-window-list-top.png",
+            "maintainer-gamesearch-expected.json",
+            "maintainer-gamesearch-fr-window-list-top.png",
+        ] {
+            std::fs::write(dir.join(file), b"").expect("a file");
+        }
+        let with = super::folder_screenshots(&dir);
+        std::fs::remove_dir_all(&dir).expect("the folder goes");
+        assert_eq!(&with[..5], super::SCREENSHOTS);
+        assert_eq!(
+            &with[5..],
+            [
+                "maintainer-gamesearch-en-window-list-top.png",
+                "maintainer-gamesearch-pt-full-answer-full.png"
+            ],
+            "sorted, and neither the expected file nor a print of an unknown language"
         );
     }
 
