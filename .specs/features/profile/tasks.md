@@ -89,11 +89,11 @@ Before T8: `git fetch origin && git merge origin/phase/F3` on `feat/F3-profile`,
 - [x] T12 — Site: the room list's reason for an undeclared character reads the profile's words (the shared key of T2),
       and a declaration made on the profile reaches the open list without a reload; the room-list tests stay green
       (PRF-05). Gate: Web gate
-- [ ] T13 — Acceptance steps for the scenarios that need no #225 (`@PRF-01` to `@PRF-04`, `@PRF-06` to `@PRF-10`,
+- [x] T13 — Acceptance steps for the scenarios that need no #225 (`@PRF-01` to `@PRF-04`, `@PRF-06` to `@PRF-10`,
       `@PRF-14`) in `tests/acceptance/steps/profile.steps.ts`, reusing the characters, agents and identity steps; the
       two `@api` and `@web` scenarios of the region and the room rule are written in T14. Gate:
       `pnpm --filter @d2rmm/acceptance acceptance:gen && pnpm --filter @d2rmm/acceptance test:acceptance -- --grep "@PRF-0|@PRF-10|@PRF-14" --trace off`
-- [ ] T14 — Acceptance steps for `@PRF-05` and `@PRF-11`, then the whole feature plus the neighbours it can break, and
+- [x] T14 — Acceptance steps for `@PRF-05` and `@PRF-11`, then the whole feature plus the neighbours it can break, and
       `bddgen` over the whole suite after the last edit to a step file. Gate:
       `pnpm --filter @d2rmm/acceptance acceptance:gen && pnpm --filter @d2rmm/acceptance test:acceptance -- --grep "@PRF-|@CHR-1|@AWS-10|@RLS-" --trace off`
 

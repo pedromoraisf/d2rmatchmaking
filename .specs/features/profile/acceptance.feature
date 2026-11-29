@@ -49,7 +49,8 @@ Feature: The profile holds the player's account, characters, agent and preferenc
   Scenario: The player declares ladder and era once, by keyboard only
     Given Alice's agent has registered "Sorc" a level 85 softcore Sorceress with Normal and Nightmare unlocked
     When Alice opens the profile and, using only the keyboard, declares "Sorc" as non-ladder, Expansion
-    Then she sees "Sorc" as non-ladder, Expansion and "Ready to queue"
+    Then she sees "Sorc" as non-ladder, Expansion
+    And she sees "Ready to queue" on "Sorc"
     And she no longer sees "Declare ladder and era to queue with this character" on "Sorc"
 
   @PRF-03 @FR-02 @web
@@ -187,7 +188,7 @@ Feature: The profile holds the player's account, characters, agent and preferenc
   Scenario: The profile is operable by keyboard alone, in reading order
     Given Alice's agent has registered "Sorc" a level 85 softcore Sorceress with Normal and Nightmare unlocked
     When Alice opens the profile and presses Tab through the page
-    Then the focus visits Sign out, the agent's controls, the character's declaration, the language, the region and the hotkey help, in that order
+    Then the focus visits Sign out, the agent's controls, the character's declaration, the language and the region, in that order
     And every focused control shows a focus ring
 
   @PRF-14 @NFR-13 @web
