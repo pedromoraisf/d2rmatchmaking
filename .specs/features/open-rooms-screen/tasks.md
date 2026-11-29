@@ -15,7 +15,7 @@ Conventional Commit per task, scope = `web`.
       keys (`room-refusal.ts`: one key per code of `ROOM_REFUSALS`, `not-fit` listing its reasons), i18n en and pt-BR with key
       parity; unit tests (every code has a key in both languages, 201, each refusal status, a network failure) — gate:
       `PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/web exec vitest run src/shared src/features/room-list`
-- [ ] T2 — `CreateRoomDialog` (Dialog): activity (the glossary's seven), difficulty (unlocked on the active character only), up to
+- [x] T2 — `CreateRoomDialog` (Dialog): activity (the glossary's seven), difficulty (unlocked on the active character only), up to
       three tags, the character's ladder, core and era read-only; "Create" disabled with its reason (undeclared, agent offline, already
       in a room); a refusal keeps the form open; keyboard use; component tests — gate:
       `PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/web exec vitest run src/features/room-list && PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/web lint`

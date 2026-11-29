@@ -630,6 +630,30 @@
       "room-closed": "Esta sala foi fechada.",
       "not-fit": "Este personagem não se encaixa nesta sala."
     },
-    "failed": "Não foi possível falar com a sala. Tente de novo."
+    "failed": "Não foi possível falar com a sala. Tente de novo.",
+    "create": {
+      "title": "Criar uma sala",
+      "character": "Personagem",
+      "characterFacts": "{{name}}, {{characterClass}}: {{ladder}}, {{core}}, {{era}}",
+      "activity": "Atividade",
+      "difficulty": "Dificuldade",
+      "tags": "Etiquetas (até {{max}})",
+      "cancel": "Cancelar",
+      "submit": "Criar",
+      "reasons": {
+        "noCharacter": "Leia um personagem primeiro: abra a tela de seleção de personagem com o agente em execução.",
+        "undeclared": "Declare o ladder e a era no seu perfil",
+        "agentOffline": "Seu agente está offline",
+        "inRoom": "Você já está em uma sala"
+      }
+    },
+    "tags": {
+      "teleporter": "Teleporte",
+      "leechers-welcome": "Leechers bem-vindos",
+      "no-leechers": "Sem leechers",
+      "beginners-welcome": "Iniciantes bem-vindos",
+      "fast-runs": "Runs rápidas",
+      "chill": "Tranquilo"
+    }
   }
 }

@@ -630,6 +630,30 @@
       "room-closed": "This room has closed.",
       "not-fit": "This character does not fit this room."
     },
-    "failed": "The room could not be reached. Try again."
+    "failed": "The room could not be reached. Try again.",
+    "create": {
+      "title": "Create a room",
+      "character": "Character",
+      "characterFacts": "{{name}}, {{characterClass}}: {{ladder}}, {{core}}, {{era}}",
+      "activity": "Activity",
+      "difficulty": "Difficulty",
+      "tags": "Tags (up to {{max}})",
+      "cancel": "Cancel",
+      "submit": "Create",
+      "reasons": {
+        "noCharacter": "Read a character first: open the character selection screen with the agent running.",
+        "undeclared": "Declare the ladder and era on your profile",
+        "agentOffline": "Your agent is offline",
+        "inRoom": "You are already in a room"
+      }
+    },
+    "tags": {
+      "teleporter": "Teleporter",
+      "leechers-welcome": "Leechers welcome",
+      "no-leechers": "No leechers",
+      "beginners-welcome": "Beginners welcome",
+      "fast-runs": "Fast runs",
+      "chill": "Chill"
+    }
   }
 }
