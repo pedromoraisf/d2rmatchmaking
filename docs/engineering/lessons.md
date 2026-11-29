@@ -198,3 +198,7 @@ get`.** Pull the public images with an empty config (`DOCKER_CONFIG=<dir holding
 - **A GitHub Actions artifact can land on any `productionresultssa<N>.blob.core.windows.net` shard; each new shard needs
   its own allowed host.** Why: #231's two `visual-actual` artifacts came from sa19 and sa16 within ten minutes, each
   blocked until the maintainer approved it.
+- **A docs-only push to `phase/F3` cancels the running `ci` of the previous phase commit, and the staging deploy of that
+  commit then refuses to run ("the ci run … is not green").** Why: on 2026-11-29 two `decisions.md`/roadmap pushes
+  cancelled the `ci` that the staging `api` run waited on, twice, and a docs push does not start `api` again. Push docs
+  to the phase branch only when no staging deploy waits on the previous commit's `ci`, or batch them with a merge.

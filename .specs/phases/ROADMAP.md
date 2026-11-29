@@ -65,3 +65,17 @@ INV-14). The agent already reads the game name from the Party panel and the auto
 | V2  | Who is in that game: the players of the platform whose agents are in the same game, matched to their accounts, plus a count of the others                                                                                                                      | F4    | The maintainer's answer on third parties (ADR 040 keeps their names on the PC; LGPD in F6)                                                                       |
 | V3  | Ranking from games outside the platform: a result counts only when every counted participant is a platform player with an agent and the agents agree (the INV-10 and INV-14 rule); any other game enters the player's history without points                   | F5    | A new ADR revising the scope of ADR 018 and the PRD exclusion of ranked outside games                                                                            |
 | V4  | The follow's updates fit the stream budget (125,000 B a player-hour, NFR-14)                                                                                                                                                                                   | F4    | The `stream-budget` measure of F3 as the base                                                                                                                    |
+
+Decided by the maintainer on 2026-11-29 (answers 1–4):
+
+- **V2, third parties**: "Nao. Nome anonimizado como ja eh hoje." Players outside the platform are shown only as
+  anonymous entries (no character name or BattleTag leaves the PC, ADR 040 stands); platform players are shown as the
+  site shows them today.
+- **V3, ranking order**: "Se vamos iniciar pelo ranking de leveling, por ter menor risco dados inventados. Depois
+  expandimos para o ranking de pvp." F5 starts the outside-game ranking with leveling; PvP from outside games comes
+  after it, in a later phase.
+- **V1, consent**: "Se nao tiver nenhuma restrição legal, pode iniciar com esse botao ativado. Uma dialog ou modal no
+  primeiro acesso deve mostrar isso ao usuario." One switch on the profile covers following and sightings; a dialog on
+  the first visit explains it with the switch shown on. Whether "on before the player answers" is lawful (LGPD consent,
+  NFR-05) is checked at the F4 kickoff; until then nothing is sent before the player confirms in that dialog.
+- **Phases**: "Sim." V1, V2 and V4 in F4; V3 in F5.
