@@ -34,7 +34,8 @@ Rules:
   `DOCKER_CONFIG`, see `docs/engineering/cloud-sessions.md`; ran once on `src/main/__tests__/identity-routes.int.test.ts`
   on 2026-11-29: 34 passed).
 - "Acceptance gate" for a requirement is
-  `pnpm --filter @d2rmm/acceptance test:acceptance -- --grep @PSI-nn --trace off`. It cannot run before the steps exist,
+  `cd tests/acceptance && pnpm exec bddgen && pnpm exec playwright test --grep "@PSI-nn" --trace off` (the form with
+  `pnpm --filter … test:acceptance -- --grep …` ignored the filter on 2026-11-29 and ran the whole suite). It cannot run before the steps exist,
   so its first run is a task's own gate below; after the last edit to a step file run `bddgen` over the whole suite
   (lesson 2).
 - Spec checks: `node scripts/acceptance-check.mjs preview-sign-in` and `pnpm specs:check` (ran on this batch: pass).
@@ -64,10 +65,10 @@ Rules:
       attributes, the `code` log redaction path; route tests over every row of the scenarios, including the mode off
       (404) and the normal flow untouched (every `identity-bnet` route test as it is). Gate: the API gate, then
       `pnpm --filter @d2rmm/api exec vitest run -c vitest.integration.config.ts src/main/__tests__/identity-routes.int.test.ts`
-- [ ] T6 — Acceptance steps for the `@api` scenarios (PSI-01 to PSI-08): the stack starts the API with the mode on for
+- [x] T6 — Acceptance steps for the `@api` scenarios (PSI-01 to PSI-08): the stack starts the API with the mode on for
       `d2rmatchmaking.pages.dev`, steps send the preview `Origin` and carry the binder cookie by hand, the clock advance
       reuses the existing test control. Gate:
-      `pnpm --filter @d2rmm/acceptance test:acceptance -- --grep "@PSI-0[1-8].*@api|@api.*@PSI-0[1-8]" --trace off` (first run; every
+      `cd tests/acceptance && pnpm exec bddgen && pnpm exec playwright test --grep "@PSI-0[1-8] .*@api" --trace off` (first run: 35 passed; every
       `@api` scenario of the feature green, none skipped)
 - [ ] T7 — Review hand-off for Batch 1: run the API gate, `pnpm contracts:check`, `pnpm specs:check`, push the branch and
       report to the orchestrator the counts, the migration number taken and anything the maintainer should confirm.

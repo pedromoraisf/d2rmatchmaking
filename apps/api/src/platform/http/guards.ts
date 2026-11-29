@@ -52,6 +52,8 @@ export interface Guards {
   readonly limitPreviewStart: Guard;
   /** Before a preview sign-in code is exchanged: 20 a minute per client address. */
   readonly limitPreviewExchange: Guard;
+  /** The route limiter's windows, which the acceptance reset empties so a scenario starts with none counted. */
+  readonly routeLimits: { clear(): void };
   /** Sweeps the route limiter's stale keys every 30 s until the returned function is called. `main/` starts it (UPK-02, UPK-03). */
   watchRouteLimits(scheduler: Scheduler): Cancel;
 }
@@ -197,6 +199,7 @@ export function createGuards(deps: GuardDeps): Guards {
       (request) => (request.agentId === undefined ? request.accountId : `agent:${request.agentId}`),
       STREAM_LIMIT,
     ),
+    routeLimits: { clear: () => routeLimiter.clear() },
     watchRouteLimits: (scheduler) => routeLimiter.watch(scheduler),
 
     /** Every agent route: no header, a value that is not a semantic version, or one below the minimum → 426 (AWS-12). */

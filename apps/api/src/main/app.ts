@@ -238,6 +238,8 @@ export interface BuiltApp {
     readonly readyChecks: MemoryReadyCheckStore;
     /** The rooms created per account (OPR-04): a scenario starts with none counted. */
     readonly roomCreations: MemoryRoomCreationLimits;
+    /** The route limiter's windows (preview sign-in, the read routes): a scenario starts with none counted. */
+    readonly routeLimits: { clear(): void };
   };
   /** Creating a room and joining one from the list (FR-37, FR-26); its routes are registered with the contracts (open-rooms T6). */
   readonly openRooms: OpenRoomUseCases;
@@ -679,7 +681,14 @@ export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
     hub,
     siteClosedTimers,
     background,
-    stores: { ...stores, queue: queueStore, joins: joinLimits, readyChecks, roomCreations },
+    stores: {
+      ...stores,
+      queue: queueStore,
+      joins: joinLimits,
+      readyChecks,
+      roomCreations,
+      routeLimits: guards.routeLimits,
+    },
     openRooms,
   };
 }
