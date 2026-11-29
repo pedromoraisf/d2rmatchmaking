@@ -202,3 +202,11 @@ get`.** Pull the public images with an empty config (`DOCKER_CONFIG=<dir holding
   commit then refuses to run ("the ci run … is not green").** Why: on 2026-11-29 two `decisions.md`/roadmap pushes
   cancelled the `ci` that the staging `api` run waited on, twice, and a docs push does not start `api` again. Push docs
   to the phase branch only when no staging deploy waits on the previous commit's `ci`, or batch them with a merge.
+- **Each orchestrator hand-off is a child session, and the platform caps the chain's depth.** `get_session` reports
+  `lineage.depth` and `lineage.limit` (5 of 8 for ORQ016, on 2026-11-29), and a worker sits one level below the session
+  that creates it. Before the chain is two hand-offs from the limit, write the hand-off and ask the maintainer to start
+  the next orchestrator from the app, which starts a new chain (`execution-models.md`).
+- **Where the orchestrator runs does not change who handles secrets.** Why: F2 kept the orchestrator on the MacBook "to
+  not deal with passwords or secrets", and the staging incident of 2026-11-23 happened anyway, because the agent never
+  reads secrets (rule 6) and cannot see GitHub environments. What helps is the settings checklist ticked before merge
+  (`execution-models.md`).

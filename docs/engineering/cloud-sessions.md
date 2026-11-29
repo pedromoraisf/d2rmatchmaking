@@ -3,6 +3,8 @@
 How a `feature-worker` runs in a Claude Code cloud session (Linux container, outbound traffic through an egress proxy).
 Measured on a pilot session; times are wall clock on a cold container.
 
+How the cloud model compares with running on the maintainer's Mac, and what each taught: [`execution-models.md`](execution-models.md).
+
 ## Setup that works
 
 Run as root from the directory that holds the checkout (`d2rmatchmaking`).
