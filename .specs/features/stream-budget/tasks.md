@@ -17,11 +17,11 @@ run (Q1, Q4 of `spec.md`).
 
 ## Batch 1: measure before cutting (SBG-01, SBG-04 spike)
 
-- [ ] T1 — Load summary: split "other" into keep-alive comments, response headers and response bodies by route group of
+- [x] T1 — Load summary: split "other" into keep-alive comments, response headers and response bodies by route group of
       the journey (SBG-01): `bytes.mjs` / `summary.mjs` / `write-summary.mjs` carry `otherBreakdownPerPlayerHour`,
       `load:publish` and the nightly's load section show it. The unit tests come first and assert bytes in every step,
       not only in the total (lessons: a per-step check). Gate:
-      `PATH=/opt/node26/bin:$PATH node --test scripts/test/load/*.test.mjs scripts/test/load-scripts.test.mjs scripts/test/nightly/*.test.mjs`
+      `PATH=/opt/node26/bin:$PATH node --test scripts/test/load/*.test.mjs scripts/test/load-scripts.test.mjs scripts/test/nightly*.test.mjs`
 - [ ] T2 — Model the "other" bytes of the 46275434590 run from the journey's calls (count per match × measured
       response size), and write the split with the per-route headers into `.specs/features/stream-budget/measure.md`, so
       the orchestrator can pick SBG-05's cuts before a nightly spends a run. Gate: `pnpm format:check` and a unit test that

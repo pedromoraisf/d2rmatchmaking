@@ -3,6 +3,7 @@ import {
   bytesPerPlayerHour,
   EGRESS_BYTES_PER_PLAYER_HOUR,
   perPlayerHourByEvent,
+  perPlayerHourOfOther,
 } from '../load/lib/bytes.mjs';
 
 const round = (n) => Math.round(n);
@@ -28,6 +29,20 @@ function byEventOfStep(step) {
   return { site: roundAll(scaled.site), agent: roundAll(scaled.agent), other: round(scaled.other) };
 }
 
+/** The split of "other" per player-hour, rounded, or null when the run has none (stream-budget SBG-01). */
+function otherOfStep(step) {
+  const split = step.otherBreakdown;
+  if (split === null || split === undefined || !(step.players > 0) || !(step.windowSeconds > 0)) return null;
+  const scaled = perPlayerHourOfOther(split, step.players, step.windowSeconds);
+  const roundAll = (by) =>
+    Object.fromEntries(Object.entries(by).map(([name, bytes]) => [name, round(bytes)]));
+  return {
+    httpHeaders: roundAll(scaled.httpHeaders),
+    httpBodies: roundAll(scaled.httpBodies),
+    streamOverhead: round(scaled.streamOverhead),
+  };
+}
+
 const oneDecimal = (n) => (typeof n === 'number' ? Math.round(n * 10) / 10 : null);
 
 /**
@@ -49,6 +64,7 @@ export function fromLoadSummary(summary, budget = EGRESS_BYTES_PER_PLAYER_HOUR, 
       p95Ms: roundMs(step.latencyP95Ms),
       bytesPerPlayerHour: perHour,
       bytesByEvent: byEventOfStep(step),
+      otherBreakdown: otherOfStep(step),
       matchesPerPlayerHour: oneDecimal(step.matchesPerPlayerHour),
       bytesPerMatch: oneDecimal(step.bytesPerMatch),
       budget,

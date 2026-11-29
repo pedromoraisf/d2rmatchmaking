@@ -943,6 +943,7 @@ async function runStepBody(ctx, step, provisioned, timings) {
     errorRatio: ratio,
     bytesReceived: measured.meterBytes,
     bytesByEvent: measured.eventBytes ?? null,
+    httpBytes: measured.httpBytes ?? null,
     telemetryBytes: measured.sinkBytes,
     telemetryBytesBySignal: signalBytesOf(measured.sinkBytesBySignal),
     windowSeconds: measured.windowSeconds,

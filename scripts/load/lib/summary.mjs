@@ -6,7 +6,9 @@ import {
   bytesPerMatch,
   bytesPerPlayerHour,
   matchesPerPlayerHour,
+  otherBreakdownOf,
   perPlayerHourByEvent,
+  perPlayerHourOfOther,
   withinEgressBudget,
 } from './bytes.mjs';
 import { EVENT_NAMES, STREAMS, kindOf } from './journey-state.mjs';
@@ -165,6 +167,7 @@ function stepOf(step) {
     errorRatio: numberOf('errorRatio', step.errorRatio, 0),
     bytesReceived,
     bytesByEvent: bytesByEventOf(step.bytesByEvent, bytesReceived),
+    otherBreakdown: otherBreakdownFrom(step),
     matchesPerPlayerHour: matches,
     bytesPerMatch: bytesPerMatch(bytesPerPlayerHour(bytesReceived, players, windowSeconds), matches),
     telemetryBytes: numberOf('telemetryBytes', step.telemetryBytes, 0),
@@ -206,6 +209,25 @@ function bytesByEventOf(value, total) {
   return byEvent;
 }
 
+/** The split of a step's "other" bytes (stream-budget SBG-01); null for a step file without the HTTP counts. */
+function otherBreakdownFrom(step) {
+  const byEvent = bytesByEventOf(step.bytesByEvent, step.bytesReceived);
+  if (byEvent === null || step.httpBytes === undefined || step.httpBytes === null) {
+    return null;
+  }
+  const counts = (name, value) => {
+    const found = {};
+    for (const [group, bytes] of Object.entries(value ?? {})) {
+      found[group] = numberOf(`httpBytes.${name}.${group}`, bytes, 0);
+    }
+    return found;
+  };
+  return otherBreakdownOf(
+    { headers: counts('headers', step.httpBytes.headers), bodies: counts('bodies', step.httpBytes.bodies) },
+    byEvent.other,
+  );
+}
+
 /** The steps up to the first failure, all passing: the prefix that counts for the highest passing step. */
 function passingPrefixOf(rows) {
   const prefix = [];
@@ -232,6 +254,10 @@ function referenceNumbersOf(reference) {
       reference.bytesByEvent === null
         ? null
         : perPlayerHourByEvent(reference.bytesByEvent, REFERENCE_PLAYERS, reference.windowSeconds),
+    otherBreakdownPerPlayerHour:
+      reference.otherBreakdown === null
+        ? null
+        : perPlayerHourOfOther(reference.otherBreakdown, REFERENCE_PLAYERS, reference.windowSeconds),
     matchesPerPlayerHour: reference.matchesPerPlayerHour,
     bytesPerMatch: reference.bytesPerMatch,
     telemetry,
@@ -286,6 +312,7 @@ export function buildSummary({ profile, steps, limits, versions, commit, times, 
     maxConcurrentRooms: highest?.roomsCreated ?? 0,
     bytesPerPlayerHour: bph,
     bytesByEventPerPlayerHour: numbers?.bytesByEventPerPlayerHour ?? null,
+    otherBreakdownPerPlayerHour: numbers?.otherBreakdownPerPlayerHour ?? null,
     matchesPerPlayerHour: numbers?.matchesPerPlayerHour ?? null,
     bytesPerMatch: numbers?.bytesPerMatch ?? null,
     p95StateLatencyMs: numbers?.p95StateLatencyMs ?? null,

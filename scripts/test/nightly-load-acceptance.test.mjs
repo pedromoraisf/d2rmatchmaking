@@ -21,6 +21,7 @@ test('load: one row per step with players, errors, p95, bytes per player-hour an
     p95Ms: 5.5,
     bytesPerPlayerHour: 210685,
     bytesByEvent: null,
+    otherBreakdown: null,
     matchesPerPlayerHour: null,
     bytesPerMatch: null,
     budget: 70000,
