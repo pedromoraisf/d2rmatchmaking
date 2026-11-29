@@ -9,5 +9,5 @@
     "allowImportingTsExtensions": true,
     "types": ["node"]
   },
-  "include": ["src", "docs", "*.ts", ".storybook"]
+  "include": ["src", "docs", "*.ts", ".storybook", "visual"]
 }

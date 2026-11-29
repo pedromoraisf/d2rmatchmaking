@@ -55,6 +55,8 @@ fn the_fixtures_cover_the_selection_popup_in_game_automap_and_menu() {
             "in-game",
             "automap",
             "menu",
+            "select-pt-br",
+            "select-pt-br-difficulty",
         ]
     );
 }

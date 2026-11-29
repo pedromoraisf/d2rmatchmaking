@@ -28,6 +28,7 @@ apps/api           Node.js 26, Fastify 5, modular monolith (Render). src/modules
 apps/agent         Tauri 2, hexagonal (ADR 027): src-tauri/domain (d2rmm-agent-domain), src-tauri/core (d2rmm-agent-core),
                    src-tauri/adapters (d2rmm-agent-adapters), src-tauri (app crate d2rmm-agent: composition root), ui (React)
 packages/contracts Zod schemas → JSON Schema (Rust via typify) → openapi.json + asyncapi.json (generated, committed)
+packages/design-system  tokens, self-hosted fonts and shared React components; Storybook is its workbench (ADR 041)
 packages/telemetry OpenTelemetry bootstrap for Node and browser
 packages/config    shared tsconfig / eslint / prettier presets
 .specs/            phases/<F#>/ (brief, decisions, review), features/<feature>/ (spec, scenarios, tasks), archive/
@@ -40,24 +41,26 @@ Bounded contexts: **Identity** (Account, Character) · **Agents** (pairing, pres
 
 ## Commands
 
-| Goal                                                  | Command                                                                                     |
-| ----------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| Install (also installs Lefthook git hooks)            | `pnpm install`                                                                              |
-| Everything CI runs, locally                           | `pnpm check`                                                                                |
-| Unit tests (all workspaces + harness)                 | `pnpm test`                                                                                 |
-| Harness self-tests only (hooks, ratchet, specs)       | `pnpm test:harness`                                                                         |
-| Lessons to read before planning                       | `docs/engineering/lessons.md`                                                               |
-| Secret scan (secretlint locally; gitleaks runs in CI) | `pnpm secrets:scan`                                                                         |
-| Lint / types / architecture                           | `pnpm lint` · `pnpm typecheck` · `pnpm arch`                                                |
-| Integration (Testcontainers) / e2e (Playwright)       | `pnpm test:integration` · `pnpm test:e2e`                                                   |
-| Acceptance (Gherkin via playwright-bdd)               | `pnpm test:acceptance` · coverage check: `pnpm acceptance:check`                            |
-| Mutation (nightly only; Stryker / cargo-mutants)      | `pnpm test:mutation` · agent core, domain and adapters: `pnpm test:mutation:agent`          |
-| Regenerate OpenAPI + AsyncAPI                         | `pnpm contracts:openapi` (then commit the JSON)                                             |
-| Harness-score report (informational)                  | `pnpm harness`                                                                              |
-| Quality ratchet                                       | `pnpm quality:collect && pnpm quality:ratchet --context pr`                                 |
-| Checks on `.specs/` (roadmap coverage, scenarios)     | `pnpm specs:check`                                                                          |
-| Where is the phase? (derived from files and branches) | `pnpm phase:status` · `--json`                                                              |
-| Rust agent                                            | `cargo nextest run` / `cargo clippy --all-targets -- -D warnings` in `apps/agent/src-tauri` |
+| Goal                                                  | Command                                                                                                                       |
+| ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| Install (also installs Lefthook git hooks)            | `pnpm install`                                                                                                                |
+| Everything CI runs, locally                           | `pnpm check`                                                                                                                  |
+| Unit tests (all workspaces + harness)                 | `pnpm test`                                                                                                                   |
+| Harness self-tests only (hooks, ratchet, specs)       | `pnpm test:harness`                                                                                                           |
+| Lessons to read before planning                       | `docs/engineering/lessons.md`                                                                                                 |
+| Secret scan (secretlint locally; gitleaks runs in CI) | `pnpm secrets:scan`                                                                                                           |
+| Lint / types / architecture                           | `pnpm lint` · `pnpm typecheck` · `pnpm arch`                                                                                  |
+| Integration (Testcontainers) / e2e (Playwright)       | `pnpm test:integration` · `pnpm test:e2e`                                                                                     |
+| Acceptance (Gherkin via playwright-bdd)               | `pnpm test:acceptance` · coverage check: `pnpm acceptance:check`                                                              |
+| Mutation (nightly only; Stryker / cargo-mutants)      | `pnpm test:mutation` · agent core, domain and adapters: `pnpm test:mutation:agent`                                            |
+| Design system: Storybook / story tests                | `pnpm --filter @d2rmm/design-system storybook` · `… storybook:build` · `… test:stories` · `… test:visual`                     |
+| Design system: tokens and stories checks              | `node scripts/design/check-tokens.mjs` · `node scripts/design/check-stories.mjs` (guide: `docs/engineering/design-system.md`) |
+| Regenerate OpenAPI + AsyncAPI                         | `pnpm contracts:openapi` (then commit the JSON)                                                                               |
+| Harness-score report (informational)                  | `pnpm harness`                                                                                                                |
+| Quality ratchet                                       | `pnpm quality:collect && pnpm quality:ratchet --context pr`                                                                   |
+| Checks on `.specs/` (roadmap coverage, scenarios)     | `pnpm specs:check`                                                                                                            |
+| Where is the phase? (derived from files and branches) | `pnpm phase:status` · `--json`                                                                                                |
+| Rust agent                                            | `cargo nextest run` / `cargo clippy --all-targets -- -D warnings` in `apps/agent/src-tauri`                                   |
 
 Node 26 (`.nvmrc`), pnpm 10, Python 3.8+ (the commit-message check, stdlib only), Rust stable for the agent. Everything
 else (secret scanning, Playwright, Lefthook…) comes from `pnpm install`; no other system install is needed.

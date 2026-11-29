@@ -59,6 +59,20 @@ describe('PageShell and Header (DSY-05, DSY-06, DSY-08)', () => {
     expect(screen.getByRole('main').id).toBe('content');
   });
 
+  it('moves focus to the main landmark when the skip link is used, without changing the URL', async () => {
+    const user = userEvent.setup();
+    render(
+      <PageShell header={header} skipLabel="Skip to content">
+        x
+      </PageShell>,
+    );
+    const before = window.location.href;
+    await user.tab();
+    await user.keyboard('{Enter}');
+    expect(document.activeElement).toBe(screen.getByRole('main'));
+    expect(window.location.href).toBe(before);
+  });
+
   it('tabs through the header in order: brand, entry, profile', async () => {
     const user = userEvent.setup();
     render(

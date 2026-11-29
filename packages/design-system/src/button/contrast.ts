@@ -1,7 +1,8 @@
 import type { ContrastManifest } from '../contrast.ts';
 
+// ButtonLink (the link form) draws with this module's classes, so the pairs below cover it too.
 export const manifest: ContrastManifest = {
-  component: 'Button',
+  component: 'Button and ButtonLink',
   pairs: [
     // primary: the dark text on the lightest and the darkest stop of the gold gradient
     { fg: '--color-on-gold', bg: '--color-gold-bright', kind: 'text' },
@@ -20,5 +21,7 @@ export const manifest: ContrastManifest = {
     { fg: '--color-text', bg: '--color-blood-mid', kind: 'mark' },
     { fg: '--color-focus', bg: '--color-surface-page', kind: 'mark' },
   ],
-  decorative: ['--color-border'],
+  decorative: {
+    '--color-border': 'the disabled button edge: a disabled control is exempt from WCAG contrast',
+  },
 };

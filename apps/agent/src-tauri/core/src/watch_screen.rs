@@ -9,6 +9,7 @@ use std::time::Duration;
 use d2rmm_agent_domain::capture_cascade::CascadeParams;
 use d2rmm_agent_domain::characters::{Card, reconcile_names};
 use d2rmm_agent_domain::frame_content::{FrameContent, summarize};
+use d2rmm_agent_domain::game_search::GameSearchReading;
 use d2rmm_agent_domain::presence::game_running;
 use d2rmm_agent_domain::remote_config::Effective;
 
@@ -18,6 +19,7 @@ use crate::chat_step;
 use crate::detail;
 use crate::device_state::DeviceState;
 use crate::elsewhere;
+use crate::game_search_reader::GameSearchReader;
 use crate::messages::{CaptureReport, FrameReading, Screen};
 use crate::party::{self, PartyLook, PartyPorts};
 use crate::ports::{
@@ -41,6 +43,9 @@ pub struct ScreenPorts<G> {
     pub processes: Arc<dyn ProcessSource + Send + Sync>,
     pub frames: Arc<dyn FrameSource + Send + Sync>,
     pub reader: Arc<dyn FrameReader + Send + Sync>,
+    /// Reads the game-search screen on a frame the reader left `Unknown` (game-search-reading). `None` while nothing uses it:
+    /// the agent sends nothing of this reading before F4's opt-in (ADR 040), so the production agent does not run it.
+    pub game_search: Option<Arc<GameSearchReader>>,
     pub consent: Arc<dyn ConsentStore + Send + Sync>,
     pub party: PartyPorts<G>,
 }
@@ -105,6 +110,7 @@ pub async fn tick<G: ApiGateway + Send + Sync>(
     let config = device.config.borrow().clone();
     let reading = read_screen(ports, &frame, config).await;
     device.set_screen(reading.screen);
+    device.hold_game_search(game_search_of(ports, &frame, reading.screen).await);
     party::look(device, &ports.party, Arc::clone(&frame)).await;
     // Once the presence is confirmed, the Party panel is read again to tell a player who left for another game (ARL-08).
     elsewhere::look(device, &ports.party, Arc::clone(&frame)).await;
@@ -161,6 +167,7 @@ pub async fn tick<G: ApiGateway + Send + Sync>(
 /// A look that read nothing: the screen is reported as `Unknown` and the diagnostics say the same, with no cards from an
 /// earlier frame. One value feeds the heartbeat and the window, so they never disagree (ARL-06, CHR-04).
 fn show_nothing_read(device: &DeviceState) {
+    device.hold_game_search(None);
     device.set_screen(Screen::Unknown);
     if let Some(shown) = device.hub.snapshot().diagnostics {
         device.hub.set_diagnostics(DiagnosticsView {
@@ -300,6 +307,24 @@ fn capture<G>(ports: &ScreenPorts<G>) -> Option<Rgba> {
     ports.frames.capture()
 }
 
+/// What the game-search reader makes of a frame the screen reader left `Unknown`; nothing for any other screen, so the screens
+/// the reader knows cost no call more (GSR-09). The OCR runs on a blocking thread like the other reads.
+async fn game_search_of<G>(
+    ports: &ScreenPorts<G>,
+    frame: &Arc<Rgba>,
+    screen: Screen,
+) -> Option<GameSearchReading> {
+    if screen != Screen::Unknown {
+        return None;
+    }
+    let reader = Arc::clone(ports.game_search.as_ref()?);
+    let frame = Arc::clone(frame);
+    tokio::task::spawn_blocking(move || reader.read(&frame))
+        .await
+        .ok()
+        .flatten()
+}
+
 /// What the frame shows: its screen, and its cards on the character selection screen. The OCR runs on a blocking thread, as
 /// the Party step's does, so a read never holds the async worker. The reader reads the card regions only for the selection
 /// screen (`domain::character_screen::read_screen`). A reader that panics shows nothing (`Unknown`).
@@ -343,9 +368,10 @@ mod tests {
 
     use d2rmm_agent_domain::character_screen::{RejectReason, Rejection};
 
-    use super::{ScreenPorts, capture_of, tick, unseen_capture};
+    use super::{ScreenPorts, capture_of, game_search_of, show_nothing_read, tick, unseen_capture};
     use crate::device_state::DeviceState;
     use crate::fakes::{Call, FakeApiGateway, MemoryTokens, NoText, NullSink};
+    use crate::game_search_reader::GameSearchReader;
     use crate::groups::ReadPorts;
     use crate::messages::{CaptureReport, FrameReading, Screen};
     use crate::party::{FieldDetail, FieldState, PartyLook, PartyPorts};
@@ -467,6 +493,7 @@ mod tests {
         });
         let consent = Arc::new(Consent(AtomicBool::new(consent)));
         let ports = ScreenPorts {
+            game_search: None,
             gateway: Arc::clone(&gateway),
             tokens: Arc::clone(&tokens) as Arc<dyn TokenStore + Send + Sync>,
             processes: Arc::new(Processes { game }),
@@ -1290,5 +1317,71 @@ mod tests {
             pads.windows(2).all(|pair| pair[0] == 40 || pair[1] == 12),
             "{pads:?}"
         );
+    }
+
+    // --- game-search-reading T7: the call site (GSR-06, GSR-09) ---
+
+    const GAME_SEARCH: &str =
+        include_str!("../../../fixtures/game-search/game-search-selected.png.json");
+
+    fn with_game_search() -> (Rig, Arc<crate::sidecar_reader::SidecarText>, Arc<Rgba>) {
+        let text = Arc::new(crate::sidecar_reader::SidecarText::of(GAME_SEARCH));
+        let frame = Arc::new(text.frame());
+        let mut rig = rig(true, true, None, selecting(vec![]));
+        rig.ports.game_search = Some(Arc::new(GameSearchReader::new(
+            Arc::clone(&text) as Arc<dyn TextReader + Send + Sync>
+        )));
+        (rig, text, frame)
+    }
+
+    #[tokio::test]
+    async fn a_frame_the_screen_reader_left_unknown_is_offered_to_the_game_search_reader() {
+        let (rig, _text, frame) = with_game_search();
+        let reading = game_search_of(&rig.ports, &frame, Screen::Unknown)
+            .await
+            .expect("the game-search screen is read");
+        assert_eq!(reading.rows.len(), 6);
+        assert_eq!(reading.selected, Some(2));
+    }
+
+    #[tokio::test]
+    async fn a_screen_the_reader_knows_is_never_offered_and_costs_no_call() {
+        let (rig, text, frame) = with_game_search();
+        for screen in [Screen::CharacterSelect, Screen::InGame, Screen::AutomapOpen] {
+            assert_eq!(game_search_of(&rig.ports, &frame, screen).await, None);
+        }
+        assert_eq!(text.take(), 0, "no OCR call for a known screen");
+    }
+
+    #[tokio::test]
+    async fn without_a_game_search_reader_nothing_is_read_or_held() {
+        let (mut rig, text, frame) = with_game_search();
+        rig.ports.game_search = None;
+        assert_eq!(
+            game_search_of(&rig.ports, &frame, Screen::Unknown).await,
+            None
+        );
+        assert_eq!(text.take(), 0);
+        assert_eq!(rig.device.game_search(), None);
+    }
+
+    #[tokio::test]
+    async fn what_is_read_is_held_in_memory_and_dropped_when_nothing_is_read() {
+        let (rig, _text, frame) = with_game_search();
+        let reading = game_search_of(&rig.ports, &frame, Screen::Unknown).await;
+        rig.device.hold_game_search(reading.clone());
+        assert_eq!(rig.device.game_search(), reading);
+        show_nothing_read(&rig.device);
+        assert_eq!(rig.device.game_search(), None);
+    }
+
+    #[tokio::test]
+    async fn the_heartbeats_screen_stays_unknown_while_the_game_search_screen_is_read() {
+        let (rig, _text, frame) = with_game_search();
+        let reading = game_search_of(&rig.ports, &frame, Screen::Unknown).await;
+        rig.device.set_screen(Screen::Unknown);
+        rig.device.hold_game_search(reading);
+        assert_eq!(*rig.device.screen.borrow(), Screen::Unknown);
+        assert!(rig.gateway.calls().is_empty(), "nothing was sent");
     }
 }

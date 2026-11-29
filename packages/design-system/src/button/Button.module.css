@@ -19,6 +19,10 @@
     transform var(--duration-fast) var(--easing-standard);
 }
 
+.button:is(a) {
+  text-decoration: none;
+}
+
 .label {
   min-width: 0;
   overflow-wrap: anywhere;

@@ -2,10 +2,13 @@
 // pass, and the legacy list only shrinks.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { execFileSync, spawnSync } from 'node:child_process';
 import {
   TOKENS_FILE,
+  checkAgainstBase,
   checkAgainstLegacy,
   findInCss,
   findInScript,
@@ -104,4 +107,73 @@ test('the repository passes with its committed legacy list, and the list stays u
 
 test('the command exits 0 on the repository', () => {
   execFileSync(process.execPath, ['scripts/design/check-tokens.mjs'], { encoding: 'utf8' });
+});
+
+test('against the base: a file may leave the list, a new file or a higher ceiling fails', () => {
+  const base = { ceiling: 3, files: ['a.css', 'b.css', 'c.css'] };
+  assert.deepEqual(checkAgainstBase({ ceiling: 2, files: ['a.css', 'b.css'] }, base), []);
+  assert.deepEqual(checkAgainstBase(base, base), []);
+  // One edit that adds a file and raises the ceiling together passes the file's own check and fails here.
+  const grew = checkAgainstBase({ ceiling: 4, files: ['a.css', 'b.css', 'c.css', 'd.css'] }, base);
+  assert.equal(grew.length, 2);
+  assert.match(grew[0], /d\.css joined the legacy list/);
+  assert.match(grew[1], /ceiling rose from 3 to 4/);
+  // A new file under an unchanged ceiling (another one left) is still a join.
+  assert.match(checkAgainstBase({ ceiling: 3, files: ['a.css', 'd.css'] }, base)[0], /d\.css joined/);
+});
+
+test('--base compares with the list on a ref, and an unreadable ref fails instead of passing', () => {
+  const run = (...args) =>
+    spawnSync(process.execPath, ['scripts/design/check-tokens.mjs', ...args], { encoding: 'utf8' });
+  const head = run('--base', 'HEAD');
+  assert.equal(head.status, 0, head.stderr);
+  const missing = run('--base', 'refs/remotes/origin/no-such-branch');
+  assert.equal(missing.status, 1);
+  assert.match(missing.stderr, /cannot read the legacy list on the base/);
+  assert.equal(run('--base').status, 1);
+});
+
+test('the scan reaches .storybook and folders named test or fixtures, and skips only test files', () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'tokens-'));
+  try {
+    const write = (file, text) => {
+      mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+      writeFileSync(path.join(root, file), text);
+    };
+    write('packages/design-system/.storybook/preview.css', 'body { color: #fff; }');
+    write('apps/web/src/test/fake.css', 'a { background: rgb(1, 2, 3); }');
+    write('apps/web/src/fixtures/card.tsx', "export const s = { color: '#abcdef' };");
+    write('apps/web/src/app/App.test.tsx', "export const s = { color: '#123456' };");
+    write('apps/web/src/app/clean.css', 'a { color: var(--color-text); }');
+    write('packages/design-system/dist/out.css', 'a { color: #000; }');
+    const found = [...scanTree(root).keys()].sort();
+    assert.deepEqual(found, [
+      'apps/web/src/fixtures/card.tsx',
+      'apps/web/src/test/fake.css',
+      'packages/design-system/.storybook/preview.css',
+    ]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('a base list without a numeric ceiling or a files list fails instead of passing silently', () => {
+  const legacy = { ceiling: 3, files: ['a.css'] };
+  for (const base of [
+    { files: ['a.css'] },
+    { ceiling: '3', files: ['a.css'] },
+    { ceiling: null, files: ['a.css'] },
+    { ceiling: Number.NaN, files: [] },
+    { ceiling: 3 },
+    { ceiling: 3, files: 'a.css' },
+    null,
+  ]) {
+    const errors = checkAgainstBase(legacy, base);
+    assert.equal(errors.length, 1, JSON.stringify(base));
+    assert.match(errors[0], /cannot be compared/);
+  }
+  assert.match(
+    checkAgainstBase({ files: [] }, { ceiling: 3, files: [] })[0],
+    /the legacy list has no numeric/,
+  );
 });
