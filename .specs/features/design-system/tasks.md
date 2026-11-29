@@ -141,7 +141,7 @@ Rules:
 - [x] T37 — The `design-system` workflow also runs when the checkers change: `scripts/design/**`, `scripts/lib/design-tokens.mjs`,
       `scripts/lib/design-stories.mjs` and the design-system tests under `scripts/test/`; the workflow test pins the paths
       (reviewer 2). Gate: `node --test "scripts/test/design-system-workflow.test.mjs"`
-- [ ] T38 — `check-tokens --base` rejects a base list whose `ceiling` is not a number, or whose `files` is not a list; test (reviewer 3, DSY-03). Gate: `node --test "scripts/test/design-tokens.test.mjs"`
+- [x] T38 — `check-tokens --base` rejects a base list whose `ceiling` is not a number, or whose `files` is not a list; test (reviewer 3, DSY-03). Gate: `node --test "scripts/test/design-tokens.test.mjs"`
 - [x] T39 — `update-baselines` passes `--update-snapshots=all` explicitly; the workflow test pins the exact value (reviewer 4, DSY-13). Gate: `node --test "scripts/test/design-system-workflow.test.mjs"`
 - [ ] T40 — `visual/serve.mjs` compares against the root plus a separator and answers 400 on a malformed URL; a test (reviewer 5). Gate: `node --test "scripts/test/design-system-visual-serve.test.mjs"`
 - [ ] T41 — The `TableBox` busy state keeps its height (an inset shadow instead of a border); a story test for no height change (reviewer 6, DSY-12). Gate: `pnpm --filter @d2rmm/design-system test:stories`

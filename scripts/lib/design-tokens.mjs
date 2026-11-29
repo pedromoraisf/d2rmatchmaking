@@ -188,6 +188,19 @@ export function checkAgainstLegacy(offenders, legacy) {
  */
 export function checkAgainstBase(legacy, base) {
   const errors = [];
+  // `x > undefined` is false: a base file without a numeric ceiling or a list of files must fail, never pass silently.
+  if (typeof base?.ceiling !== 'number' || !Number.isFinite(base.ceiling) || !Array.isArray(base.files)) {
+    return [
+      'the legacy list on the base has no numeric "ceiling" or no "files" list, so it cannot be compared',
+    ];
+  }
+  if (
+    typeof legacy?.ceiling !== 'number' ||
+    !Number.isFinite(legacy.ceiling) ||
+    !Array.isArray(legacy.files)
+  ) {
+    return ['the legacy list has no numeric "ceiling" or no "files" list'];
+  }
   const before = new Set(base.files);
   for (const file of legacy.files) {
     if (!before.has(file))

@@ -156,3 +156,24 @@ test('the scan reaches .storybook and folders named test or fixtures, and skips 
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('a base list without a numeric ceiling or a files list fails instead of passing silently', () => {
+  const legacy = { ceiling: 3, files: ['a.css'] };
+  for (const base of [
+    { files: ['a.css'] },
+    { ceiling: '3', files: ['a.css'] },
+    { ceiling: null, files: ['a.css'] },
+    { ceiling: Number.NaN, files: [] },
+    { ceiling: 3 },
+    { ceiling: 3, files: 'a.css' },
+    null,
+  ]) {
+    const errors = checkAgainstBase(legacy, base);
+    assert.equal(errors.length, 1, JSON.stringify(base));
+    assert.match(errors[0], /cannot be compared/);
+  }
+  assert.match(
+    checkAgainstBase({ files: [] }, { ceiling: 3, files: [] })[0],
+    /the legacy list has no numeric/,
+  );
+});
