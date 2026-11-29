@@ -85,6 +85,13 @@ test('verify comes before deploy, and the deploy stage downloads the artifact in
   const deployWf = workflow('stage-deploy.yml');
   assert.deepEqual(deployWf.jobs.deploy.needs, ['verify']);
   assert.ok(runsOf(deployWf.jobs.verify).some((run) => run.includes('ci-verdict.mjs')));
+  assert.ok(
+    runsOf(deployWf.jobs.verify).some((run) => run.includes('"$EVENT" "$BRANCH"')),
+    'the verdict reads only the ci run of the event and branch that triggered the deploy',
+  );
+  const env = deployWf.jobs.verify.steps.find((step) => step.run?.includes('ci-verdict.mjs')).env;
+  assert.equal(env.EVENT, '${{ github.event_name }}');
+  assert.equal(env.BRANCH, '${{ github.head_ref || github.ref_name }}');
   const download = indexOfStep(deployWf.jobs.deploy, (s) => s.uses?.startsWith('actions/download-artifact@'));
   const publish = indexOfStep(deployWf.jobs.deploy, runIncludes('wrangler pages deploy'));
   assert.ok(download >= 0 && publish > download, 'the artifact is downloaded before it is published');
