@@ -1,4 +1,4 @@
-// stream-budget SBG-02: the site's `room.stage_changed` carries the member list only for `created`, `expired` and `closed`. This test
+// stream-budget SBG-02: the site's `room.stage_changed` carries the member list only for `created` and `expired`. This test
 // proves the rule is enough: a site that applies each event of a transition in order, takes the marks (`confirmed`,
 // `elsewhere`) from the events that list members and takes none from a stage change to any other stage, ends with
 // the marks the room really has, for every transition that emits `RoomStageChanged`.
@@ -16,7 +16,7 @@ const T0 = new Date('2026-11-01T10:00:00.000Z');
 
 /** The rule of `stream-projection.ts`: the stages whose site message lists the members. */
 function listsMembers(stage: string): boolean {
-  return stage === 'created' || stage === 'expired' || stage === 'closed';
+  return stage === 'created' || stage === 'expired';
 }
 
 type Marks = Record<string, string>;

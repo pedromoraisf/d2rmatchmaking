@@ -23,7 +23,7 @@ agent's parser (`apps/agent/src-tauri/adapters/src/http/sse.rs`).
 | Event                    | Sent to                                           | Fields                                                                                                                                                    | Frame bytes (sample)                                             |
 | ------------------------ | ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
 | `room.assigned`          | site; agent (members emptied, SEG-03)             | `roomId`, `run`, `expectedGameName`, `members[]`                                                                                                          | 436                                                              |
-| `room.stage_changed`     | site (all stages), agent (`expired` and `closed`) | `roomId`, `stage`, `members[]` (listed for `created`, `expired` and `closed` only, `[]` for every other stage, SBG-02)                                    | 419 (101 with `members: []`)                                     |
+| `room.stage_changed`     | site (all stages), agent (`expired` and `closed`) | `roomId`, `stage`, `members[]` (listed for `created` and `expired` only, `[]` for every other stage, SBG-02)                                              | 419 (101 with `members: []`)                                     |
 |                          | agent's copy                                      | `roomId`, `stage` (lean since SEG-01)                                                                                                                     | 101 (was 419)                                                    |
 | `room.run_opened`        | site; agent (members emptied, SEG-03)             | `roomId`, `run`, `expectedGameName`, `members[]`                                                                                                          | 438                                                              |
 | `room.member_changed`    | site                                              | `roomId`, `change` (`confirmed`, `left`, `host_changed`, `elsewhere`, `returned`, `joined`), `accountId`, `members[]`                                     | 474                                                              |
@@ -36,8 +36,9 @@ agent's parser (`apps/agent/src-tauri/adapters/src/http/sse.rs`).
 | `rooms.snapshot`         | site opened with `rooms=1`, first event           | `region`, `seq`, `rooms[]` (a row: `id`, `origin`, `gameName`, `activity`, `difficulty`, `ladder`, `core`, `era`, `stage`, `members`, `capacity`, `tags`) | 85 empty, plus about 230 a room (2,399 with 10, `tags` included) |
 | `rooms.changed`          | site watching the region of the room              | `seq`, `added[]` (whole rows), `changed[]` (`id`, `members`, `stage`), `removed[]` (`id`, `reason`)                                                       | 164 (one `changed`), 308 (one `added`), 151 (one `removed`)      |
 
-A `members[]` entry is `accountId`, `characterId`, `joinOrder`, `role`, optional `team` and `confirmed`: about 170 bytes
-for a member in a room.
+A `members[]` entry of the room is `accountId`, `characterId`, `joinOrder`, `role`, optional `team` and `confirmed`: about 170 bytes.
+In the site's stream events it is a `SiteMember` since stream-budget (SBG-03): `accountId`, `joinOrder`, `role` and the marks `confirmed`
+and `elsewhere`, about 110 bytes; the agent's and the HTTP shapes keep the full member.
 
 ## Who reads what
 
@@ -124,13 +125,14 @@ What the cuts of `stream-budget` did, measured by the nightly's load run (`82e9e
 player-hour): **418,370 → 140,482 bytes a player-hour** (the target is 125,000; what is left is in
 `.specs/features/stream-budget/measure.md`).
 
-| Cut                                                                                                             | Requirement | Saves, per player-hour (about)                      |
-| --------------------------------------------------------------------------------------------------------------- | ----------- | --------------------------------------------------- |
-| The stream gzip-compressed with a sync flush after every write, for a client that sends `Accept-Encoding: gzip` | SBG-04      | 262,000 on the frames (0.19 of them reach the wire) |
-| The journey reads the character list once per player, as the site does                                          | T7b         | 25,200                                              |
-| `POST /v1/queue/tickets` answers `{ id, status }`; the view comes from the stream and the read after the join   | SBG-05      | about 14,600 of 18,400 bytes of body                |
-| The site's `room.stage_changed` lists the members only for `created`, `expired` and `closed`                    | SBG-02      | a few thousand once compressed                      |
-| A per-account limit on stream connections (10 a minute) and on `GET /v1/rooms` (60 a minute)                    | SBG-06      | none: a cost bound on a loop                        |
+| Cut                                                                                                             | Requirement | Saves, per player-hour (about)                         |
+| --------------------------------------------------------------------------------------------------------------- | ----------- | ------------------------------------------------------ |
+| The stream gzip-compressed with a sync flush after every write, for a client that sends `Accept-Encoding: gzip` | SBG-04      | 262,000 on the frames (0.19 of them reach the wire)    |
+| The journey reads the character list once per player, as the site does                                          | T7b         | 25,200                                                 |
+| `POST /v1/queue/tickets` answers `{ id, status }`; the view comes from the stream and the read after the join   | SBG-05      | about 14,600 of 18,400 bytes of body                   |
+| The site's `room.stage_changed` lists the members only for `created` and `expired`                              | SBG-02      | a few thousand once compressed                         |
+| Every member of a site event without `characterId` and `team` (`SiteMember`)                                    | SBG-03      | 3,000 to 5,000 once compressed (to be read from a run) |
+| A per-account limit on stream connections (10 a minute) and on `GET /v1/rooms` (60 a minute)                    | SBG-06      | none: a cost bound on a loop                           |
 
 - **Compression.** The API gzips a stream whose request sends `Accept-Encoding: gzip` and writes each event, and each keep-alive,
   with a sync flush, so the client reads it as soon as it is written. Without the header the stream is plain, as before. The site's
@@ -140,11 +142,10 @@ player-hour): **418,370 → 140,482 bytes a player-hour** (the target is 125,000
   shared between connections (the BREACH note of `measure.md`).
 - **The empty list.** `room.stage_changed.members` may be empty for the site (the key stays, so an older site reads it). The site keeps
   the members and marks it holds when the list is empty. `created` lists them because the host's observation confirms the host in
-  that one change with no other message; `expired` and `closed` list them because stream-egress SEG-01 pins them. A domain test proves
+  that one change with no other message; `expired` lists them because stream-egress SEG-01 pins them (a `closed` room needs no marks). A domain test proves
   every other stage change leaves the marks to `room.assigned`, `room.run_opened` and `room.member_changed`.
 - **Held, not done.** The `Connection` and `Keep-Alive` heads Node writes on every answer (about 28,000 bytes on the meter) wait for a
-  staging check of what Render's proxy sends the client. Dropping `characterId` and `team` from the members (about 3,000 once
-  compressed) was dropped (SBG-03).
+  staging check of what Render's proxy sends the client.
 - **What the run's by-event numbers are.** The load journey counts each frame as the API writes it. With a compressed stream the
   event rows are those frames times `streamWireRatio`, the share of them that reached the wire: an estimate that treats every event
   type alike. The total is the meter's, and exact.

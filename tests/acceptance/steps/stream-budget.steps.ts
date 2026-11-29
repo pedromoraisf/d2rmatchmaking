@@ -264,6 +264,29 @@ Then('another signed-in player reads the room list without trouble', async ({ wo
   expect((await ask(world, 'Bea', '/v1/rooms')).status).toBe(200);
 });
 
+Then('each listed member has an account, a join order, a role and a mark', async ({ world }) => {
+  await everySite(world, bothConfirmed);
+  for (const name of PLAYERS) {
+    const members = dataOf(receivedOf(world).get(name) as StreamEvent).members ?? [];
+    expect(members.length, `the players listed to ${name}`).toBe(2);
+    for (const member of members) {
+      expect(typeof member.accountId, 'account').toBe('string');
+      expect(typeof member.joinOrder, 'join order').toBe('number');
+      expect(typeof member.role, 'role').toBe('string');
+      expect(typeof member.confirmed, 'mark').toBe('boolean');
+    }
+  }
+});
+
+Then('no listed member has a character id or a team', ({ world }) => {
+  for (const name of PLAYERS) {
+    for (const member of dataOf(receivedOf(world).get(name) as StreamEvent).members ?? []) {
+      expect(Object.keys(member), `the fields told to ${name}`).not.toContain('characterId');
+      expect(Object.keys(member), `the fields told to ${name}`).not.toContain('team');
+    }
+  }
+});
+
 // --- SBG-04: the stream is compressed for a client that asks, and every event is still read at once ------------------------
 
 /** One raw read of the site stream: the head of the answer and every byte that arrived, with when each arrived. */

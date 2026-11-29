@@ -68,7 +68,11 @@ run (Q1, Q4 of `spec.md`).
 
 ## Batch 3: contract cuts (wait for the orchestrator: AD-035)
 
-- ~~T8 — Members of stream events without `characterId` and `team` (SBG-03)~~ — dropped, see `spec.md`.
+- [x] T8 — Members of the site's stream events without `characterId` and `team` (SBG-03, taken back after the load run of
+      `8d845354` ended 108 bytes over): `SiteMember` in the contract, `siteMember()` in the projection, the site's reducer typed on it,
+      `closed` no longer lists the members (SBG-02), `asyncapi.json` regenerated, the `@SBG-03` scenario back in `acceptance.feature`.
+      No reader of either field: a grep of `apps/web`, `tests/acceptance` and `scripts/load`. Gate:
+      `PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/contracts exec vitest run && PATH=/opt/node26/bin:$PATH pnpm contracts:openapi && git add packages/contracts && PATH=/opt/node26/bin:$PATH pnpm contracts:check && PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/api exec vitest run src && PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/web exec vitest run && PATH=/opt/node26/bin:$PATH pnpm exec turbo run test:acceptance -- --grep @SBG-`
 - [x] T8b — Site `room.stage_changed` with `members: []` (SBG-02, the projection half of T4): the contract
       `RoomStageChangedEvent.members` accepts an empty list (`min(0)`), the projection lists the members only for `created`,
       `expired` and `closed` (the change is in `git show f8c47e28 -- apps/api/src/platform`), regenerated `asyncapi.json`, and

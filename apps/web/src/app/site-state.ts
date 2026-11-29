@@ -1,7 +1,7 @@
 // Applies one live stream event to the site state. Pure: the App owns the state and this computes the next one.
 import type {
   AgentView,
-  Member,
+  SiteMember,
   QueueTicketView,
   ReadyCheckView,
   RoomView,
@@ -77,7 +77,7 @@ export function mergeRoomRead(current: RoomShown, view: RoomShown): RoomShown {
 const UNREAD_AT = new Date(0).toISOString();
 
 /** The members an event lists, each keeping the class and level already read for it (events carry neither). */
-function withMarks(known: readonly RoomMemberShown[], listed: readonly Member[]): RoomMemberShown[] {
+function withMarks(known: readonly RoomMemberShown[], listed: readonly SiteMember[]): RoomMemberShown[] {
   return listed.map((member) => {
     const before = known.find((candidate) => candidate.accountId === member.accountId);
     return {

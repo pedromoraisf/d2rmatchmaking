@@ -37,12 +37,12 @@ site's reducer already refreshes the marks from `room.member_changed` (`apps/web
 
 **Arithmetic of the target.** 418,755 → 125,000 is −293,755. Cuts that keep every event's content:
 
-| Cut                                                                      | Saves (about) | Contract edit            |
-| ------------------------------------------------------------------------ | ------------- | ------------------------ |
-| SBG-02: site `room.stage_changed` without the member list (419 → ~101 B) | −97,000       | no                       |
-| SBG-03: drop `characterId`, `team` from every member the site is sent    | −20,000       | yes (batch on contracts) |
-| agent events, unlisted, queue and ready-check frames: no cut proposed    | 0             | —                        |
-| Subtotal without compression and without touching "other"                | ≈ 263,000     |                          |
+| Cut                                                                                                        | Saves (about) | Contract edit |
+| ---------------------------------------------------------------------------------------------------------- | ------------- | ------------- |
+| SBG-02: site `room.stage_changed` without the member list (419 → ~101 B)                                   | −97,000       | no            |
+| SBG-03: drop `characterId`, `team` from every member the site is sent (≈ −3,000 to −5,000 once compressed) | −20,000 plain | yes           |
+| agent events, unlisted, queue and ready-check frames: no cut proposed                                      | 0             | —             |
+| Subtotal without compression and without touching "other"                                                  | ≈ 263,000     |               |
 
 That is more than twice the target. Reaching 125,000 needs **both** the stream's framing (SBG-04) and the 121,928 of "other"
 (SBG-01 measures it, SBG-05 cuts it): the "other" share alone is 97.5 % of the target. This is the main risk of the
@@ -68,17 +68,21 @@ feature (see Decisions, Q1). If the run still ends above 125,000, SBG-07 asks fo
   per player-hour, and `load:publish` and the nightly report SHALL show it next to the bytes by event type. The measure
   SHALL come before any cut of "other" is chosen.
 - **SBG-02** — WHEN a room's stage changes THEN the API SHALL send the site's `room.stage_changed` with `roomId`,
-  `stage` and the member list only for the stages `created`, `expired` and `closed`, and with `members: []` for every other
+  `stage` and the member list only for the stages `created` and `expired`, and with `members: []` for every other
   stage (the key stays, so a site from before the cut keeps reading it, as for the agent's copy). The site SHALL keep the
   members and marks it already holds when it receives an empty list. `created` lists the members because the host's
-  observation confirms the host in that one change, with no other message; `expired` and `closed` list them because
-  stream-egress SEG-01 pins them. For every other stage change, `room.assigned`, `room.run_opened` and `room.member_changed`
+  observation confirms the host in that one change, with no other message; `expired` lists them because
+  stream-egress SEG-01 pins them (a `closed` room needs no marks: it ends the room). For every other stage change, `room.assigned`, `room.run_opened` and `room.member_changed`
   carry every change of a mark, and a unit test over the room's domain SHALL prove it for every transition that emits
   `RoomStageChanged`. The agent's copy and the events that list members are unchanged.
-- **SBG-03** — _Dropped (orchestrator, 2026-11-29)._ It would have sent each member with only the fields the site reads (no
-  `characterId`, no `team`), a contract edit worth about 20,000 bytes plain and **about 3,000 once the stream is compressed**
-  (`measure.md`: the site stream is 24,115 compressed today and 21,013 with SBG-02 and SBG-03). The saving no longer pays for its
-  turn on `packages/contracts`. The requirement stays listed so its number is not reused.
+- **SBG-03** — Every event of the site's stream that lists members (`room.assigned`, `room.run_opened`, `room.stage_changed`,
+  `room.member_changed`) SHALL list each member with only what the site reads: `accountId`, `joinOrder`, `role` and the marks
+  `confirmed` and `elsewhere` when the room has them. It SHALL send neither `characterId` nor `team`: a grep of `apps/web`,
+  `tests/acceptance` and `scripts/load` finds no reader of either, and a character id is a new id for each member of each match
+  that gzip cannot fold. The HTTP shapes (`Assignment`, the room view) and the agent's copies keep the full `Member`; the contract
+  gains `SiteMember` for the site's events and `asyncapi.json` is regenerated. _Dropped on 2026-11-29 when the estimate was 3,000
+  bytes once compressed, and taken back the same day, after the load run of `8d845354` ended 108 bytes over the target (the
+  estimate is a range of 3 to 5K until a run says)._
 - **SBG-04** — WHEN a stream request carries `Accept-Encoding: gzip` THEN the API SHALL answer with
   `Content-Encoding: gzip` and flush every write (an event or a keep-alive comment) with a sync flush the moment it is
   written, so no event waits for a buffer: the event reaches the client within the same 2 s as without compression
@@ -125,13 +129,13 @@ feature (see Decisions, Q1). If the run still ends above 125,000, SBG-07 asks fo
 
 ## Sources
 
-| ID     | Source                                                                                                                  |
-| ------ | ----------------------------------------------------------------------------------------------------------------------- |
-| SBG-01 | NFR-14; brief (stream-budget: "the cuts that bring bytes per player-hour to the target"); `load-baseline` LB-10, SEG-02 |
-| SBG-02 | NFR-14; `docs/engineering/stream-events.md` ("The site's `room.stage_changed` carries the members only so the marks…")  |
-| SBG-03 | dropped, see its requirement                                                                                            |
-| SBG-04 | NFR-14, NFR-01; ADR 005, ADR 007 (the stream); load-T9.md ("the 70,000 target needs both and more")                     |
-| SBG-05 | NFR-14; the "other" bytes of nightly 46275434590 (121,928)                                                              |
-| SBG-06 | `.specs/phases/F3/decisions.md` row of `room-list` (two minor security findings of #225); AD-186; rule 10               |
-| SBG-07 | NFR-14; brief, exit criterion (125,000); RLS-18; `stream-egress` SEG-09 (the precedent for "what remains")              |
-| SBG-08 | AGENTS.md rule 2; `stream-events.md` "Rules for a change"                                                               |
+| ID     | Source                                                                                                                        |
+| ------ | ----------------------------------------------------------------------------------------------------------------------------- |
+| SBG-01 | NFR-14; brief (stream-budget: "the cuts that bring bytes per player-hour to the target"); `load-baseline` LB-10, SEG-02       |
+| SBG-02 | NFR-14; `docs/engineering/stream-events.md` ("The site's `room.stage_changed` carries the members only so the marks…")        |
+| SBG-03 | NFR-14; `stream-events.md` ("member `characterId` and `team`, in every event that lists members"); the load run of `8d845354` |
+| SBG-04 | NFR-14, NFR-01; ADR 005, ADR 007 (the stream); load-T9.md ("the 70,000 target needs both and more")                           |
+| SBG-05 | NFR-14; the "other" bytes of nightly 46275434590 (121,928)                                                                    |
+| SBG-06 | `.specs/phases/F3/decisions.md` row of `room-list` (two minor security findings of #225); AD-186; rule 10                     |
+| SBG-07 | NFR-14; brief, exit criterion (125,000); RLS-18; `stream-egress` SEG-09 (the precedent for "what remains")                    |
+| SBG-08 | AGENTS.md rule 2; `stream-events.md` "Rules for a change"                                                                     |

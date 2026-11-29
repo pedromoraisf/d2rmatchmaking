@@ -2,14 +2,17 @@
 // Room events carry the same Assignment and Member shapes the agent and the site read (docs/domain/events.md).
 import { z } from 'zod';
 import { Assignment } from '../http/lobby.ts';
-import { Id, Member, RoomStage, Screen } from '../http/common.ts';
+import { Id, Member, RoomStage, Screen, SiteMember } from '../http/common.ts';
 import { QueueLeft, QueueTicketView, Region } from '../http/queues.ts';
 import { RoomChange, RoomRemoval, RoomRow } from '../http/rooms.ts';
 import { ReadyCheckMember, ReadyCheckResolved, ReadyCheckView } from '../http/ready-checks.ts';
 
+// The site's copy of an assignment lists each member without the character and the team (stream-budget SBG-03).
+const SiteAssignment = Assignment.extend({ members: z.array(SiteMember).min(1) });
+
 export const RoomAssignedEvent = z.object({
   type: z.literal('room.assigned'),
-  data: Assignment,
+  data: SiteAssignment,
 });
 export type RoomAssignedEvent = z.infer<typeof RoomAssignedEvent>;
 
@@ -27,9 +30,9 @@ export const RoomStageChangedEvent = z.object({
   data: z.object({
     roomId: Id,
     stage: RoomStage,
-    // The site's copy lists the members only for `created`, `expired` and `closed`; for any other stage the list is empty and the
-    // site keeps the members and marks it holds (stream-budget SBG-02). Every change of a mark has its own event.
-    members: z.array(Member),
+    // The site's copy lists the members only for `created` and `expired`; for any other stage the list is empty and the site keeps
+    // the members and marks it holds (stream-budget SBG-02). Every change of a mark has its own event.
+    members: z.array(SiteMember),
   }),
 });
 export type RoomStageChangedEvent = z.infer<typeof RoomStageChangedEvent>;
@@ -49,7 +52,7 @@ export type AgentRoomStageChangedEvent = z.infer<typeof AgentRoomStageChangedEve
 // name it reads for; the site refetches its room.
 export const RoomRunOpenedEvent = z.object({
   type: z.literal('room.run_opened'),
-  data: Assignment,
+  data: SiteAssignment,
 });
 export type RoomRunOpenedEvent = z.infer<typeof RoomRunOpenedEvent>;
 
@@ -67,7 +70,7 @@ export const RoomMemberChangedEvent = z.object({
     roomId: Id,
     change: z.enum(['confirmed', 'left', 'host_changed', 'elsewhere', 'returned', 'joined']),
     accountId: Id,
-    members: z.array(Member),
+    members: z.array(SiteMember),
   }),
 });
 export type RoomMemberChangedEvent = z.infer<typeof RoomMemberChangedEvent>;

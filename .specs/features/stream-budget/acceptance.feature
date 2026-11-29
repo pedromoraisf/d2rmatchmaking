@@ -1,6 +1,5 @@
 # Acceptance scenarios for stream-budget (ADR 023). English Gherkin. Executed as-is by tests/acceptance (playwright-bdd).
 # The site's reducer for SBG-02 is proved by site-state.test.ts, and end to end by the lobby-rooms scenarios "both sites show the room Active and both members confirmed", which run against the changed API.
-# SBG-03 is dropped (spec.md).
 # not-scenario: SBG-01 — proved by unit tests on the load summary, journey state and `load:publish`, and the nightly's load section
 # not-scenario: SBG-05 (headers) — the held T7; proved by API integration tests on the headers and the nightly's bytes by route group
 # not-scenario: SBG-06 (telemetry) — the refusal is counted by the request metrics (route and status class) and marks its span with the group: guards.test.ts and route-limit.test.ts
@@ -36,6 +35,14 @@ Feature: A player-hour costs few bytes, and nothing the player sees is lost
     When the host's agent has the assignment and sees the room's game name
     Then each player's site is told the room is created with both players listed
     And the host is confirmed in that list and the other player is not
+
+  @SBG-03 @NFR-14 @api
+  Scenario: A member in an event has only what the site reads
+    Given a room of two players whose sites and agents are watching
+    And the room is Created
+    When the other player's agent sees the room's game name
+    Then each listed member has an account, a join order, a role and a mark
+    And no listed member has a character id or a team
 
   @SBG-04 @NFR-14 @api
   Scenario: A client that asks gets the stream compressed and still gets every event at once

@@ -109,18 +109,6 @@
                         "minLength": 1,
                         "maxLength": 64
                       },
-                      "characterId": {
-                        "anyOf": [
-                          {
-                            "type": "string",
-                            "minLength": 1,
-                            "maxLength": 64
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
                       "joinOrder": {
                         "type": "integer",
                         "minimum": 1,
@@ -133,13 +121,6 @@
                           "member"
                         ]
                       },
-                      "team": {
-                        "type": "string",
-                        "enum": [
-                          "a",
-                          "b"
-                        ]
-                      },
                       "confirmed": {
                         "type": "boolean"
                       },
@@ -149,7 +130,6 @@
                     },
                     "required": [
                       "accountId",
-                      "characterId",
                       "joinOrder",
                       "role"
                     ],
@@ -213,18 +193,6 @@
                         "minLength": 1,
                         "maxLength": 64
                       },
-                      "characterId": {
-                        "anyOf": [
-                          {
-                            "type": "string",
-                            "minLength": 1,
-                            "maxLength": 64
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
                       "joinOrder": {
                         "type": "integer",
                         "minimum": 1,
@@ -237,13 +205,6 @@
                           "member"
                         ]
                       },
-                      "team": {
-                        "type": "string",
-                        "enum": [
-                          "a",
-                          "b"
-                        ]
-                      },
                       "confirmed": {
                         "type": "boolean"
                       },
@@ -253,7 +214,6 @@
                     },
                     "required": [
                       "accountId",
-                      "characterId",
                       "joinOrder",
                       "role"
                     ],
@@ -678,18 +638,6 @@
                         "minLength": 1,
                         "maxLength": 64
                       },
-                      "characterId": {
-                        "anyOf": [
-                          {
-                            "type": "string",
-                            "minLength": 1,
-                            "maxLength": 64
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
                       "joinOrder": {
                         "type": "integer",
                         "minimum": 1,
@@ -702,13 +650,6 @@
                           "member"
                         ]
                       },
-                      "team": {
-                        "type": "string",
-                        "enum": [
-                          "a",
-                          "b"
-                        ]
-                      },
                       "confirmed": {
                         "type": "boolean"
                       },
@@ -718,7 +659,6 @@
                     },
                     "required": [
                       "accountId",
-                      "characterId",
                       "joinOrder",
                       "role"
                     ],
@@ -787,18 +727,6 @@
                         "minLength": 1,
                         "maxLength": 64
                       },
-                      "characterId": {
-                        "anyOf": [
-                          {
-                            "type": "string",
-                            "minLength": 1,
-                            "maxLength": 64
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
                       "joinOrder": {
                         "type": "integer",
                         "minimum": 1,
@@ -811,13 +739,6 @@
                           "member"
                         ]
                       },
-                      "team": {
-                        "type": "string",
-                        "enum": [
-                          "a",
-                          "b"
-                        ]
-                      },
                       "confirmed": {
                         "type": "boolean"
                       },
@@ -827,7 +748,6 @@
                     },
                     "required": [
                       "accountId",
-                      "characterId",
                       "joinOrder",
                       "role"
                     ],

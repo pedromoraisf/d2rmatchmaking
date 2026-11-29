@@ -189,3 +189,17 @@ total.** They are Node's own set and nothing the API adds: the heartbeat answers
 `Keep-Alive: timeout=…` only (about 112 bytes, 124 with the presence reads), no route adds a `Cache-Control` to the agent's answers
 (only the pairing and the configuration routes do, and the agent makes them once). No header of an agent route is unread content
 to cut: what is left is the calls themselves.
+
+## P2 — the content cut after run 46292723867 (orchestrator, 2026-11-29)
+
+The run ended 108 bytes over the target, and no header of an agent route is content the API adds (above). Two cuts, no behaviour
+change, both estimated from the model (a range, to be read from the next run):
+
+- **SBG-03, the site's members without `characterId` and `team`.** A grep of `apps/web`, `tests/acceptance` and `scripts/load`
+  finds no reader of either field in a stream event. The room keeps them and the HTTP shapes (`Assignment`, the room view) and the
+  agent's copies keep the full `Member`; the contract gains `SiteMember` for the site's events, and the projection builds it
+  (`siteMember`). Estimate: 3,000 to 5,000 once compressed (one new opponent character id for each match, the player's own is
+  folded by the window, plus the references and the `team` key).
+- **`closed` without the member list (SBG-02).** `expired` stays as stream-egress SEG-01 pins it. Estimate: about 1,800.
+
+Both together: about 4,800 to 6,800 before the next run, from 125,108.
