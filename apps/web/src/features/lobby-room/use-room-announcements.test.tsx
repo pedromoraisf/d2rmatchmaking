@@ -125,6 +125,63 @@ describe('useRoomAnnouncements', () => {
     expect(result.current).toBe('Run 2 opened. The game name is mmbaalh-13.');
   });
 
+  it('keeps the run that opened when the stage change that comes with it follows (RSC-14)', () => {
+    // The run opens first, then the room says it is awaiting the host again: both sentences are read, not only the second.
+    const { result, rerender } = renderHook(({ shown }) => useRoomAnnouncements(shown, 'b'), {
+      initialProps: { shown: room({ stage: 'active' }) },
+      wrapper: i18nWrapper(['en-US']),
+    });
+    rerender({ shown: room({ stage: 'active', run: 2, gameName: 'mmbaalh-13' }) });
+    expect(result.current).toBe('Run 2 opened. The game name is mmbaalh-13.');
+    rerender({ shown: room({ stage: 'awaiting_host', run: 2, gameName: 'mmbaalh-13' }) });
+    expect(result.current).toBe('Run 2 opened. The game name is mmbaalh-13. The room is now Awaiting host.');
+  });
+
+  it('keeps both sentences when the stage change arrives before the run', () => {
+    const { result, rerender } = renderHook(({ shown }) => useRoomAnnouncements(shown, 'b'), {
+      initialProps: { shown: room({ stage: 'active' }) },
+      wrapper: i18nWrapper(['en-US']),
+    });
+    rerender({ shown: room({ stage: 'awaiting_host' }) });
+    expect(result.current).toBe('The room is now Awaiting host.');
+    rerender({ shown: room({ stage: 'awaiting_host', run: 2, gameName: 'mmbaalh-13' }) });
+    expect(result.current).toBe('The room is now Awaiting host. Run 2 opened. The game name is mmbaalh-13.');
+  });
+
+  it('does not repeat a sentence and starts again for the next run', () => {
+    const { result, rerender } = renderHook(({ shown }) => useRoomAnnouncements(shown, 'b'), {
+      initialProps: { shown: room({ stage: 'active' }) },
+      wrapper: i18nWrapper(['en-US']),
+    });
+    rerender({ shown: room({ stage: 'awaiting_host', run: 2, gameName: 'mmbaalh-13' }) });
+    expect(result.current).toBe('Run 2 opened. The game name is mmbaalh-13.');
+    rerender({ shown: room({ stage: 'active', run: 2, gameName: 'mmbaalh-13' }) });
+    expect(result.current).toBe('The room is now Active.');
+    rerender({ shown: room({ stage: 'awaiting_host', run: 3, gameName: 'mmbaalh-14' }) });
+    expect(result.current).toBe('Run 3 opened. The game name is mmbaalh-14.');
+  });
+
+  it('does not carry an old "awaiting the host" sentence into a later run', () => {
+    const { result, rerender } = renderHook(({ shown }) => useRoomAnnouncements(shown, 'b'), {
+      initialProps: { shown: room({ stage: 'formed' }) },
+      wrapper: i18nWrapper(['en-US']),
+    });
+    rerender({ shown: room({ stage: 'awaiting_host' }) });
+    rerender({ shown: room({ stage: 'created' }) });
+    rerender({ shown: room({ stage: 'active' }) });
+    rerender({ shown: room({ stage: 'active', run: 2, gameName: 'mmbaalh-13' }) });
+    expect(result.current).toBe('Run 2 opened. The game name is mmbaalh-13.');
+  });
+
+  it('does not pair a stage change that has no run opening with it', () => {
+    const { result, rerender } = renderHook(({ shown }) => useRoomAnnouncements(shown, 'b'), {
+      initialProps: { shown: room({ stage: 'formed' }) },
+      wrapper: i18nWrapper(['en-US']),
+    });
+    rerender({ shown: room({ stage: 'awaiting_host' }) });
+    expect(result.current).toBe('The room is now Awaiting host.');
+  });
+
   it('says a new host by class and level, without a name, in Portuguese too', () => {
     const { result, rerender } = renderHook(({ shown }) => useRoomAnnouncements(shown, 'c'), {
       initialProps: { shown: room() },
