@@ -18,6 +18,7 @@ export const ROUTE_REACH: readonly RouteReach[] = [
   { method: 'POST', path: '/v1/auth/test-login', reach: 'public' },
   { method: 'GET', path: '/v1/auth/bnet/login', reach: 'public' },
   { method: 'GET', path: '/v1/auth/bnet/callback', reach: 'public' },
+  { method: 'POST', path: '/v1/auth/bnet/preview-exchange', reach: 'public' },
   { method: 'POST', path: '/v1/agents/pairing-codes', reach: 'public' },
   { method: 'POST', path: '/v1/agents/pairing-codes/claim', reach: 'public' },
 

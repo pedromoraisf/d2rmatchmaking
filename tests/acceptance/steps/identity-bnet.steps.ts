@@ -8,6 +8,7 @@ import { Given, Then, When } from '../fixtures.ts';
 import type { GameState } from '../support/agent-client.ts';
 import { BNET_CLIENT_ID, type BattleNetFailure } from '../support/fake-battle-net.ts';
 import { SESSION_COOKIE, type Visitor, type World } from '../support/world.ts';
+import { reopenPreviewCallback } from './preview-sign-in.steps.ts';
 
 /** The link the site offers for the Battle.net sign-in (the en locale, `signIn.bnetLink`). */
 const BNET_LINK = 'Sign in with Battle.net';
@@ -257,7 +258,11 @@ Given(/^a visitor has signed in with Battle\.net$/, async ({ world }) => {
   await newVisitorSignedInWithBattleNet(world);
 });
 
-When('the visitor opens the same Battle.net callback again', async ({ world }) => {
+When('the visitor opens the same Battle.net callback again', async ({ world, scenario }) => {
+  // A preview sign-in (preview-sign-in PSI-06) has no browser page: its callback is opened through the API.
+  if (await reopenPreviewCallback(scenario.values)) {
+    return;
+  }
   const callback = world.stack.battleNet.lastCallbackUrl;
   if (callback === undefined) {
     throw new Error('Battle.net has redirected no visitor to the callback in this scenario');

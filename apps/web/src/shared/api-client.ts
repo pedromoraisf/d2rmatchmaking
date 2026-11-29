@@ -52,6 +52,8 @@ export interface ApiClient {
   config(signal?: AbortSignal): Promise<ApiResult<ConfigResponse>>;
   me(): Promise<ApiResult<MeResponse>>;
   testLogin(name: string): Promise<ApiResult<void>>;
+  /** Exchanges the one-use code of a preview's Battle.net sign-in for the session cookie of this address (PSI-04). */
+  previewExchange(code: string): Promise<ApiResult<MeResponse>>;
   signOut(): Promise<ApiResult<void>>;
   matchFormed(): Promise<ApiResult<void>>;
   myRoom(): Promise<ApiResult<RoomView>>;
@@ -139,6 +141,18 @@ export function createApiClient(fetcher: Fetcher = (url, init) => fetch(url, ini
     return sent.ok ? { ok: true, value: undefined } : sent;
   }
 
+  async function exchange(code: string): Promise<ApiResult<MeResponse>> {
+    const sent = await send('POST', '/v1/auth/bnet/preview-exchange', { code });
+    if (!sent.ok) {
+      return sent;
+    }
+    try {
+      return { ok: true, value: MeResponse.parse(await sent.response.json()) };
+    } catch {
+      return { ok: false, failure: 'failed' };
+    }
+  }
+
   // A refusal (409 or 422) is not a failure of the request: its reason is the code the site translates (QUE-15).
   async function joinQueue(body: JoinQueueRequest): Promise<ApiResult<{ readonly id: string | null }>> {
     const response = await transmit('POST', '/v1/queue/tickets', body);
@@ -193,6 +207,7 @@ export function createApiClient(fetcher: Fetcher = (url, init) => fetch(url, ini
     config: (signal) => read('/v1/config', ConfigResponse, signal),
     me: () => read('/v1/me', MeResponse),
     testLogin: (name) => write('/v1/auth/test-login', { name }),
+    previewExchange: (code) => exchange(code),
     signOut: () => write('/v1/auth/logout', {}),
     matchFormed: () => write('/v1/staging/match-formed', {}),
     myRoom: () => read('/v1/me/room', RoomView),
