@@ -70,7 +70,7 @@ Rules:
       reuses the existing test control. Gate:
       `cd tests/acceptance && pnpm exec bddgen && pnpm exec playwright test --grep "@PSI-0[1-8] .*@api" --trace off` (first run: 35 passed; every
       `@api` scenario of the feature green, none skipped)
-- [ ] T7 — Review hand-off for Batch 1: run the API gate, `pnpm contracts:check`, `pnpm specs:check`, push the branch and
+- [x] T7 — Review hand-off for Batch 1: run the API gate, `pnpm contracts:check`, `pnpm specs:check`, push the branch and
       report to the orchestrator the counts, the migration number taken and anything the maintainer should confirm.
       Gate: `pnpm --filter @d2rmm/api exec vitest run && pnpm contracts:check && pnpm specs:check`
 
