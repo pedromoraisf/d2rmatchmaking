@@ -28,9 +28,9 @@ export interface RoomShown {
   gameName: string;
   stage: Stage;
   run: number;
-  /** The room's activity and difficulty, as the contract names them. */
-  activity: string;
-  difficulty: RoomView['difficulty'];
+  /** The room's activity and difficulty, as the contract names them; unknown until the room is read in full. */
+  activity?: string | undefined;
+  difficulty?: RoomView['difficulty'] | undefined;
   members: RoomMemberShown[];
   /** The run history, oldest first, the current run last. */
   runs: RoomRunShown[];

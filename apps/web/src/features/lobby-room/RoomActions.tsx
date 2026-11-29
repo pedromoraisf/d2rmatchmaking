@@ -4,8 +4,8 @@
 import { useState, type ReactNode } from 'react';
 import { Button, Dialog, type ButtonVariant } from '@d2rmm/design-system';
 import { useTranslation } from 'react-i18next';
-import type { ApiClient, ApiResult } from '../../shared/api-client.ts';
-import { tracedAction } from '../../shared/telemetry.ts';
+import type { ApiClient } from '../../shared/api-client.ts';
+import { useRoomAction } from './use-room-action.ts';
 import styles from './RoomActions.module.css';
 
 const GHOST: ButtonVariant = 'ghost';
@@ -34,15 +34,8 @@ export function RoomActions({
   children,
 }: RoomActionsProps) {
   const { t } = useTranslation();
-  const [failed, setFailed] = useState(false);
   const [confirming, setConfirming] = useState(false);
-
-  async function act(name: string, run: () => Promise<ApiResult<void>>): Promise<boolean> {
-    const result = await tracedAction(name, run);
-    setFailed(!result.ok);
-    if (result.ok) onActed();
-    return result.ok;
-  }
+  const { act, failed } = useRoomAction(onActed);
 
   return (
     <div className={styles['actions']}>

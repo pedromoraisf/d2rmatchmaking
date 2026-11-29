@@ -2,10 +2,11 @@
 // stage, the game name with "No password", the three steps to do, the time left to create the game, the party and the
 // ways out. It shows no control that confirms presence: each player's own agent does (LBR-12).
 import type { Ref } from 'react';
-import { Panel, Stepper, Tag, type StepperStep, type TagTone } from '@d2rmm/design-system';
+import { Panel, Stepper, type StepperStep } from '@d2rmm/design-system';
 import { useTranslation } from 'react-i18next';
 import type { ApiClient } from '../../shared/api-client.ts';
-import { difficultyKey, stageKey } from '../../shared/labels.ts';
+import { stageKey } from '../../shared/labels.ts';
+import { RoomContext } from './RoomContext.tsx';
 import { GameNameCard } from './GameNameCard.tsx';
 import { PartyList } from './PartyList.tsx';
 import { RoomActions } from './RoomActions.tsx';
@@ -13,8 +14,6 @@ import { formatClock, secondsLeft, STEPPER_STAGES, stepStateOf } from './room-lo
 import type { RoomShown } from './room-shown.ts';
 import { useElapsed } from './use-elapsed.ts';
 import styles from './RoomScreen.module.css';
-
-const ACCENT: TagTone = 'accent';
 
 export interface RoomScreenProps {
   room: RoomShown;
@@ -61,12 +60,7 @@ export function RoomScreen({ room, you, client, onActed, onLeaveRequested, headi
     <section className={styles['screen']} aria-labelledby="room-heading">
       <header className={styles['head']}>
         <p className={styles['context']}>
-          <Tag tone={ACCENT}>
-            {t('room.context', {
-              activity: t(`room.activities.${room.activity}`),
-              difficulty: t(difficultyKey(room.difficulty)),
-            })}
-          </Tag>
+          <RoomContext room={room} />
         </p>
         <h2 id="room-heading" className={styles['headline']} tabIndex={-1} ref={headingRef}>
           {t(`room.headline.${role}.${room.stage}`)}

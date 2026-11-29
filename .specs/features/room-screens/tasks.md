@@ -76,7 +76,7 @@ Rules:
       an edit of a committed one); `pnpm contracts:openapi` regenerated and committed. Domain unit tests first (the name
       reserved at run N is the name of run N+1; none after closing), a contract test, an integration test. Gate:
       `pnpm --filter @d2rmm/contracts test && pnpm contracts:check && pnpm --filter @d2rmm/api exec vitest run src/modules/lobby-room && pnpm arch`
-- [ ] T9 — The in-game screen (RSC-09…RSC-15): `InGameScreen.tsx` and its CSS module, from the same components: run number
+- [x] T9 — The in-game screen (RSC-09…RSC-15): `InGameScreen.tsx` and its CSS module, from the same components: run number
       and clock (T3), the current game name card, the agent's line without a time, the party and its footer line, the next
       run card (name from the optional field, button disabled while there is none, a member's line "the host starts it"),
       the run history with durations and "now", the room's age when known, the status message of T7 when a run opens.
