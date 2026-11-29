@@ -11,7 +11,7 @@ import type {
 } from '../../../shared-kernel/index.ts';
 import type { ReadyCheckAnswerRefusal } from '../domain/ready-check/ready-check.ts';
 import { poolSizeOf } from '../domain/matcher.ts';
-import { createDropTicket, createLeaveQueue, type DropReason } from './leave-queue.ts';
+import { createDropTicket, createLeaveQueue, createLeaveQueueOf, type DropReason } from './leave-queue.ts';
 import { createJoinQueue, type JoinRefusal, type PenaltyRefusal, type QueueJoinInput } from './join-queue.ts';
 import { createMatchNow } from './run-matcher.ts';
 import { createQueueNotifier } from './queue-notifier.ts';
@@ -84,6 +84,7 @@ export function createQueueUseCases(deps: QueueUseCaseDeps) {
   const join = createJoinQueue({ ...deps, notifier, matchNow });
   const leave = createLeaveQueue({ store: deps.store, notifier });
   const drop = createDropTicket({ store: deps.store, notifier });
+  const leaveOf = createLeaveQueueOf({ store: deps.store, notifier });
 
   return {
     joinQueue: (input: {
@@ -93,6 +94,9 @@ export function createQueueUseCases(deps: QueueUseCaseDeps) {
 
     leaveQueue: (input: { readonly accountId: string; readonly ticketId: string }) =>
       lock.run(() => leave(input)),
+
+    /** Removes the account's ticket because it created or joined a room (open-rooms OPR-04); a no-op without a ticket. */
+    leaveQueueOf: (input: { readonly accountId: string }): Promise<void> => lock.run(() => leaveOf(input)),
 
     dropTicket: (input: { readonly accountId: string; readonly reason: DropReason }): Promise<void> =>
       lock.run(() => drop(input)),

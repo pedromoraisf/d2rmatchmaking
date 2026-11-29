@@ -31,7 +31,7 @@ Commit per task, scope = module (`feat(lobby-room): …`). The first task of a s
       refusal alone and combined in the design's order, the ticket survives a refused join, the ticket goes on a success, the
       limit counts only successes, a case from `room-fit-cases.json`) — gate:
       `PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/api exec vitest run src/modules/lobby-room/application`
-- [ ] T4 — Wiring: Matchmaking exports `leaveQueueOf` and its open-check read in `index.ts`; `main/` builds `RoomEntryChecks`,
+- [x] T4 — Wiring: Matchmaking exports `leaveQueueOf` and its open-check read in `index.ts`; `main/` builds `RoomEntryChecks`,
       `QueueExit` and the limit store (in memory, ADR 006, rebuilt empty at start); the use cases are on the Lobby Room public
       port; `pnpm arch` green — gate:
       `PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/api exec vitest run src/modules src/main && PATH=/opt/node26/bin:$PATH pnpm arch`

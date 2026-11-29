@@ -69,6 +69,38 @@ describe('dropTicket (QUE-14)', () => {
   });
 });
 
+describe('leaveQueueOf (open-rooms OPR-04)', () => {
+  it('removes the account\u2019s ticket and tells the site the player left', async () => {
+    const t = queueSetup();
+    t.readyPlayer('alice', 'c-sorc');
+    t.readyPlayer('bob', 'c-pal');
+    await t.queue.joinQueue({ accountId: 'alice', request: duel('c-sorc') });
+
+    await t.queue.leaveQueueOf({ accountId: 'alice' });
+
+    expect(await t.queue.myTicket({ accountId: 'alice' })).toBeNull();
+    expect(t.bus.leaveReasons()).toStrictEqual(['left-by-player']);
+  });
+
+  it('leaves the tickets of other accounts alone', async () => {
+    const t = queueSetup();
+    t.readyPlayer('alice', 'c-sorc');
+    t.readyPlayer('bob', 'c-pal');
+    await t.queue.joinQueue({ accountId: 'alice', request: duel('c-sorc') });
+    await t.queue.joinQueue({ accountId: 'bob', request: { ...duel('c-pal'), difficulty: 'normal' } });
+
+    await t.queue.leaveQueueOf({ accountId: 'alice' });
+
+    expect(await t.queue.myTicket({ accountId: 'bob' })).not.toBeNull();
+  });
+
+  it('does nothing for an account with no ticket', async () => {
+    const t = queueSetup();
+    await t.queue.leaveQueueOf({ accountId: 'alice' });
+    expect(t.bus.published).toHaveLength(0);
+  });
+});
+
 describe('myTicket (QUE-15)', () => {
   it('answers null when the player is not queued', async () => {
     const t = queueSetup();
