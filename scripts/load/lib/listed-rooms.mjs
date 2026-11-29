@@ -15,6 +15,14 @@ export const CHURN_EVERY_MS = 60_000;
 
 /** The rooms stay `formed`: the step's count of rooms in `created` or `active` is the journey's, not these. */
 
+/**
+ * A room still `formed` expires three minutes after it opened (INV-07, LBR-05), and the API's room sweep ends it. The listed rooms
+ * are `formed` so the step's count of rooms in `created` or `active` stays the journey's, so they open this far ahead: no run
+ * lasts as long, and they stay listed for all of it. (They expired after the first step of the first load runs: one `removed` a
+ * second, and nothing left to change.)
+ */
+export const HORIZON_HOURS = 24;
+
 /** A room holds eight members; three are in it and five slots are free. */
 const MEMBERS = 8;
 const PRESENT = 3;
@@ -100,7 +108,7 @@ export function seedSql(count = LISTED_ROOMS) {
     const room = roomIdOf(index);
     statements.push(
       `insert into lobby.rooms (id, match_id, mode, activity, difficulty, host_account_id, stage, current_run, created_at, region, ladder, era, capacity) ` +
-        `values ('${room}', '${room}', 'leveling', 'baal', 'hell', '${memberIdOf(index, 1)}', 'formed', 1, now() - interval '${index} seconds', 'americas', 'sc-ladder', 'lod', ${MEMBERS}) on conflict do nothing;`,
+        `values ('${room}', '${room}', 'leveling', 'baal', 'hell', '${memberIdOf(index, 1)}', 'formed', 1, now() + interval '${HORIZON_HOURS} hours' - interval '${index} seconds', 'americas', 'sc-ladder', 'lod', ${MEMBERS}) on conflict do nothing;`,
       `insert into lobby.runs (room_id, number, game_name, opened_at) values ('${room}', 1, '${gameNameOf(index)}', now()) on conflict do nothing;`,
     );
     for (let member = 1; member <= MEMBERS; member += 1) {

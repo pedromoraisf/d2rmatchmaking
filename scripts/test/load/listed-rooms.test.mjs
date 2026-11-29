@@ -105,3 +105,18 @@ test('a stream takes the list at connect, outside the measuring window, so its c
   assert.ok(snapshotFrameBytes(20) > ten, 'more rooms, more bytes');
   assert.ok(ten * SNAPSHOT_CONNECTS_PER_HOUR < 15_000, 'the snapshots alone are well inside the ceiling');
 });
+
+test('the listed rooms cannot expire during a run: they open far ahead of the three minutes a formed room lives (RLS-18)', () => {
+  const text = seedSql(3);
+  // A room still formed expires 3 minutes after it opened (INV-07): its opening must be later than now, by more than any run.
+  const opened = [...text.matchAll(/now\(\) \+ interval '(\d+) hours' - interval '(\d+) seconds'/g)];
+  assert.equal(opened.length, 3, 'every room opens ahead of now');
+  const LONGEST_RUN_HOURS = 3;
+  for (const [, hours, seconds] of opened) {
+    assert.ok(
+      Number(hours) - Number(seconds) / 3600 > LONGEST_RUN_HOURS,
+      'it opens further ahead than a run lasts',
+    );
+  }
+  assert.doesNotMatch(text, /now\(\) - interval/, 'no room opens in the past, where the sweep would end it');
+});
