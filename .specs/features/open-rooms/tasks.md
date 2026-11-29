@@ -60,7 +60,7 @@ Commit per task, scope = module (`feat(lobby-room): …`). The first task of a s
       (AD-087 list and the dashboard panel); tests with an in-memory exporter and `reader.collect()`, no name or id of a person
       in any attribute — gate:
       `PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/api exec vitest run src && PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/telemetry exec vitest run`
-- [ ] T9 — Docs: `docs/domain/invariants.md` (INV-03, INV-04, INV-06 rows take their revised wording; the proposed bullet on a
+- [x] T9 — Docs: `docs/domain/invariants.md` (INV-03, INV-04, INV-06 rows take their revised wording; the proposed bullet on a
       room created from the list becomes a row), `docs/domain/glossary.md` (`RoomTag` in force with the set),
       `docs/domain/events.md` and `docs/engineering/stream-events.md` (`joined`), `docs/engineering/telemetry.md` (the spans and
       counters), the PRD untouched — gate:
