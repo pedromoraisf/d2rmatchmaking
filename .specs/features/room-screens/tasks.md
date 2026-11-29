@@ -36,7 +36,7 @@ Rules:
       a `StatusDot` and a word, a "not shown" variant for an unknown character), the same set of files as T1, stories
       for each presence, `LongText` and `PtBr`, a list item with no grid of its own (the screens' CSS lays the tiles out and wraps them to one column at the phone breakpoint; a grid component would need its own stories).
       Gate: `DS test && DS typecheck && node scripts/design/check-stories.mjs && node scripts/design/check-tokens.mjs`
-- [ ] T3 — Pure functions (RSC-07, RSC-09, RSC-10, RSC-15, RSC-18, RSC-19) in
+- [x] T3 — Pure functions (RSC-07, RSC-09, RSC-10, RSC-15, RSC-18, RSC-19) in
       `apps/web/src/features/lobby-room/room-logic.ts`, unit tests first, every boundary: `screenOf(stage, run)` (room,
       in game, or the ended state), `secondsLeft(expiresAt, serverNow, elapsedSinceRead)` (never negative, null outside
       `formed` and `awaiting_host`), `runClock(openedAt, serverNow, elapsed)` and `runDuration(run, next)` as minutes
