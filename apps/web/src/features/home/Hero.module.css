@@ -1,0 +1,69 @@
+.hero {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: min(38rem, 82vh);
+  overflow: hidden;
+  border-bottom: var(--border-width) solid var(--color-border);
+}
+
+.copy {
+  position: relative;
+  display: grid;
+  gap: var(--space-4);
+  width: min(100%, 36rem);
+  padding: var(--space-8) var(--space-5);
+  margin-left: max(var(--space-5), calc((100% - 72rem) / 2));
+}
+
+.eyebrow {
+  margin: 0;
+  color: var(--color-text-accent);
+  font-family: var(--font-numeric);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-tag);
+  text-transform: uppercase;
+}
+
+.headline {
+  margin: 0;
+  color: var(--color-text);
+  font-family: var(--font-display);
+  font-size: var(--text-3xl);
+  font-weight: var(--weight-bold);
+  letter-spacing: var(--tracking-display);
+  line-height: var(--leading-tight);
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+}
+
+.line {
+  margin: 0;
+  color: var(--color-text);
+  font-size: var(--text-lg);
+  line-height: var(--leading-normal);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+/* Phone: the mascot takes the top of the screen (HeroScene) and the words sit below it, on solid ground. */
+@media (max-width: 40rem) {
+  .hero {
+    align-items: flex-end;
+    min-height: 40rem;
+  }
+
+  .copy {
+    margin-left: 0;
+    padding-top: calc(22rem * 0.62);
+  }
+
+  .headline {
+    font-size: var(--text-2xl);
+  }
+}
