@@ -627,6 +627,7 @@
       "timed-out-you": "Você não respondeu à confirmação de partida. Você poderá buscar de novo em 5 minutos."
     },
     "dismiss": "Dispensar",
-    "searchingNow": "Você já está buscando."
+    "searchingNow": "Você já está buscando.",
+    "undeclared": "Declare antes o ladder e a era, no seu perfil."
   }
 }

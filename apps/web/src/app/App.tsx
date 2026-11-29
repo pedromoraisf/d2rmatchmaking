@@ -560,7 +560,8 @@ export function App({
             blockedReason: (character) => {
               const gate = characterGate(character ?? undefined);
               if (gate !== null) {
-                return t(reasonKey(gate));
+                // The profile is where ladder and era are declared: say so, rather than the queue form's older wording.
+                return gate === 'undeclared' ? t('quickMatch.undeclared') : t(reasonKey(gate));
               }
               if (!agentShownOnline) {
                 return t('queue.refusals.agent-offline');

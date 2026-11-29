@@ -627,6 +627,7 @@
       "timed-out-you": "You did not answer the ready check. You can search again in 5 minutes."
     },
     "dismiss": "Dismiss",
-    "searchingNow": "You are already searching."
+    "searchingNow": "You are already searching.",
+    "undeclared": "Declare ladder and era first, on your profile."
   }
 }
