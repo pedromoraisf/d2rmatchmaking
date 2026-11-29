@@ -3,6 +3,7 @@
 // for a polite live region. The first view announces nothing, and a repeated view announces nothing again.
 import { useEffect, useRef, useState } from 'react';
 import type { CharacterClass } from '@d2rmm/contracts';
+import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { classKey, stageKey } from '../../shared/labels.ts';
 import { hostChanged } from './room-logic.ts';
@@ -48,43 +49,83 @@ export function announcementsBetween(
   return out;
 }
 
+/** The sentence an announcement says. */
+function sentenceOf(t: TFunction, announcement: RoomAnnouncement): string {
+  switch (announcement.kind) {
+    case 'runOpened':
+      return t('room.announce.runOpened', { run: announcement.run, name: announcement.name });
+    case 'stage':
+      return t('room.announce.stage', { stage: t(stageKey(announcement.stage)) });
+    case 'youHost':
+      return t('room.announce.youHost');
+    case 'newHost':
+      return announcement.characterClass === null || announcement.level === null
+        ? t('room.announce.newHostUnknown')
+        : t('room.announce.newHost', {
+            characterClass: t(classKey(announcement.characterClass)),
+            level: announcement.level,
+          });
+    case 'presence':
+      return t('room.announce.presenceIn');
+  }
+}
+
+/** The two announcements of one run opening: the run itself, and the room waiting for the host again. */
+function belongsToRunOpening(announcement: RoomAnnouncement): boolean {
+  return (
+    announcement.kind === 'runOpened' ||
+    (announcement.kind === 'stage' && announcement.stage === 'awaiting_host')
+  );
+}
+
 /** The latest announcements of the room as one text for a live region ("" until something changes). */
 export function useRoomAnnouncements(room: RoomShown | null, you: string): string {
   const { t } = useTranslation();
   const previous = useRef<RoomShown | null>(null);
+  // The sentences of one run opening: "Run N opened…" and "The room is now Awaiting host." arrive as two events, in either
+  // order. The live region keeps one text, so the second would replace the first and a screen reader would never say it:
+  // both are kept, once each (RSC-14). `stageOnly` is a stage sentence that came first, on the old run, and still waits for the
+  // run it belongs to; any other announcement ends that wait.
+  const opening = useRef<{ run: number; sentences: string[]; stageOnly: boolean }>({
+    run: 0,
+    sentences: [],
+    stageOnly: false,
+  });
   const [message, setMessage] = useState('');
 
   useEffect(() => {
     if (room === null) {
       previous.current = null;
+      opening.current = { run: 0, sentences: [], stageOnly: false };
       return;
     }
     const found = announcementsBetween(previous.current, room, you);
     previous.current = room;
     if (found.length === 0) return;
-    setMessage(
-      found
-        .map((announcement) => {
-          switch (announcement.kind) {
-            case 'runOpened':
-              return t('room.announce.runOpened', { run: announcement.run, name: announcement.name });
-            case 'stage':
-              return t('room.announce.stage', { stage: t(stageKey(announcement.stage)) });
-            case 'youHost':
-              return t('room.announce.youHost');
-            case 'newHost':
-              return announcement.characterClass === null || announcement.level === null
-                ? t('room.announce.newHostUnknown')
-                : t('room.announce.newHost', {
-                    characterClass: t(classKey(announcement.characterClass)),
-                    level: announcement.level,
-                  });
-            case 'presence':
-              return t('room.announce.presenceIn');
-          }
-        })
-        .join(' '),
-    );
+    const others: string[] = [];
+    let paired = false;
+    for (const announcement of found) {
+      const sentence = sentenceOf(t, announcement);
+      if (!belongsToRunOpening(announcement)) {
+        others.push(sentence);
+        opening.current.stageOnly = false;
+        continue;
+      }
+      paired = true;
+      const current = opening.current;
+      if (announcement.kind === 'runOpened') {
+        opening.current =
+          current.run === announcement.run
+            ? current
+            : current.stageOnly && current.run === announcement.run - 1
+              ? { run: announcement.run, sentences: current.sentences, stageOnly: false }
+              : { run: announcement.run, sentences: [], stageOnly: false };
+      } else if (current.run !== room.run) {
+        opening.current = { run: room.run, sentences: [], stageOnly: true };
+      }
+      if (!opening.current.sentences.includes(sentence)) opening.current.sentences.push(sentence);
+    }
+    setMessage([...(paired ? opening.current.sentences : []), ...others].join(' '));
   }, [room, you, t]);
 
   return message;
