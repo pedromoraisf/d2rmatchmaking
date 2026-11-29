@@ -7,7 +7,7 @@ import type {
   RoomView,
   SiteStreamEvent,
 } from '@d2rmm/contracts';
-import type { RoomMemberShown, RoomShown } from '../features/lobby-room/RoomPanel.tsx';
+import type { RoomMemberShown, RoomShown } from '../features/lobby-room/room-shown.ts';
 
 /** The reason a queue ticket left the queue on its own, shown to the player (QUE-14); null when nothing is shown. */
 export type SiteNotice = 'agent-offline' | 'agent-revoked' | 'site-closed' | null;
@@ -42,8 +42,37 @@ export function shownRoom(view: RoomView): RoomShown {
       level: member.level,
     })),
     runs: view.runs.map((run) => ({ run: run.run, gameName: run.gameName })),
+    activity: view.activity,
+    difficulty: view.difficulty,
+    expiresAt: view.expiresAt,
+    serverNow: view.serverNow,
   };
 }
+
+/**
+ * Takes a fresh read of the room into the room the events built (RSC-07, RSC-24). A read carries what events do not: the
+ * activity and difficulty, the expiry and the server's time, the members' class and level. The members' marks and the
+ * room's activity and difficulty never change within a room, so they are taken from any read of it. The expiry and the
+ * server's time belong to the stage and run the read saw: they are taken only when the events reached the same stage and
+ * run, and otherwise the room stays as the events left it (the newer event asked for a read of its own).
+ */
+export function mergeRoomRead(current: RoomShown, view: RoomShown): RoomShown {
+  if (current.roomId !== view.roomId) {
+    return current;
+  }
+  const marks = new Map(view.members.map((member) => [member.accountId, member]));
+  const members = current.members.map((member) => {
+    const mark = marks.get(member.accountId);
+    return mark === undefined ? member : { ...member, class: mark.class, level: mark.level };
+  });
+  if (current.stage !== view.stage || current.run !== view.run) {
+    return { ...current, activity: view.activity, difficulty: view.difficulty, members };
+  }
+  return { ...view, members };
+}
+
+/** The time of a room an event announced before any read: nothing counts down from it, because no expiry is known. */
+const UNREAD_AT = new Date(0).toISOString();
 
 /** The members an event lists, each keeping the class and level already read for it (events carry neither). */
 function withMarks(known: readonly RoomMemberShown[], listed: readonly Member[]): RoomMemberShown[] {
@@ -80,6 +109,8 @@ export function applyStreamEvent<S extends SiteView>(state: S, event: SiteStream
           run: event.data.run,
           members: withMarks([], event.data.members),
           runs: [{ run: event.data.run, gameName: event.data.expectedGameName }],
+          expiresAt: null,
+          serverNow: UNREAD_AT,
         },
       };
     case 'room.stage_changed':
@@ -89,6 +120,9 @@ export function applyStreamEvent<S extends SiteView>(state: S, event: SiteStream
             room: {
               ...state.room,
               stage: event.data.stage,
+              // Only `formed` and `awaiting_host` have an expiry (LBR-05) and an event does not carry it: none is shown
+              // until the room is read again, which the App asks for when the new stage has one (RSC-07).
+              expiresAt: null,
               members: withMarks(state.room.members, event.data.members),
             },
           }
@@ -109,6 +143,8 @@ export function applyStreamEvent<S extends SiteView>(state: S, event: SiteStream
           gameName: event.data.expectedGameName,
           run: event.data.run,
           runs,
+          // A new run waits for its game for 3 minutes from now; the room is read again for the exact instant (RSC-07).
+          expiresAt: null,
           members: withMarks(room.members, event.data.members),
         },
       };

@@ -206,13 +206,7 @@ describe('RoomArea: changes are said once (RSC-14, RSC-19, RSC-22)', () => {
   it('takes the host controls away from the player who is no longer host', () => {
     const { show } = mount(room(), 'acc-alice');
     expect(screen.getByRole('button', { name: 'Close room' })).toBeTruthy();
-    show(
-      room({
-        members: [ALICE, { ...BOB, role: 'host' }].map((m) =>
-          m === ALICE ? { ...ALICE, role: 'member' as const } : m,
-        ),
-      }),
-    );
+    show(room({ members: [{ ...ALICE, role: 'member' }, { ...BOB, role: 'host' }, CARA] }));
     expect(screen.queryByRole('button', { name: 'Close room' })).toBeNull();
   });
 

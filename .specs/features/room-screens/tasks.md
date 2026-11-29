@@ -88,7 +88,7 @@ Rules:
       mapping changes only where T14 adds fields. Tests: each transition (formed → active → run 2, host leaves, viewer
       leaves, server removes, expiry, close). Gate:
       `WEB exec vitest run src/features/lobby-room && WEB typecheck`
-- [ ] T11 — Replace and delete (RSC-21): `App.tsx` renders the new container, `RoomPanel.tsx`, its test and
+- [x] T11 — Replace and delete (RSC-21): `App.tsx` renders the new container, `RoomPanel.tsx`, its test and
       `room.css` are removed (their assertions move to T5, T6, T9 and T10 first, never deleted outright), the `room.*`
       keys no screen reads are removed in both languages, and `STEPPER_STAGES` and `isCurrentStep` move to
       `room-logic.ts`. Gate: `WEB exec vitest run && WEB typecheck && pnpm lint && pnpm arch`
@@ -106,6 +106,16 @@ Rules:
       Gate: `WEB exec vitest run && WEB typecheck && pnpm --filter @d2rmm/contracts test`
 
 ## Batch 3 — acceptance, the decisions file and the whole-feature gate
+
+- [ ] T21 — **Adapt the existing acceptance steps to the new markup and copy** (found in T11: the old panel is gone). These
+      steps read the F1 panel and must keep proving the same behaviour on the new screens, with no scenario edited:
+      `lobby-room.steps.ts` (`ol.stepper li[aria-current]`), `lobby-rooms.steps.ts` (the `Members` list and "Confirmed by the
+      agent", the "Your room" heading, "Next run", the steps text and `Game name copied.`), `journeys-j2.steps.ts`
+      (`Members`, "Next run"), `agent-room-lifecycle.steps.ts` ("Dismiss" and "Your room"), and any other step the grep of
+      `tests/acceptance` finds. Mapping: stepper `ol[aria-label="Room stages"]` with the current step's label; members
+      `ul[aria-label="Party"]` with "In game"; "Next run" → "Start next run" (in-game screen); "Dismiss" → "Back to open
+      rooms"; "Your room" heading → the screen's heading (`#room-heading`). Gate:
+      `pnpm exec turbo run test:acceptance -- --grep "@(LBR|ARL|J2)-" --workers=1 --trace off` (CI) and `pnpm acceptance:check`
 
 - [ ] T15 — Acceptance steps for the room screen (RSC-01…RSC-08): `tests/acceptance/steps/room-screens.steps.ts`,
       reusing the `lobby-rooms` world and steps for "the room is Awaiting host", the headless agents and the stack's

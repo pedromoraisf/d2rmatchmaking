@@ -241,9 +241,11 @@ Marked **[maintainer]** when the review should show them. Nothing here blocks th
     composed from the existing Panel, Tag, StatusDot, Button and Dialog.
 12. **A stale expiry is fixed by reading the room again, not by extrapolating** **[maintainer]**. Stream events
     (`room.stage_changed`, `room.run_opened`, `room.assigned`) carry neither `expiresAt`, `serverNow`, `activity` nor the
-    next name, so on each of them the site makes the same GET it makes today (`myRoom`) and replaces the room with the
-    server's view, as `refreshRoomMarks` already does for members' marks. Nothing is computed on the client that the server
-    owns (INV-07 stays the server's). The cost is one GET per stage change, a handful per room.
+    next name. Only `formed` and `awaiting_host` have an expiry (LBR-05), so on an event that enters one of them, on a
+    new run and on a new assignment the site makes the same GET it makes today (`myRoom`) and merges the server's view into
+    the room the events built (a read of another stage or run is dropped: the newer event asked for a read of its own); on
+    every other stage change the event clears the expiry itself, because there is none. Nothing is computed on the client
+    that the server owns (INV-07 stays the server's). The cost is one GET per room entering a waiting stage.
 13. **Copy fallback and traced actions are kept as in F1** (RSC-03, RSC-08), so no telemetry decision changes.
 
 ## Open questions

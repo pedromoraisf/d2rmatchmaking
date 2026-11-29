@@ -102,6 +102,12 @@ describe('EndedRoom: Back to open rooms (RSC-16…RSC-20)', () => {
     expect(isRoomDismissed('4821')).toBe(true);
   });
 
+  it('stores only the room id in the browser', async () => {
+    show('closed');
+    await userEvent.click(screen.getByRole('button', { name: 'Back to open rooms' }));
+    expect(window.localStorage.getItem('d2rmm.dismissed-rooms')).toBe('["4821"]');
+  });
+
   it('can be reached and operated by keyboard alone', async () => {
     const { onPutAway } = show('left');
     await userEvent.tab();

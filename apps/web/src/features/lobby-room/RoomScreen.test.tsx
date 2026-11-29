@@ -199,6 +199,19 @@ describe('RoomScreen: the party and presence (RSC-05, RSC-06)', () => {
   });
 });
 
+describe('RoomScreen: a member in another game, in Portuguese (RSC-06, ARL-11)', () => {
+  it('shows a member in another game as such, never as confirmed', () => {
+    show(
+      room({ stage: 'created', members: [{ ...ALICE, confirmed: true, elsewhere: true }, BOB] }),
+      'acc-bob',
+      ['pt-BR'],
+    );
+    const tiles = within(screen.getByRole('list', { name: 'Grupo' })).getAllByRole('listitem');
+    expect(tiles[0]?.textContent).toContain('Em outro jogo');
+    expect(tiles[0]?.textContent).not.toContain('No jogo');
+  });
+});
+
 describe('RoomScreen: the time left (RSC-07)', () => {
   it('shows the time left from the server clock', () => {
     show(room(), 'acc-bob');
