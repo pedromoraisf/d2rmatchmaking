@@ -57,7 +57,7 @@ steps). No task before T10 runs an acceptance gate, and the orchestrator opens t
       details to one row; unit tests on the drawn fixtures' sidecar text. The orchestrator adds the three modules to
       `scripts/agent/reading-modules.json` with this task — gate:
       `cd apps/agent/src-tauri && cargo nextest run -p d2rmm-agent-domain --lib`
-- [ ] T4 — **[R14]** `domain/src/game_search_layout.rs`: the regions as `PanelBox`es on `layout::PanelBox` (header band, list
+- [x] T4 — **[R14]** `domain/src/game_search_layout.rs`: the regions as `PanelBox`es on `layout::PanelBox` (header band, list
       column, details panel, answer dialog), resolved at 1056, 1080, 1033 and 1045 high clients and refused at an
       unsupported size, with a `configured_or` for overrides (inactive until T15); tests of every box at each height —
       gate: `cd apps/agent/src-tauri && cargo nextest run -p d2rmm-agent-domain --lib`
