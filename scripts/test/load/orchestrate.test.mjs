@@ -797,6 +797,50 @@ test(
 );
 
 test(
+  'every step changes the listed rooms for real: the changes go on where the last step left off (RLS-18)',
+  { timeout: SLOW_TEST_MS },
+  async () => {
+    // The rooms are rows of the run's database and outlive a step. A change that toggles a member to the state it already has
+    // tells the players nothing, so a second step that starts its changes over from the first room sends the list nothing.
+    const scn = scenario({ profile: 'full', env: { LOAD_MAX_STEPS: '3' } });
+    const calls = scn.docker.state.calls;
+    const updates = () =>
+      calls
+        .filter((call) => call[0] === 'exec' && call.includes('-c'))
+        .map((call) => String(call[call.indexOf('-c') + 1]))
+        .flatMap((text) => (text.includes('update lobby.members') ? [text] : []));
+    const original = scn.docker.run.bind(scn.docker);
+    const perStep = [];
+    scn.docker.run = async (args) => {
+      if (args.includes('/work/in/journey.mjs')) {
+        const before = updates().length;
+        // A step lasts until the driver has made two changes in it, as a 160-second step does.
+        for (let turn = 0; turn < 500_000 && updates().length - before < 2; turn += 1) {
+          await new Promise((resolve) => setImmediate(resolve));
+        }
+        perStep.push(updates().length - before);
+      }
+      return original(args);
+    };
+    await runLoad(scn.input);
+
+    assert.equal(perStep.length, 3, 'three steps ran');
+    assert.ok(
+      perStep.every((count) => count >= 2),
+      `each step made its changes (${perStep.join(', ')})`,
+    );
+    // Replay the changes on the member each one names: each must put it in a state it was not in.
+    const present = new Map();
+    for (const text of updates()) {
+      const key = /room_id = '([^']+)' and account_id = '([^']+)'/.exec(text).slice(1).join('/');
+      const now = text.includes('set left_at = null');
+      assert.notEqual(present.get(key) ?? false, now, `a change that changes nothing: ${text}`);
+      present.set(key, now);
+    }
+  },
+);
+
+test(
   'the bytes of each event type in the step file reach the step of the summary',
   { timeout: SLOW_TEST_MS },
   async () => {

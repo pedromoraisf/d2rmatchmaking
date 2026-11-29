@@ -766,7 +766,9 @@ async function driveListedRooms(ctx, isRunning) {
   } catch {
     return;
   }
-  let tick = 0;
+  // The rooms are rows of the run's database and outlive the step, so the changes go on where the last step left off: a step
+  // that started over would toggle members to the state they already have, and tell the players nothing.
+  let tick = ctx.listedTick ?? 0;
   let waited = 0;
   while (isRunning()) {
     await ctx.clock.sleep(LIST_TICK_MS);
@@ -776,6 +778,7 @@ async function driveListedRooms(ctx, isRunning) {
     try {
       await runSql(ctx, churnSql(tick));
       tick += 1;
+      ctx.listedTick = tick;
     } catch {
       // A missed change: the next one is made at its time.
     }
