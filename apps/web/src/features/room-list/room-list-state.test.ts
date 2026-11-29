@@ -6,7 +6,6 @@ import {
   entriesOf,
   filterEntries,
   NO_FILTERS,
-  resetRoomList,
   type RoomListState,
 } from './room-list-state.ts';
 
@@ -98,10 +97,6 @@ describe('applyRoomListEvent (RLU-06)', () => {
       data: { agentId: id(1), online: true, gameRunning: false, screen: 'UNKNOWN' },
     };
     expect(applyRoomListEvent(held, other)).toBe(held);
-  });
-
-  it('starts empty again on a reset, so a reconnect takes a new snapshot', () => {
-    expect(resetRoomList()).toEqual({ seq: null, rooms: [] });
   });
 });
 

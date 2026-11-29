@@ -147,4 +147,18 @@ describe('the stream of the room list (RLU-06)', () => {
     });
     expect(screen.queryByText('4 / 8')).toBeNull();
   });
+
+  it('opens the stream once per boot, already with the list (RLU-06, D-09)', async () => {
+    const stream = recordingStream();
+    const { fetch } = routeFetch(routes(() => jsonResponse(404)));
+    renderInLanguage(<App client={createApiClient(fetch)} openStream={stream.openStream} />);
+    expect(await screen.findByRole('heading', { name: 'Open rooms' })).toBeTruthy();
+    await vi.waitFor(() => expect(stream.opened.length).toBeGreaterThan(0));
+    // Let the reads the first open triggers settle: none of them may reopen the stream.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    expect(stream.opened.map((entry) => entry.options)).toEqual([{ rooms: true }]);
+    expect(stream.opened.some((entry) => entry.closed)).toBe(false);
+  });
 });

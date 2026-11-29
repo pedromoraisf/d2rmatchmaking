@@ -76,7 +76,7 @@ approved identity (ADR 041, canvas artboard 03 `Rooms.dc.html`).
 - **D-07 Rows have no tags, host or age yet.** Tags are `open-rooms'`, the host and the age are not in FR-25; adding a
   field later is additive.
 - **D-09 The list stream is opt-in per stream (`rooms=1`)** (`room-list`): the site opens its stream with it while the list screen is
-  shown and reopens it without when the player leaves for the room or in-game screen, resuming by `Last-Event-ID`.
+  shown and reopens it without when the player leaves for the room or in-game screen. A new `EventSource` sends no `Last-Event-ID`, so a reopen takes a new snapshot, and `onOpen` calls `refreshSite()` to read what the gap may have missed.
 
 ## Design notes
 

@@ -11,11 +11,6 @@ export interface RoomListState {
 
 export const EMPTY_ROOM_LIST: RoomListState = { seq: null, rooms: [] };
 
-/** A reconnect takes a new snapshot, so the list is dropped when the stream closes (RLU-06). */
-export function resetRoomList(): RoomListState {
-  return EMPTY_ROOM_LIST;
-}
-
 /**
  * Applies one stream event. A snapshot replaces the list; a `rooms.changed` applies only when its `seq` is higher than the
  * one held (RLS-14); an `added` row replaces the row with its id (an upsert); a `changed` or `removed` id not held is ignored.
