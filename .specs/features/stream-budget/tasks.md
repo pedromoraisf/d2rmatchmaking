@@ -55,10 +55,16 @@ run (Q1, Q4 of `spec.md`).
       HTTP answers over the frames), says so in the nightly report, and keeps the stream overhead inside the compressed streams.
       Unit tests first. Gate:
       `PATH=/opt/node26/bin:$PATH node --test scripts/test/load/*.test.mjs scripts/test/load-scripts.test.mjs scripts/test/nightly*.test.mjs`
-- [ ] T7 — HTTP headers and bodies the SBG-01 measure ranks first, that need no contract edit (SBG-05): the headers of the JSON
-      routes the journey calls; a test per route of the headers it sends and the ones it must keep (cookie, CORS,
-      `no-store`). The tasks that change a status or a body are in Batch 3. Gate: the whole API integration suite and
-      `PATH=/opt/node26/bin:$PATH pnpm contracts:check`.
+- [x] T7b — The journey models the product (orchestrator, 2026-11-29): the provisioner registers each player's character, declares
+      it and reads the character id and the account id once (`provision.mjs`, four untimed requests), the plan carries them, and
+      the journey's join sends the character id without reading `GET /v1/me/characters` again, as the site's queue form does
+      (`QueuePanel` takes `characters` from its state and re-reads on `characters.updated`). measure.md gives the number both
+      ways. Unit tests first. Gate:
+      `PATH=/opt/node26/bin:$PATH node --test scripts/test/load/*.test.mjs scripts/test/load-scripts.test.mjs scripts/test/nightly*.test.mjs && PATH=/opt/node26/bin:$PATH pnpm test:harness`
+- [ ] T7 — HELD (orchestrator, 2026-11-29): the `Connection` and `Keep-Alive` heads of every answer (about 28,000 on the meter) change
+      the meter and perhaps not Render's bill: it waits for a staging check of what the proxy sends the client.
+- ~~T7c — other header and body cuts (SBG-05)~~ — none planned: heads are already 116 to 181 bytes, and the `POST /v1/queue/tickets` body
+  cut was declined (the site reads it). SBG-05 stays a requirement the held T7 and the contracts batch (T9) may still serve.
 
 ## Batch 3: contract cuts (wait for the orchestrator: AD-035)
 

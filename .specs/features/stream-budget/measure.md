@@ -103,3 +103,33 @@ What it says:
 
 Estimates from the spike's model and the run's split; the next run on the branch says what compression really does. The stream
 overhead (11,970) is inside the compressed streams from now on.
+
+## T7b — the journey reads the character list once (the site does)
+
+The site's queue form takes `characters` from its state (`apps/web/src/features/matchmaking/QueuePanel.tsx`, a prop) and re-reads
+the list only on the stream's `characters.updated`. The journey read `GET /v1/me/characters` before every join. It now reads it
+once per player, in the provisioner, with the account id (`scripts/load/provision.mjs`; the plan carries `characterId` and
+`accountId`). The calls were never in a measuring window before (they ran in the ramp), so the change touches only the per-join
+read:
+
+| Journey                         | `characters` heads | `characters` bodies | Both   | Bytes per player-hour                           |
+| ------------------------------- | ------------------ | ------------------- | ------ | ----------------------------------------------- |
+| Per-join read (run 46284401211) | 10,560             | 14,640              | 25,200 | 418,370                                         |
+| Once per player (this change)   | 0                  | 0                   | 0      | about 393,170 (to be confirmed by the next run) |
+
+## Held: `Connection` and `Keep-Alive` heads (T7)
+
+Node writes `Connection: keep-alive` (24 bytes) and `Keep-Alive: timeout=…` (about 22) on every answer. Both are redundant on
+HTTP/1.1, and `response.removeHeader('connection')` stops Node writing them: about **28,000** bytes a player-hour on the meter
+(612 calls). It is held (orchestrator, 2026-11-29) until a **staging check**: the browser and the agent are served by Render's
+proxy, which writes its own heads, so the gain may be the meter's and not the bill's.
+
+## Does k6 ask for gzip on the stream?
+
+By default, yes, and it must not be told to. The load image's SSE extension (`xk6-sse` v0.2.0, `sse.go`) opens the stream with a
+plain Go `http.Transport` (compression not disabled) and sets only the headers the script gives it. Go then sends
+`Accept-Encoding: gzip` itself and inflates the body as it reads it. An explicit `Accept-Encoding` header in the script would turn
+that off (Go does not inflate a body it did not ask for) and the journey would read compressed bytes as events. So the journey sets
+no `Accept-Encoding`, and the first run that has the gzip head says in `streamWireRatio` what the compression did to the frames.
+The extension reports no wire bytes of its own, so the by-event numbers of a compressed run stay an estimate (the report says
+so), and the total is the meter's, exact.

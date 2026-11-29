@@ -70,6 +70,14 @@ function fakeFetch({ players, failure = null, claimAlwaysPending = false }) {
         if (claimAlwaysPending || polls === 1) return jsonAnswer(202, { status: 'pending' });
         return jsonAnswer(200, { token: secretsOf(index).token });
       }
+      // The identity the provisioner reads once per player (stream-budget T7b).
+      if (route === '/v1/me/characters') {
+        return init.method === 'POST'
+          ? jsonAnswer(200, {})
+          : jsonAnswer(200, { characters: [{ id: `char-${index}` }] });
+      }
+      if (route.startsWith('/v1/me/characters/')) return jsonAnswer(200, {});
+      if (route === '/v1/me') return jsonAnswer(200, { accountId: `account-${index}` });
       return jsonAnswer(404, { error: 'not-found' });
     } finally {
       inFlight -= 1;
@@ -219,6 +227,15 @@ function timedFetch({ players, costs = {}, failure = null }) {
       return jsonAnswer(201, { code: '123456', claimSecret: secretsOf(index).claimSecret });
     }
     if (route === 'pair') return jsonAnswer(200, {});
+    // The identity the provisioner reads once per player (stream-budget T7b), untimed.
+    const path = new URL(url).pathname;
+    if (path === '/v1/me/characters') {
+      return init.method === 'POST'
+        ? jsonAnswer(200, {})
+        : jsonAnswer(200, { characters: [{ id: `char-${index}` }] });
+    }
+    if (path.startsWith('/v1/me/characters/')) return jsonAnswer(200, {});
+    if (path === '/v1/me') return jsonAnswer(200, { accountId: `account-${index}` });
     const polls = (claimPolls.get(index) ?? 0) + 1;
     claimPolls.set(index, polls);
     if (polls === 1) return jsonAnswer(202, { status: 'pending' });
@@ -307,3 +324,56 @@ test('provisioning failures name the route and the player', { timeout: SLOW_TEST
     'the slowest request of each route is kept, here the first claim poll',
   );
 });
+
+test(
+  'each player ends with its character id and account id, read once (stream-budget T7b)',
+  { timeout: SLOW_TEST_MS },
+  async () => {
+    const players = [0, 1].map((index) => playerFor(RUN_ID, index));
+    const fake = fakeFetch({ players });
+
+    const result = await provision({
+      players,
+      base: BASE,
+      origin: BASE,
+      version: VERSION,
+      fetch: fake.fetchFake,
+      pollMs: 0,
+    });
+
+    result.forEach((provisioned, index) => {
+      assert.equal(provisioned.characterId, `char-${index}`);
+      assert.equal(provisioned.accountId, `account-${index}`);
+    });
+    const reads = (path) => fake.calls.filter((call) => call.pathname === path).length;
+    assert.equal(reads('/v1/me/characters'), players.length * 2, 'one register and one list for each player');
+    assert.equal(reads('/v1/me'), players.length, 'one read of the account for each player');
+    const declare = fake.calls.find((call) => call.pathname === '/v1/me/characters/char-0');
+    assert.ok(declare, 'the declaration goes to the character that was listed');
+  },
+);
+
+test(
+  'the identity requests are not among the timed routes, and a refusal names its route and player',
+  { timeout: SLOW_TEST_MS },
+  async () => {
+    const players = [playerFor(RUN_ID, 0)];
+    const timings = emptyTimings();
+    assert.deepEqual(Object.keys(timings), ['test-login', 'pairing-codes', 'pair', 'claim']);
+    const fake = fakeFetch({ players, failure: { index: 0, route: '/v1/me', status: 500 } });
+
+    await assert.rejects(
+      provision({
+        players,
+        base: BASE,
+        origin: BASE,
+        version: VERSION,
+        fetch: fake.fetchFake,
+        pollMs: 0,
+        timings,
+      }),
+      (error) => error instanceof ProvisionError && /me of player 0 answered 500/.test(error.message),
+    );
+    assert.deepEqual(Object.keys(timings), ['test-login', 'pairing-codes', 'pair', 'claim']);
+  },
+);

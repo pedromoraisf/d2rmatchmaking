@@ -2,11 +2,11 @@
 // Plain k6 JavaScript, run by the k6 container of the step: the orchestrator copies it into the work directory's in/ next
 // to plan.json and journey-state.mjs, and the container mounts in/ read-only at /work/in.
 //
-// The real journey (JRN-04): each player registers a level 90 character with the agent token and declares its ladder and
+// The real journey (JRN-04): each player has registered a level 90 character with the agent token and declared its ladder and
 // era, then the players are queued two by two for a PvP duel, accept the ready check with the agent's token, get a room, and
 // the host's and the member's observations take it to `created` and `active`.
 //
-// Roles per player: a `site` VU registers the character, then holds the site stream (an explicit Cookie header). On each
+// Roles per player: the provisioner registered the character and read the ids once (T7b); a `site` VU holds the site stream (an explicit Cookie header). On each
 // `room.assigned` frame the host settles a stale observation, starts its iteration and posts the observation with the
 // player's agent token; the `created` frame of the room closes the host's iteration (journey-state.mjs). The member starts its
 // iteration at that `created` frame, posts its observation, and the `active` frame closes it; the host then closes the room,
@@ -82,14 +82,6 @@ const HEARTBEAT_RATE = Math.max(1, Math.ceil(COUNT / 15));
 const STREAM_SLACK_MS = 1000;
 const GAME_WINDOW = 'Diablo II: Resurrected';
 // The character every player registers and queues with: a level 90 sorceress with every difficulty unlocked.
-const CHARACTER = {
-  name: 'Sorc',
-  class: 'sorceress',
-  level: 90,
-  hardcore: false,
-  unlockedDifficulties: ['normal', 'nightmare', 'hell'],
-};
-const DECLARATION = { ladder: 'ladder', era: 'rotw' };
 const DUEL = { mode: 'pvp', difficulty: 'hell', region: 'americas', format: 'duel', rules: 'gm' };
 
 const requests = new Counter('journey_requests');
@@ -335,40 +327,13 @@ function journeyCall(index, route, send) {
   return res;
 }
 
-/**
- * What a player does before it joins the queue: its agent registers the character, the player declares its ladder and era
- * and reads its own account id (the host is told from its members). Returns the account id, or null after an error.
- */
-function prepare(index, player) {
-  const registered = journeyCall(index, 'characters-register', function () {
-    return http.post(BASE + '/v1/me/characters', JSON.stringify({ characters: [CHARACTER] }), {
-      headers: agentHeaders(player),
-    });
-  });
-  if (registered === null) return null;
-  const listed = journeyCall(index, 'characters-list', function () {
-    return http.get(BASE + '/v1/me/characters', { headers: siteHeaders(player) });
-  });
-  if (listed === null) return null;
-  const characters = JSON.parse(listed.body).characters;
-  const declared = journeyCall(index, 'characters-declare', function () {
-    return http.patch(BASE + '/v1/me/characters/' + characters[0].id, JSON.stringify(DECLARATION), {
-      headers: siteHeaders(player),
-    });
-  });
-  if (declared === null) return null;
-  const me = journeyCall(index, 'me', function () {
-    return http.get(BASE + '/v1/me', { headers: siteHeaders(player) });
-  });
-  return me === null ? null : JSON.parse(me.body).accountId;
-}
-
 /** One site stream for one player: the iterations of its assignments, observations and latency. */
 export function site() {
   const index = exec.scenario.iterationInInstance;
   const player = PLAYERS[index];
   waitUntil((RAMP_MS * index) / COUNT);
-  const accountId = prepare(index, player);
+  // The player's account id was read once by the provisioner, as the site reads it once (stream-budget T7b).
+  const accountId = player.accountId;
 
   let iteration = null;
   // The room the player is in: its `room.assigned` frame and whether the player hosts it.
@@ -564,15 +529,12 @@ export function presence() {
 /** One join of the player into the duel queue. Returns true for a 2xx answer, which is a join. */
 function joinQueue(index) {
   const player = PLAYERS[index];
-  const listed = journeyCall(index, 'characters-list', function () {
-    return http.get(BASE + '/v1/me/characters', { headers: siteHeaders(player) });
-  });
-  if (listed === null) return false;
-  const characters = JSON.parse(listed.body).characters;
+  // The character id was read once by the provisioner: the site's queue form holds its character list in its state and re-reads
+  // it only on `characters.updated`, so a join does not read the list again (stream-budget T7b).
   const joined = journeyCall(index, 'queue-join', function () {
     return http.post(
       BASE + '/v1/queue/tickets',
-      JSON.stringify(Object.assign({ characterId: characters[0].id }, DUEL)),
+      JSON.stringify(Object.assign({ characterId: player.characterId }, DUEL)),
       { headers: siteHeaders(player) },
     );
   });
