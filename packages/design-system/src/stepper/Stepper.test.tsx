@@ -51,7 +51,12 @@ describe('Stepper wrapping (RSC-25)', () => {
     expect(css).not.toMatch(/overflow-wrap:\s*anywhere|word-break:\s*break-all/u);
   });
 
-  it('gives each step the whole row on a phone, so its label has room to wrap between words', () => {
-    expect(css).toMatch(/@media \(max-width: 40rem\)\s*\{\s*\.step\s*\{\s*flex-basis:\s*100%/u);
+  it("follows the stepper's own width and not the viewport: no media query, and no size containment that could collapse it", () => {
+    expect(css).not.toMatch(/@media/u);
+    expect(css).not.toMatch(/container-type/u);
+  });
+
+  it('keeps each step at least wide enough for the longest label word before it wraps to the next row', () => {
+    expect(css).toMatch(/\.step\s*\{[^}]*flex:\s*1 1 12rem/u);
   });
 });

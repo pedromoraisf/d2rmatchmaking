@@ -9,7 +9,11 @@
 
 .step {
   display: flex;
-  flex: 1 1 8rem;
+  /* The layout follows the stepper's own width, not the screen's: a step is never narrower than 12rem, wide enough for the
+     longest word of a label with its letter-spacing (English and pt-BR), so a narrow stepper wraps its steps to one per row,
+     on a phone and on a wide screen alike. No container query: size containment would collapse the stepper to no width in a
+     parent that shrinks to fit, as Storybook's centred stories do. */
+  flex: 1 1 12rem;
   align-items: center;
   gap: var(--space-2);
   position: relative;
@@ -77,12 +81,4 @@
 .upcoming .mark {
   background: transparent;
   border-style: dashed;
-}
-
-/* On a phone each step has the row to itself, so a long label in any language wraps between words instead of squeezing
-   into a column too narrow for them. */
-@media (max-width: 40rem) {
-  .step {
-    flex-basis: 100%;
-  }
 }
