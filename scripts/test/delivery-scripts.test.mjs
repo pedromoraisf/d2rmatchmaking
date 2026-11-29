@@ -71,15 +71,22 @@ test('the preview configuration names a valid preview API origin or null', () =>
 });
 
 test('verify: pass only on a finished green ci run; an absent run passes only when it is not required', () => {
-  const done = (conclusion) => ({ status: 'completed', conclusion });
-  assert.equal(verdictOf([done('success')], { required: true }), 'pass');
-  assert.equal(verdictOf([done('failure')], { required: true }), 'fail');
-  assert.equal(verdictOf([done('cancelled')], { required: false }), 'fail');
-  assert.equal(verdictOf([{ status: 'in_progress', conclusion: null }], { required: true }), 'wait');
-  assert.equal(verdictOf([], { required: true }), 'absent');
-  assert.equal(verdictOf([], { required: false }), 'pass');
+  const done = (conclusion) => ({ status: 'completed', conclusion, event: 'push', head_branch: 'main' });
+  const key = { event: 'push', branch: 'main' };
+  assert.equal(verdictOf([done('success')], { required: true, ...key }), 'pass');
+  assert.equal(verdictOf([done('failure')], { required: true, ...key }), 'fail');
+  assert.equal(verdictOf([done('cancelled')], { required: false, ...key }), 'fail');
   assert.equal(
-    verdictOf([done('success'), done('failure')], { required: true }),
+    verdictOf([{ status: 'in_progress', conclusion: null, event: 'push', head_branch: 'main' }], {
+      required: true,
+      ...key,
+    }),
+    'wait',
+  );
+  assert.equal(verdictOf([], { required: true, ...key }), 'absent');
+  assert.equal(verdictOf([], { required: false, ...key }), 'pass');
+  assert.equal(
+    verdictOf([done('success'), done('failure')], { required: true, ...key }),
     'pass',
     'the newest run decides',
   );
@@ -112,18 +119,37 @@ test('verify: only the ci run of the event and branch that triggered the deploy 
   );
 });
 
+test('verify: a required verdict without the event or the branch fails closed; an optional one does not filter', () => {
+  const runs = [
+    { event: 'pull_request', head_branch: 'phase/F3', status: 'completed', conclusion: 'success' },
+    { event: 'push', head_branch: 'phase/F3', status: 'completed', conclusion: 'failure' },
+  ];
+  for (const missing of [{}, { event: 'push' }, { branch: 'phase/F3' }, { event: '', branch: '' }]) {
+    assert.equal(verdictOf(runs, { required: true, ...missing }), 'absent', JSON.stringify(missing));
+  }
+  assert.equal(
+    verdictOf(runs, { required: false }),
+    'pass',
+    'a preview without a filter keeps the newest run',
+  );
+  assert.equal(verdictOf([], { required: false }), 'pass');
+});
+
 test('verify waits for a running ci within its budget and stops at the budget', async () => {
+  const key = { event: 'push', head_branch: 'main' };
   let t = 0;
   const wait = async (ms) => {
     t += ms;
   };
   const answers = [
-    [{ status: 'queued' }],
-    [{ status: 'in_progress' }],
-    [{ status: 'completed', conclusion: 'success' }],
+    [{ ...key, status: 'queued' }],
+    [{ ...key, status: 'in_progress' }],
+    [{ ...key, status: 'completed', conclusion: 'success' }],
   ];
   const ok = await waitForVerdict(async () => answers.shift(), {
     required: true,
+    event: 'push',
+    branch: 'main',
     budgetMs: 100,
     intervalMs: 10,
     now: () => t,
@@ -132,8 +158,10 @@ test('verify waits for a running ci within its budget and stops at the budget', 
   assert.equal(ok, 'pass');
   assert.equal(t, 20);
   t = 0;
-  const stuck = await waitForVerdict(async () => [{ status: 'in_progress' }], {
+  const stuck = await waitForVerdict(async () => [{ ...key, status: 'in_progress' }], {
     required: true,
+    event: 'push',
+    branch: 'main',
     budgetMs: 100,
     intervalMs: 30,
     now: () => t,

@@ -10,13 +10,15 @@ import { fileURLToPath } from 'node:url';
  *
  * One commit can carry two ci runs that test different trees: the `push` run tests the commit, the `pull_request` run
  * tests `refs/pull/<n>/merge`. `event` and `branch` (what triggered the deploy) keep only the run of the same event on
- * the same branch, so the verdict is the one of the tree being deployed. Left out, nothing is filtered.
+ * the same branch, so the verdict is the one of the tree being deployed. Left out, nothing is filtered when `required` is false; a required verdict without them is `absent`.
  */
 export function verdictOf(runs, { required, event, branch }) {
+  const unset = (value) => value === undefined || value === '';
+  // Without the event and the branch that triggered the deploy a required verdict cannot tell the run that tested the
+  // commit from the pull request's merge run: it fails closed, never judging the newest run.
+  if (required && (unset(event) || unset(branch))) return 'absent';
   const list = (Array.isArray(runs) ? runs : []).filter(
-    (run) =>
-      (event === undefined || event === '' || run.event === event) &&
-      (branch === undefined || branch === '' || run.head_branch === branch),
+    (run) => (unset(event) || run.event === event) && (unset(branch) || run.head_branch === branch),
   );
   if (list.length === 0) return required ? 'absent' : 'pass';
   const latest = list[0];
