@@ -30,6 +30,24 @@ describe('site stream', () => {
     expect(fake.urls).toStrictEqual(['/api/v1/stream']);
   });
 
+  it('asks for the room list only when told to (RLU-06, D-09)', () => {
+    const plain = fakeSource();
+    openSiteStream(handlers().handlers, plain.connect, { rooms: false });
+    const listed = fakeSource();
+    openSiteStream(handlers().handlers, listed.connect, { rooms: true });
+    expect(plain.urls).toStrictEqual(['/api/v1/stream']);
+    expect(listed.urls).toStrictEqual(['/api/v1/stream?rooms=1']);
+  });
+
+  it('delivers the room list events under their SSE names (RLU-06)', () => {
+    const fake = fakeSource();
+    const { handlers: h, events } = handlers();
+    openSiteStream(h, fake.connect, { rooms: true });
+    const data = { region: 'americas', seq: 3, rooms: [] };
+    fake.emit('rooms.snapshot', JSON.stringify(data));
+    expect(events).toStrictEqual([{ type: 'rooms.snapshot', data }]);
+  });
+
   it('reports every open so the caller re-reads the state it may have missed', () => {
     const fake = fakeSource();
     const { handlers: h, opened } = handlers();
