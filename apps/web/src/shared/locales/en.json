@@ -426,7 +426,6 @@
       "empty": "Enter a game with it once. The agent sees it and it shows up here.",
       "ready": "Ready to queue",
       "undeclared": "Declare ladder and era to queue with this character",
-      "declared": "{{ladder}} · {{era}}",
       "save": "Save"
     },
     "preferences": {

@@ -77,7 +77,8 @@ describe('CharactersSection', () => {
     renderSection([sorc]);
     const sorcCard = within(card('Sorc'));
     expect(sorcCard.getByText('Ready to queue')).toBeTruthy();
-    expect(sorcCard.getByText('Ladder · Reign of the Warlock')).toBeTruthy();
+    expect(sorcCard.getByText('Ladder', { exact: true })).toBeTruthy();
+    expect(sorcCard.getByText('Reign of the Warlock', { exact: true })).toBeTruthy();
     expect(sorcCard.queryByText(REASON)).toBeNull();
     expect(sorcCard.queryByRole('radio')).toBeNull();
     expect(sorcCard.queryByRole('button')).toBeNull();

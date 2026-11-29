@@ -69,10 +69,9 @@ export function CharactersSection({ characters, client, onDeclared }: Characters
                 </p>
                 {character.ladder !== null && character.era !== null ? (
                   <p className={styles['declared']}>
-                    {t('profile.characters.declared', {
-                      ladder: t(ladderKey(character.ladder)),
-                      era: t(eraKey(character.era)),
-                    })}
+                    <span>{t(ladderKey(character.ladder))}</span>
+                    <span aria-hidden="true"> · </span>
+                    <span>{t(eraKey(character.era))}</span>
                   </p>
                 ) : (
                   <>

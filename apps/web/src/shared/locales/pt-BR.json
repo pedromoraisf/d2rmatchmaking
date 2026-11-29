@@ -426,7 +426,6 @@
       "empty": "Entre em um jogo com ele uma vez. O agente o vê e ele aparece aqui.",
       "ready": "Pronto para a fila",
       "undeclared": "Declare a escada e a era para entrar na fila com este personagem",
-      "declared": "{{ladder}} · {{era}}",
       "save": "Salvar"
     },
     "preferences": {
