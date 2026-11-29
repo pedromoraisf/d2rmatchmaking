@@ -13,15 +13,22 @@ use d2rmm_agent_domain::game_search::{
     self, ENGLISH, GameRow, GameSearchReading, GameSearchWords, JoinAnswer, PORTUGUESE, Refusal,
 };
 use d2rmm_agent_domain::game_search_layout::{
-    GameSearchRegion, game_search_region, grid_tolerance, selection_band, track_pad,
+    GameSearchRegion, game_search_region, game_search_region_with, grid_tolerance, selection_band,
+    track_pad,
 };
 use d2rmm_agent_domain::layout::supported_size;
+use d2rmm_agent_domain::remote_config::Effective;
 use d2rmm_agent_domain::vision::{Region, TextLine};
 
 use crate::ports::{Rgba, TextReader};
 
-/// The words of each client language, the one that read last tried first.
-const LANGUAGES: [&GameSearchWords; 2] = [&ENGLISH, &PORTUGUESE];
+/// The words of each client language with the configuration's phrases over them (T15), the one that read last tried first.
+fn languages(config: &Effective) -> [GameSearchWords<'_>; 2] {
+    [
+        ENGLISH.configured(&config.phrases.en),
+        PORTUGUESE.configured(&config.phrases.pt_br),
+    ]
+}
 
 /// A frame no marker placed searches the header band at most once in this many looks (NFR-02): the search rests in between,
 /// as the automap's and the list marker's do.
@@ -54,11 +61,18 @@ impl GameSearchReader {
     /// What the frame shows when it is the game-search screen; `None` when it is not, or when it cannot be told (an unsupported
     /// size, a search that rests this look, no marker).
     pub fn read(&self, frame: &Rgba) -> Option<GameSearchReading> {
+        self.read_with(frame, &Effective::built_in())
+    }
+
+    /// `read` under the configuration the agent runs now (T15): its game-search words over the built-in ones, and its list
+    /// region where it reads no more pixels than the built-in column.
+    pub fn read_with(&self, frame: &Rgba, config: &Effective) -> Option<GameSearchReading> {
         if !supported_size(frame.width, frame.height) {
             return None;
         }
         let look = self.looks.fetch_add(1, Ordering::Relaxed);
-        let (_, language) = self.find_marker(frame, look)?;
+        let words_of = languages(config);
+        let (_, language) = self.find_marker(frame, look, &words_of)?;
         // The look's span carries counts and fixed words only: never a row, a name or a coordinate (GSR-12, ADR 037).
         let span = tracing::info_span!(
             "agent.vision.game_search",
@@ -68,8 +82,13 @@ impl GameSearchReader {
             "game_search.answer" = tracing::field::Empty,
         );
         let _entered = span.enter();
-        let words = LANGUAGES[language];
-        let list = game_search_region(GameSearchRegion::ListColumn, frame.width, frame.height)?;
+        let words = &words_of[language];
+        let list = game_search_region_with(
+            GameSearchRegion::ListColumn,
+            frame.width,
+            frame.height,
+            &config.regions,
+        )?;
         let list_lines = self.reader.read_line_variants(frame, list);
         let dialog = game_search_region(GameSearchRegion::AnswerDialog, frame.width, frame.height)
             .filter(|_| {
@@ -116,7 +135,12 @@ impl GameSearchReader {
     }
 
     /// The header marker's place and language: the tracked box first, the band when it moved, the band alone on a search look.
-    fn find_marker(&self, frame: &Rgba, look: usize) -> Option<(Region, usize)> {
+    fn find_marker(
+        &self,
+        frame: &Rgba,
+        look: usize,
+        words: &[GameSearchWords<'_>; 2],
+    ) -> Option<(Region, usize)> {
         let size = (frame.width, frame.height);
         let remembered = *self.tracked.lock().unwrap_or_else(PoisonError::into_inner);
         let tracked = remembered.filter(|tracked| tracked.size == size);
@@ -128,14 +152,14 @@ impl GameSearchReader {
                 frame.width,
                 frame.height,
             );
-            found = self.search(frame, area, tracked.language);
+            found = self.search(frame, area, tracked.language, words);
         }
         // A marker that was held (in any client size) is looked for in the band at once when the tracked box misses; one that
         // was never found is searched on every second look only (NFR-02).
         if found.is_none() && (remembered.is_some() || look.is_multiple_of(SEARCH_EVERY)) {
             let band = game_search_region(GameSearchRegion::HeaderBand, frame.width, frame.height)?;
             let language = remembered.map_or(0, |tracked| tracked.language);
-            found = self.search(frame, band, language);
+            found = self.search(frame, band, language, words);
         }
         let mut held = self.tracked.lock().unwrap_or_else(PoisonError::into_inner);
         *held = found.map(|(area, language)| Tracked {
@@ -147,17 +171,27 @@ impl GameSearchReader {
     }
 
     /// One read of `area` and the marker in it, the language that read last first.
-    fn search(&self, frame: &Rgba, area: Region, first: usize) -> Option<(Region, usize)> {
+    fn search(
+        &self,
+        frame: &Rgba,
+        area: Region,
+        first: usize,
+        words: &[GameSearchWords<'_>; 2],
+    ) -> Option<(Region, usize)> {
         let variants = self.reader.read_line_variants(frame, area);
         let order = [first, 1 - first];
         order.into_iter().find_map(|language| {
-            game_search::find_marker(LANGUAGES[language], &variants)
-                .map(|region| (region, language))
+            game_search::find_marker(&words[language], &variants).map(|region| (region, language))
         })
     }
 
     /// The answer in the dialog's area: every variant that reads one must read the same.
-    fn answer(&self, frame: &Rgba, words: &GameSearchWords, area: Region) -> Option<JoinAnswer> {
+    fn answer(
+        &self,
+        frame: &Rgba,
+        words: &GameSearchWords<'_>,
+        area: Region,
+    ) -> Option<JoinAnswer> {
         let answers: Vec<JoinAnswer> = self
             .reader
             .read_line_variants(frame, area)
@@ -691,5 +725,151 @@ mod tests {
                 }
             }
         }
+    }
+
+    // --- The configuration (T15): configured words and list region over the built-in ones ---
+
+    use d2rmm_agent_domain::remote_config::{Area, Phrases, Regions, Words};
+
+    fn read_with_config(sidecar: SidecarText, config: &Effective) -> Option<GameSearchReading> {
+        let text = Arc::new(sidecar);
+        let frame = text.frame();
+        GameSearchReader::new(text).read_with(&frame, config)
+    }
+
+    fn effective(regions: Regions, phrases: Phrases) -> Effective {
+        Effective {
+            regions,
+            phrases,
+            ..Effective::built_in()
+        }
+    }
+
+    /// The window fixture with its header words changed, as a client whose words are not the built-in ones would draw them.
+    fn with_header_words(tab: &str, heading: &str) -> SidecarText {
+        let mut sidecar = SidecarText::of(WINDOW);
+        for line in &mut sidecar.lines {
+            match line.text.as_str() {
+                "Join Game" => line.text = tab.to_string(),
+                "Players" => line.text = heading.to_string(),
+                _ => {}
+            }
+        }
+        sidecar
+    }
+
+    #[test]
+    fn configured_header_words_find_a_screen_the_built_in_words_miss() {
+        assert_eq!(
+            read_with_config(
+                with_header_words("Find Games", "Headcount"),
+                &Effective::built_in()
+            ),
+            None,
+            "the built-in words do not match"
+        );
+        let configured = effective(
+            Regions::default(),
+            Phrases {
+                en: Words {
+                    game_search_tab: Some("Find Games".into()),
+                    game_search_players: Some("Headcount".into()),
+                    ..Words::default()
+                },
+                ..Phrases::default()
+            },
+        );
+        let reading = read_with_config(with_header_words("Find Games", "Headcount"), &configured)
+            .expect("the configured words match");
+        assert_eq!(rows_of(&reading), drawn());
+        // The built-in screen is still found under that configuration only through the configured words: it no longer says them.
+        assert_eq!(read_with_config(SidecarText::of(WINDOW), &configured), None);
+    }
+
+    #[test]
+    fn configured_answer_words_are_read_and_the_built_in_ones_then_are_another_answer() {
+        let mut sidecar = SidecarText::of(FULL);
+        for line in &mut sidecar.lines {
+            if line.text == "Game is full" {
+                line.text = "Room is crowded".to_string();
+            }
+        }
+        let configured = effective(
+            Regions::default(),
+            Phrases {
+                en: Words {
+                    game_search_missing: Some("No such game".into()),
+                    game_search_full: Some("Room is crowded".into()),
+                    ..Words::default()
+                },
+                ..Phrases::default()
+            },
+        );
+        let reading = read_with_config(sidecar, &configured).expect("the screen");
+        assert_eq!(reading.answer, Some(JoinAnswer::Full));
+    }
+
+    #[test]
+    fn configured_answers_too_close_to_tell_apart_are_ignored_and_the_built_in_ones_stand() {
+        let configured = effective(
+            Regions::default(),
+            Phrases {
+                en: Words {
+                    game_search_missing: Some("Game is ful".into()),
+                    ..Words::default()
+                },
+                ..Phrases::default()
+            },
+        );
+        let reading = read_with_config(SidecarText::of(FULL), &configured).expect("the screen");
+        assert_eq!(
+            reading.answer,
+            Some(JoinAnswer::Full),
+            "a misconfigured pair cannot make full read as missing"
+        );
+        let missing = read_with_config(SidecarText::of(MISSING), &configured).expect("the screen");
+        assert_eq!(missing.answer, Some(JoinAnswer::DoesNotExist));
+    }
+
+    fn list_region(x: f64, y: f64, width: f64, height: f64) -> Regions {
+        Regions {
+            game_search_list: Some(Area {
+                x,
+                y,
+                width,
+                height,
+            }),
+            ..Regions::default()
+        }
+    }
+
+    #[test]
+    fn a_smaller_configured_list_region_reads_only_the_rows_it_holds() {
+        // The first three rows of the 1056 high drawn list sit at y 235, 276 and 317 (22 px high); the fourth at 358.
+        let config = effective(list_region(0.24, 0.21, 0.43, 0.12), Phrases::default());
+        let reading = read_with_config(SidecarText::of(WINDOW), &config).expect("the screen");
+        assert_eq!(rows_of(&reading), drawn()[..3].to_vec());
+    }
+
+    #[test]
+    fn a_configured_list_region_that_reads_more_than_the_built_in_column_is_not_used() {
+        let config = effective(list_region(0.0, 0.2, 1.0, 0.7), Phrases::default());
+        let reading = read_with_config(SidecarText::of(WINDOW), &config).expect("the screen");
+        assert_eq!(rows_of(&reading), drawn(), "the built-in column stands");
+    }
+
+    #[test]
+    fn the_configured_list_region_does_not_change_the_calls_of_a_look() {
+        let text = Arc::new(SidecarText::of(LIST));
+        let frame = text.frame();
+        let reader = GameSearchReader::new(Arc::clone(&text) as Arc<_>);
+        let config = effective(list_region(0.24, 0.21, 0.43, 0.12), Phrases::default());
+        let counts: Vec<usize> = (0..3)
+            .map(|_| {
+                reader.read_with(&frame, &config);
+                text.take()
+            })
+            .collect();
+        assert_eq!(counts, [2, 2, 2]);
     }
 }

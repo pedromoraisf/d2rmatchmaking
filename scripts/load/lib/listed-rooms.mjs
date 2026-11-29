@@ -62,6 +62,7 @@ function rowOf(index) {
     stage: 'formed',
     members: PRESENT,
     capacity: MEMBERS,
+    tags: [],
   };
 }
 

@@ -769,7 +769,8 @@
                     "left",
                     "host_changed",
                     "elsewhere",
-                    "returned"
+                    "returned",
+                    "joined"
                   ]
                 },
                 "accountId": {
@@ -1537,6 +1538,21 @@
                         "type": "integer",
                         "minimum": 1,
                         "maximum": 8
+                      },
+                      "tags": {
+                        "maxItems": 3,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "enum": [
+                            "teleporter",
+                            "leechers-welcome",
+                            "no-leechers",
+                            "beginners-welcome",
+                            "fast-runs",
+                            "chill"
+                          ]
+                        }
                       }
                     },
                     "required": [
@@ -1550,7 +1566,8 @@
                       "era",
                       "stage",
                       "members",
-                      "capacity"
+                      "capacity",
+                      "tags"
                     ],
                     "additionalProperties": false
                   }
@@ -1675,6 +1692,21 @@
                         "type": "integer",
                         "minimum": 1,
                         "maximum": 8
+                      },
+                      "tags": {
+                        "maxItems": 3,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "enum": [
+                            "teleporter",
+                            "leechers-welcome",
+                            "no-leechers",
+                            "beginners-welcome",
+                            "fast-runs",
+                            "chill"
+                          ]
+                        }
                       }
                     },
                     "required": [
@@ -1688,7 +1720,8 @@
                       "era",
                       "stage",
                       "members",
-                      "capacity"
+                      "capacity",
+                      "tags"
                     ],
                     "additionalProperties": false
                   },

@@ -1,6 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { RoomsChangedEvent, RoomsSnapshotEvent, SiteStreamEvent } from '../events/stream.ts';
-import { RoomFit, RoomListQuery, RoomListResponse, RoomListRow, RoomRow, ROOM_ACTIVITIES } from './rooms.ts';
+import {
+  CreateRoomRequest,
+  JoinRoomRequest,
+  RoomFit,
+  RoomListQuery,
+  RoomListResponse,
+  RoomListRow,
+  RoomRefusal,
+  RoomRow,
+  RoomTag,
+  ROOM_ACTIVITIES,
+  ROOM_REFUSALS,
+  ROOM_TAGS,
+} from './rooms.ts';
 
 const row = {
   id: 'room-1',
@@ -14,6 +27,7 @@ const row = {
   stage: 'created',
   members: 3,
   capacity: 8,
+  tags: ['teleporter', 'chill'],
 } as const;
 
 describe('RoomRow (RLS-02, RLS-09, RLS-10)', () => {
@@ -155,5 +169,74 @@ describe('the list stream events (RLS-11, RLS-13)', () => {
       }).success,
     ).toBe(false);
     expect(RoomsChangedEvent.safeParse({ ...base, data: { ...base.data, seq: 0 } }).success).toBe(false);
+  });
+});
+
+describe('RoomTag and the row\u2019s tags (OPR-02)', () => {
+  it('names exactly the six predefined tags', () => {
+    expect([...ROOM_TAGS]).toEqual([
+      'teleporter',
+      'leechers-welcome',
+      'no-leechers',
+      'beginners-welcome',
+      'fast-runs',
+      'chill',
+    ]);
+    expect(RoomTag.safeParse('meet me at the waypoint').success).toBe(false);
+  });
+
+  it('requires the tags on every row, empty when none, and at most three', () => {
+    const withoutTags: Record<string, unknown> = { ...row };
+    delete withoutTags['tags'];
+    expect(RoomRow.safeParse(withoutTags).success).toBe(false);
+    expect(RoomRow.safeParse({ ...row, tags: [] }).success).toBe(true);
+    expect(
+      RoomRow.safeParse({ ...row, tags: ['teleporter', 'chill', 'fast-runs', 'no-leechers'] }).success,
+    ).toBe(false);
+    expect(RoomRow.safeParse({ ...row, tags: ['free text'] }).success).toBe(false);
+  });
+});
+
+describe('CreateRoomRequest (OPR-01 \u2026 OPR-03)', () => {
+  const request = { activity: 'baal', difficulty: 'hell', tags: ['teleporter'], characterId: 'char-1' };
+
+  it('accepts an activity, a difficulty, tags and a character', () => {
+    expect(CreateRoomRequest.parse(request)).toStrictEqual(request);
+    expect(CreateRoomRequest.safeParse({ ...request, tags: [] }).success).toBe(true);
+  });
+
+  it.each([
+    ['a region', { ...request, region: 'europe' }],
+    ['a ladder', { ...request, ladder: 'ladder' }],
+    ['a free text note', { ...request, note: 'come' }],
+    ['an activity outside the glossary', { ...request, activity: 'rush' }],
+    ['a free tag', { ...request, tags: ['meet me'] }],
+    ['four tags', { ...request, tags: ['teleporter', 'chill', 'fast-runs', 'no-leechers'] }],
+    ['a repeated tag', { ...request, tags: ['chill', 'chill'] }],
+    ['no character', { activity: 'baal', difficulty: 'hell', tags: [] }],
+  ])('refuses %s', (_name, body) => {
+    expect(CreateRoomRequest.safeParse(body).success).toBe(false);
+  });
+});
+
+describe('JoinRoomRequest and RoomRefusal (OPR-06 \u2026 OPR-08)', () => {
+  it('takes a character and nothing else', () => {
+    expect(JoinRoomRequest.parse({ characterId: 'char-1' })).toStrictEqual({ characterId: 'char-1' });
+    expect(JoinRoomRequest.safeParse({}).success).toBe(false);
+    expect(JoinRoomRequest.safeParse({ characterId: 'char-1', region: 'europe' }).success).toBe(false);
+  });
+
+  it('names every refusal, and carries the fit reasons with not-fit', () => {
+    for (const error of ROOM_REFUSALS) {
+      expect(RoomRefusal.safeParse({ error }).success).toBe(true);
+    }
+    expect(
+      RoomRefusal.parse({ error: 'not-fit', reasons: ['ladder-mismatch', 'era-mismatch'] }),
+    ).toStrictEqual({
+      error: 'not-fit',
+      reasons: ['ladder-mismatch', 'era-mismatch'],
+    });
+    expect(RoomRefusal.safeParse({ error: 'not-fit', reasons: [] }).success).toBe(false);
+    expect(RoomRefusal.safeParse({ error: 'unknown-reason' }).success).toBe(false);
   });
 });

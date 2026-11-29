@@ -18,6 +18,7 @@ import { z } from 'zod';
 import type { AgentsPort } from '../modules/agents/index.ts';
 import { agentsRoutes } from '../modules/agents/adapters/http/routes.ts';
 import { lobbyRoomRoutes } from '../modules/lobby-room/adapters/http/routes.ts';
+import { openRoomRoutes } from '../modules/lobby-room/adapters/http/open-room-routes.ts';
 import { roomListRoutes } from '../modules/lobby-room/adapters/http/room-list-routes.ts';
 import { PostgresRoomListReader } from '../modules/lobby-room/adapters/postgres/postgres-room-list-reader.ts';
 import { PostgresGameNameSequence } from '../modules/lobby-room/adapters/postgres/postgres-game-name-sequence.ts';
@@ -28,11 +29,15 @@ import type { LobbyDatabase } from '../modules/lobby-room/adapters/postgres/sche
 import { OtelRoomMetrics } from '../modules/lobby-room/adapters/telemetry/otel-room-metrics.ts';
 import { spanDetailFor } from './span-detail.ts';
 import {
+  createKeyedLock,
   createListingProjector,
   createLobbyRoomUseCases,
+  createOpenRoomUseCases,
   createRoomListUseCases,
   rowOf,
+  type OpenRoomUseCases,
 } from '../modules/lobby-room/index.ts';
+import { MemoryRoomCreationLimits } from '../modules/lobby-room/adapters/memory/memory-room-creation-limits.ts';
 import { OtelRoomListMetrics } from '../modules/lobby-room/adapters/telemetry/otel-room-list-metrics.ts';
 import { createRegionOf } from '../modules/identity/index.ts';
 import { openRoomForMatch } from './match-formed.ts';
@@ -228,7 +233,11 @@ export interface BuiltApp {
     readonly joins: MemoryJoinLimitStore;
     /** The open ready checks (RDY-09): a scenario starts with none open. */
     readonly readyChecks: MemoryReadyCheckStore;
+    /** The rooms created per account (OPR-04): a scenario starts with none counted. */
+    readonly roomCreations: MemoryRoomCreationLimits;
   };
+  /** Creating a room and joining one from the list (FR-37, FR-26); its routes are registered with the contracts (open-rooms T6). */
+  readonly openRooms: OpenRoomUseCases;
 }
 
 /**
@@ -331,7 +340,10 @@ export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
   // tolerance counts from it (LBR-08). `hub` is created below; the connectivity port reads it only when called.
   const siteClosedAt = new Map<string, Date>();
   // The Lobby Room opens one room per `MatchFormed` it consumes (AWS-19, idempotent by match id).
+  const roomLock = createKeyedLock();
+  const roomMetrics = new OtelRoomMetrics(metrics.getMeter(APP_METER_NAME));
   const lobby = createLobbyRoomUseCases({
+    lock: roomLock,
     spanDetail,
     rooms: new PostgresLobbyRoomRepository(db as unknown as Kysely<LobbyDatabase>, clock),
     observations: new PostgresObservationRepository(db as unknown as Kysely<LobbyDatabase>, clock),
@@ -341,7 +353,7 @@ export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
     uow,
     outbox,
     clock,
-    roomMetrics: new OtelRoomMetrics(metrics.getMeter(APP_METER_NAME)),
+    roomMetrics,
     traceContexts: new PostgresRoomTraceContexts(db as unknown as Kysely<LobbyDatabase>),
     connectivity: {
       agentOfflineSince: agents.agentOfflineSinceOf,
@@ -461,6 +473,37 @@ export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
     outbox,
     bus,
     metrics: new OtelQueueMetrics(metrics.getMeter(APP_METER_NAME)),
+  });
+  // Creating a room and joining one (open-rooms): the same entry checks the queue makes, behind one port, under the lock the
+  // room's other changes hold, so a join and an observation of one room never interleave.
+  const roomCreations = new MemoryRoomCreationLimits();
+  const openRooms = createOpenRoomUseCases({
+    rooms: new PostgresLobbyRoomRepository(db as unknown as Kysely<LobbyDatabase>, clock),
+    sequence: new PostgresGameNameSequence(db as unknown as Kysely<LobbyDatabase>),
+    ids,
+    uow,
+    outbox,
+    clock,
+    traceContexts: new PostgresRoomTraceContexts(db as unknown as Kysely<LobbyDatabase>),
+    regions: { regionOf },
+    characters: { characterOf: characters.characterOf },
+    floors: LEVEL_FLOORS,
+    entry: {
+      accountRefusal: async (accountId) => {
+        if (!(await identity.isLinked(accountId))) {
+          return 'not-linked';
+        }
+        if (!(await agents.agentOnlineOf(accountId))) {
+          return 'agent-offline';
+        }
+        return hub.hasSiteStream(accountId) ? null : 'site-not-open';
+      },
+      inReadyCheck: async (accountId) => (await queue.openReadyCheckOf({ accountId })) !== null,
+    },
+    queue: { exclusive: (work) => queue.exclusively(work) },
+    limits: roomCreations,
+    roomMetrics,
+    lock: roomLock,
   });
   // A player's agent going offline or being revoked takes the ticket out of the queue (QUE-14).
   bus.subscribe('AgentPresenceChanged', async (event) => {
@@ -608,6 +651,7 @@ export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
   });
   lobbyRoomRoutes(app, { useCases: lobby, guards: { ...guards, limitObservations: observationLimit.guard } });
   roomListRoutes(app, { useCases: roomList, guards });
+  openRoomRoutes(app, { useCases: { ...openRooms, getCurrentRoom: lobby.getCurrentRoom }, guards });
   matchmakingRoutes(app, { useCases: matchmaking, guards, stagingEndpoints: config.stagingEndpoints });
   queueRoutes(app, { useCases: queue, guards });
   readyCheckRoutes(app, { useCases: queue, guards });
@@ -620,6 +664,7 @@ export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
     hub,
     siteClosedTimers,
     background,
-    stores: { ...stores, queue: queueStore, joins: joinLimits, readyChecks },
+    stores: { ...stores, queue: queueStore, joins: joinLimits, readyChecks, roomCreations },
+    openRooms,
   };
 }

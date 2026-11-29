@@ -32,7 +32,7 @@ import {
   type SpanDetail,
   type UnitOfWork,
 } from '../../../shared-kernel/index.ts';
-import { createKeyedLock } from './keyed-lock.ts';
+import { createKeyedLock, type KeyedLock } from './keyed-lock.ts';
 import { GameName } from '../domain/game-name.ts';
 import { LobbyRoom, type RoomChange, type RoomMember } from '../domain/lobby-room.ts';
 import { Observation, type ObservationType } from '../domain/observation.ts';
@@ -64,6 +64,8 @@ export interface LobbyRoomDeps {
   readonly spanDetail?: SpanDetail;
   /** How long a member's agent may stay offline, or their site stream closed, before they leave the room (FR-32). */
   readonly dropToleranceMs: number;
+  /** The per-key lock the room's changes run under; the open-room use cases share it so a join and an observation never interleave. */
+  readonly lock?: KeyedLock;
 }
 
 /** A member as the room panel shows it: the room's member with the character's class and level. */
@@ -172,7 +174,7 @@ function toAssignmentSnapshot(room: LobbyRoom): AssignmentSnapshot {
  * observation span is `lobby.record-observation` (AWS-35).
  */
 export function createLobbyRoomUseCases(deps: LobbyRoomDeps) {
-  const { locked } = createKeyedLock();
+  const { locked } = deps.lock ?? createKeyedLock();
 
   /** Writes the changed room and its events in one transaction. */
   async function persist(change: RoomChange): Promise<void> {
@@ -246,6 +248,7 @@ export function createLobbyRoomUseCases(deps: LobbyRoomDeps) {
             await deps.traceContexts.record(tx, room.id, traceparent);
           }
         });
+        deps.roomMetrics.opened('match');
         return ok('created');
       },
     );

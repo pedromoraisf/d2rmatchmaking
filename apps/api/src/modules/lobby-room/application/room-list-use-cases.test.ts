@@ -29,6 +29,7 @@ function listing(overrides: Partial<RoomListing> = {}): RoomListing {
     stage: 'created',
     members: 3,
     capacity: 8,
+    tags: [],
     ...overrides,
   };
 }
@@ -117,6 +118,7 @@ describe('listRooms', () => {
       stage: 'created',
       members: 3,
       capacity: 8,
+      tags: [],
       acceptsJoin: true,
     });
   });

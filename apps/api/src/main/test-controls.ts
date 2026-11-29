@@ -65,6 +65,8 @@ export interface TestControlDeps {
     readonly queue: ClearableStore;
     /** The joins attempted per account (QUE-18): a scenario starts with no attempt counted. */
     readonly joins: ClearableStore;
+    /** The rooms created per account (open-rooms OPR-04): a scenario starts with none counted. */
+    readonly roomCreations: ClearableStore;
     /** The open ready checks (RDY-09): a scenario starts with none open. */
     readonly readyChecks: ClearableStore;
     /** The served remote configuration: reset puts the committed document back; the control replaces it. */
@@ -190,6 +192,7 @@ export function registerTestControls(app: FastifyInstance, deps: TestControlDeps
         deps.stores.tokenCache.clear();
         deps.stores.queue.clear();
         deps.stores.joins.clear();
+        deps.stores.roomCreations.clear();
         deps.stores.readyChecks.clear();
         deps.stores.agentConfig.reset();
         step = 'sweep';
