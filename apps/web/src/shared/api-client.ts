@@ -11,7 +11,7 @@ import {
   RoomView,
 } from '@d2rmm/contracts';
 import { QueueRefusal } from '@d2rmm/contracts';
-import type { DeclareCharacterRequest, JoinQueueRequest, QueueRefusalCode } from '@d2rmm/contracts';
+import type { DeclareCharacterRequest, JoinQueueRequest, QueueRefusalCode, Region } from '@d2rmm/contracts';
 
 export interface Parser<T> {
   parse(input: unknown): T;
@@ -60,6 +60,8 @@ export interface ApiClient {
   pair(code: string): Promise<ApiResult<void>>;
   revokeAgent(agentId: string): Promise<ApiResult<void>>;
   declareCharacter(characterId: string, body: DeclareCharacterRequest): Promise<ApiResult<void>>;
+  /** The player's region, set from the profile (PRF-11). */
+  setRegion(region: Region): Promise<ApiResult<void>>;
   myQueueTicket(): Promise<ApiResult<MyQueueTicketResponse>>;
   joinQueue(body: JoinQueueRequest): Promise<ApiResult<JoinQueueResponse>>;
   leaveQueue(ticketId: string): Promise<ApiResult<void>>;
@@ -78,7 +80,7 @@ export interface ApiClient {
 export function createApiClient(fetcher: Fetcher = (url, init) => fetch(url, init)): ApiClient {
   /** The raw answer of a request, or null when the request never reached the API. */
   async function transmit(
-    method: 'GET' | 'POST' | 'DELETE' | 'PATCH',
+    method: 'GET' | 'POST' | 'PUT' | 'DELETE' | 'PATCH',
     path: string,
     body?: unknown,
     signal?: AbortSignal,
@@ -103,7 +105,7 @@ export function createApiClient(fetcher: Fetcher = (url, init) => fetch(url, ini
   }
 
   async function send(
-    method: 'GET' | 'POST' | 'DELETE' | 'PATCH',
+    method: 'GET' | 'POST' | 'PUT' | 'DELETE' | 'PATCH',
     path: string,
     body?: unknown,
     signal?: AbortSignal,
@@ -130,7 +132,7 @@ export function createApiClient(fetcher: Fetcher = (url, init) => fetch(url, ini
   async function write(
     path: string,
     body: unknown,
-    method: 'POST' | 'DELETE' | 'PATCH' = 'POST',
+    method: 'POST' | 'PUT' | 'DELETE' | 'PATCH' = 'POST',
   ): Promise<ApiResult<void>> {
     const sent = await send(method, path, body);
     return sent.ok ? { ok: true, value: undefined } : sent;
@@ -197,6 +199,7 @@ export function createApiClient(fetcher: Fetcher = (url, init) => fetch(url, ini
     revokeAgent: (agentId) => write(`/v1/agents/${encodeURIComponent(agentId)}`, {}, 'DELETE'),
     declareCharacter: (characterId, body) =>
       write(`/v1/me/characters/${encodeURIComponent(characterId)}`, body, 'PATCH'),
+    setRegion: (region) => write('/v1/me/region', { region }, 'PUT'),
     myQueueTicket: () => read('/v1/queue/tickets/me', MyQueueTicketResponse),
     joinQueue: (body) => joinQueue(body),
     leaveQueue: (ticketId) => write(`/v1/queue/tickets/${encodeURIComponent(ticketId)}`, {}, 'DELETE'),

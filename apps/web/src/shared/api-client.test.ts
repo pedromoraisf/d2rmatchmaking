@@ -194,3 +194,27 @@ describe('api client', () => {
     expect(await createApiClient(none.fetch).myReadyCheck()).toStrictEqual({ ok: true, value: null });
   });
 });
+
+describe('api client, the region (PRF-11)', () => {
+  it('puts the region as JSON on /v1/me/region', async () => {
+    const { fetch, calls } = routeFetch({ 'PUT /api/v1/me/region': () => jsonResponse(204) });
+    const client = createApiClient(fetch);
+
+    expect((await client.setRegion('europe')).ok).toBe(true);
+
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.init.method).toBe('PUT');
+    expect(calls[0]?.init.headers).toStrictEqual({ 'Content-Type': 'application/json' });
+    expect(calls[0]?.init.body).toBe('{"region":"europe"}');
+  });
+
+  it.each([
+    [400, 'invalid'],
+    [401, 'unauthenticated'],
+    [500, 'failed'],
+  ])('answers a %s as a failure the site can tell apart', async (status, failure) => {
+    const { fetch } = routeFetch({ 'PUT /api/v1/me/region': () => jsonResponse(status) });
+
+    expect(await createApiClient(fetch).setRegion('asia')).toStrictEqual({ ok: false, failure });
+  });
+});
