@@ -13,6 +13,7 @@ import {
 import { PairView } from './PairView.tsx';
 import { AttentionView, ConfirmedView, ConnectedView, JoiningView, ReadyCheckView } from './StateViews.tsx';
 import { inBothLanguages, noop } from './storyKit.ts';
+import { FullTermsView, TermsView } from './TermsViews.tsx';
 
 const PAUSED: PairingState = 'paused';
 const GROUP = 'Agent window/States';
@@ -108,3 +109,38 @@ export const AttentionHotkeyRefused = hotkeyRefused.en;
 export const AttentionHotkeyRefusedPtBR = hotkeyRefused.ptBR;
 export const AttentionNoFrame = noFrame.en;
 export const AttentionNoFramePtBR = noFrame.ptBR;
+
+const terms = inBothLanguages((translate) => (
+  <TermsView translate={translate} failed={false} onAgree={noop} onReadFull={noop} />
+));
+const termsFailed = inBothLanguages((translate) => (
+  <TermsView translate={translate} failed onAgree={noop} onReadFull={noop} />
+));
+const fullTerms = inBothLanguages((translate) => (
+  <FullTermsView
+    translate={translate}
+    consent={false}
+    failed={false}
+    onBack={noop}
+    onAgree={noop}
+    onWithdraw={noop}
+  />
+));
+const fullTermsAgreed = inBothLanguages((translate) => (
+  <FullTermsView
+    translate={translate}
+    consent
+    failed={false}
+    onBack={noop}
+    onAgree={noop}
+    onWithdraw={noop}
+  />
+));
+export const Terms = terms.en;
+export const TermsPtBR = terms.ptBR;
+export const TermsNotSaved = termsFailed.en;
+export const TermsNotSavedPtBR = termsFailed.ptBR;
+export const FullTerms = fullTerms.en;
+export const FullTermsPtBR = fullTerms.ptBR;
+export const FullTermsAgreed = fullTermsAgreed.en;
+export const FullTermsAgreedPtBR = fullTermsAgreed.ptBR;

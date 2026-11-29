@@ -44,7 +44,7 @@ Rules:
       "another game" line, the confirmed line. Component tests and stories (AGW-06, AGW-07). Gate: same as T3
 - [x] T6 — State 6, needs attention: one test and one story per cause (offline, update, hotkey refused, pairing
       failed, no frame), dimmed mascot, status text beside the colour (AGW-08, NFR-13). Gate: same as T3
-- [ ] T7 — The first-run capture terms and the full-text screen (back control, scrolling in its own box, "I agree" /
+- [x] T7 — The first-run capture terms and the full-text screen (back control, scrolling in its own box, "I agree" /
       "Withdraw consent" by the consent given), as props-only views with tests and stories (AGW-09). Gate: same as T3
 
 Stories are written beside the components. Storybook finds them only when its glob and the agent's devDependencies are

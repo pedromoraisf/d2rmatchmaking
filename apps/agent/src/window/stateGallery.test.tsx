@@ -24,11 +24,16 @@ describe('the window state gallery', () => {
     expect(stories.length % 2).toBe(0);
   });
 
-  it.each(stories)('%s renders with a status line and a footer, and shows no raw key', (_name, story) => {
-    render(story.render());
-    expect(screen.getByRole('status').textContent).not.toBe('');
-    expect(screen.getByRole('contentinfo')).toBeTruthy();
-    const shown = document.body.textContent ?? '';
-    expect(KEYS.filter((key) => shown.includes(key))).toStrictEqual([]);
-  });
+  it.each(stories)(
+    '%s renders with its status line and footer (or its heading), and shows no raw key',
+    (_name, story) => {
+      render(story.render());
+      // A state has a status line and the footer; the terms screens have a heading and no footer (AGW-09).
+      const isState = screen.queryByRole('status') !== null;
+      expect(isState || screen.queryByRole('heading', { level: 1 }) !== null).toBe(true);
+      expect(!isState || screen.queryByRole('contentinfo') !== null).toBe(true);
+      const shown = document.body.textContent ?? '';
+      expect(KEYS.filter((key) => shown.includes(key))).toStrictEqual([]);
+    },
+  );
 });
