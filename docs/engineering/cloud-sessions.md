@@ -61,3 +61,6 @@ repos/<owner>/<repo>/pulls` and `gh run view <id> --log-failed` all succeeded.
 - A worker that skips `git fetch --unshallow` fails `agent-test-preservation.test.mjs` for a reason unrelated to its change.
 - The preinstalled Chromium is a different revision than the pinned Playwright; if acceptance fails with
   `Executable doesn't exist`, the symlink above is missing.
+- Acceptance needs the site built first (`pnpm --filter @d2rmm/web build`); without it every scenario fails at setup
+  with "the site is not built" (fix/F3-staging-verdict, 2026-11-29).
+- Docker Hub can answer `429` on the `postgres` pull; one retry passed. It is the registry's rate limit, not the code.
