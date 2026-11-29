@@ -798,7 +798,7 @@ fn start(
     let screen_reader: std::sync::Arc<dyn d2rmm_agent_core::ports::FrameReader + Send + Sync> =
         std::sync::Arc::new(ScreenReader::new(
             std::sync::Arc::clone(&panel),
-            std::sync::Arc::new(LanguagePack::english()),
+            std::sync::Arc::new(shipped_words()),
         ));
     let tokens: std::sync::Arc<dyn TokenStore + Send + Sync> =
         std::sync::Arc::new(MemoryTokens::default());
@@ -1035,6 +1035,16 @@ async fn main() -> std::process::ExitCode {
             eprintln!("{message}");
             std::process::ExitCode::from(code)
         }
+    }
+}
+
+/// The pack the product reads with: English, with the Brazilian file as its fallback (`language_pack::shipped` of the app crate,
+/// which an example of this crate cannot call), so a pt-BR fixture reads as it does on a pt-BR client (pt-br-select-screen).
+fn shipped_words() -> LanguagePack {
+    const PORTUGUESE: &str = include_str!("../../resources/lang/pt-BR.json");
+    match d2rmm_agent_adapters::language::parse_pack(PORTUGUESE) {
+        Ok(portuguese) => LanguagePack::english().with_fallback(portuguese),
+        Err(_) => LanguagePack::english(),
     }
 }
 

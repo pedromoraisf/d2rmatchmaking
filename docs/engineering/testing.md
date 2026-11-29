@@ -1,14 +1,15 @@
 # Testing
 
-| Level                | Tool                                                                            | Where                             | Runs                                        |
-| -------------------- | ------------------------------------------------------------------------------- | --------------------------------- | ------------------------------------------- |
-| Unit                 | Vitest; `cargo nextest` + `insta`                                               | next to code                      | on edit (related), pre-commit (related), CI |
-| Integration          | Vitest + Testcontainers (Postgres)                                              | `apps/api/test/integration`       | CI                                          |
-| Contract             | Zod → JSON Schema snapshot; OpenAPI/AsyncAPI drift                              | `packages/contracts`              | Stop hook, CI                               |
-| Acceptance (BDD)     | playwright-bdd running `.specs/features/*/acceptance.feature` (English Gherkin) | steps in `tests/acceptance/steps` | proofs, CI integration job (ADR 023)        |
-| End to end (non-BDD) | Playwright                                                                      | `apps/web/e2e`                    | CI                                          |
-| Load                 | k6 (+ SSE extension) in Docker                                                  | `scripts/load`                    | on demand, end of a phase, nightly (NFR-14) |
-| Mutation             | StrykerJS (domain ≥ 80%, application ≥ 70%); cargo-mutants (agent core ≥ 70%)   | per workspace                     | nightly only (ADR 029)                      |
+| Level                   | Tool                                                                                                   | Where                             | Runs                                                    |
+| ----------------------- | ------------------------------------------------------------------------------------------------------ | --------------------------------- | ------------------------------------------------------- |
+| Unit                    | Vitest; `cargo nextest` + `insta`                                                                      | next to code                      | on edit (related), pre-commit (related), CI             |
+| Integration             | Vitest + Testcontainers (Postgres)                                                                     | `apps/api/test/integration`       | CI                                                      |
+| Contract                | Zod → JSON Schema snapshot; OpenAPI/AsyncAPI drift                                                     | `packages/contracts`              | Stop hook, CI                                           |
+| Acceptance (BDD)        | playwright-bdd running `.specs/features/*/acceptance.feature` (English Gherkin)                        | steps in `tests/acceptance/steps` | proofs, CI integration job (ADR 023)                    |
+| End to end (non-BDD)    | Playwright                                                                                             | `apps/web/e2e`                    | CI                                                      |
+| Load                    | k6 (+ SSE extension) in Docker                                                                         | `scripts/load`                    | on demand, end of a phase, nightly (NFR-14)             |
+| Stories (design system) | Storybook + addon-vitest: every story in Chromium with axe and its `play`; Playwright visual snapshots | `packages/design-system`          | CI `design-system` workflow ([guide](design-system.md)) |
+| Mutation                | StrykerJS (domain ≥ 80%, application ≥ 70%); cargo-mutants (agent core ≥ 70%)                          | per workspace                     | nightly only (ADR 029)                                  |
 
 Rules:
 

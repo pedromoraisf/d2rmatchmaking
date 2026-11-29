@@ -9,7 +9,13 @@ export const manifest: ContrastManifest = {
     { fg: '--color-text-muted', bg: '--color-surface-panel', kind: 'text' },
     { fg: '--color-text-muted', bg: '--color-surface-raised', kind: 'text' },
     { fg: '--color-gold', bg: '--color-surface-raised', kind: 'mark' },
+    { fg: '--color-gold', bg: '--color-surface-panel', kind: 'mark' },
     { fg: '--color-focus', bg: '--color-surface-panel', kind: 'mark' },
   ],
-  decorative: ['--color-border', '--color-line'],
+  decorative: {
+    '--color-border':
+      'the frame of the scroll area: the labelled region names it, the focus ring is a covered mark',
+    '--color-line':
+      'the hairline between rows: the rows are separated by their own padding and the headings by scope, not by the line',
+  },
 };

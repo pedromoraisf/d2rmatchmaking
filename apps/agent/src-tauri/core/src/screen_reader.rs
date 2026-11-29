@@ -799,6 +799,90 @@ mod tests {
         );
     }
 
+    // pt-br-select-screen (PBS-01..04): the drawn pt-BR fixtures read through the words the app ships. These pin today's
+    // behaviour (no non-test line changes): the mechanism reads a pt-BR client whose words are those of the file, which is
+    // what the real prints must confirm (spec, Measured cause).
+    const PT_SELECT_CARDS: &str =
+        include_str!("../../../fixtures/characters/select-pt-br.png.json");
+    const PT_SELECT_POPUP: &str =
+        include_str!("../../../fixtures/characters/select-pt-br-difficulty.png.json");
+    const PT_SELECT_WINDOW: &str =
+        include_str!("../../../fixtures/screens/select-pt-br-window.png.json");
+    const PT_SELECT_FULLSCREEN: &str =
+        include_str!("../../../fixtures/screens/select-pt-br-fullscreen.png.json");
+    const PT_BR_FILE: &str = include_str!("../../resources/lang/pt-BR.json");
+
+    /// The pack the agent reads with, from the shipped files' text: English with `resources/lang/pt-BR.json` as the fallback
+    /// (what `language_pack::shipped` builds in the app crate).
+    fn shipped_from_file() -> Arc<LanguagePack> {
+        let file: Value = serde_json::from_str(PT_BR_FILE).expect("the pt-BR file is JSON");
+        let words = file["words"]
+            .as_object()
+            .expect("the file has words")
+            .iter()
+            .map(|(key, word)| (key.clone(), word.as_str().expect("a word").to_string()));
+        let brazilian = LanguagePack::from_words("pt-BR", words).expect("the file's pack builds");
+        Arc::new(LanguagePack::english().with_fallback(brazilian))
+    }
+
+    fn read_pt(json: &str, width: u32, height: u32, language: Arc<LanguagePack>) -> FrameReading {
+        let sidecar = Sidecar::of(json, width, height);
+        let image = frame(&sidecar, Some(0), &[]);
+        ScreenReader::new(Arc::new(sidecar), language).read(&image)
+    }
+
+    #[test]
+    fn the_drawn_pt_br_selection_screens_read_through_the_shipped_words_at_both_client_heights() {
+        for (json, height) in [
+            (PT_SELECT_CARDS, 1080),
+            (PT_SELECT_WINDOW, 1056),
+            (PT_SELECT_FULLSCREEN, 1080),
+        ] {
+            let reading = read_pt(json, 1920, height, shipped_from_file());
+            assert_eq!(reading.screen, Screen::CharacterSelect, "height {height}");
+            assert_eq!(
+                &names(&reading)[..2],
+                ["vukVuka", "vukaDao"],
+                "height {height}"
+            );
+            assert_eq!(reading.cards[0].level(), 88);
+            assert_eq!(reading.cards[0].class(), Class::Sorceress);
+            assert_eq!(reading.cards[0].title(), Some(Title::Matriarch));
+            assert_eq!(reading.cards[1].level(), 11);
+            assert_eq!(reading.cards[1].title(), None);
+        }
+        let cards = read_pt(PT_SELECT_CARDS, 1920, 1080, shipped_from_file());
+        assert_eq!(names(&cards), ["vukVuka", "vukaDao", "Orrin"]);
+        assert_eq!(cards.cards[2].class(), Class::Necromancer);
+        assert_eq!(cards.cards[2].level(), 45);
+    }
+
+    #[test]
+    fn the_drawn_pt_br_popup_sets_the_selected_cards_difficulties() {
+        let reading = read_pt(PT_SELECT_POPUP, 1920, 1080, shipped_from_file());
+        assert_eq!(reading.screen, Screen::CharacterSelect);
+        assert_eq!(reading.popup_options, 3);
+        assert_eq!(
+            reading.cards[0].unlocked_difficulties(),
+            vec![Difficulty::Normal, Difficulty::Nightmare, Difficulty::Hell]
+        );
+    }
+
+    #[test]
+    fn the_english_words_alone_read_the_drawn_pt_br_screens_as_unknown() {
+        // The blind spot of `ocr-check`, `ocr-variations` and the headless agent, which read with the English pack only.
+        for (json, height) in [
+            (PT_SELECT_CARDS, 1080),
+            (PT_SELECT_POPUP, 1080),
+            (PT_SELECT_WINDOW, 1056),
+            (PT_SELECT_FULLSCREEN, 1080),
+        ] {
+            let reading = read_pt(json, 1920, height, Arc::new(LanguagePack::english()));
+            assert_eq!(reading.screen, Screen::Unknown, "height {height}");
+            assert!(reading.cards.is_empty());
+        }
+    }
+
     #[test]
     fn a_reader_that_read_the_fallback_language_keeps_reading_it_frame_after_frame() {
         let sidecar = Sidecar::of(PT_SELECT, 1920, 1080);

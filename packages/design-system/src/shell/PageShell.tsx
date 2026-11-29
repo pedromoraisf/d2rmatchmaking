@@ -27,7 +27,17 @@ export function PageShell({
 }: PageShellProps) {
   return (
     <div className={cx(styles['shell'], className)}>
-      <a href={`#${mainId}`} className={styles['skip']}>
+      <a
+        href={`#${mainId}`}
+        className={styles['skip']}
+        onClick={(event) => {
+          // Focus the main landmark without touching the URL: a router or a test frame must not see a hash change.
+          const main = document.getElementById(mainId);
+          if (main === null) return;
+          event.preventDefault();
+          main.focus();
+        }}
+      >
         {skipLabel}
       </a>
       {header}

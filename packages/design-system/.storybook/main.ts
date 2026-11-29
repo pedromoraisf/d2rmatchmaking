@@ -4,7 +4,7 @@ import type { StorybookConfig } from '@storybook/react-vite';
 // with the site at /design-system/ (DSY-15), so asset URLs stay relative.
 const config: StorybookConfig = {
   stories: ['../docs/**/*.mdx', '../src/**/*.stories.@(ts|tsx)'],
-  addons: ['@storybook/addon-docs', '@storybook/addon-a11y'],
+  addons: ['@storybook/addon-docs', '@storybook/addon-a11y', '@storybook/addon-vitest'],
   framework: '@storybook/react-vite',
   core: { disableTelemetry: true },
   typescript: { reactDocgen: false },

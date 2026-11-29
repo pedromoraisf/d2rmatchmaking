@@ -8,11 +8,29 @@ export interface ContrastPair {
   readonly kind: PairKind;
 }
 
-/** What a component declares: the pairs it draws and the tokens it uses only as decoration (frames, hairlines). */
+/**
+ * What a component declares: the pairs it draws, and the colour tokens it uses only as decoration (frames, hairlines),
+ * each with the reason that decoration needs no contrast. A reason is required: "decorative" is a claim.
+ */
 export interface ContrastManifest {
   readonly component: string;
   readonly pairs: readonly ContrastPair[];
-  readonly decorative?: readonly string[];
+  readonly decorative?: Readonly<Record<string, string>>;
+}
+
+/**
+ * The colour tokens a stylesheet uses that its manifest covers neither as a pair nor as decoration. A token is read from
+ * `var(--color-x)` and from `var(--color-x, fallback)`.
+ */
+export function uncoveredTokens(css: string, manifest: ContrastManifest): string[] {
+  const covered = new Set([
+    ...manifest.pairs.flatMap((pair) => [pair.fg, pair.bg]),
+    ...Object.keys(manifest.decorative ?? {}),
+  ]);
+  const used = new Set(
+    [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/var\(\s*(--color-[\w-]+)/g)].map((m) => m[1] ?? ''),
+  );
+  return [...used].filter((token) => !covered.has(token)).sort();
 }
 
 /** AA: 4.5:1 for text, 3:1 for large text and for marks (control boundaries, focus ring, status marks). */
