@@ -77,7 +77,13 @@ export const Focus: Story = {
 export const Loading: Story = {
   args: { busy: true },
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByRole('region')).toHaveAttribute('aria-busy', 'true');
+    const region = within(canvasElement).getByRole('region');
+    await expect(region).toHaveAttribute('aria-busy', 'true');
+    // Busy must not shift the layout: the box is as tall busy as it is idle.
+    const busy = region.getBoundingClientRect().height;
+    region.removeAttribute('aria-busy');
+    await expect(region.getBoundingClientRect().height).toBe(busy);
+    region.setAttribute('aria-busy', 'true');
   },
 };
 

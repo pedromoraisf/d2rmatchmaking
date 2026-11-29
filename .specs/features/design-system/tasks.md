@@ -144,6 +144,6 @@ Rules:
 - [x] T38 — `check-tokens --base` rejects a base list whose `ceiling` is not a number, or whose `files` is not a list; test (reviewer 3, DSY-03). Gate: `node --test "scripts/test/design-tokens.test.mjs"`
 - [x] T39 — `update-baselines` passes `--update-snapshots=all` explicitly; the workflow test pins the exact value (reviewer 4, DSY-13). Gate: `node --test "scripts/test/design-system-workflow.test.mjs"`
 - [x] T40 — `visual/serve.mjs` compares against the root plus a separator and answers 400 on a malformed URL; a test (reviewer 5). Gate: `node --test "scripts/test/design-system-visual-serve.test.mjs"`
-- [ ] T41 — The `TableBox` busy state keeps its height (an inset shadow instead of a border); a story test for no height change (reviewer 6, DSY-12). Gate: `pnpm --filter @d2rmm/design-system test:stories`
+- [x] T41 — The `TableBox` busy state keeps its height (an inset shadow instead of a border); a story test for no height change (reviewer 6, DSY-12). Gate: `pnpm --filter @d2rmm/design-system test:stories`
 - [ ] T42 — Commit the visual baselines taken from the `visual-actual` artifact of the CI run of the commit that includes T41, after looking
       at a sample at 1280 and 390 px (DSY-13). Gate: `node scripts/check-images.mjs && pnpm --filter @d2rmm/design-system test:visual:list`

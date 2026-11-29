@@ -11,7 +11,8 @@
 }
 
 .box[aria-busy='true'] {
-  border-top: var(--border-width-strong) solid var(--color-gold);
+  /* An inset shadow, not a border: toggling busy must not change the box's height and shift the page. */
+  box-shadow: inset 0 var(--border-width-strong) 0 var(--color-gold);
   cursor: progress;
 }
 
