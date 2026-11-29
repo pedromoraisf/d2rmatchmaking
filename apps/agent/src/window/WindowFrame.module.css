@@ -126,7 +126,7 @@
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: var(--space-3);
   min-height: 0;
   padding: var(--space-5);
 }
@@ -143,7 +143,7 @@
   margin: 0;
   color: var(--color-text-accent);
   font-family: var(--font-display);
-  font-size: var(--text-xl);
+  font-size: var(--text-lg);
   font-weight: var(--weight-bold);
   letter-spacing: var(--tracking-display);
   line-height: var(--leading-tight);
@@ -165,7 +165,7 @@
 }
 
 .list {
-  margin: 0 0 var(--space-4);
+  margin: 0 0 var(--space-3);
   padding-left: var(--space-5);
   font-size: var(--text-md);
   line-height: var(--leading-normal);
@@ -189,4 +189,16 @@
   border-left: var(--border-width-strong) solid var(--color-status-error);
   color: var(--color-text);
   font-size: var(--text-sm);
+}
+
+/* The secondary link of a screen that has little room (the terms): one line, small, never a second row of text. */
+.smallButton {
+  min-height: 2rem;
+  padding: 0 var(--space-3);
+  font-size: var(--text-xs);
+}
+
+.compactList {
+  font-size: var(--text-sm);
+  line-height: var(--leading-tight);
 }

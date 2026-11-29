@@ -31,13 +31,13 @@ function TermsLists({ translate }: { translate: Translate }) {
   return (
     <>
       <h2 className={frameStyles['groupHeading']}>{readsHeading}</h2>
-      <ul className={frameStyles['list']}>
+      <ul className={`${frameStyles['list']} ${frameStyles['compactList']}`}>
         {reads.map((item) => (
           <li key={item}>{item}</li>
         ))}
       </ul>
       <h2 className={frameStyles['groupHeading']}>{neverHeading}</h2>
-      <ul className={frameStyles['list']}>
+      <ul className={`${frameStyles['list']} ${frameStyles['compactList']}`}>
         {never.map((item) => (
           <li key={item}>{item}</li>
         ))}
@@ -70,7 +70,7 @@ export function TermsView({ translate, failed, onAgree, onReadFull }: TermsProps
         )}
         <div className={frameStyles['buttons']}>
           <Button onClick={onAgree}>{agree}</Button>
-          <Button variant={GHOST} onClick={onReadFull}>
+          <Button variant={GHOST} className={frameStyles['smallButton']} onClick={onReadFull}>
             {readFull}
           </Button>
         </div>
