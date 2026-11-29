@@ -76,11 +76,11 @@ Rules:
 
 ## Batch 2 — the site (after Batch 1 is accepted)
 
-- [ ] T8 — `preview-sign-in.ts` (pure) and tests (PSI-09, PSI-10): `isPreviewHost`, `takeFragmentCode` (removes the fragment
+- [x] T8 — `preview-sign-in.ts` (pure) and tests (PSI-09, PSI-10): `isPreviewHost`, `takeFragmentCode` (removes the fragment
       from the address and the history, returns the code or none, drops a malformed one), the exchange call (one request,
       credentials included), and an order-of-effects test (the fragment is gone before the first request); the sign-in
       link carries `return` only on a preview host and never on the apex or the site's own origin. Gate: the Web gate
-- [ ] T9 — Wire it: `SignInPanel.tsx`, `main.tsx` before the app and the telemetry start, the failure message on a refused
+- [x] T9 — Wire it: `SignInPanel.tsx`, `main.tsx` before the app and the telemetry start, the failure message on a refused
       exchange, `VITE_PREVIEW_DOMAIN` empty on the production build (a build-config test), a check that the browser
       telemetry records no fragment. Gate: the Web gate
 - [ ] T10 — Acceptance steps for the `@web` scenarios (PSI-04, PSI-05, PSI-08, PSI-09): a preview host reached through the

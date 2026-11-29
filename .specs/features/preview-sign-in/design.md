@@ -43,8 +43,7 @@ state is the key, and the return address comes from the stored row, never from t
 history)`, the exchange call) and a branch in `SignInPanel.tsx` that adds `return=<origin>` only on a preview host
 (hostname is exactly one label under `d2rmatchmaking.pages.dev`; the apex and `staging` own origin are not previews to the
 page). The handler runs in `main.tsx` before the app, the router and the telemetry bootstrap read `location` (PSI-09,
-PSI-10). The allowed domain is a Vite build constant `VITE_PREVIEW_DOMAIN`, empty on production builds, so the production
-bundle has no preview branch at all; the API still checks everything (the site is never trusted).
+PSI-10). The preview domain is a constant of the site's code (`d2rmatchmaking.pages.dev`, one label below it, https): the production site is the bare domain and never matches, so it never sends `return` and drops a fragment unsent. The API still checks everything; the site is never trusted. (A build variable was the first idea; it would need the deploy workflow to set it, which is not this feature's to change.)
 
 ## Data (the new table, and why it is inevitable)
 
