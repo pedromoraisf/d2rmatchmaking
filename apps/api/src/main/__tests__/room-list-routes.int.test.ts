@@ -270,6 +270,7 @@ describe('GET /v1/rooms', () => {
         'members',
         'origin',
         'stage',
+        'tags',
       ].sort(),
     );
     expect(row['members']).toBe(7);

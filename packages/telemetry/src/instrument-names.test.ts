@@ -16,6 +16,8 @@ describe('metric instrument names', () => {
         'd2r.room.final_stage',
         'd2r.room.time_to_active',
         'd2r.room_list.changes',
+        'd2r.rooms.opened',
+        'd2r.rooms.join_refused',
       ].sort(),
     );
   });
