@@ -229,3 +229,72 @@ describe('build SHA (DLP-04)', () => {
     expect(loadConfig({ RENDER_GIT_COMMIT: SHA }).buildSha).toBe(SHA);
   });
 });
+
+describe('loadConfig preview sign-in (PSI-06, PSI-07)', () => {
+  const DOMAIN = 'd2rmatchmaking.pages.dev';
+
+  it('is off when the domain is unset or empty', () => {
+    expect(loadConfig({}).previewSignIn).toBeUndefined();
+    expect(loadConfig({ PREVIEW_SIGN_IN_DOMAIN: '' }).previewSignIn).toBeUndefined();
+    expect(loadConfig({ D2RMM_ENV: 'staging' }).previewSignIn).toBeUndefined();
+  });
+
+  it('is on with a domain and a 30 second code by default, on staging and locally', () => {
+    for (const D2RMM_ENV of ['staging', 'local']) {
+      expect(loadConfig({ D2RMM_ENV, PREVIEW_SIGN_IN_DOMAIN: DOMAIN }).previewSignIn).toEqual({
+        domain: DOMAIN,
+        codeTtlSeconds: 30,
+      });
+    }
+    expect(loadConfig({ PREVIEW_SIGN_IN_DOMAIN: DOMAIN }).previewSignIn?.domain).toBe(DOMAIN);
+  });
+
+  it('refuses to start in production with the domain set, and stays off there without it', () => {
+    expect(() => loadConfig({ D2RMM_ENV: 'production', PREVIEW_SIGN_IN_DOMAIN: DOMAIN })).toThrow(
+      'PREVIEW_SIGN_IN_DOMAIN must not be set',
+    );
+    expect(loadConfig({ D2RMM_ENV: 'production' }).previewSignIn).toBeUndefined();
+    expect(loadConfig({ D2RMM_ENV: 'production', PREVIEW_SIGN_IN_DOMAIN: '' }).previewSignIn).toBeUndefined();
+  });
+
+  it.each([
+    'https://d2rmatchmaking.pages.dev',
+    'D2RMatchmaking.pages.dev',
+    'pages',
+    '.pages.dev',
+    'a b.dev',
+    'a.dev/x',
+    'a.dev:80',
+  ])('refuses the domain %s', (domain) => {
+    expect(() => loadConfig({ D2RMM_ENV: 'staging', PREVIEW_SIGN_IN_DOMAIN: domain })).toThrow(
+      'PREVIEW_SIGN_IN_DOMAIN',
+    );
+  });
+
+  it.each([
+    ['5', 5],
+    ['60', 60],
+    ['45', 45],
+  ])('accepts a code lifetime of %s seconds', (raw, expected) => {
+    const settings = loadConfig({
+      D2RMM_ENV: 'staging',
+      PREVIEW_SIGN_IN_DOMAIN: DOMAIN,
+      PREVIEW_SIGN_IN_CODE_TTL_SECONDS: raw,
+    }).previewSignIn;
+    expect(settings?.codeTtlSeconds).toBe(expected);
+  });
+
+  it.each(['4', '61', '0', '-1', '1.5', 'abc', '3600'])('refuses a code lifetime of %s', (raw) => {
+    expect(() =>
+      loadConfig({
+        D2RMM_ENV: 'staging',
+        PREVIEW_SIGN_IN_DOMAIN: DOMAIN,
+        PREVIEW_SIGN_IN_CODE_TTL_SECONDS: raw,
+      }),
+    ).toThrow('PREVIEW_SIGN_IN_CODE_TTL_SECONDS');
+  });
+
+  it('ignores the lifetime while the mode is off', () => {
+    expect(loadConfig({ PREVIEW_SIGN_IN_CODE_TTL_SECONDS: 'abc' }).previewSignIn).toBeUndefined();
+  });
+});

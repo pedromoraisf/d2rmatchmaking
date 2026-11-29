@@ -78,7 +78,7 @@ import { FetchBattleNetOAuth } from '../modules/identity/adapters/bnet/fetch-bat
 import { UnconfiguredBattleNetOAuth } from '../modules/identity/adapters/bnet/unconfigured-battle-net-oauth.ts';
 import { createCharacterUseCases } from '../modules/identity/application/character-use-cases.ts';
 import { createIdentityUseCases } from '../modules/identity/application/identity-use-cases.ts';
-import type { BnetSettings } from './config.ts';
+import type { BnetSettings, PreviewSignInSettings } from './config.ts';
 import { atMostOnePerMinute } from '../platform/error-log.ts';
 import { InMemoryEventBus } from '../platform/event-bus.ts';
 import { answerError } from '../platform/http/answer-error.ts';
@@ -180,6 +180,8 @@ export interface AppConfig {
   readonly roomDropToleranceSeconds?: number | undefined;
   /** Battle.net sign-in settings (`BNET_*`, main/config.ts). Undefined: the login and callback routes answer 404. */
   readonly bnet?: BnetSettings | undefined;
+  /** Preview sign-in settings (PSI-07). Undefined: the mode is off and its routes answer 404. */
+  readonly previewSignIn?: PreviewSignInSettings | undefined;
 }
 
 export interface AppDeps {

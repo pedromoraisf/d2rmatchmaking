@@ -45,7 +45,7 @@ Rules:
       newline, a tab, a unicode look-alike label, a 64-character label, a leading and a trailing hyphen, an empty text,
       a label under another domain with the allowed domain as a suffix, and the mode's own domain given with a scheme.
       Gate: `pnpm --filter @d2rmm/api exec vitest run src/modules/identity/domain/preview-origin.test.ts && pnpm --filter @d2rmm/api typecheck`
-- [ ] T2 — Settings in `main/` (PSI-06, PSI-07): `PREVIEW_SIGN_IN_DOMAIN` (valid lowercase DNS name or unset),
+- [x] T2 — Settings in `main/` (PSI-06, PSI-07): `PREVIEW_SIGN_IN_DOMAIN` (valid lowercase DNS name or unset),
       `PREVIEW_SIGN_IN_CODE_TTL_SECONDS` (whole number 5–60, default 30), `loadConfig` refuses `D2RMM_ENV=production`
       with the domain set; tests for each refusal and the defaults; `render.ts` composition test that production builds
       the routes with the mode off. Gate: `pnpm --filter @d2rmm/api exec vitest run src/main/config && pnpm --filter @d2rmm/api typecheck`

@@ -58,6 +58,7 @@ async function main(): Promise<void> {
       trustProxyHops: config.trustProxyHops,
       roomDropToleranceSeconds: config.roomDropToleranceSeconds,
       bnet: config.bnet,
+      previewSignIn: config.previewSignIn,
       buildSha: config.buildSha,
     },
     clock,
