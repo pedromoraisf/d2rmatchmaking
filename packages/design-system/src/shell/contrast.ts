@@ -16,5 +16,8 @@ export const manifest: ContrastManifest = {
     // skip link
     { fg: '--color-on-gold', bg: '--color-gold', kind: 'mark' },
   ],
-  decorative: ['--color-border'],
+  decorative: {
+    '--color-border':
+      'the hairline under the header and above the footer: it separates regions, the landmarks name them',
+  },
 };

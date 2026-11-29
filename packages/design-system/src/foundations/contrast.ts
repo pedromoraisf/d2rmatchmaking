@@ -21,5 +21,8 @@ export const manifest: ContrastManifest = {
     { fg: '--color-status-error', bg: '--color-surface-page', kind: 'mark' },
     { fg: '--color-status-offline', bg: '--color-surface-page', kind: 'mark' },
   ],
-  decorative: ['--color-border'],
+  decorative: {
+    '--color-border':
+      'decorative frames and hairlines; the boundary of a control is --color-border-control, which is covered',
+  },
 };

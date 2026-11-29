@@ -143,3 +143,12 @@ sample passed as props; the shell's labels live in the apps' translation files (
 - Stories mark a state that does not apply with `// not-applicable: <State> — <reason>`; `scripts/design/check-stories.mjs`
   requires either the story or that line. A story that needs a real hover marks its target `data-story-hover`; the
   visual job hovers it before the screenshot.
+- `--mono` of `theme.css` now resolves to Saira Condensed (`--font-numeric`), which is not monospaced, on the legacy
+  screens (the pairing code, room names) until the screen features restyle them. IBM Plex Mono left with the site's
+  `@fontsource` dependencies because ADR 041 names three families. `.specs/features/site-shell/spec.md` still names IBM
+  Plex Mono; it is an approved spec of another feature and is not edited here.
+- The legacy token list is checked against the pull request's base (`check-tokens --base`), not only against its own
+  ceiling, so a PR cannot add a file and raise the ceiling in one edit. The `unit` job fetches the base branch by name
+  (`git fetch --depth=1 origin <base>`) because the checkout is shallow; a base that cannot be read fails the check.
+- The dependency-cruiser leaf rule exempts only a tooling config at the package root (`eslint.config.mjs`); stories,
+  tests, `.storybook/` and a config under `src/` cannot import `apps/` or another workspace package.
