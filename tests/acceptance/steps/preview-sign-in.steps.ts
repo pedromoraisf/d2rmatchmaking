@@ -2,7 +2,7 @@
 // callback. Black box: the @api scenarios speak HTTP to the staging API as the preview's browser would (the preview's
 // Origin, the binder cookie the API set for it) and to the fake provider's own endpoints; the @web scenarios open the
 // built site in a browser context that serves a preview address from the staging site (`previewVisitor`).
-import { expect } from '@playwright/test';
+import { expect, type Route } from '@playwright/test';
 import { Given, Then, When } from '../fixtures.ts';
 import { PREVIEW_CODE_TTL_SECONDS, PREVIEW_DOMAIN } from '../support/stack.ts';
 import { SESSION_COOKIE, type Visitor, type World } from '../support/world.ts';
@@ -567,17 +567,62 @@ Then('the exchange answers 404', ({ world, scenario }) => {
 async function previewVisitor(world: World, origin: string): Promise<Visitor> {
   const visitor = await world.newVisitor();
   const staging = world.site.site;
-  await visitor.context.route(`${origin}/**`, async (route) => {
+  // Playwright does not intercept the requests a redirect leads to (a redirect from one address to a routed one goes to the
+  // network: ERR_TUNNEL_CONNECTION_FAILED). Every redirect a navigation meets is therefore answered with a page that
+  // navigates to the same Location, so each hop is a navigation of its own, and the route serves the preview's address as
+  // it would serve any navigation to it. The cookies, the headers and the statuses of the API are untouched: the @api
+  // scenarios read the API's own redirects directly.
+  const trampoline = (location: string) => ({
+    status: 200,
+    contentType: 'text/html',
+    headers: { 'cache-control': 'no-store' },
+    body: `<!doctype html><title>Signing in</title><script>location.replace(${JSON.stringify(location)});</script>`,
+  });
+  await visitor.context.route('**/*', async (route) => {
+    try {
+      await serve(route);
+    } catch (error) {
+      // A page closed while a request was in flight: the scenario is over, nothing is left to answer.
+      if (!/disposed|closed|aborted/i.test(String(error))) {
+        throw error;
+      }
+    }
+  });
+  const serve = async (route: Route): Promise<void> => {
     const request = route.request();
-    const cookies = await visitor.context.cookies(origin);
+    const onPreview = request.url().startsWith(`${origin}/`);
+    if (!onPreview && !request.isNavigationRequest()) {
+      await route.continue();
+      return;
+    }
+    const cookies = onPreview ? await visitor.context.cookies(origin) : [];
     const cookie = cookies.map((entry) => `${entry.name}=${entry.value}`).join('; ');
     const response = await route.fetch({
-      url: `${staging}${request.url().slice(origin.length)}`,
+      ...(onPreview ? { url: `${staging}${request.url().slice(origin.length)}` } : {}),
       maxRedirects: 0,
-      headers: { ...request.headers(), origin, ...(cookie === '' ? {} : { cookie }) },
+      ...(onPreview
+        ? { headers: { ...request.headers(), origin, ...(cookie === '' ? {} : { cookie }) } }
+        : {}),
     });
+    const location = response.headers()['location'];
+    if (
+      request.isNavigationRequest() &&
+      response.status() >= 300 &&
+      response.status() < 400 &&
+      location !== undefined
+    ) {
+      // The cookies of a redirecting answer are the browser's to keep: they are passed on with the page that follows.
+      const setCookie = response.headers()['set-cookie'];
+      await route.fulfill({
+        ...trampoline(location),
+        ...(setCookie === undefined
+          ? {}
+          : { headers: { 'cache-control': 'no-store', 'set-cookie': setCookie } }),
+      });
+      return;
+    }
     await route.fulfill({ response });
-  });
+  };
   return visitor;
 }
 
@@ -626,6 +671,7 @@ Given(
 When('the preview opens with the code in its address', async ({ world, scenario }) => {
   const journey = journeyOf(world, scenario.values);
   const visitor = world.currentVisitor;
+  await visitor.page.goto('about:blank');
   await visitor.page.goto(`${requireOrigin(journey)}/${CODE_FRAGMENT}${requireCode(journey)}`);
   await settle(visitor);
 });

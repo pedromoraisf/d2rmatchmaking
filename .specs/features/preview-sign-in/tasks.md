@@ -83,7 +83,7 @@ Rules:
 - [x] T9 — Wire it: `SignInPanel.tsx`, `main.tsx` before the app and the telemetry start, the failure message on a refused
       exchange, `VITE_PREVIEW_DOMAIN` empty on the production build (a build-config test), a check that the browser
       telemetry records no fragment. Gate: the Web gate
-- [ ] T10 — Acceptance steps for the `@web` scenarios (PSI-04, PSI-05, PSI-08, PSI-09): a preview host reached through the
+- [x] T10 — Acceptance steps for the `@web` scenarios (PSI-04, PSI-05, PSI-08, PSI-09): a preview host reached through the
       browser's host mapping; if that is not possible in the stack, stop and report with the reason (never skip a
       scenario). Gate: `pnpm --filter @d2rmm/acceptance test:acceptance -- --grep @PSI --trace off`
 - [ ] T11 — Delivery docs: `docs/engineering/delivery.md` § 3 and `docs/engineering/remote-config.md` untouched; add the
