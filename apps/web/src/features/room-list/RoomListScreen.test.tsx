@@ -144,7 +144,7 @@ describe('RoomListScreen keyboard (RLU-08)', () => {
     const user = userEvent.setup();
     renderInLanguage(<RoomListScreen list={list(row(1))} characters={[ana]} />);
     const stops = [
-      'My character',
+      'Play as',
       'Origin',
       'Activity',
       'Difficulty',

@@ -526,7 +526,7 @@
       "coreAll": "Softcore e hardcore",
       "freeSlot": "Só salas com vaga livre",
       "joinable": "Só salas em que meu personagem pode entrar",
-      "character": "Meu personagem",
+      "character": "Jogar como",
       "characterOption": "{{name}}, {{characterClass}}, nível {{level}}",
       "noCharacter": "Nenhum personagem lido ainda: abra o jogo com o agente rodando para ver em quais salas você cabe."
     },

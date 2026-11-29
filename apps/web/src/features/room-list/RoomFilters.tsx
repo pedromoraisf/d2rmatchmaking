@@ -122,7 +122,7 @@ export function RoomFilters({ filters, onChange, characters, characterId, onChar
           <option value={HARDCORE}>{t('characters.modes.hardcore')}</option>
         </Select>
       </div>
-      <div className={styles['row']}>
+      <div className={styles['switches']}>
         <Switch
           checked={filters.freeSlot}
           onCheckedChange={(checked) => {

@@ -1,15 +1,28 @@
+/* The filter column of canvas artboard 03: a panel beside the table on a wide screen, above it on a narrow one. Every field
+   fills its cell, so no control makes the page wider than the screen (RLU-08, NFR-13). */
 .filters {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
   min-width: 0;
+  padding: var(--space-4);
+  border: var(--border-width) solid var(--color-border);
+  background: var(--color-surface-panel);
 }
 
 .row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  align-items: end;
   gap: var(--space-4);
+  min-width: 0;
+}
+
+.switches {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
 }
 
 .hint {

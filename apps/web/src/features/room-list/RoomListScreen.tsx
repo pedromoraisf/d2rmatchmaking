@@ -39,31 +39,33 @@ export function RoomListScreen({ list, characters }: RoomListScreenProps) {
           {waiting ? t('roomList.waiting') : t('roomList.summary', { rooms: entries.length, players })}
         </p>
       </div>
-      <RoomFilters
-        filters={filters}
-        onChange={setFilters}
-        characters={characters}
-        characterId={character?.id ?? null}
-        onCharacter={setCharacterId}
-      />
-      <TableBox
-        label={t('roomList.tableLabel')}
-        columns={4}
-        busy={waiting}
-        head={
-          <TableRow>
-            <TableCell header={COL}>{t('roomList.columns.room')}</TableCell>
-            <TableCell header={COL}>{t('roomList.columns.stage')}</TableCell>
-            <TableCell header={COL} numeric>
-              {t('roomList.columns.party')}
-            </TableCell>
-            <TableCell header={COL}>{t('roomList.columns.status')}</TableCell>
-          </TableRow>
-        }
-        empty={waiting ? t('roomList.waiting') : <EmptyState />}
-      >
-        {entries.length === 0 ? null : entries.map((entry) => <RoomRow key={entry.row.id} entry={entry} />)}
-      </TableBox>
+      <div className={styles['body']}>
+        <RoomFilters
+          filters={filters}
+          onChange={setFilters}
+          characters={characters}
+          characterId={character?.id ?? null}
+          onCharacter={setCharacterId}
+        />
+        <TableBox
+          label={t('roomList.tableLabel')}
+          columns={4}
+          busy={waiting}
+          head={
+            <TableRow>
+              <TableCell header={COL}>{t('roomList.columns.room')}</TableCell>
+              <TableCell header={COL}>{t('roomList.columns.stage')}</TableCell>
+              <TableCell header={COL} numeric>
+                {t('roomList.columns.party')}
+              </TableCell>
+              <TableCell header={COL}>{t('roomList.columns.status')}</TableCell>
+            </TableRow>
+          }
+          empty={waiting ? t('roomList.waiting') : <EmptyState />}
+        >
+          {entries.length === 0 ? null : entries.map((entry) => <RoomRow key={entry.row.id} entry={entry} />)}
+        </TableBox>
+      </div>
     </section>
   );
 }

@@ -526,7 +526,7 @@
       "coreAll": "Softcore and hardcore",
       "freeSlot": "Only rooms with a free slot",
       "joinable": "Only rooms my character can join",
-      "character": "My character",
+      "character": "Play as",
       "characterOption": "{{name}}, {{characterClass}}, level {{level}}",
       "noCharacter": "No character read yet: open the game with the agent running to see which rooms fit you."
     },
