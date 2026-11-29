@@ -32,7 +32,7 @@ batches are ordered by what does not need #234 first.
 
 ## Batch 2 — after #234 has merged into `phase/F3`
 
-- [ ] T5 — Wiring: the list's `onQuickMatch` opens the dialog, the banner replaces the button while a ticket exists, the stream's
+- [x] T5 — Wiring: the list's `onQuickMatch` opens the dialog, the banner replaces the button while a ticket exists, the stream's
       `queue.updated` and `left` drive the banner and the notice, the overlay mounts over any screen (★4), the browser spans and the
       ready-check outcome counter (QMT-10); tests on `RoomListScreen` and `App` — gate:
       `PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/web exec vitest run src/features src/app && PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/web typecheck`

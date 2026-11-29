@@ -625,6 +625,8 @@
       "declined-by-other": "A member declined, so the ready check ended. Declining has no penalty, and everyone who had accepted goes back to the top of the queue.",
       "timed-out-accepted": "Not everyone answered, so the ready check ended. You went back to the top of the queue.",
       "timed-out-you": "You did not answer the ready check. You can search again in 5 minutes."
-    }
+    },
+    "dismiss": "Dismiss",
+    "searchingNow": "You are already searching."
   }
 }

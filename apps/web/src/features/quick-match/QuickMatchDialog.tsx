@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next';
 import type { ApiClient } from '../../shared/api-client.ts';
 import { LEVEL_FLOORS, type QueueDifficulty } from '../../shared/entry-reason.ts';
 import { classKey, difficultyKey } from '../../shared/labels.ts';
+import { tracedAction } from '../../shared/telemetry.ts';
 import {
   activityKey,
   formatKey,
@@ -92,7 +93,8 @@ export function QuickMatchDialog(props: QuickMatchDialogProps) {
       return;
     }
     setSending(true);
-    const joined = await client.joinQueue(plan.request);
+    const { request } = plan;
+    const joined = await tracedAction('site.quick-match.search', () => client.joinQueue(request));
     if (joined.ok) {
       setFailure(null);
       await onJoined(joined.value);

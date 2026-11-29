@@ -625,6 +625,8 @@
       "declined-by-other": "Um membro recusou, então a confirmação terminou. Recusar não tem penalidade, e quem tinha aceitado volta ao topo da fila.",
       "timed-out-accepted": "Nem todos responderam, então a confirmação terminou. Você voltou ao topo da fila.",
       "timed-out-you": "Você não respondeu à confirmação de partida. Você poderá buscar de novo em 5 minutos."
-    }
+    },
+    "dismiss": "Dispensar",
+    "searchingNow": "Você já está buscando."
   }
 }

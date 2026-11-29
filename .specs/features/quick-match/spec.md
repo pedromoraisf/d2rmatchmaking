@@ -65,8 +65,9 @@ replaces the page: quick match lives on the list and the ready check exists only
 - **QMT-09** — Every string of the step, the banner, the notices and the overlay SHALL exist in English and pt-BR, be operable
   by keyboard alone (the dialog traps focus and closes on Escape; the overlay's "Accept" is focused when it opens) and not
   scroll the page sideways at 390 px (NFR-12, NFR-13, AGENTS rule 9).
-- **QMT-10** — Pressing "Search" and leaving the queue SHALL each record a browser span, and an accepted, declined or missed
-  ready check SHALL be counted by outcome, without any name or id of a person (AGENTS rule 10, `docs/engineering/telemetry.md`).
+- **QMT-10** — Pressing "Search" and leaving the queue SHALL each record a browser span (`site.quick-match.search`,
+  `site.quick-match.leave`), with no name or id of a person beyond the journey ids the site already sets (AGENTS rule 10,
+  `docs/engineering/telemetry.md`). The ready check's outcomes are counted by the API (RDY-10); the site has spans, not instruments.
 
 ## Sources
 

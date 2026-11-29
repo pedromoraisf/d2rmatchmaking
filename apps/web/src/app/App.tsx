@@ -20,9 +20,13 @@ import { CharacterList } from '../features/identity/CharacterList.tsx';
 import { BNET_LOGIN_PATH, SignInPanel } from '../features/identity/SignInPanel.tsx';
 import { RoomArea } from '../features/lobby-room/RoomArea.tsx';
 import type { RoomShown } from '../features/lobby-room/room-shown.ts';
-import { QueuePanel } from '../features/matchmaking/QueuePanel.tsx';
 import { ReadyCheckOverlay } from '../features/quick-match/ReadyCheckOverlay.tsx';
-import { SearchingPanel } from '../features/matchmaking/SearchingPanel.tsx';
+import { QuickMatchDialog } from '../features/quick-match/QuickMatchDialog.tsx';
+import { QuickMatchNotices } from '../features/quick-match/QuickMatchNotices.tsx';
+import { SearchingBanner } from '../features/quick-match/SearchingBanner.tsx';
+import { quickMatchFilters } from '../features/quick-match/list-filters.ts';
+import { characterGate, type QuickMatchFilters } from '../features/quick-match/quick-match-request.ts';
+import { reasonKey } from '../shared/queue-labels.ts';
 import { StartTestMatchButton } from '../features/lobby-room/StartTestMatchButton.tsx';
 import { type ApiClient, createApiClient } from '../shared/api-client.ts';
 import { setSiteJourney, tracedAction, tracingFetcher } from '../shared/telemetry.ts';
@@ -38,7 +42,13 @@ import { AGENT_DOWNLOAD_URL, Layout } from './Layout.tsx';
 import { readWhenAwake, type WakeOptions } from './wake-retry.ts';
 import { clearSignInFailure, signInFailedIn } from './sign-in-failure.ts';
 import { CODE_SIGNING_PATH, REPOSITORY_URL } from './signing-policy.ts';
-import { applyStreamEvent, mergeRoomRead, shownRoom, type SiteNotice } from './site-state.ts';
+import {
+  applyStreamEvent,
+  mergeRoomRead,
+  shownRoom,
+  type ReadyOutcome,
+  type SiteNotice,
+} from './site-state.ts';
 
 export interface AppProps {
   client?: ApiClient;
@@ -61,6 +71,8 @@ interface Ready {
   queueNotice: SiteNotice;
   /** The open ready check the player is in; the site reads it from the stream only (RDY-01). */
   readyCheck: ReadyCheckView | null;
+  /** How the last ready check ended, until the player dismisses it (QMT-07). */
+  readyOutcome: ReadyOutcome | null;
 }
 
 type Boot = { status: 'loading' } | { status: 'waking' } | { status: 'failed' } | Ready;
@@ -96,6 +108,7 @@ async function loadBoot(client: ApiClient, wake: WakeOptions): Promise<Boot> {
           queue: null,
           queueNotice: null,
           readyCheck: null,
+          readyOutcome: null,
         }
       : { status: 'failed' };
   }
@@ -117,6 +130,7 @@ async function loadBoot(client: ApiClient, wake: WakeOptions): Promise<Boot> {
     queue: queue.ok ? queue.value.ticket : null,
     queueNotice: null,
     readyCheck: readyCheck.ok ? readyCheck.value : null,
+    readyOutcome: null,
   };
 }
 
@@ -129,6 +143,14 @@ export function App({
   const { t } = useTranslation();
   const [boot, setBoot] = useState<Boot>({ status: 'loading' });
   const signedIn = boot.status === 'ready' && boot.session !== null;
+  // Quick match (QMT-01 … QMT-07): the filters and character the step opened with, and what the page knows that the stream does
+  // not say: whether the player asked to leave the queue, and which check the player declined.
+  const [quickMatchOpen, setQuickMatchOpen] = useState<{
+    filters: QuickMatchFilters;
+    character: CharacterView | null;
+  } | null>(null);
+  const [leaveAsked, setLeaveAsked] = useState(false);
+  const [declinedCheck, setDeclinedCheck] = useState<string | null>(null);
 
   // The ids of this player's journey go on the site's spans from now on (OBT-07); the BattleTag only in the full tier.
   const tier = useSyncExternalStore(subscribeTier, currentTier);
@@ -368,7 +390,7 @@ export function App({
     );
   }
 
-  const { session, agent, room, pairedNotice, queue, queueNotice, readyCheck } = boot;
+  const { session, agent, room, pairedNotice, queue, queueNotice, readyCheck, readyOutcome } = boot;
   // The agent panel (presence, or the pairing form) is the status column; the header shows the agent's state and the
   // account. Characters, queues and rooms are the main column.
   const showPresence = session !== null && agent?.status === 'paired';
@@ -487,30 +509,75 @@ export function App({
       }
     >
       {session !== null && readyCheck !== null ? (
-        <ReadyCheckOverlay key={readyCheck.id} readyCheck={readyCheck} client={client} />
-      ) : null}
-      {listShown ? <RoomListScreen list={roomList} characters={boot.characters} /> : null}
-      {session !== null ? (
-        <RoomArea room={room} you={session.accountId} client={client} onActed={() => void refreshSite()} />
-      ) : null}
-      {session !== null && queue !== null ? (
-        <SearchingPanel
-          ticket={queue}
+        <ReadyCheckOverlay
+          key={readyCheck.id}
+          readyCheck={readyCheck}
           client={client}
-          onLeft={() => {
-            setBoot((current) =>
-              current.status === 'ready' ? { ...current, queue: null, queueNotice: null } : current,
-            );
+          onDeclined={() => setDeclinedCheck(readyCheck.id)}
+        />
+      ) : null}
+      {listShown ? (
+        <QuickMatchNotices
+          queueEnded={queueNotice}
+          leaveAsked={leaveAsked}
+          readyOutcome={readyOutcome}
+          declinedHere={readyOutcome !== null && readyOutcome.id === declinedCheck}
+          onDismissQueue={() =>
+            setBoot((current) => (current.status === 'ready' ? { ...current, queueNotice: null } : current))
+          }
+          onDismissReady={() =>
+            setBoot((current) => (current.status === 'ready' ? { ...current, readyOutcome: null } : current))
+          }
+        />
+      ) : null}
+      {listShown ? (
+        <RoomListScreen
+          list={roomList}
+          characters={boot.characters}
+          quickMatch={{
+            onQuickMatch: ({ activity, difficulty, character }) =>
+              setQuickMatchOpen({ filters: quickMatchFilters({ activity, difficulty }), character }),
+            blockedReason: (character) => {
+              const gate = characterGate(character ?? undefined);
+              if (gate !== null) {
+                return t(reasonKey(gate));
+              }
+              return agentShownOnline ? null : t('queue.refusals.agent-offline');
+            },
+            searchingText: t('quickMatch.searchingNow'),
+            banner:
+              queue === null ? null : (
+                <SearchingBanner
+                  ticket={queue}
+                  client={client}
+                  onLeaving={() => setLeaveAsked(true)}
+                  onLeft={() => {
+                    setBoot((current) =>
+                      current.status === 'ready' ? { ...current, queue: null, queueNotice: null } : current,
+                    );
+                  }}
+                />
+              ),
           }}
         />
       ) : null}
-      {session !== null && queue === null ? (
-        <QueuePanel
-          characters={boot.characters}
+      {listShown && quickMatchOpen !== null ? (
+        <QuickMatchDialog
+          open
+          onClose={() => setQuickMatchOpen(null)}
+          filters={quickMatchOpen.filters}
+          character={quickMatchOpen.character ?? undefined}
+          region={session.region}
           client={client}
-          notice={queueNotice}
-          onJoined={() => refreshQueue()}
+          onJoined={async () => {
+            setLeaveAsked(false);
+            await refreshQueue();
+            setQuickMatchOpen(null);
+          }}
         />
+      ) : null}
+      {session !== null ? (
+        <RoomArea room={room} you={session.accountId} client={client} onActed={() => void refreshSite()} />
       ) : null}
       {session !== null ? (
         <CharacterList

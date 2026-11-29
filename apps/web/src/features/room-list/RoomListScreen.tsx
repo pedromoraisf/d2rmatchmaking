@@ -1,23 +1,47 @@
 // The room list screen (RLU-01…RLU-08): the main screen of a signed-in player. It holds the filters and the character the fit
 // is read for; the rooms come from the stream through `list` and are never read here.
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useState, type ReactNode } from 'react';
 import type { CharacterView } from '@d2rmm/contracts';
-import { TableBox, TableCell, TableRow } from '@d2rmm/design-system';
+import { Button, TableBox, TableCell, TableRow } from '@d2rmm/design-system';
 import { useTranslation } from 'react-i18next';
 import { EmptyState } from './EmptyState.tsx';
 import { RoomFilters } from './RoomFilters.tsx';
 import { RoomRow } from './RoomRow.tsx';
-import { entriesOf, filterEntries, NO_FILTERS, type RoomListState } from './room-list-state.ts';
+import {
+  entriesOf,
+  filterEntries,
+  NO_FILTERS,
+  type RoomFilters as Filters,
+  type RoomListState,
+} from './room-list-state.ts';
 import styles from './RoomListScreen.module.css';
 
 const COL = 'col' as const;
+const GHOST = 'ghost' as const;
+
+/** What the list screen needs to offer quick match (QMT-01, QMT-04). The page composes the rest: the screen shows no other feature. */
+export interface QuickMatchSlots {
+  /** The player pressed "Quick match": the list's filters and the active character, as they stand now. */
+  onQuickMatch: (context: {
+    activity: Filters['activity'];
+    difficulty: Filters['difficulty'];
+    character: CharacterView | null;
+  }) => void;
+  /** The already translated reason "Quick match" is off for this character (no character, ladder and era not declared, agent offline), or null. */
+  blockedReason: (character: CharacterView | null) => string | null;
+  /** The searching banner while the player holds a ticket, else null: it replaces the button (QMT-04). */
+  banner: ReactNode;
+  /** The already translated reason shown instead of the button's own while the banner is up. */
+  searchingText: string;
+}
 
 export interface RoomListScreenProps {
   list: RoomListState;
   characters: readonly CharacterView[];
+  quickMatch?: QuickMatchSlots;
 }
 
-export function RoomListScreen({ list, characters }: RoomListScreenProps) {
+export function RoomListScreen({ list, characters, quickMatch }: RoomListScreenProps) {
   const { t } = useTranslation();
   const [filters, setFilters] = useState(NO_FILTERS);
   const [characterId, setCharacterId] = useState<string | null>(null);
@@ -27,6 +51,11 @@ export function RoomListScreen({ list, characters }: RoomListScreenProps) {
     () => filterEntries(entriesOf(list.rooms, character), filters),
     [list, character, filters],
   );
+  const quickReasonId = useId();
+  const searching = quickMatch?.banner !== undefined && quickMatch.banner !== null;
+  const quickBlocked = quickMatch === undefined ? null : quickMatch.blockedReason(character);
+  const pressQuickMatch = () =>
+    quickMatch?.onQuickMatch({ activity: filters.activity, difficulty: filters.difficulty, character });
   const players = entries.reduce((sum, entry) => sum + entry.row.members, 0);
   const waiting = list.seq === null;
   return (
@@ -38,7 +67,25 @@ export function RoomListScreen({ list, characters }: RoomListScreenProps) {
         <p className={styles['summary']} aria-live="polite">
           {waiting ? t('roomList.waiting') : t('roomList.summary', { rooms: entries.length, players })}
         </p>
+        {quickMatch === undefined || searching || entries.length === 0 ? null : (
+          <div className={styles['actions']}>
+            <Button
+              variant={GHOST}
+              disabled={quickBlocked !== null}
+              aria-describedby={quickBlocked === null ? undefined : quickReasonId}
+              onClick={pressQuickMatch}
+            >
+              {t('roomList.empty.quick')}
+            </Button>
+            {quickBlocked === null ? null : (
+              <span id={quickReasonId} className={styles['reason']}>
+                {quickBlocked}
+              </span>
+            )}
+          </div>
+        )}
       </div>
+      {searching ? quickMatch.banner : null}
       <div className={styles['body']}>
         <RoomFilters
           filters={filters}
@@ -61,7 +108,18 @@ export function RoomListScreen({ list, characters }: RoomListScreenProps) {
               <TableCell header={COL}>{t('roomList.columns.status')}</TableCell>
             </TableRow>
           }
-          empty={waiting ? t('roomList.waiting') : <EmptyState />}
+          empty={
+            waiting ? (
+              t('roomList.waiting')
+            ) : quickMatch === undefined ? (
+              <EmptyState />
+            ) : (
+              <EmptyState
+                onQuickMatch={searching || quickBlocked !== null ? undefined : pressQuickMatch}
+                quickMatchReason={searching ? quickMatch.searchingText : (quickBlocked ?? undefined)}
+              />
+            )
+          }
         >
           {entries.length === 0 ? null : entries.map((entry) => <RoomRow key={entry.row.id} entry={entry} />)}
         </TableBox>

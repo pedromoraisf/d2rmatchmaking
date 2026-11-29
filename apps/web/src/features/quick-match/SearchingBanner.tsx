@@ -8,6 +8,7 @@ import type { QueueTicketView } from '@d2rmm/contracts';
 import { useTranslation } from 'react-i18next';
 import type { ApiClient } from '../../shared/api-client.ts';
 import { difficultyKey } from '../../shared/labels.ts';
+import { tracedAction } from '../../shared/telemetry.ts';
 import { activityKey, formatKey, rulesKey } from '../../shared/queue-labels.ts';
 import styles from './SearchingBanner.module.css';
 import { formatWait } from './format-wait.ts';
@@ -46,7 +47,7 @@ export function SearchingBanner({
     setSending(true);
     setFailed(false);
     onLeaving?.();
-    const left = await client.leaveQueue(ticket.id);
+    const left = await tracedAction('site.quick-match.leave', () => client.leaveQueue(ticket.id));
     setSending(false);
     setFailed(!left.ok);
     if (left.ok) {
