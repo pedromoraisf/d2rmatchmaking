@@ -86,7 +86,7 @@ Rules:
 - [x] T10 — Acceptance steps for the `@web` scenarios (PSI-04, PSI-05, PSI-08, PSI-09): a preview host reached through the
       browser's host mapping; if that is not possible in the stack, stop and report with the reason (never skip a
       scenario). Gate: `pnpm --filter @d2rmm/acceptance test:acceptance -- --grep @PSI --trace off`
-- [ ] T11 — Delivery docs: `docs/engineering/delivery.md` § 3 and `docs/engineering/remote-config.md` untouched; add the
+- [x] T11 — Delivery docs: `docs/engineering/delivery.md` § 3 and `docs/engineering/remote-config.md` untouched; add the
       two variables and the preview flow to § 3 and the staging-service note for the maintainer (the setting is the
       maintainer's, rule 7). Gate: `pnpm check`
 

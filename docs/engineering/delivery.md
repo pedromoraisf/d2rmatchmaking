@@ -127,6 +127,14 @@ Names only, never values. Nothing below costs money: every service and database 
   - staging client: `https://staging.d2rmatchmaking.pages.dev/api/v1/auth/bnet/callback` and
     `https://phase-preview.d2rmatchmaking.pages.dev/api/v1/auth/bnet/callback` (the one fixed phase alias, DLP-08).
 - Put each client's id and secret in the matching Render service's `BNET_CLIENT_ID` and `BNET_CLIENT_SECRET`.
+- Sign-in on pull-request previews (`preview-sign-in`, F3 brief revision 1): Battle.net only returns to the addresses
+  above, so a preview (`https://<label>.d2rmatchmaking.pages.dev`) starts the sign-in through the staging callback and
+  comes back with a one-use code that lives 30 seconds. The mode is on only where the Render service sets
+  `PREVIEW_SIGN_IN_DOMAIN=d2rmatchmaking.pages.dev` (the staging service; `PREVIEW_SIGN_IN_CODE_TTL_SECONDS`, 5 to 60,
+  optional). **Never set it on the production service**: the API refuses to start in `D2RMM_ENV=production` with it set.
+  Until the staging service has it, previews cannot sign in; the `phase-preview` callback above stays registered until
+  the mode is confirmed working there, and may then be removed. A preview whose `/api` reaches its own API (ADR 030) is
+  not covered.
 
 ### 4. GitHub
 
