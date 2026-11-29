@@ -41,7 +41,7 @@ Rules:
 
 ## Batch 1 — the API and the contract
 
-- [ ] T1 — Domain `parseReturnOrigin` and its table test (PSI-02): every row of the `@PSI-02` outline plus a trailing
+- [x] T1 — Domain `parseReturnOrigin` and its table test (PSI-02): every row of the `@PSI-02` outline plus a trailing
       newline, a tab, a unicode look-alike label, a 64-character label, a leading and a trailing hyphen, an empty text,
       a label under another domain with the allowed domain as a suffix, and the mode's own domain given with a scheme.
       Gate: `pnpm --filter @d2rmm/api exec vitest run src/modules/identity/domain/preview-origin.test.ts && pnpm --filter @d2rmm/api typecheck`
