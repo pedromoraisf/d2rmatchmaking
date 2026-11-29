@@ -1,5 +1,6 @@
 // State 1, "pair this PC" (AGW-03): the code in two groups of three digits with its minutes left, and the link to the
 // site's profile where the player types it. The code is the only thing the window shows by itself that needs action.
+import type { ReactNode } from 'react';
 import { Button, type Status } from '@d2rmm/design-system';
 import type { PairingState, Translate } from '../shared/labels.ts';
 import type { OpenSite, SiteTarget } from './siteTargets.ts';
@@ -11,6 +12,7 @@ interface PairViewProps {
   translate: Translate;
   onOpen: OpenSite;
   onNewCode: () => void;
+  panel?: ReactNode;
 }
 
 const CODE_GROUP = 3;
@@ -18,7 +20,7 @@ const MASCOT: Mascot = 'primary';
 const DOT: Status = 'attention';
 const PAIR: SiteTarget = 'pair';
 
-export function PairView({ pairing, version, translate, onOpen, onNewCode }: PairViewProps) {
+export function PairView({ pairing, version, translate, onOpen, onNewCode, panel }: PairViewProps) {
   const footer = <WindowFooter version={version} translate={translate} onOpen={onOpen} />;
   const statusText = translate('window.status.notPaired');
   const pairLabel = translate('window.cta.pair');
@@ -47,6 +49,7 @@ export function PairView({ pairing, version, translate, onOpen, onNewCode }: Pai
       status={{ dot: DOT, text: statusText }}
       statusLabel={statusText}
       footer={footer}
+      panel={panel}
       cta={cta}
     >
       {code === null ? null : (

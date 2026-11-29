@@ -246,4 +246,26 @@ describe('App', () => {
       'true',
     );
   });
+
+  it('has no diagnostics panel in this build, which is production (AGW-14)', async () => {
+    store(AGREED);
+    render(<App translate={en} />);
+    await screen.findByRole('status');
+    publish(
+      view({
+        diagnostics: {
+          screen: 'inGame',
+          frameWidth: 1920,
+          frameHeight: 1080,
+          cardsRead: 0,
+          cardsSettled: 0,
+          popupOptionsFound: 0,
+          rejected: [],
+          post: 'ok',
+        },
+      }),
+    );
+    expect(screen.queryByText('Screen: In game')).toBeNull();
+    expect(document.querySelector('[data-diagnostics-panel]')).toBeNull();
+  });
 });

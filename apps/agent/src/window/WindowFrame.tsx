@@ -25,6 +25,8 @@ export interface WindowFrameProps {
   statusLabel: string;
   // What sits under the mascot, above the link: the line of text and anything state-specific.
   children: ReactNode;
+  // The diagnostics panel, only in the builds that have it (AGW-13): the mascot shrinks while it is shown.
+  panel?: ReactNode;
   // The one link out, as a button the player presses.
   cta?: ReactNode;
   footer: ReactNode;
@@ -36,6 +38,7 @@ export function WindowFrame({
   status,
   statusLabel,
   children,
+  panel,
   cta,
   footer,
 }: WindowFrameProps) {
@@ -43,7 +46,11 @@ export function WindowFrame({
     <div className={styles['frame']}>
       <main className={styles['main']}>
         <img
-          className={dimmed ? `${styles['mascot']} ${styles['dimmed']}` : styles['mascot']}
+          className={[
+            styles['mascot'],
+            dimmed ? styles['dimmed'] : '',
+            panel === undefined ? '' : styles['compact'],
+          ].join(' ')}
           src={MASCOTS[mascot]}
           alt=""
         />
@@ -52,6 +59,7 @@ export function WindowFrame({
           {status.text}
         </p>
         {children}
+        {panel}
       </main>
       {cta === undefined ? null : <div className={styles['actions']}>{cta}</div>}
       {footer}

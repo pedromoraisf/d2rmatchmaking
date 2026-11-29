@@ -73,7 +73,7 @@ same fixtures in both languages as the state gallery.
       hotkey field with its refusal codes, and "Send diagnostics" with its tier notice and failure lines. The
       `HotkeysView`, `TelemetryView` and `ConsentView` tests are migrated one to one (AGW-12, OBT-14…17, AST-01).
       Gate: agent unit gate
-- [ ] T13 — The channel switch and the panel: `apps/agent/channel.ts`, the `define` in `vite.config.ts`, the
+- [x] T13 — The channel switch and the panel: `apps/agent/channel.ts`, the `define` in `vite.config.ts`, the
       dynamically imported `DiagnosticsPanel` open by default with its own locale files and the data of today's
       `DiagnosticsView`, tests of the panel and of the flag in both values (AGW-13, AGW-14, AGW-15). Gate: agent unit gate
       and `D2RMM_CHANNEL=preview pnpm --filter @d2rmm/agent build && pnpm --filter @d2rmm/agent build`

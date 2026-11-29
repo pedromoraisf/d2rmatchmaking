@@ -1,6 +1,7 @@
 // States 2 to 6 of the lean window (AGW-04…AGW-08): connected, ready check, joining, presence confirmed, needs attention.
 // Each draws what the view carries; the choice between them is `windowState`. The link out is a button the player presses:
 // nothing here opens the browser by itself (rule 5).
+import type { ReactNode } from 'react';
 import { Button, type ButtonVariant, type Status } from '@d2rmm/design-system';
 import {
   revealLabel,
@@ -14,6 +15,8 @@ import type { AttentionCause } from './windowState.ts';
 import { frameStyles, WindowFooter, WindowFrame, type Mascot } from './WindowFrame.tsx';
 
 interface StateProps {
+  // The diagnostics panel, in the builds that have it (AGW-13).
+  panel?: ReactNode;
   version: string;
   translate: Translate;
   onOpen: OpenSite;
@@ -31,7 +34,7 @@ const READY_CHECK: SiteTarget = 'readyCheck';
 const ROOM: SiteTarget = 'room';
 const HELP: SiteTarget = 'help';
 
-export function ConnectedView({ version, translate, onOpen }: StateProps) {
+export function ConnectedView({ version, translate, onOpen, panel }: StateProps) {
   const status = translate('window.status.connected');
   const line = translate('window.line.connected');
   const cta = translate('window.cta.rooms');
@@ -40,6 +43,7 @@ export function ConnectedView({ version, translate, onOpen }: StateProps) {
       mascot={PRIMARY}
       status={{ dot: ONLINE, text: status }}
       statusLabel={status}
+      panel={panel}
       footer={<WindowFooter version={version} translate={translate} onOpen={onOpen} />}
       cta={<Button onClick={() => onOpen(ROOMS)}>{cta}</Button>}
     >
@@ -49,7 +53,13 @@ export function ConnectedView({ version, translate, onOpen }: StateProps) {
 }
 
 // The ready check is answered on the site or with the hotkey: no countdown and no Accept button here (AGW-05).
-export function ReadyCheckView({ hotkey, version, translate, onOpen }: StateProps & { hotkey: string }) {
+export function ReadyCheckView({
+  hotkey,
+  version,
+  translate,
+  onOpen,
+  panel,
+}: StateProps & { hotkey: string }) {
   const status = translate('window.status.partyFound');
   const line = translate('window.line.readyCheck', { hotkey });
   const cta = translate('window.cta.readyCheck');
@@ -58,6 +68,7 @@ export function ReadyCheckView({ hotkey, version, translate, onOpen }: StateProp
       mascot={RAGE}
       status={{ dot: ATTENTION, text: status }}
       statusLabel={status}
+      panel={panel}
       footer={<WindowFooter version={version} translate={translate} onOpen={onOpen} />}
       cta={
         <Button variant={ACCEPT} onClick={() => onOpen(READY_CHECK)}>
@@ -71,7 +82,7 @@ export function ReadyCheckView({ hotkey, version, translate, onOpen }: StateProp
 }
 
 // The room's name is the one the view already carries, never another (AGW-06).
-export function JoiningView({ room, version, translate, onOpen }: StateProps & { room: RoomState }) {
+export function JoiningView({ room, version, translate, onOpen, panel }: StateProps & { room: RoomState }) {
   const status = translate('window.status.lookingForYou');
   const nameLabel = translate('window.gameNameLabel');
   const line =
@@ -86,6 +97,7 @@ export function JoiningView({ room, version, translate, onOpen }: StateProps & {
       mascot={WINK}
       status={{ dot: ATTENTION, text: status }}
       statusLabel={status}
+      panel={panel}
       footer={<WindowFooter version={version} translate={translate} onOpen={onOpen} />}
       cta={<Button onClick={() => onOpen(ROOM)}>{cta}</Button>}
     >
@@ -98,7 +110,7 @@ export function JoiningView({ room, version, translate, onOpen }: StateProps & {
   );
 }
 
-export function ConfirmedView({ room, version, translate, onOpen }: StateProps & { room: RoomState }) {
+export function ConfirmedView({ room, version, translate, onOpen, panel }: StateProps & { room: RoomState }) {
   const status = translate('window.status.presenceConfirmed');
   const nameLabel = translate('window.gameNameLabel');
   const line = translate('window.line.confirmed');
@@ -108,6 +120,7 @@ export function ConfirmedView({ room, version, translate, onOpen }: StateProps &
       mascot={WINK}
       status={{ dot: ONLINE, text: status }}
       statusLabel={status}
+      panel={panel}
       footer={<WindowFooter version={version} translate={translate} onOpen={onOpen} />}
       cta={<Button onClick={() => onOpen(ROOM)}>{cta}</Button>}
     >
@@ -151,7 +164,7 @@ interface AttentionProps extends StateProps {
   onNewCode: () => void;
 }
 
-export function AttentionView({ cause, view, version, translate, onOpen, onNewCode }: AttentionProps) {
+export function AttentionView({ cause, view, version, translate, onOpen, onNewCode, panel }: AttentionProps) {
   const status = translate(STATUS_KEYS[cause]);
   const line =
     cause === 'hotkeyRefused'
@@ -171,6 +184,7 @@ export function AttentionView({ cause, view, version, translate, onOpen, onNewCo
       dimmed
       status={{ dot: DOT_OF[cause], text: status }}
       statusLabel={status}
+      panel={panel}
       footer={<WindowFooter version={version} translate={translate} onOpen={onOpen} />}
       cta={cta}
     >

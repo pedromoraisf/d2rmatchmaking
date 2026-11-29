@@ -2,7 +2,7 @@
 // `windowState`, and sends the commands the window may send: "Get a new code" (design.md § State to UI), the player's consent
 // to capture (CHR-01, CHR-02), the accept hotkey (AST-01), the diagnostics choice (OBT-15) and "open this place on the site",
 // by name (AGW-10). It is the only file that imports the Tauri API; every view takes props.
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import type { AgentView, PairingState, Translate } from '../shared/labels.ts';
@@ -19,6 +19,7 @@ import {
 import { FullTermsView, TermsView } from '../window/TermsViews.tsx';
 import { PairView } from '../window/PairView.tsx';
 import { windowState } from '../window/windowState.ts';
+import { loadPanel, type PanelLoader } from '../window/panelLoader.ts';
 
 const AGENT_STATE_EVENT = 'agent-state';
 const SHOW_OPTIONS_EVENT = 'show-options';
@@ -34,6 +35,13 @@ const SET_TRAY_MENU_COMMAND = 'set_tray_menu';
 const PAIRING_BEFORE_FIRST_STATE: PairingState = 'requesting';
 const DIAGNOSTICS_UNREADABLE: DiagnosticsAnswer = { enabled: true, tier: null };
 const VERSION = __APP_VERSION__;
+
+// The diagnostics panel exists only in the builds that have it (AGW-14): `loadPanel` is `null` in production.
+const DiagnosticsSlot = lazyPanel(loadPanel);
+
+function lazyPanel(loader: PanelLoader | null) {
+  return loader === null ? null : lazy(() => loader().then((module) => ({ default: module.PanelSlot })));
+}
 
 type Screen = 'main' | 'fullTerms' | 'options';
 const MAIN: Screen = 'main';
@@ -185,7 +193,13 @@ export function App({ translate }: AppProps) {
   if (consent === null) {
     return null;
   }
-  const common = { version: VERSION, translate, onOpen: openSite };
+  const panel =
+    DiagnosticsSlot === null || view === null ? undefined : (
+      <Suspense fallback={null}>
+        <DiagnosticsSlot view={view} />
+      </Suspense>
+    );
+  const common = { version: VERSION, translate, onOpen: openSite, panel };
 
   if (!consent) {
     return screen === FULL_TERMS ? (

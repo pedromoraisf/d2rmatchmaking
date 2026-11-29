@@ -29,6 +29,11 @@
   object-fit: contain;
 }
 
+.compact {
+  width: 96px;
+  height: 96px;
+}
+
 .dimmed {
   opacity: 0.45;
 }
