@@ -259,6 +259,37 @@ describe('the ready check over the list (QMT-06, QMT-07)', () => {
     expect(await screen.findByText('You declined. There is no penalty.')).toBeTruthy();
   });
 
+  it('turns Quick match off with the time left after a check the player did not answer', async () => {
+    const app = setup({ ticket: TICKET });
+    await screen.findByRole('region', { name: 'Searching for a match' });
+    await app.send(snapshot([ROW]));
+    await app.send({ type: 'ready_check.started', data: CHECK } as SiteStreamEvent);
+    await screen.findByRole('dialog', { name: 'Ready check' });
+    await app.clearTicket();
+    await app.send({ type: 'queue.updated', data: { status: 'left', reason: 'matched' } });
+    await app.send({ type: 'ready_check.resolved', data: { id: 'rc-1', outcome: 'timed-out' } });
+    const button = await quickButton();
+    expect(button).toHaveProperty('disabled', true);
+    expect(screen.getByText(/You did not answer a ready check. You can queue again in 5:00/)).toBeTruthy();
+  });
+
+  it('does not turn it off for a player who had accepted', async () => {
+    const accepted = {
+      ...CHECK,
+      members: [
+        { position: 1, class: 'sorceress', level: 80, accepted: true, you: true },
+        { position: 2, class: 'barbarian', level: 84, accepted: false, you: false },
+      ],
+    };
+    const app = setup();
+    await screen.findByRole('heading', { name: 'Open rooms' });
+    await app.send(snapshot([ROW]));
+    await app.send({ type: 'ready_check.started', data: accepted } as SiteStreamEvent);
+    await screen.findByRole('dialog', { name: 'Ready check' });
+    await app.send({ type: 'ready_check.resolved', data: { id: 'rc-1', outcome: 'timed-out' } });
+    expect(await quickButton()).toHaveProperty('disabled', false);
+  });
+
   it('says a member declined when the player did not', async () => {
     const app = setup({ ticket: TICKET });
     await screen.findByRole('region', { name: 'Searching for a match' });
@@ -300,5 +331,19 @@ describe('the matchmaking page is gone (QMT-08)', () => {
     expect(screen.queryByRole('button', { name: 'Find match' })).toBeNull();
     expect(screen.queryByRole('group', { name: 'Queue' })).toBeNull();
     expect(screen.queryByRole('heading', { name: 'Find a match' })).toBeNull();
+  });
+});
+
+describe('the ready check over another screen (QMT-06)', () => {
+  afterEach(() => {
+    window.history.replaceState(null, '', '/');
+  });
+
+  it('opens over the profile', async () => {
+    window.history.pushState(null, '', '/profile');
+    const app = setup();
+    await vi.waitFor(() => expect(document.body.textContent).toContain('PlayerOne'));
+    await app.send({ type: 'ready_check.started', data: CHECK } as SiteStreamEvent);
+    expect(await screen.findByRole('dialog', { name: 'Ready check' })).toBeTruthy();
   });
 });

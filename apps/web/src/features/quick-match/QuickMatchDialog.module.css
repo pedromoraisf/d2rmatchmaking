@@ -70,3 +70,14 @@
   color: var(--color-text-muted);
   overflow-wrap: anywhere;
 }
+
+/* The name of a choice and, below it, why it is off (UPK-07): the reason never draws over the name. */
+.optionText {
+  display: flex;
+  flex-direction: column;
+}
+
+.lock {
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+}

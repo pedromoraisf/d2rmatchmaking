@@ -26,7 +26,9 @@ import { QuickMatchDialog } from '../features/quick-match/QuickMatchDialog.tsx';
 import { QuickMatchNotices } from '../features/quick-match/QuickMatchNotices.tsx';
 import { SearchingBanner } from '../features/quick-match/SearchingBanner.tsx';
 import { quickMatchFilters } from '../features/quick-match/list-filters.ts';
+import { formatWait } from '../features/quick-match/format-wait.ts';
 import { characterGate, type QuickMatchFilters } from '../features/quick-match/quick-match-request.ts';
+import { usePenalty } from '../features/quick-match/use-penalty.ts';
 import { reasonKey } from '../shared/queue-labels.ts';
 import { StartTestMatchButton } from '../features/lobby-room/StartTestMatchButton.tsx';
 import { type ApiClient, createApiClient } from '../shared/api-client.ts';
@@ -152,6 +154,8 @@ export function App({
   } | null>(null);
   const [leaveAsked, setLeaveAsked] = useState(false);
   const [declinedCheck, setDeclinedCheck] = useState<string | null>(null);
+  // The five minutes after a ready check the player did not answer (QMT-07): the button says so before a request.
+  const penaltyLeft = usePenalty(boot.status === 'ready' ? boot.readyOutcome : null);
 
   // The ids of this player's journey go on the site's spans from now on (OBT-07); the BattleTag only in the full tier.
   const tier = useSyncExternalStore(subscribeTier, currentTier);
@@ -443,6 +447,14 @@ export function App({
   if (isProfilePath(window.location.pathname)) {
     return (
       <Layout installerSigned={installerSigned} bare agent={<AgentPill agent={agent} />} account={account}>
+        {session !== null && readyCheck !== null ? (
+          <ReadyCheckOverlay
+            key={readyCheck.id}
+            readyCheck={readyCheck}
+            client={client}
+            onDeclined={() => setDeclinedCheck(readyCheck.id)}
+          />
+        ) : null}
         <ProfilePage
           session={session}
           client={client}
@@ -550,7 +562,10 @@ export function App({
               if (gate !== null) {
                 return t(reasonKey(gate));
               }
-              return agentShownOnline ? null : t('queue.refusals.agent-offline');
+              if (!agentShownOnline) {
+                return t('queue.refusals.agent-offline');
+              }
+              return penaltyLeft === null ? null : t('queue.penalty', { time: formatWait(penaltyLeft) });
             },
             searchingText: t('quickMatch.searchingNow'),
             banner:

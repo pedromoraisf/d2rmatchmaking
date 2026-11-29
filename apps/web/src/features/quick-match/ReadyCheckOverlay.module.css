@@ -71,7 +71,8 @@
   border-color: var(--color-status-online);
 }
 
-/* A member who has not answered is dimmed on the mark only: dimmed text would fall under the AA contrast (NFR-13). */
+/* A member who has not answered is shown in the muted text colour, not dimmed with opacity: a dimmed mark fell under the AA
+   contrast (NFR-13), and the muted colour on this surface is one the design system's contrast manifest holds. */
 .mark {
   display: grid;
   flex: none;
@@ -79,13 +80,13 @@
   width: 2.25rem;
   height: 2.25rem;
   border: var(--border-width) solid currentcolor;
+  color: var(--color-text-muted);
   font-family: var(--font-display);
   font-weight: var(--weight-semibold);
-  opacity: 0.45;
 }
 
 .member[data-accepted='true'] .mark {
-  opacity: 1;
+  color: var(--color-text);
 }
 
 .who {

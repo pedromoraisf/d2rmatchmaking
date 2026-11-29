@@ -156,8 +156,10 @@ export function QuickMatchDialog(props: QuickMatchDialogProps) {
                 disabled={locked}
                 onChange={() => answerDifficulty(value)}
               />{' '}
-              {t(difficultyKey(value))}
-              {locked ? ` (${t(reasonKey('difficultyLocked'))})` : ''}
+              <span className={styles['optionText']}>
+                <span>{t(difficultyKey(value))}</span>
+                {locked ? <span className={styles['lock']}>{t(reasonKey('difficultyLocked'))}</span> : null}
+              </span>
             </label>
           );
         })}
