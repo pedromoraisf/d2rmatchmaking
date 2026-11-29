@@ -82,7 +82,7 @@ Rules:
       the run history with durations and "now", the room's age when known, the status message of T7 when a run opens.
       Tests for host and member, a missing next name, the fresh-run state, the history. Gate:
       `WEB exec vitest run src/features/lobby-room/InGameScreen.test.tsx && WEB typecheck && WEB exec eslint --max-warnings 0 src/features/lobby-room`
-- [ ] T10 — The container (RSC-01, RSC-09, RSC-14, RSC-18, RSC-19, RSC-20): `RoomView.tsx` (the successor of `RoomPanel`'s
+- [x] T10 — The container (RSC-01, RSC-09, RSC-14, RSC-18, RSC-19, RSC-20): `RoomView.tsx` (the successor of `RoomPanel`'s
       container half) holds the previous room view, picks the screen with `screenOf`, detects the host change and the
       left or removed ending with T3 and passes the announcements of T7; `RoomShown` keeps its shape, so `App.tsx`'s
       mapping changes only where T14 adds fields. Tests: each transition (formed → active → run 2, host leaves, viewer

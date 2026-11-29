@@ -24,6 +24,7 @@ export interface InGameScreenProps {
   /** Called after an action went through, so the site reads its room again. */
   onActed: () => void;
   onLeaveRequested?: () => void;
+  onLeaveRefused?: () => void;
   /** The heading, so the container can move the focus to it when the screen changes (RSC-22). */
   headingRef?: Ref<HTMLHeadingElement>;
 }
@@ -34,6 +35,7 @@ export function InGameScreen({
   client,
   onActed,
   onLeaveRequested,
+  onLeaveRefused,
   headingRef,
 }: InGameScreenProps) {
   const { t } = useTranslation();
@@ -96,6 +98,7 @@ export function InGameScreen({
         client={client}
         onActed={onActed}
         {...(onLeaveRequested === undefined ? {} : { onLeaveRequested })}
+        {...(onLeaveRefused === undefined ? {} : { onLeaveRefused })}
       />
     </section>
   );

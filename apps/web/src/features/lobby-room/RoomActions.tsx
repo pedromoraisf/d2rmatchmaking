@@ -21,6 +21,8 @@ export interface RoomActionsProps {
   onActed: () => void;
   /** Called when the player asked to leave, before the request: the screen then knows the exit was theirs (RSC-18). */
   onLeaveRequested?: () => void;
+  /** Called when the server refused the leave, so the screen no longer treats a later exit as the player's own. */
+  onLeaveRefused?: () => void;
   /** Extra controls placed before the room's own (the next run button of the in-game screen). */
   children?: ReactNode;
 }
@@ -31,6 +33,7 @@ export function RoomActions({
   client,
   onActed,
   onLeaveRequested,
+  onLeaveRefused,
   children,
 }: RoomActionsProps) {
   const { t } = useTranslation();
@@ -50,7 +53,9 @@ export function RoomActions({
           variant={GHOST}
           onClick={() => {
             onLeaveRequested?.();
-            void act(LEAVE_ACTION, () => client.leaveRoom(roomId));
+            void act(LEAVE_ACTION, () => client.leaveRoom(roomId)).then((ok) => {
+              if (!ok) onLeaveRefused?.();
+            });
           }}
         >
           {t('room.leave')}

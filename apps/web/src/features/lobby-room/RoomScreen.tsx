@@ -23,11 +23,20 @@ export interface RoomScreenProps {
   /** Called after an action went through, so the site reads its room again. */
   onActed: () => void;
   onLeaveRequested?: () => void;
+  onLeaveRefused?: () => void;
   /** The heading, so the container can move the focus to it when the screen changes (RSC-22). */
   headingRef?: Ref<HTMLHeadingElement>;
 }
 
-export function RoomScreen({ room, you, client, onActed, onLeaveRequested, headingRef }: RoomScreenProps) {
+export function RoomScreen({
+  room,
+  you,
+  client,
+  onActed,
+  onLeaveRequested,
+  onLeaveRefused,
+  headingRef,
+}: RoomScreenProps) {
   const { t } = useTranslation();
   const isHost = room.members.some((member) => member.accountId === you && member.role === 'host');
   const role = isHost ? 'host' : 'member';
@@ -94,6 +103,7 @@ export function RoomScreen({ room, you, client, onActed, onLeaveRequested, headi
         client={client}
         onActed={onActed}
         {...(onLeaveRequested === undefined ? {} : { onLeaveRequested })}
+        {...(onLeaveRefused === undefined ? {} : { onLeaveRefused })}
       />
     </section>
   );
