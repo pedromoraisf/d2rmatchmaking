@@ -26,7 +26,7 @@ Rules:
 
 ## Batch 1 — system parts, pure logic, the room screen and its endings (no contract)
 
-- [ ] T1 — Stage stepper component in the design system (RSC-02, RSC-21, RSC-23): `src/stepper/` with `Stepper`
+- [x] T1 — Stage stepper component in the design system (RSC-02, RSC-21, RSC-23): `src/stepper/` with `Stepper`
       (an ordered list; each step `reached`, `current` or `upcoming`, told by a mark and a word as well as colour;
       `aria-current="step"` on the current one), its CSS module on tokens, `contrast.ts`, Testing Library test, stories
       (`Default`, `Focus`, `LongText`, `PtBr`, the rest declared `not-applicable` with a reason), an export line in

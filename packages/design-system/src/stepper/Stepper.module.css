@@ -1,0 +1,76 @@
+.stepper {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.step {
+  display: flex;
+  flex: 1 1 8rem;
+  align-items: center;
+  gap: var(--space-2);
+  position: relative;
+  min-width: 0;
+  padding: var(--space-2) var(--space-3);
+  border-top: var(--border-width-strong) solid var(--color-border);
+  font-family: var(--font-display);
+  font-size: var(--text-xs);
+  letter-spacing: var(--tracking-tag);
+  text-transform: uppercase;
+}
+
+.mark {
+  flex: none;
+  width: 0.75rem;
+  height: 0.75rem;
+  border: var(--border-width-strong) solid currentColor;
+  border-radius: var(--radius-full);
+}
+
+.label {
+  overflow-wrap: anywhere;
+}
+
+/* The state word is for assistive technology; the shape of the mark tells it to everyone else. */
+.state {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.reached {
+  border-top-color: var(--color-border);
+  color: var(--color-text-muted);
+}
+
+.reached .mark {
+  background: currentColor;
+}
+
+.current {
+  border-top-color: var(--color-text-accent);
+  color: var(--color-text-accent);
+}
+
+.current .mark {
+  background: currentColor;
+  box-shadow:
+    0 0 0 var(--border-width-strong) var(--color-surface-panel),
+    0 0 0 calc(var(--border-width-strong) * 2) currentColor;
+}
+
+.upcoming {
+  border-top-color: var(--color-line);
+  color: var(--color-text-muted);
+}
+
+.upcoming .mark {
+  background: transparent;
+  border-style: dashed;
+}
