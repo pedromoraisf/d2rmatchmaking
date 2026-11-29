@@ -61,7 +61,7 @@ steps). No task before T10 runs an acceptance gate, and the orchestrator opens t
       column, details panel, answer dialog), resolved at 1056, 1080, 1033 and 1045 high clients and refused at an
       unsupported size, with a `configured_or` for overrides (inactive until T15); tests of every box at each height —
       gate: `cd apps/agent/src-tauri && cargo nextest run -p d2rmm-agent-domain --lib`
-- [ ] T5 — **[R14]** `core/src/game_search_reader.rs`: `GameSearchReader::read` — size check first, the header marker found
+- [x] T5 — **[R14]** `core/src/game_search_reader.rs`: `GameSearchReader::read` — size check first, the header marker found
       by its two words and tracked (`hud_track::Tracker`, search every 2nd look), rows by baseline, variants must agree,
       the selected row by pixel sample, the dialog read only while its marker is on screen, the fallback pack as
       `ScreenReader` does; unit tests on every drawn fixture with the sidecar reader — gate:

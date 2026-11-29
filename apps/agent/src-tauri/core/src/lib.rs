@@ -15,6 +15,7 @@ pub mod elsewhere;
 mod event_probe;
 pub mod fakes;
 pub mod follow_stream;
+pub mod game_search_reader;
 pub mod groups;
 pub mod hub;
 pub mod messages;
