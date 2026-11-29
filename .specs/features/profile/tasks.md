@@ -43,7 +43,7 @@ Rules:
       `language-choice.ts` (read and write the stored language inside try/catch; a browser that throws still returns the
       browser's language; the stored choice wins) (PRF-02, PRF-04, PRF-06, PRF-09). Gate:
       `pnpm --filter @d2rmm/web exec vitest run src/features/profile src/features/matchmaking/entry-reason.test.ts src/shared/language.test.ts`
-- [ ] T3 — The page shell: `ProfilePage` with the four sections in order, the account section (name, "Signed in with
+- [x] T3 — The page shell: `ProfilePage` with the four sections in order, the account section (name, "Signed in with
       Battle.net", Sign out), the pathname branch for `/profile` in `App.tsx` (a visitor gets the landing page), the
       header profile chip linking to it, and the Preferences list as label, help and control rows with the accept hotkey
       row (words only: set in the agent, default Ctrl+Shift+A; no field, no agent command) and no placeholder for the sightings switch. Component tests in both

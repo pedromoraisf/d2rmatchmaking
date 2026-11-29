@@ -2,9 +2,10 @@
 // (AD-029), the message after a refused Battle.net sign-in (IDB-04), and sign-out (IDB-05).
 import { type FormEvent, useState } from 'react';
 import type { MeResponse } from '@d2rmm/contracts';
-import { Button, ButtonLink } from '@d2rmm/design-system';
+import { Button, ButtonLink, ProfileChip } from '@d2rmm/design-system';
 import { useTranslation } from 'react-i18next';
 import type { ApiClient, ApiFailure } from '../../shared/api-client.ts';
+import { PROFILE_PATH } from '../../shared/profile-path.ts';
 import styles from './SignInPanel.module.css';
 
 const SIGNED_IN_CLASS = `${styles['panel']} ${styles['signedIn']}`;
@@ -58,7 +59,12 @@ export function SignInPanel({
   if (session !== null) {
     return (
       <section className={SIGNED_IN_CLASS}>
-        <p className={styles['name']}>{t('signIn.signedInAs', { name: session.displayName })}</p>
+        {/* The chip leads to the profile (PRF-01). */}
+        <ProfileChip
+          href={PROFILE_PATH}
+          initial={(Array.from(session.displayName)[0] ?? '').toUpperCase()}
+          name={t('signIn.signedInAs', { name: session.displayName })}
+        />
         {/* A refused Battle.net callback leaves the earlier session in place: the player still sees why (IDB-04). */}
         {bnetFailed ? (
           <p role="alert" className={styles['alert']}>
