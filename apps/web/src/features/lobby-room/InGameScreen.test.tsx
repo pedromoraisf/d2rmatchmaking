@@ -150,11 +150,6 @@ describe('InGameScreen: the next run, ahead (RSC-13)', () => {
     show(room({ nextGameName: null }), 'acc-alice');
     expect(screen.getByText('The next game name is not ready yet.')).toBeTruthy();
     expect((screen.getByRole('button', { name: 'Start next run' }) as HTMLButtonElement).disabled).toBe(true);
-    cleanup();
-    const withoutField = room();
-    delete withoutField.nextGameName;
-    show(withoutField, 'acc-alice');
-    expect((screen.getByRole('button', { name: 'Start next run' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it('keeps the button disabled until the room is active, because the server refuses a run before', () => {
@@ -197,10 +192,9 @@ describe('InGameScreen: run history (RSC-15)', () => {
     expect(screen.getByText('Room open for 10:53')).toBeTruthy();
   });
 
-  it('leaves out the room age and the durations it cannot know', () => {
+  it('leaves out the durations it cannot know', () => {
     show(
       room({
-        openedAt: undefined,
         runs: [
           { run: 1, gameName: 'mmbaalh-12' },
           { run: 2, gameName: 'mmbaalh-13' },
@@ -208,7 +202,6 @@ describe('InGameScreen: run history (RSC-15)', () => {
       }),
       'acc-bob',
     );
-    expect(screen.queryByText(/Room open for/)).toBeNull();
     const rows = within(screen.getByRole('region', { name: 'Run history' }))
       .getAllByRole('row')
       .slice(1);

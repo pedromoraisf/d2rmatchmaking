@@ -93,6 +93,8 @@ describe('applyStreamEvent: rooms (LBR-01, LBR-04, LBR-06, LBR-07)', () => {
     difficulty: 'hell',
     expiresAt: null,
     serverNow: '2026-11-29T10:00:00.000Z',
+    nextGameName: null,
+    openedAt: '2026-11-29T10:00:00.000Z',
   };
   const state = { agent: null, room: shown, session: { accountId: 'acc-2' } };
 
@@ -218,10 +220,21 @@ describe('shownRoom and mergeRoomRead (RSC-07, RSC-24)', () => {
         level: 90,
       },
     ],
-    runs: [{ run: 1, gameName: 'mmbaalh-12' }],
+    runs: [{ run: 1, gameName: 'mmbaalh-12', openedAt: '2026-11-29T10:00:00.000Z' }],
+    nextGameName: 'mmbaalh-13',
+    openedAt: '2026-11-29T10:00:00.000Z',
     expiresAt: '2026-11-29T10:03:00.000Z',
     serverNow: '2026-11-29T10:00:00.000Z',
   };
+
+  it('carries the reserved next name and the times of the room and of each run (RSC-13, RSC-15)', () => {
+    expect(shownRoom(view)).toMatchObject({
+      nextGameName: 'mmbaalh-13',
+      openedAt: '2026-11-29T10:00:00.000Z',
+      runs: [{ run: 1, gameName: 'mmbaalh-12', openedAt: '2026-11-29T10:00:00.000Z' }],
+    });
+    expect(shownRoom({ ...view, nextGameName: null }).nextGameName).toBeNull();
+  });
 
   it('carries the activity, difficulty, expiry and the server time of the read', () => {
     expect(shownRoom(view)).toMatchObject({

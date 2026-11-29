@@ -44,7 +44,7 @@ export function InGameScreen({
   const elapsed = useElapsed(room.serverNow);
   const openedAt = room.runs.find((run) => run.run === room.run)?.openedAt;
   const runSeconds = openedAt === undefined ? null : runClock(openedAt, room.serverNow, elapsed);
-  const roomSeconds = room.openedAt === undefined ? null : runClock(room.openedAt, room.serverNow, elapsed);
+  const roomSeconds = runClock(room.openedAt, room.serverNow, elapsed);
 
   return (
     <section className={styles['screen']} aria-labelledby="room-heading">
@@ -84,9 +84,7 @@ export function InGameScreen({
             onActed={onActed}
           />
           <Panel heading={t('room.inGame.runsHeading')} headingLevel={3}>
-            {roomSeconds === null ? null : (
-              <p className={styles['age']}>{t('room.inGame.roomAge', { time: formatClock(roomSeconds) })}</p>
-            )}
+            <p className={styles['age']}>{t('room.inGame.roomAge', { time: formatClock(roomSeconds) })}</p>
             <RunHistory runs={room.runs} current={room.run} currentSeconds={runSeconds} />
           </Panel>
         </div>

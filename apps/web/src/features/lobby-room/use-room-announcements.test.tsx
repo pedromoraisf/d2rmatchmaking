@@ -45,6 +45,8 @@ function room(overrides: Partial<RoomShown> = {}): RoomShown {
     runs: [{ run: 1, gameName: 'mmbaalh-12' }],
     expiresAt: null,
     serverNow: '2026-11-29T10:00:00.000Z',
+    nextGameName: null,
+    openedAt: '2026-11-29T10:00:00.000Z',
     ...overrides,
   };
 }

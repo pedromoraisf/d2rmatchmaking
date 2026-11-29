@@ -19,7 +19,7 @@ export interface RoomMemberShown {
 export interface RoomRunShown {
   run: number;
   gameName: string;
-  /** When the run opened, on the server's clock (RSC-27). */
+  /** When the run opened, on the server's clock (RSC-27); unknown for a run an event announced before the room was read. */
   openedAt?: string | undefined;
 }
 
@@ -39,7 +39,7 @@ export interface RoomShown {
   /** The server's clock when the view was read: countdowns count from it, not from the page's clock. */
   serverNow: string;
   /** The name the next run will have, reserved by the room (RSC-27); null while none is reserved. */
-  nextGameName?: string | null | undefined;
+  nextGameName: string | null;
   /** When the room opened, on the server's clock (RSC-27). */
-  openedAt?: string | undefined;
+  openedAt: string;
 }

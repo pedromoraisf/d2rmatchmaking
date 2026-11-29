@@ -41,7 +41,9 @@ export function shownRoom(view: RoomView): RoomShown {
       class: member.class,
       level: member.level,
     })),
-    runs: view.runs.map((run) => ({ run: run.run, gameName: run.gameName })),
+    runs: view.runs.map((run) => ({ run: run.run, gameName: run.gameName, openedAt: run.openedAt })),
+    nextGameName: view.nextGameName,
+    openedAt: view.openedAt,
     activity: view.activity,
     difficulty: view.difficulty,
     expiresAt: view.expiresAt,
@@ -111,6 +113,8 @@ export function applyStreamEvent<S extends SiteView>(state: S, event: SiteStream
           runs: [{ run: event.data.run, gameName: event.data.expectedGameName }],
           expiresAt: null,
           serverNow: UNREAD_AT,
+          nextGameName: null,
+          openedAt: UNREAD_AT,
         },
       };
     case 'room.stage_changed':

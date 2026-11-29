@@ -50,6 +50,7 @@ function room(overrides: Partial<RoomShown> = {}): RoomShown {
     expiresAt: '2026-11-29T10:03:00.000Z',
     serverNow: '2026-11-29T10:00:00.000Z',
     nextGameName: 'mmbaalh-13',
+    openedAt: '2026-11-29T10:00:00.000Z',
     ...overrides,
   };
 }
