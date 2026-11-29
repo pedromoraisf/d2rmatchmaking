@@ -1231,6 +1231,11 @@ test('removing any disallowed type or method from clippy.toml fails', () => {
 // agent sends, the view the window shows, the generated contract and the shared contracts never do. The headless example (a
 // fixture-only build that prints counts) and the OCR tooling that reads the maintainer's prints are the two other places.
 const GAME_SEARCH_NAMES = /game_search|GameSearch|game-search|gameSearch|GameRow|JoinAnswer/;
+// The remote configuration's own fields (game-search-reading T15): the five words and the list region the contract carries, in
+// every spelling the contract, its generated types and the wire reader give them. They are configuration, not the reading, so
+// they are not names the rule looks for; `GameSearchReading`, `game_search_reader`, a row or an answer still are.
+const GAME_SEARCH_CONFIG_FIELDS =
+  /\w*(?:game_search_|gameSearch|GameSearch)(?:tab|players|ok|missing|full|list|Tab|Players|Ok|Missing|Full|List)\w*/g;
 const GAME_SEARCH_ALLOWED = [
   'adapters/examples/headless.rs', // fixture-read only: one line of counts per look
   'src/ocr_check.rs', // the maintainer's prints, read from a local folder
@@ -1268,7 +1273,10 @@ export function gameSearchLeaks(files) {
       // is F4's change, with the opt-in (ADR 040), and fails this rule until F4 amends it.
       .filter((file) =>
         GAME_SEARCH_NAMES.test(
-          file.text.replace(/game_search:\s*None,?/g, '').replace(/pub mod game_search_check;/g, ''),
+          file.text
+            .replace(/game_search:\s*None,?/g, '')
+            .replace(/pub mod game_search_check;/g, '')
+            .replace(GAME_SEARCH_CONFIG_FIELDS, ''),
         ),
       )
       .filter((file) => {
@@ -1333,6 +1341,32 @@ test('the game-search rule fails on each place the reading must not appear (GSR-
     'src/ocr_variations/run.rs',
   ]) {
     assert.deepEqual(gameSearchLeaks(planted(file)), [], file);
+  }
+  // The configuration's own field names are not the reading (T15): they may appear in the wire reader, the generated contract
+  // and its schema; anything else of the reading still may not.
+  for (const file of [
+    'adapters/src/remote_config.rs',
+    'adapters/src/contracts/generated.rs',
+    'adapters/src/contracts/schemas.rs',
+  ]) {
+    const text =
+      'game_search_tab: text(field(value, "gameSearchTab")), pub struct AgentConfigPhrasesEnGameSearchFull; game_search_list: area(x)';
+    assert.deepEqual(gameSearchLeaks([{ path: file, text }]), [], file);
+    assert.deepEqual(
+      gameSearchLeaks([{ path: file, text: `${text} use game_search::GameRow;` }]),
+      [file],
+      file,
+    );
+    assert.deepEqual(
+      gameSearchLeaks([{ path: file, text: `${text} let r: GameSearchReading;` }]),
+      [file],
+      file,
+    );
+    assert.deepEqual(
+      gameSearchLeaks([{ path: file, text: `${text} GameSearchReader::new()` }]),
+      [file],
+      file,
+    );
   }
   // A new core module that names the reading, whatever it is called, is a leak until it is reviewed into the list above.
   for (const file of [

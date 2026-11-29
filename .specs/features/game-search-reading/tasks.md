@@ -117,7 +117,7 @@ existing prints only), and the before and after counts of GSR-13 go into the des
 
 ## Batch 3 — waits for the prints (and, for T15, for PR #225)
 
-- [ ] T15 — **Waits for `room-list` (PR #225 merged).** The remote-configuration fields: `regions.gameSearchList` and
+- [x] T15 — **Waits for `room-list` (PR #225 merged).** The remote-configuration fields: `regions.gameSearchList` and
       `phrases.<lang>.gameSearch`, `.gameSearchList`, `.answerMissing`, `.answerFull` in the `AgentConfig` schema and its
       generated JSON Schema and OpenAPI (`pnpm contracts:openapi`, commit the JSON), the served `agent-config.json`, the API's
       range tests, `FIELDS` and `Ranges` in `domain/src/remote_config.rs` (a reading module: R14.2 applies, with the real-print
