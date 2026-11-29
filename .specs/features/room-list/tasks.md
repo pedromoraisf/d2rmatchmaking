@@ -67,7 +67,7 @@ no step, so the acceptance gate of T10 needs the screen's scenarios out of this 
       the PR states bytes per player-hour before and after — gate:
       `DOCKER_CONFIG=<empty-config-dir> PATH=/opt/node26/bin:$PATH pnpm test:load:smoke && PATH=/opt/node26/bin:$PATH pnpm test:load && node --test scripts/load/check/full-summary.check.mjs`
       **Not ticked: the load run itself did not run here.** Done and green: the journey opens every site stream with `rooms=1`,
-      the run keeps ten listed rooms and changes one a minute (`lib/listed-rooms.mjs`, driven by the orchestrator through `psql`
+      the run keeps ten listed rooms and changes one every 90 seconds (`lib/listed-rooms.mjs`, driven by the orchestrator through `psql`
       and the outbox, because the load API has no acceptance controls), the two list events are counted by name, and the full-run
       check holds the 15,000 ceiling; `pnpm test:harness` passes (787). `pnpm test:load:smoke` stops at the image build in this
       cloud session: `RUN npm install -g corepack@0.36.0` inside `docker build` fails with `SELF_SIGNED_CERT_IN_CHAIN` (the

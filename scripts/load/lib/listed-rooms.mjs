@@ -10,8 +10,18 @@
 /** How many rooms with a free slot the run keeps listed: the figure of `room-list/design.md § Bytes`. */
 export const LISTED_ROOMS = 10;
 
-/** One change of one room every minute: 10 rooms at 6 changes an hour each (the design's assumption). */
-export const CHURN_EVERY_MS = 60_000;
+/**
+ * One change of one room every 90 seconds, the length of the measuring window: the window holds exactly one change, whatever the
+ * phase, so the bytes it measures are one change per player. (A change a minute put two in a window of 90 seconds, a third more
+ * than the rate it stood for.)
+ */
+export const CHURN_EVERY_MS = 90_000;
+
+/** The rate the design assumes: 10 rooms changing 6 times an hour each (`room-list/design.md § Bytes`). */
+export const DESIGN_CHANGES_PER_HOUR = LISTED_ROOMS * 6;
+
+/** The rate the run's window measures: one change per `CHURN_EVERY_MS`. */
+export const RUN_CHANGES_PER_HOUR = 3_600_000 / CHURN_EVERY_MS;
 
 /** The rooms stay `formed`: the step's count of rooms in `created` or `active` is the journey's, not these. */
 

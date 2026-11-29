@@ -757,7 +757,7 @@ async function runSql(ctx, text) {
 
 /**
  * Keeps the room list the players watch alive (room-list RLS-18): the rooms are made before the step's streams open, and one
- * of them changes every minute while the step runs, as a list with ten rooms and six changes an hour each does. A failed change is
+ * of them changes every 90 seconds while the step runs (one change in the measuring window; the check scales it to the design's six changes an hour a room). A failed change is
  * skipped, never fatal: the step still has the others, and the bytes it measures say how many reached the players.
  */
 async function driveListedRooms(ctx, isRunning) {

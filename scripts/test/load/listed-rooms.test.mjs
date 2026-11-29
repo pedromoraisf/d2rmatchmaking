@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import {
   CHURN_EVERY_MS,
+  DESIGN_CHANGES_PER_HOUR,
+  RUN_CHANGES_PER_HOUR,
   LISTED_ROOMS,
   churnSql,
   gameNameOf,
@@ -15,10 +17,11 @@ import {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
-test('the run keeps ten rooms listed and changes one a minute, six changes an hour each (RLS-18)', () => {
+test('the run keeps ten rooms listed and changes one every 90 seconds, the length of the measuring window (RLS-18)', () => {
   assert.equal(LISTED_ROOMS, 10);
-  assert.equal(CHURN_EVERY_MS, 60_000);
-  assert.equal((3_600_000 / CHURN_EVERY_MS / LISTED_ROOMS) | 0, 6);
+  assert.equal(CHURN_EVERY_MS, 90_000);
+  assert.equal(RUN_CHANGES_PER_HOUR, 40);
+  assert.equal(DESIGN_CHANGES_PER_HOUR, 60, 'the design: 10 rooms, 6 changes an hour each');
 });
 
 test('the ids are uuids, distinct per room and per member, and the same on every call', () => {

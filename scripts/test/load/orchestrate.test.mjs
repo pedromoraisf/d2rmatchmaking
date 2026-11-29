@@ -788,7 +788,7 @@ test(
       true,
       'the rooms exist before the streams open',
     );
-    assert.equal(changes.length, Math.floor(ticks / 60), 'one change a minute of ticks');
+    assert.equal(changes.length, Math.floor(ticks / 90), 'one change every 90 seconds of ticks');
     assert.ok(
       statements.every((text) => !/password|token|secret|cookie/iu.test(text)),
       'no secret in the SQL',

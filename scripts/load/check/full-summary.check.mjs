@@ -10,7 +10,12 @@ import os from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
-import { SNAPSHOT_CONNECTS_PER_HOUR, snapshotFrameBytes } from '../lib/listed-rooms.mjs';
+import {
+  DESIGN_CHANGES_PER_HOUR,
+  RUN_CHANGES_PER_HOUR,
+  SNAPSHOT_CONNECTS_PER_HOUR,
+  snapshotFrameBytes,
+} from '../lib/listed-rooms.mjs';
 import { profileFor } from '../lib/profile.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
@@ -145,10 +150,13 @@ test('the room list is watched and costs at most 15,000 bytes a player-hour (roo
     changed > 0,
     `the list changed while the players watched it (rooms.changed ${changed} B a player-hour)`,
   );
+  // The window holds the run's changes (one every 90 s, 40 an hour); the design assumes 60 an hour. The bytes of the changes are
+  // measured at the run's rate and scaled to the design's: a frame is the same size whatever the rate.
+  const designChanged = (changed * DESIGN_CHANGES_PER_HOUR) / RUN_CHANGES_PER_HOUR;
   const snapshot = snapshotFrameBytes() * SNAPSHOT_CONNECTS_PER_HOUR;
   assert.ok(
-    snapshot + changed <= MAX_LIST_BYTES_PER_PLAYER_HOUR,
-    `the list costs ${changed} B of changes and about ${Math.round(snapshot)} B of snapshots a player-hour, at most ${MAX_LIST_BYTES_PER_PLAYER_HOUR}`,
+    snapshot + designChanged <= MAX_LIST_BYTES_PER_PLAYER_HOUR,
+    `the list costs ${Math.round(designChanged)} B of changes (${changed} B measured at ${RUN_CHANGES_PER_HOUR} an hour, scaled to ${DESIGN_CHANGES_PER_HOUR}) and about ${Math.round(snapshot)} B of snapshots a player-hour, at most ${MAX_LIST_BYTES_PER_PLAYER_HOUR}`,
   );
 });
 
