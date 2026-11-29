@@ -384,6 +384,20 @@ When(
   },
 );
 
+// PRF-03: a declared character shows its ladder and era and says it is ready. The era is letters and spaces only, so the
+// step of `characters` ("she sees "Sorc" as ladder, era") does not also match this longer text.
+Then(
+  /^she sees "([^"]+)" as (ladder|non-ladder), ([A-Za-z ]+) and "Ready to queue"$/,
+  async ({ world }, characterName: string, ladder: string, era: string) => {
+    const cardOf = card(pageOf(world), characterName);
+    await expect(cardOf.getByText(wordValue(LADDER_TEXT, ladder, 'ladder'), { exact: true })).toBeVisible();
+    await expect(
+      cardOf.getByText(wordValue(ERA_TEXT, era.toLowerCase(), 'era'), { exact: true }),
+    ).toBeVisible();
+    await expect(cardOf.getByText('Ready to queue', { exact: true })).toBeVisible();
+  },
+);
+
 Then(/^"Save" is off for "([^"]+)"$/, async ({ world }, characterName: string) => {
   await expect(
     card(pageOf(world), characterName).getByRole('button', { name: 'Save', exact: true }),

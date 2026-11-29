@@ -49,8 +49,7 @@ Feature: The profile holds the player's account, characters, agent and preferenc
   Scenario: The player declares ladder and era once, by keyboard only
     Given Alice's agent has registered "Sorc" a level 85 softcore Sorceress with Normal and Nightmare unlocked
     When Alice opens the profile and, using only the keyboard, declares "Sorc" as non-ladder, Expansion
-    Then she sees "Sorc" as non-ladder, Expansion
-    And she sees "Ready to queue" on "Sorc"
+    Then she sees "Sorc" as non-ladder, Expansion and "Ready to queue"
     And she no longer sees "Declare ladder and era to queue with this character" on "Sorc"
 
   @PRF-03 @FR-02 @web

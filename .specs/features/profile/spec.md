@@ -109,6 +109,9 @@ gathers all of it in one **Profile** screen: the account, the desktop agent, the
   size or font), every control SHALL be reachable and operable by keyboard in reading order with a visible focus ring,
   every text and mark pair SHALL pass AA, no state SHALL rely on colour alone, and at 390 px wide the screen SHALL not
   scroll sideways (NFR-13, brief). A component the design system lacks is reported, not drawn.
+  _Note (scenario @PRF-14, 2026-11-29)_: the focus-order scenario names Sign out, the agent's controls, the declaration, the
+  language and the region. It no longer names "the hotkey help", which an earlier draft listed: the hotkey is text, not a
+  control (PRF-10 and the maintainer's decision), so no keyboard stop can reach it. For the maintainer's record.
 - **PRF-15** — The region route and the page's reads SHALL have spans with bounded attributes (the region, never a
   character name, an account id or a pairing code), and the character names SHALL stay out of logs and spans (CHR-13,
   rule 10).
