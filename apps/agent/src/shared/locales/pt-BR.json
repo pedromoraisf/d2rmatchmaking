@@ -200,6 +200,15 @@
       "readFull": "Ler os termos completos de captura",
       "back": "Voltar",
       "fullTitle": "Termos de captura"
+    },
+    "options": {
+      "title": "Neste PC",
+      "kicker": "Opções do agente"
+    },
+    "tray": {
+      "openWindow": "Abrir janela",
+      "options": "Opções do agente…",
+      "quit": "Sair"
     }
   }
 }

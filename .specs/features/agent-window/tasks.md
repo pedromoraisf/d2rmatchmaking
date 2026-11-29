@@ -66,10 +66,10 @@ same fixtures in both languages as the state gallery.
 - [x] T10 — The tray: the menu model (items and order, pure), the `tray-icon` feature of `tauri`, the tray built in the
       Windows shell, close hides the window, "Open window", "Agent options…" (emits an event the window listens to) and
       "Quit" (AGW-11). Gate: `cargo nextest run --manifest-path apps/agent/src-tauri/Cargo.toml -p d2rmm-agent --lib && cargo deny --manifest-path apps/agent/src-tauri/Cargo.toml --locked check && cargo clippy --manifest-path apps/agent/src-tauri/Cargo.toml -p d2rmm-agent --all-targets -- -D warnings`
-- [ ] T11 — `App.tsx` wiring: the terms first until consent, `windowState` picks the screen, the links call `open_site`
+- [x] T11 — `App.tsx` wiring: the terms first until consent, `windowState` picks the screen, the links call `open_site`
       with a target name, the full terms screen and back. The old `ConsentView`, `PairingView`, `StatusView` tests are
       migrated onto the new views (AGW-02, AGW-09, AGW-10). Gate: agent unit gate
-- [ ] T12 — The options screen from the tray: capture terms (state, full text link, withdraw or allow), the accept
+- [x] T12 — The options screen from the tray: capture terms (state, full text link, withdraw or allow), the accept
       hotkey field with its refusal codes, and "Send diagnostics" with its tier notice and failure lines. The
       `HotkeysView`, `TelemetryView` and `ConsentView` tests are migrated one to one (AGW-12, OBT-14…17, AST-01).
       Gate: agent unit gate

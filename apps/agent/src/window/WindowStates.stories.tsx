@@ -1,6 +1,7 @@
 // One story per state of the lean window, in English and pt-BR (AGW-01…AGW-09, AGW-16). The default export names the
 // group; each named export is a story.
 import type { PairingState, RoomState } from '../shared/labels.ts';
+import type { TelemetryTier } from '../views/TelemetryView.tsx';
 import {
   ATTENTION_VIEWS,
   CONFIRMED_VIEW,
@@ -13,9 +14,11 @@ import {
 import { PairView } from './PairView.tsx';
 import { AttentionView, ConfirmedView, ConnectedView, JoiningView, ReadyCheckView } from './StateViews.tsx';
 import { inBothLanguages, noop } from './storyKit.ts';
+import { OptionsView } from './OptionsView.tsx';
 import { FullTermsView, TermsView } from './TermsViews.tsx';
 
 const PAUSED: PairingState = 'paused';
+const PRODUCTION_TIER: TelemetryTier = 'production';
 const GROUP = 'Agent window/States';
 export default { title: GROUP };
 
@@ -144,3 +147,21 @@ export const FullTerms = fullTerms.en;
 export const FullTermsPtBR = fullTerms.ptBR;
 export const FullTermsAgreed = fullTermsAgreed.en;
 export const FullTermsAgreedPtBR = fullTermsAgreed.ptBR;
+
+const options = inBothLanguages((translate) => (
+  <OptionsView
+    translate={translate}
+    consent
+    consentFailed={false}
+    onConsentChange={noop}
+    onReadFull={noop}
+    hotkey={FIXTURE_HOTKEY}
+    onHotkeyChange={() => Promise.resolve()}
+    diagnostics={{ enabled: true, tier: PRODUCTION_TIER }}
+    diagnosticsFailed={false}
+    onDiagnosticsChange={noop}
+    onBack={noop}
+  />
+));
+export const Options = options.en;
+export const OptionsPtBR = options.ptBR;

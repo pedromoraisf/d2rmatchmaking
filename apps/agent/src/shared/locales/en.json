@@ -200,6 +200,15 @@
       "readFull": "Read the full capture terms",
       "back": "Back",
       "fullTitle": "Capture terms"
+    },
+    "options": {
+      "title": "On this PC",
+      "kicker": "Agent options"
+    },
+    "tray": {
+      "openWindow": "Open window",
+      "options": "Agent options…",
+      "quit": "Quit"
     }
   }
 }
