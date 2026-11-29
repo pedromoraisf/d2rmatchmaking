@@ -1071,6 +1071,7 @@ test('mutation covers the core rule modules', () => {
     'core/src/chat_step.rs',
     'core/src/check_update.rs',
     'core/src/follow_stream.rs',
+    'core/src/game_search_reader.rs',
     'core/src/pair.rs',
     'core/src/party.rs',
     'core/src/post_observation.rs',
