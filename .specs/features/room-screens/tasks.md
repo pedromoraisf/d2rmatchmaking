@@ -69,7 +69,7 @@ Rules:
 
 ## Batch 2 — the in-game screen, the contract wait, wiring and deleting the old panel
 
-- [ ] T8 — **Waits for `room-list` (PR #225) to merge; the orchestrator says when.** Contract and API (RSC-27, rule 2):
+- [ ] T8 — **Waits for `room-list` (PR #225) to merge; the orchestrator says when. Design: `design.md`** (the run and room times are already stored; only the reservation needs the migration `0012_lobby_next_game_number.ts`). Contract and API (RSC-27, rule 2):
       `RoomView` gains `nextGameName` (`GameName`, nullable), `openedAt` and `runs[].openedAt` (`IsoDateTime`); the
       room reserves the next name when a run opens and uses that name when the host starts the run (a reserved name is
       cleared at `closed` and `expired`); the room snapshot, repository and migration carry them (a new migration, never
