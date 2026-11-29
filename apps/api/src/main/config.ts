@@ -61,7 +61,8 @@ export const MIN_PREVIEW_CODE_TTL_SECONDS = 5;
 export const MAX_PREVIEW_CODE_TTL_SECONDS = 60;
 export const DEFAULT_PREVIEW_CODE_TTL_SECONDS = 30;
 
-const PREVIEW_DOMAIN = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/;
+/** At least three labels: a public suffix such as `pages.dev` or `com` would let any site of that suffix be a preview. */
+const PREVIEW_DOMAIN = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.){2,}[a-z]{2,}$/;
 
 /** The preview sign-in settings (PSI-06, PSI-07): off when the domain is unset or empty, refused in production. */
 function previewSignInOf(env: Environment, environment: string): PreviewSignInSettings | undefined {
@@ -73,7 +74,9 @@ function previewSignInOf(env: Environment, environment: string): PreviewSignInSe
     throw new Error('PREVIEW_SIGN_IN_DOMAIN must not be set when D2RMM_ENV is production');
   }
   if (!PREVIEW_DOMAIN.test(domain)) {
-    throw new Error('PREVIEW_SIGN_IN_DOMAIN must be a lower case domain name without a scheme');
+    throw new Error(
+      'PREVIEW_SIGN_IN_DOMAIN must be a lower case domain name of at least three labels, without a scheme',
+    );
   }
   const rawTtl = env['PREVIEW_SIGN_IN_CODE_TTL_SECONDS'];
   const ttl = integer(

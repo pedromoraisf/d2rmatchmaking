@@ -239,6 +239,14 @@ describe('loadConfig preview sign-in (PSI-06, PSI-07)', () => {
     expect(loadConfig({ D2RMM_ENV: 'staging' }).previewSignIn).toBeUndefined();
   });
 
+  it('accepts the exact domain of the project and a longer one', () => {
+    for (const domain of ['d2rmatchmaking.pages.dev', 'a.b.example.test']) {
+      expect(loadConfig({ D2RMM_ENV: 'staging', PREVIEW_SIGN_IN_DOMAIN: domain }).previewSignIn?.domain).toBe(
+        domain,
+      );
+    }
+  });
+
   it('is on with a domain and a 30 second code by default, on staging and locally', () => {
     for (const D2RMM_ENV of ['staging', 'local']) {
       expect(loadConfig({ D2RMM_ENV, PREVIEW_SIGN_IN_DOMAIN: DOMAIN }).previewSignIn).toEqual({
@@ -265,6 +273,9 @@ describe('loadConfig preview sign-in (PSI-06, PSI-07)', () => {
     'a b.dev',
     'a.dev/x',
     'a.dev:80',
+    'pages.dev',
+    'com',
+    'a.dev',
   ])('refuses the domain %s', (domain) => {
     expect(() => loadConfig({ D2RMM_ENV: 'staging', PREVIEW_SIGN_IN_DOMAIN: domain })).toThrow(
       'PREVIEW_SIGN_IN_DOMAIN',
