@@ -347,6 +347,11 @@ export class StreamHub {
     if (principal === undefined) {
       return reply;
     }
+    // A reconnect loop is refused here, before a connection is made; the streams the account already holds stay open (SBG-06).
+    await this.#deps.guards.limitStream(request, reply);
+    if (reply.sent) {
+      return reply;
+    }
     const header = request.headers['last-event-id'];
     let afterId: bigint | undefined;
     if (header !== undefined) {

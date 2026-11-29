@@ -2,8 +2,8 @@
 // the API, the simulated agents, and the room's own view for the room id and the game name.
 import { expect } from '@playwright/test';
 import { Given, Then, When } from '../fixtures.ts';
-import type { StreamEvent } from '../support/sse.ts';
-import { type World } from '../support/world.ts';
+import type { EventStream, StreamEvent } from '../support/sse.ts';
+import { SESSION_COOKIE, type World } from '../support/world.ts';
 import { formRoom, roomViewOf } from './lobby-rooms.steps.ts';
 import { ONLINE } from './queues.steps.ts';
 
@@ -170,4 +170,106 @@ Then('no listed member has a character id or a team', ({ world }) => {
       expect(Object.keys(member), `the fields told to ${name}`).not.toContain('team');
     }
   }
+});
+// --- SBG-06: a reconnect loop and a list loop are slowed down, a normal player never meets the limit ----------------------
+
+const STREAM_OPENS_PER_MINUTE = 10;
+const LIST_READS_PER_MINUTE = 60;
+const LIMITED = 429;
+
+/** What the player of the limit scenarios last asked, and the streams it holds. */
+interface Asked {
+  readonly player: string;
+  answer?: { readonly status: number; readonly retryAfter: string | null };
+  readonly held: EventStream[];
+}
+const asked = new WeakMap<World, Asked>();
+const askedOf = (world: World): Asked => {
+  const found = asked.get(world);
+  if (found === undefined) throw new Error('a signed-in player first');
+  return found;
+};
+
+async function ask(
+  world: World,
+  name: string,
+  path: string,
+): Promise<{ status: number; retryAfter: string | null }> {
+  const session = await world.sessionOf(name);
+  const response = await fetch(`${world.site.api}${path}`, {
+    headers: {
+      Cookie: `${SESSION_COOKIE}=${session}`,
+      Accept: path.startsWith('/v1/stream') ? 'text/event-stream' : '*/*',
+    },
+  });
+  await response.body?.cancel().catch(() => undefined);
+  return { status: response.status, retryAfter: response.headers.get('retry-after') };
+}
+
+Given(
+  'a signed-in player who opened the stream {int} times in a minute',
+  async ({ world }, times: number) => {
+    expect(times, 'the limit of a minute').toBe(STREAM_OPENS_PER_MINUTE);
+    const session = await world.sessionOf('Ana');
+    const state: Asked = { player: 'Ana', held: [] };
+    asked.set(world, state);
+    for (let open = 0; open < times; open += 1) {
+      const stream = await world.openSiteStream(session);
+      expect(stream.status, `the stream ${open + 1} of the minute`).toBe(200);
+      state.held.push(stream);
+    }
+  },
+);
+
+When('the player opens the stream again in that minute', async ({ world }) => {
+  const state = askedOf(world);
+  state.answer = await ask(world, state.player, '/v1/stream');
+});
+
+Then('the answer is 429 with a retry-after', ({ world }) => {
+  const answer = askedOf(world).answer;
+  expect(answer?.status, 'the status').toBe(LIMITED);
+  expect(Number(answer?.retryAfter), 'the retry-after, in seconds').toBeGreaterThanOrEqual(1);
+});
+
+Then('the streams the player already holds stay open', ({ world }) => {
+  const open = askedOf(world).held.filter((stream) => !stream.closed && !stream.ended);
+  expect(open.length, 'the streams still open (five at most are held, the sixth closes the oldest)').toBe(5);
+});
+
+Given('a signed-in player whose stream dropped', async ({ world }) => {
+  const session = await world.sessionOf('Ana');
+  asked.set(world, { player: 'Ana', held: [] });
+  const stream = await world.openSiteStream(session);
+  expect(stream.status, 'the first stream').toBe(200);
+  stream.close();
+});
+
+When('the player opens the stream once more', async ({ world }) => {
+  const state = askedOf(world);
+  state.answer = await ask(world, state.player, '/v1/stream');
+});
+
+Then('the stream opens', ({ world }) => {
+  expect(askedOf(world).answer?.status).toBe(200);
+});
+
+Given(
+  'a signed-in player who read the room list {int} times in a minute',
+  async ({ world }, times: number) => {
+    expect(times, 'the limit of a minute').toBe(LIST_READS_PER_MINUTE);
+    asked.set(world, { player: 'Ana', held: [] });
+    for (let read = 0; read < times; read += 1) {
+      expect((await ask(world, 'Ana', '/v1/rooms')).status, `the read ${read + 1} of the minute`).toBe(200);
+    }
+  },
+);
+
+When('the player reads the room list again in that minute', async ({ world }) => {
+  const state = askedOf(world);
+  state.answer = await ask(world, state.player, '/v1/rooms');
+});
+
+Then('another signed-in player reads the room list without trouble', async ({ world }) => {
+  expect((await ask(world, 'Bea', '/v1/rooms')).status).toBe(200);
 });

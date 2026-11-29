@@ -38,7 +38,7 @@ run (Q1, Q4 of `spec.md`).
       leaves the marks to `room.assigned`, `room.run_opened` or `room.member_changed`, and the `@SBG-02` steps. The
       agent's copy and the contract are untouched. Gate:
       `PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/api exec vitest run src/platform src/modules/lobby-room && PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/web exec vitest run src/app && PATH=/opt/node26/bin:$PATH pnpm contracts:check && PATH=/opt/node26/bin:$PATH pnpm arch && PATH=/opt/node26/bin:$PATH pnpm exec turbo run test:acceptance -- --grep @SBG-02`
-- [ ] T5 — Rate limit per account on `GET /v1/stream` and `GET /v1/rooms` (SBG-06), over `platform/http/route-limit.ts` with
+- [x] T5 — Rate limit per account on `GET /v1/stream` and `GET /v1/rooms` (SBG-06), over `platform/http/route-limit.ts` with
       the conservative defaults, 429 with `Retry-After`, a counter and span attribute without a person's name or id (rule
       10), the whole API integration suite, and the `@SBG-06` steps. A 429 on the routes is a documented answer: if
       that edits `openapi.json` it moves to Batch 3. Gate:
