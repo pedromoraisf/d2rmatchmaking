@@ -174,6 +174,10 @@ describe('preview sign-in through the whole app (PSI-01 to PSI-10)', () => {
     });
 
     expect(logged).toContain('/v1/auth/bnet/callback');
+    // The exchange's own request line is logged, and its body is not: no `code` field, no value (PSI-10).
+    expect(logged).toContain('/v1/auth/bnet/preview-exchange');
+    expect(logged).not.toMatch(/"code"\s*:/);
+    expect(logged).not.toContain('preview-exchange?');
     for (const secret of [code, state, binder, 'good-code', 'preview-sign-in=']) {
       expect(logged).not.toContain(secret);
     }
