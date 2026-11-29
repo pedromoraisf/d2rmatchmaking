@@ -91,7 +91,7 @@ and the push. The worker reports the counts `N` and `M` it measured.
       look at the game-search screen with counts and fixed words (`rows`, `refused`, `selected`, `answer`), and a test pins its
       keys and that no name is in it; a source rule keeps `fixture-read` out of the production features — gate:
       `cd apps/agent/src-tauri && cargo nextest run -p d2rmm-agent-adapters --features fixture-read --examples && cd ../../.. && node --test scripts/test/agent-source-rules.test.mjs`
-- [ ] T10 — The steps of `acceptance.feature` in `tests/acceptance/steps/game-search-reading.steps.ts`, reusing the characters-reading
+- [x] T10 — The steps of `acceptance.feature` in `tests/acceptance/steps/game-search-reading.steps.ts`, reusing the characters-reading
       steps for consent and "the game shows the fixture"; the fixtures are copied to a temporary folder as those steps do;
       run `bddgen` over the whole suite and the feature again after the last edit (lesson) — gate:
       `pnpm exec turbo run test:acceptance -- --grep "@GSR-" --trace off` (needs `dockerd` running with an empty
