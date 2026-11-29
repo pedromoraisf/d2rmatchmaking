@@ -17,6 +17,7 @@ import { AGENT_VERSION } from '../support/agent-client.ts';
 import { apiBaseFor } from '../support/agent-wire.ts';
 import { HeadlessAgent, preparePartyFixture, setPartyPanel } from '../support/headless-agent.ts';
 import {
+  closeRoomOnSite,
   expectShownStage,
   gameNameOf,
   partyTile,
@@ -537,7 +538,7 @@ Then("Alice's site shows that Bob left", async ({ world }) => {
 // --- LBR-09: the host closes the room -------------------------------------------------------------------------------
 
 When('Alice closes the room on the site', async ({ world }) => {
-  await pageOf(world, 'Alice').getByRole('button', { name: 'Close room', exact: true }).click();
+  await closeRoomOnSite(pageOf(world, 'Alice'));
 });
 
 // --- LBR-10: a member of an open room cannot queue ------------------------------------------------------------------

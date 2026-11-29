@@ -117,15 +117,15 @@ Rules:
       rooms"; "Your room" heading → the screen's heading (`#room-heading`). Gate:
       `pnpm exec turbo run test:acceptance -- --grep "@(LBR|ARL|J2)-" --workers=1 --trace off` (CI) and `pnpm acceptance:check`
 
-- [ ] T15 — Acceptance steps for the room screen (RSC-01…RSC-08): `tests/acceptance/steps/room-screens.steps.ts`,
+- [x] T15 — Acceptance steps for the room screen (RSC-01…RSC-08): `tests/acceptance/steps/room-screens.steps.ts`,
       reusing the `lobby-rooms` world and steps for "the room is Awaiting host", the headless agents and the stack's
       clock; new steps only for what the screens show (headlines, steps, tiles, the countdown, the dialog, the
       refused clipboard and the refused action through the stack's test controls). Traced scenarios run alone.
       Gate: `pnpm exec turbo run test:acceptance -- --grep "@RSC-0[1-8]" --workers=1 --trace off` (runs in CI; locally if Docker is up)
-- [ ] T16 — Steps for the in-game screen (RSC-09…RSC-15, RSC-12): run clock and reload, the agent's line, the next name
+- [x] T16 — Steps for the in-game screen (RSC-09…RSC-15, RSC-12): run clock and reload, the agent's line, the next name
       before and after starting a run, the status message, the history and its durations. Gate:
       `pnpm exec turbo run test:acceptance -- --grep "@RSC-(09|1[0-5])" --workers=1 --trace off`
-- [ ] T17 — Steps for the endings and the rest (RSC-16…RSC-20, RSC-22, RSC-24, RSC-25, RSC-26): expired, closed, left and
+- [x] T17 — Steps for the endings and the rest (RSC-16…RSC-20, RSC-22, RSC-24, RSC-25, RSC-26): expired, closed, left and
       removed, the new host, the put-away room, the live region, pt-BR, 390 px and the request log. Gate:
       `pnpm exec turbo run test:acceptance -- --grep "@RSC-(1[6-9]|2[0-6])" --workers=1 --trace off`
 - [ ] T18 — Coverage and the specs check: every `@RSC-xx` scenario has its steps, `acceptance:check` and `specs:check` are

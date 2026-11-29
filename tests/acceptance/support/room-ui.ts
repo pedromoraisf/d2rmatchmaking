@@ -50,6 +50,15 @@ export function runRow(page: Page, run: number, gameName: string, current = true
   return current ? row.filter({ hasText: 'Now' }) : row;
 }
 
+/** Closes the room as the host does: "Close room", then the dialog's own "Close room" that confirms it (RSC-08). */
+export async function closeRoomOnSite(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Close room', exact: true }).click();
+  await page
+    .getByRole('dialog', { name: 'Close the room?', exact: true })
+    .getByRole('button', { name: 'Close room', exact: true })
+    .click();
+}
+
 /** What the page shows of the room, as plain data: the current step, or the tiles of the in-game screen. */
 export interface ShownRoom {
   readonly step: string | null;

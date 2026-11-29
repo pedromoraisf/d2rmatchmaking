@@ -209,7 +209,7 @@ Then('the accessibility scan finds no WCAG 2.1 A or AA violation', async ({ worl
 });
 
 /** Every string a page shows: its leaf elements' text and the attributes a screen reader reads. */
-async function shownTexts(page: Page): Promise<string[]> {
+export async function shownTexts(page: Page): Promise<string[]> {
   return page.evaluate(() => {
     const texts = new Set<string>();
     for (const element of Array.from(document.body.querySelectorAll('*'))) {

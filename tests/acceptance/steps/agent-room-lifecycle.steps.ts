@@ -23,7 +23,7 @@ import {
   toStage,
 } from './lobby-rooms.steps.ts';
 import { HEARTBEAT_EVERY_MS, ONLINE, openSiteFor, roomOf } from './queues.steps.ts';
-import { roomScreen } from '../support/room-ui.ts';
+import { closeRoomOnSite, roomScreen } from '../support/room-ui.ts';
 import type { World } from '../support/world.ts';
 
 /** The stack's clock moves this far between two heartbeats of a headless agent (the API marks it offline at 45 s). */
@@ -71,7 +71,7 @@ When('the host does not create the game in time and the room expires', async ({ 
 });
 
 When('the host closes the room on the site', async ({ world }) => {
-  await pageOf(world, 'Alice').getByRole('button', { name: 'Close room', exact: true }).click();
+  await closeRoomOnSite(pageOf(world, 'Alice'));
   await expectStage(world, 'Alice', 'closed');
 });
 
