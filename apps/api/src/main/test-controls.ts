@@ -2,8 +2,9 @@
 // `POST /__test/clock`, `POST /__test/redeliver-match-formed` (the at-least-once redelivery of AWS-20) and the site-stream
 // controls of QUE-05 (`GET /__test/site-streams/:accountId`, `POST /__test/site-streams/:accountId/close`) and the remote
 // configuration control of remote-config (`PUT /__test/agent-config`, RCF-05, RCF-06). Only `local.ts`
-// registers them, and only when `D2RMM_ACCEPTANCE=true`; `render.ts` never does, and they are never in `openapi.json`.
-import { timingSafeEqual } from 'node:crypto';
+// registers them, and only when `D2RMM_ACCEPTANCE=true`; the room list's seed and change controls (`POST /__test/rooms`,
+// `POST /__test/rooms/:id`, room-list) make rooms of any kind and move them, because joining a room past the queue is `open-rooms`; `render.ts` never does, and they are never in `openapi.json`.
+import { randomUUID, timingSafeEqual } from 'node:crypto';
 import { AGENT_CONFIG_MAX_BYTES, ErrorResponse } from '@d2rmm/contracts';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
@@ -303,6 +304,214 @@ export function registerTestControls(app: FastifyInstance, deps: TestControlDeps
       // The same call the relay makes in its #publish (outbox-relay.ts): the original outbox id and the stored payload.
       const event = { type: row.event_type, payload: row.payload } as AnyDomainEvent;
       await deps.bus.publish({ kind: 'durable', id: BigInt(row.id), event });
+      return reply.code(204).send(null);
+    },
+  );
+
+  // room-list (acceptance): rooms of any kind, listed or not, and changes to them. A room opens from a match only (the queue), and
+  // joining one past the queue is `open-rooms`, so a scenario that needs a room with a free slot, in a region, on a ladder, seeds
+  // it here. The rows are the ones the room's use cases write, with members who are not accounts of the platform. Each call then
+  // announces the room on the bus as the relay would after a commit, so the room list's window starts.
+  const RoomKind = z.object({
+    region: z.enum(['americas', 'europe', 'asia']).default('americas'),
+    activity: z
+      .enum(['baal', 'chaos', 'cows', 'tz', 'heralds', 'duel1v1', 'duel2v2', 'arena6'])
+      .default('baal'),
+    difficulty: z.enum(['normal', 'nightmare', 'hell']).default('hell'),
+    ladder: z.enum(['sc-ladder', 'sc-nonladder', 'hc-ladder', 'hc-nonladder']).default('sc-ladder'),
+    era: z.enum(['lod', 'rotw', 'classic']).default('lod'),
+    members: z.number().int().min(0).max(8),
+    stage: z.enum(['formed', 'awaiting_host', 'created', 'active', 'closed', 'expired']).default('created'),
+    /** How long ago the room opened, in seconds: the list is oldest first. */
+    ageSeconds: z.number().int().min(0).max(86_400).default(0),
+    /** A room opened before rooms kept their facts: no region, ladder, era or capacity. */
+    legacy: z.boolean().default(false),
+  });
+  const RoomMade = z.object({ roomId: z.string(), gameName: z.string() });
+  const CAPACITY = {
+    duel1v1: 2,
+    duel2v2: 4,
+    arena6: 6,
+    baal: 8,
+    chaos: 8,
+    cows: 8,
+    tz: 8,
+    heralds: 8,
+  } as const;
+  const DIFFICULTY_CODE = { normal: 'n', nightmare: 'm', hell: 'h' } as const;
+
+  /** Announces the room's current stage and members on the bus, as the relay does after a commit. */
+  const announceRoom = async (roomId: string): Promise<boolean> => {
+    const room = await deps.db
+      .selectFrom('lobby.rooms')
+      .select(['stage'])
+      .where('id', '=', roomId)
+      .executeTakeFirst();
+    if (room === undefined) {
+      return false;
+    }
+    const members = await deps.db
+      .selectFrom('lobby.members')
+      .select(['account_id', 'character_id', 'join_order', 'role'])
+      .where('room_id', '=', roomId)
+      .where('left_at', 'is', null)
+      .orderBy('join_order')
+      .execute();
+    await deps.bus.publish({
+      kind: 'transient',
+      event: {
+        type: 'RoomStageChanged',
+        payload: {
+          roomId,
+          stage: room.stage,
+          members: members.map((member) => ({
+            accountId: member.account_id,
+            characterId: member.character_id,
+            joinOrder: member.join_order,
+            role: member.role,
+          })),
+        },
+      },
+    });
+    return true;
+  };
+
+  typed.post(
+    '/__test/rooms',
+    {
+      preHandler: [requireSecret],
+      schema: { body: RoomKind, response: { 201: RoomMade, 403: ErrorResponse } },
+    },
+    async (request, reply) => {
+      if (!onAcceptanceDatabase(deps)) {
+        return reply.code(403).send({ error: 'forbidden' });
+      }
+      const kind = request.body;
+      const mode = kind.activity.startsWith('duel') || kind.activity === 'arena6' ? 'pvp' : 'leveling';
+      const activity = mode === 'pvp' ? 'pvp' : kind.activity;
+      const roomId = randomUUID();
+      const opened = new Date(deps.clock.now().getTime() - kind.ageSeconds * 1000);
+      const next = await sql<{ n: string }>`select nextval('lobby.game_name_seq')::text as n`.execute(
+        deps.db,
+      );
+      const gameName = `mm${activity}${DIFFICULTY_CODE[kind.difficulty]}-${next.rows[0]?.n ?? '0'}`;
+      const hostAccountId = randomUUID();
+      await deps.db
+        .insertInto('lobby.rooms')
+        .values({
+          id: roomId,
+          match_id: randomUUID(),
+          mode,
+          activity,
+          difficulty: kind.difficulty,
+          host_account_id: hostAccountId,
+          stage: kind.stage,
+          current_run: 1,
+          created_at: opened,
+          awaiting_since: kind.stage === 'awaiting_host' ? opened : null,
+          closed_at: kind.stage === 'closed' || kind.stage === 'expired' ? deps.clock.now() : null,
+          region: kind.legacy ? null : kind.region,
+          ladder: kind.legacy ? null : kind.ladder,
+          era: kind.legacy ? null : kind.era,
+          capacity: kind.legacy ? null : CAPACITY[kind.activity],
+        })
+        .execute();
+      await deps.db
+        .insertInto('lobby.runs')
+        .values({ room_id: roomId, number: 1, game_name: gameName, opened_at: opened })
+        .execute();
+      // A room has a host while it has a member: a room with no members is made with one host row that has already left.
+      const rows = Array.from({ length: Math.max(1, kind.members) }, (_, index) => ({
+        room_id: roomId,
+        account_id: index === 0 ? hostAccountId : randomUUID(),
+        character_id: null,
+        role: index === 0 ? ('host' as const) : ('member' as const),
+        join_order: index + 1,
+        confirmed_run: null,
+        elsewhere_run: null,
+        left_at: kind.members === 0 ? deps.clock.now() : null,
+      }));
+      await deps.db.insertInto('lobby.members').values(rows).execute();
+      await announceRoom(roomId);
+      return reply.code(201).send({ roomId, gameName });
+    },
+  );
+
+  typed.post(
+    '/__test/rooms/:id',
+    {
+      preHandler: [requireSecret],
+      schema: {
+        params: z.object({ id: z.uuid() }),
+        body: z.object({
+          members: z.number().int().min(1).max(8).optional(),
+          stage: z.enum(['formed', 'awaiting_host', 'created', 'active', 'closed', 'expired']).optional(),
+        }),
+        response: { 204: z.null(), 403: ErrorResponse, 404: ErrorResponse },
+      },
+    },
+    async (request, reply) => {
+      if (!onAcceptanceDatabase(deps)) {
+        return reply.code(403).send({ error: 'forbidden' });
+      }
+      const roomId = request.params.id;
+      const { members, stage } = request.body;
+      if (stage !== undefined) {
+        const over = stage === 'closed' || stage === 'expired';
+        const changed = await deps.db
+          .updateTable('lobby.rooms')
+          .set({ stage, closed_at: over ? deps.clock.now() : null })
+          .where('id', '=', roomId)
+          .executeTakeFirst();
+        if (changed.numUpdatedRows === 0n) {
+          return reply.code(404).send({ error: 'no-room' });
+        }
+      }
+      if (members !== undefined) {
+        const held = await deps.db
+          .selectFrom('lobby.members')
+          .select(['account_id', 'join_order'])
+          .where('room_id', '=', roomId)
+          .where('left_at', 'is', null)
+          .orderBy('join_order')
+          .execute();
+        if (members > held.length) {
+          const top = await deps.db
+            .selectFrom('lobby.members')
+            .select((eb) => eb.fn.max('join_order').as('top'))
+            .where('room_id', '=', roomId)
+            .executeTakeFirst();
+          const first = (top?.top ?? 0) + 1;
+          await deps.db
+            .insertInto('lobby.members')
+            .values(
+              Array.from({ length: members - held.length }, (_, index) => ({
+                room_id: roomId,
+                account_id: randomUUID(),
+                character_id: null,
+                role: 'member' as const,
+                join_order: first + index,
+                confirmed_run: null,
+                elsewhere_run: null,
+                left_at: null,
+              })),
+            )
+            .execute();
+        } else {
+          // The newest members leave first; the host, the lowest join order, stays.
+          for (const leaving of held.slice(members).reverse()) {
+            await deps.db
+              .updateTable('lobby.members')
+              .set({ left_at: deps.clock.now() })
+              .where('room_id', '=', roomId)
+              .where('account_id', '=', leaving.account_id)
+              .execute();
+          }
+        }
+      }
+      if (!(await announceRoom(roomId))) {
+        return reply.code(404).send({ error: 'no-room' });
+      }
       return reply.code(204).send(null);
     },
   );

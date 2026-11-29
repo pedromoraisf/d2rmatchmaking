@@ -29,6 +29,7 @@ export const ROUTE_REACH: readonly RouteReach[] = [
   { method: 'GET', path: '/v1/agents/me', reach: 'session' },
   { method: 'DELETE', path: '/v1/agents/{id}', reach: 'session' },
   { method: 'GET', path: '/v1/me/room', reach: 'session' },
+  { method: 'GET', path: '/v1/rooms', reach: 'session' },
   { method: 'POST', path: '/v1/lobby-rooms/{id}/runs', reach: 'session' },
   { method: 'POST', path: '/v1/lobby-rooms/{id}/leave', reach: 'session' },
   { method: 'POST', path: '/v1/lobby-rooms/{id}/close', reach: 'session' },

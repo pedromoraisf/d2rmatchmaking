@@ -20,16 +20,25 @@ Written to `platform.outbox` in the same transaction as the state change (ADR 00
 `room.run_opened`, `match.result`. Each has an `id` for `Last-Event-ID` resume; keep-alive comment every 25 s.
 Documented in `packages/contracts/asyncapi.json` (generated, ADR 020).
 
-## Proposed with the room list (F3, F4)
+## The room list (F3)
 
-Names and payloads are settled by the feature specs (contracts first, rule 2). The list must stay inside the stream
-budget (NFR-14, AD-128), so it is a snapshot plus coarse changes, never one event per presence change.
+Settled by `room-list` (RLS-11 … RLS-15). The list stays inside the stream budget (NFR-14, AD-128): a snapshot on connect plus
+one coalesced change per region per second, never one event per presence or member change. A site stream takes the list only when
+it opens with `rooms=1`.
 
-| Event                | Publisher  | Consumers | Payload (minimum)                                                                  | Phase |
-| -------------------- | ---------- | --------- | ---------------------------------------------------------------------------------- | ----- |
-| `RoomListed`         | Lobby Room | SSE       | roomId, origin, activity, difficulty, region, ladder, core, tags[], members, slots | F3    |
-| `RoomListingChanged` | Lobby Room | SSE       | roomId, members, slots, stage                                                      | F3    |
-| `RoomUnlisted`       | Lobby Room | SSE       | roomId, reason (`full` \| `closed` \| `expired` \| `not-found` \| `stale`)         | F3    |
-| `SpottedRoomSeen`    | Lobby Room | SSE       | name, origin `spotted`, region, ladder, core, difficulty?, players, lastSeenAt     | F4    |
+| Event                | Publisher  | Consumers | Payload                                                                                                                   | Phase |
+| -------------------- | ---------- | --------- | ------------------------------------------------------------------------------------------------------------------------- | ----- |
+| `RoomListingChanged` | Lobby Room | SSE       | region, seq, added[] (whole rows), changed[] (id, members, stage), removed[] (id, reason `full` \| `closed` \| `expired`) | F3    |
+
+`RoomListingChanged` is transient, like `AgentPresenceChanged` (AD-056): it is built from the durable room events (`RoomAssignmentChanged`,
+`RoomStageChanged`, `RoomMemberChanged`, `RoomRunOpened`) and projected to `rooms.changed`; the list's first event, `rooms.snapshot`,
+is built by the stream when the stream opens. This replaces the three events (`RoomListed`, `RoomListingChanged`, `RoomUnlisted`) the
+2026-11-28 draft proposed.
+
+## Proposed for F4
+
+| Event             | Publisher  | Consumers | Payload (minimum)                                                              | Phase |
+| ----------------- | ---------- | --------- | ------------------------------------------------------------------------------ | ----- |
+| `SpottedRoomSeen` | Lobby Room | SSE       | name, origin `spotted`, region, ladder, core, difficulty?, players, lastSeenAt | F4    |
 
 `SpottedRoomSeen` is transient, like `AgentPresenceChanged` (AD-056): spotted rooms are not in Postgres (ADR 039).

@@ -1,6 +1,7 @@
 // Identity, configuration and error schemas shared by the site routes.
 import { z } from 'zod';
 import { Id, SemVer } from './common.ts';
+import { Region } from './queues.ts';
 
 export const TestLoginRequest = z.object({
   name: z.string().max(64),
@@ -14,6 +15,8 @@ export type MatchFormedRequest = z.infer<typeof MatchFormedRequest>;
 export const MeResponse = z.object({
   accountId: Id,
   displayName: z.string().max(64),
+  // The region of the player's room list (room-list D-02): the Americas until the profile sets another.
+  region: Region,
 });
 export type MeResponse = z.infer<typeof MeResponse>;
 

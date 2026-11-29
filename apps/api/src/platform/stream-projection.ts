@@ -11,7 +11,13 @@ import {
 /** One message for one stream: a site stream of an account, or the agent stream of an agent. */
 export type Delivery =
   | { readonly stream: 'site'; readonly accountId: string; readonly event: SiteStreamEvent }
-  | { readonly stream: 'agent'; readonly agentId: string; readonly event: AgentStreamEvent };
+  | { readonly stream: 'agent'; readonly agentId: string; readonly event: AgentStreamEvent }
+  // The room list of a region: every site stream that watches it takes the delivery (room-list RLS-11, RLS-15).
+  | {
+      readonly stream: 'rooms';
+      readonly region: 'americas' | 'europe' | 'asia';
+      readonly event: Extract<SiteStreamEvent, { type: 'rooms.snapshot' | 'rooms.changed' }>;
+    };
 
 export type CurrentAgentLookup = Pick<AgentsPort, 'currentAgentOf'>;
 
@@ -33,7 +39,7 @@ async function perAccount(
  * `RoomAssignmentChanged` → `room.assigned` to each member's site and to each member's current agent;
  * `RoomStageChanged` → `room.stage_changed` to each member's site, and to the current agent when the room expired or closed; `RoomRunOpened` → `room.run_opened` to each member's
  * site and agent; `RoomMemberChanged` → `room.member_changed` to each member's site (and the member who left); `AgentPresenceChanged` → `agent.presence_changed`
- * to the owner's site. `MatchFormed` and `AgentRevoked` are not streamed (AgentRevoked closes streams instead).
+ * to the owner's site; `RoomListingChanged` → `rooms.changed` to every site stream that watches the region's room list. `MatchFormed` and `AgentRevoked` are not streamed (AgentRevoked closes streams instead).
  */
 export async function projectStreamEvent(
   event: AnyDomainEvent,
@@ -216,6 +222,25 @@ export async function projectStreamEvent(
           ? []
           : [{ stream: 'agent' as const, agentId, event: { type: 'ready_check.resolved' as const, data } }]),
       ]);
+    }
+    case 'RoomListingChanged': {
+      // One batch of a region's list: one delivery, taken by every site stream watching that region (room-list RLS-12).
+      const { payload } = event;
+      return [
+        {
+          stream: 'rooms',
+          region: payload.region,
+          event: {
+            type: 'rooms.changed',
+            data: {
+              seq: payload.seq,
+              added: [...payload.added],
+              changed: [...payload.changed],
+              removed: [...payload.removed],
+            },
+          },
+        },
+      ];
     }
     case 'CharactersRecorded': {
       // The site refetches its list; the event carries no character (CHR-12, CHR-13).

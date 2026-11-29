@@ -9,7 +9,7 @@ import { SignInPanel } from './SignInPanel.tsx';
 
 afterEach(cleanup);
 
-const me = { accountId: 'acc-1', displayName: 'PlayerOne' };
+const me = { accountId: 'acc-1', displayName: 'PlayerOne', region: 'americas' as const };
 
 /** The panel with the flags of a site that has no Battle.net and no failure; each test overrides what it needs. */
 function panel(overrides: Partial<ComponentProps<typeof SignInPanel>> = {}) {

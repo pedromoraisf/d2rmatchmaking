@@ -211,6 +211,9 @@ export const EVENT_NAMES = [
   'room.member_changed',
   'room.run_opened',
   'room.stage_changed',
+  // The room list a site stream watches (room-list): the list on connect, then its changes.
+  'rooms.changed',
+  'rooms.snapshot',
 ];
 
 /** The two streams a player holds: the site's (cookie) and the agent's (token). */

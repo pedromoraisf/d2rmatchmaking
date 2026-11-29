@@ -19,7 +19,7 @@ describe('TestLoginRequest', () => {
 
 describe('MeResponse', () => {
   it('accepts the signed-in account', () => {
-    const me = { accountId: 'acc-1', displayName: 'PlayerOne' };
+    const me = { accountId: 'acc-1', displayName: 'PlayerOne', region: 'americas' };
     expect(MeResponse.parse(me)).toStrictEqual(me);
   });
 });
