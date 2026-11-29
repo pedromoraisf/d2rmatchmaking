@@ -7,7 +7,12 @@ import { useTranslation } from 'react-i18next';
 import type { ApiClient } from '../../shared/api-client.ts';
 import { classKey, difficultyKey } from '../../shared/labels.ts';
 import { formatWait } from './SearchingPanel.tsx';
-import { firstEntryReason, LEVEL_FLOORS, type JoinChoice, type QueueDifficulty } from './entry-reason.ts';
+import {
+  firstEntryReason,
+  LEVEL_FLOORS,
+  type JoinChoice,
+  type QueueDifficulty,
+} from '../../shared/entry-reason.ts';
 import {
   activityKey,
   refusalKey,
@@ -22,7 +27,7 @@ import {
   type QueueRegionValue,
   type QueueRoleValue,
   type QueueRulesValue,
-} from './queue-labels.ts';
+} from '../../shared/queue-labels.ts';
 
 type Mode = 'pvp' | 'leveling';
 

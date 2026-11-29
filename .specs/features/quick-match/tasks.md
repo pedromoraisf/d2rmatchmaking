@@ -14,7 +14,7 @@ batches are ordered by what does not need #234 first.
 
 ## Batch 1 — independent of #234 (starts when the orchestrator says so)
 
-- [ ] T1 — Pure logic `quick-match-request.ts`: the list's filters plus the step's answers to a `JoinQueueRequest`, which answers are
+- [x] T1 — Pure logic `quick-match-request.ts`: the list's filters plus the step's answers to a `JoinQueueRequest`, which answers are
       still missing (QMT-01, QMT-02), the entry reasons reused from `entry-reason.ts`, the minimum-level floor; unit tests on every
       mode, every open filter, each missing answer and the floor boundary — gate:
       `PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/web exec vitest run src/features/quick-match`
