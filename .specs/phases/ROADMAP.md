@@ -46,3 +46,22 @@ stubs login); later phases may harden or revise it. Proposed by the pre-foundati
 
 Before the F5 kickoff, the maintainer settles the 1v1 dispute conflict of interest (see `docs/domain/invariants.md`).
 The ready-check decliner penalty was settled on 2026-11-10 (no penalty for now).
+
+## Direction: the agent as the source of the player's state (maintainer, 2026-11-29)
+
+The maintainer, 2026-11-29: with the agent on, the player plays normally and moves between any games, the site shows
+the player's current state in the game (which game, with whom) without being asked, the list includes games outside the
+platform, and that data reaches the server "para também computar ranking e elo". F3 is not changed by it; F4 and F5
+grow as below. Each item becomes requirements at its phase's kickoff, after the decisions it lists.
+
+Already planned: games outside the platform are listed from the game-search screen (F4: FR-34…FR-36, ADR 039 and
+ADR 040, both Proposed); ranking counts platform rooms whose results both sides' agents confirm (F5: ADR 018, INV-10,
+INV-14). The agent already reads the game name from the Party panel and the automap and notices another game
+(`party`, `automap_name`, `elsewhere`), but by design keeps and sends a name only for the room it was assigned.
+
+| #   | Increment                                                                                                                                                                                                                                                      | Phase | Needs before the kickoff                                                                                                                                         |
+| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| V1  | Follow the player: with the player's consent, the agent reports the name of the game the player is in, for any game; the server attaches the player to that game's room (a spotted room, created when unknown) and the site opens it as "you are in this game" | F4    | A new FR; amend ADR 039 (a room may be created from inside a game) and ADR 036 ("only with a room held"); the name still passes the blocked-terms list (ADR 040) |
+| V2  | Who is in that game: the players of the platform whose agents are in the same game, matched to their accounts, plus a count of the others                                                                                                                      | F4    | The maintainer's answer on third parties (ADR 040 keeps their names on the PC; LGPD in F6)                                                                       |
+| V3  | Ranking from games outside the platform: a result counts only when every counted participant is a platform player with an agent and the agents agree (the INV-10 and INV-14 rule); any other game enters the player's history without points                   | F5    | A new ADR revising the scope of ADR 018 and the PRD exclusion of ranked outside games                                                                            |
+| V4  | The follow's updates fit the stream budget (125,000 B a player-hour, NFR-14)                                                                                                                                                                                   | F4    | The `stream-budget` measure of F3 as the base                                                                                                                    |
