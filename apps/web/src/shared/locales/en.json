@@ -12,7 +12,8 @@
   },
   "nav": {
     "label": "Sections",
-    "play": "Play"
+    "openRooms": "Open rooms",
+    "skip": "Skip to content"
   },
   "header": {
     "agent": {

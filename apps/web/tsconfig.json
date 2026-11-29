@@ -8,5 +8,5 @@
     "jsx": "react-jsx",
     "allowImportingTsExtensions": true
   },
-  "include": ["src", "functions"]
+  "include": ["src", "functions", "../../packages/design-system/src/css-modules.d.ts"]
 }

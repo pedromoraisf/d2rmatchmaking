@@ -73,9 +73,19 @@ describe('Layout', () => {
     expect(screen.getByRole('contentinfo')).toBeTruthy();
   });
 
-  it('marks the Play section as the current page', () => {
+  it('marks the Open rooms entry as the current page, in English and pt-BR (DSY-08)', () => {
     renderInLanguage(<Layout>{null}</Layout>, ['pt-BR']);
-    expect(screen.getByRole('link', { name: 'Partida' }).getAttribute('aria-current')).toBe('page');
+    expect(screen.getByRole('link', { name: 'Salas abertas' }).getAttribute('aria-current')).toBe('page');
+    cleanup();
+    renderInLanguage(<Layout>{null}</Layout>, ['en-US']);
+    expect(screen.getByRole('link', { name: 'Open rooms' }).getAttribute('aria-current')).toBe('page');
+  });
+
+  it('has no Ranking entry until F5 and a skip link to the main column (DSY-06, DSY-08)', () => {
+    renderInLanguage(<Layout>{null}</Layout>, ['en-US']);
+    expect(screen.queryByRole('link', { name: /ranking/i })).toBeNull();
+    const skip = screen.getByRole('link', { name: 'Skip to content' });
+    expect(skip.getAttribute('href')).toBe(`#${screen.getByRole('main').id}`);
   });
 
   it('puts the agent panel and the agent download in the status column', () => {
