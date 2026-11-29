@@ -113,7 +113,7 @@ impl GameSearchReader {
             );
             found = self.search(frame, area, tracked.language);
         }
-        if found.is_none() && (tracked.is_some() || look % SEARCH_EVERY == 0) {
+        if found.is_none() && (tracked.is_some() || look.is_multiple_of(SEARCH_EVERY)) {
             let band = game_search_region(GameSearchRegion::HeaderBand, frame.width, frame.height)?;
             found = self.search(frame, band, tracked.map_or(0, |tracked| tracked.language));
         }
