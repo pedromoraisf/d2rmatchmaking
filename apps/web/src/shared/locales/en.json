@@ -8,12 +8,16 @@
     "downloadAgent": "Download the agent",
     "smartScreenNote": "The installer is not code-signed yet, so Windows SmartScreen may warn you before it runs.",
     "codeSigningLink": "Code signing policy",
-    "recordingNotice": "Everything you do on this environment is recorded for debugging, including your BattleTag and your characters' names."
+    "recordingNotice": "Everything you do on this environment is recorded for debugging, including your BattleTag and your characters' names.",
+    "trademark": "Diablo is a trademark of Blizzard Entertainment, Inc.",
+    "sourceCode": "Source code · MIT"
   },
   "nav": {
     "label": "Sections",
     "openRooms": "Open rooms",
-    "skip": "Skip to content"
+    "skip": "Skip to content",
+    "howItWorks": "How it works",
+    "theAgent": "The agent"
   },
   "header": {
     "agent": {

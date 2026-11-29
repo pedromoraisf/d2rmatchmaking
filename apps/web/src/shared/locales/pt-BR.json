@@ -8,12 +8,16 @@
     "downloadAgent": "Baixar o agente",
     "smartScreenNote": "O instalador ainda não tem assinatura de código, por isso o Windows SmartScreen pode avisar antes de executá-lo.",
     "codeSigningLink": "Política de assinatura de código",
-    "recordingNotice": "Tudo o que você faz neste ambiente é gravado para depuração, incluindo sua BattleTag e os nomes dos seus personagens."
+    "recordingNotice": "Tudo o que você faz neste ambiente é gravado para depuração, incluindo sua BattleTag e os nomes dos seus personagens.",
+    "trademark": "Diablo é uma marca registrada da Blizzard Entertainment, Inc.",
+    "sourceCode": "Código-fonte · MIT"
   },
   "nav": {
     "label": "Seções",
     "openRooms": "Salas abertas",
-    "skip": "Pular para o conteúdo"
+    "skip": "Pular para o conteúdo",
+    "howItWorks": "Como funciona",
+    "theAgent": "O agente"
   },
   "header": {
     "agent": {
