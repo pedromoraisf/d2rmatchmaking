@@ -101,7 +101,7 @@ and the push. The worker reports the counts `N` and `M` it measured.
       folder (never printed), counts-only output; `scripts/agent/ocr-check.mjs` keeps `SCREENSHOTS` and its test pins that a
       missing optional print is not a problem — gate:
       `cd apps/agent/src-tauri && cargo nextest run -p d2rmm-agent --lib -E 'test(ocr_check)' && cd ../../.. && node --test scripts/test/agent-ocr-check.test.mjs`
-- [ ] T12 — `ocr-variations` learns the prints: `classify_game_search` (correct, refused, wrong), `run.rs` reads a game-search
+- [x] T12 — `ocr-variations` learns the prints: `classify_game_search` (correct, refused, wrong), `run.rs` reads a game-search
       print with `GameSearchReader` after `ScreenReader`, the report JSON gains `gameSearch.correct` and `gameSearch.wrong`
       beside `supported`, and the per-print time is counted against the 20-minute budget — gate:
       `cd apps/agent/src-tauri && cargo nextest run -p d2rmm-agent --lib -E 'test(ocr_variations)' && cd ../../.. && node --test scripts/test/ocr-real-workflow.test.mjs`
