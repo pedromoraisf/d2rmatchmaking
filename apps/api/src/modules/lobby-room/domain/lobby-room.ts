@@ -248,7 +248,7 @@ export class LobbyRoom {
     const host: RoomMember = {
       accountId: input.hostAccountId,
       characterId: input.hostCharacterId,
-      joinOrder: 0,
+      joinOrder: 1,
       role: 'host',
       confirmed: false,
       elsewhere: false,

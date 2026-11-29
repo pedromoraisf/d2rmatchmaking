@@ -42,6 +42,7 @@ const listing: RoomListing = {
   stage: 'created',
   members: 3,
   capacity: 8,
+  tags: [],
 };
 
 const useCases = createRoomListUseCases({

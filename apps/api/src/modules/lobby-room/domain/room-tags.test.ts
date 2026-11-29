@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_ROOM_TAGS, parseTags, ROOM_TAGS } from './room-tags.ts';
+import { knownTags, MAX_ROOM_TAGS, parseTags, ROOM_TAGS } from './room-tags.ts';
 
 describe('parseTags (OPR-02)', () => {
   it('accepts no tag', () => {
@@ -45,5 +45,13 @@ describe('parseTags (OPR-02)', () => {
       'fast-runs',
       'chill',
     ]);
+  });
+});
+
+describe('knownTags (D-01)', () => {
+  it('keeps the tags in the set, in order, and drops the others', () => {
+    expect(knownTags(['chill', 'old-tag', 'teleporter'])).toEqual(['chill', 'teleporter']);
+    expect(knownTags([])).toEqual([]);
+    expect(knownTags(['constructor'])).toEqual([]);
   });
 });

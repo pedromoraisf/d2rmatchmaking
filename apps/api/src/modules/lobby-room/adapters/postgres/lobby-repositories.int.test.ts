@@ -475,8 +475,8 @@ describe('rooms opened from the list in Postgres (open-rooms)', () => {
     expect(
       found?.members.map((member) => [member.accountId, member.role, member.joinOrder, member.confirmed]),
     ).toEqual([
-      [room.hostAccountId, 'host', 0, false],
-      [bruno, 'member', 1, false],
+      [room.hostAccountId, 'host', 1, false],
+      [bruno, 'member', 2, false],
     ]);
     expect((await rooms.findNewestByAccount(bruno))?.id).toBe(room.id);
   });

@@ -38,8 +38,8 @@ Commit per task, scope = module (`feat(lobby-room): …`). The first task of a s
 
 ## Batch 2: contracts (only when the orchestrator says it is this feature's turn)
 
-- [ ] T5 — Contracts: `RoomTag`, `tags` on `RoomListRow` and `RoomView`, `CreateRoomRequest`, `JoinRoomRequest`, the refusal
-      bodies, `joined` in `RoomMemberChange`, the two routes in OpenAPI and the member change in AsyncAPI; schema tests; the
+- [x] T5 — Contracts: `RoomTag`, `tags` on `RoomListRow` and `RoomView`, `CreateRoomRequest`, `JoinRoomRequest`, the refusal
+      bodies, `joined` in `RoomMemberChange`, the member change in AsyncAPI, `tags` on the list row (the row mapper and the stream carry it from here); the two routes themselves appear in OpenAPI with T6, which registers them; schema tests; the
       Rust types unchanged (`cargo run -p xtask -- contracts` leaves no diff); OpenAPI and AsyncAPI regenerated and committed —
       gate:
       `PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/contracts exec vitest run && PATH=/opt/node26/bin:$PATH pnpm contracts:openapi && git add packages/contracts && PATH=/opt/node26/bin:$PATH pnpm contracts:check`

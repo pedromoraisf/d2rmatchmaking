@@ -25,6 +25,20 @@ export type RoomActivity = z.infer<typeof RoomActivity>;
 export const RoomLadder = z.enum(['ladder', 'non-ladder']);
 export const RoomCore = z.enum(['softcore', 'hardcore']);
 
+// The predefined labels a host puts on an open room (open-rooms OPR-02, D-01): never free text. The API's domain keeps the same
+// list (it imports nothing from here); a test there compares the two.
+export const ROOM_TAGS = [
+  'teleporter',
+  'leechers-welcome',
+  'no-leechers',
+  'beginners-welcome',
+  'fast-runs',
+  'chill',
+] as const;
+export const RoomTag = z.enum(ROOM_TAGS);
+export type RoomTag = z.infer<typeof RoomTag>;
+export const MAX_ROOM_TAGS = 3;
+
 // Why a character does not fit a room, in the order they are reported (RLS-07).
 export const FIT_REASONS = [
   'undeclared-character',
@@ -55,6 +69,8 @@ export const RoomRow = z.object({
   stage: RoomStage,
   members: z.number().int().min(0).max(8),
   capacity: z.number().int().min(1).max(8),
+  // The host's predefined tags (OPR-02); empty for a room a match formed.
+  tags: z.array(RoomTag).max(MAX_ROOM_TAGS),
 });
 export type RoomRow = z.infer<typeof RoomRow>;
 
@@ -100,3 +116,46 @@ export type RoomChange = z.infer<typeof RoomChange>;
 
 export const RoomRemoval = z.object({ id: Id, reason: RoomUnlistedReason });
 export type RoomRemoval = z.infer<typeof RoomRemoval>;
+
+// `POST /v1/rooms` (OPR-01…OPR-04): a host opens a room from the list. The room's region, ladder, core and era come from the
+// account and the character, never from the client, so the schema is strict.
+export const CreateRoomRequest = z.strictObject({
+  activity: RoomActivity,
+  difficulty: Difficulty,
+  tags: z
+    .array(RoomTag)
+    .max(MAX_ROOM_TAGS)
+    .refine((tags) => new Set(tags).size === tags.length, 'a tag is given once'),
+  characterId: Id,
+});
+export type CreateRoomRequest = z.infer<typeof CreateRoomRequest>;
+
+// `POST /v1/rooms/{id}/join` (OPR-06): the character the player joins with.
+export const JoinRoomRequest = z.strictObject({ characterId: Id });
+export type JoinRoomRequest = z.infer<typeof JoinRoomRequest>;
+
+// Why a create or a join is refused (OPR-03, OPR-04, OPR-07, OPR-08). `reasons` is present for `not-fit` only: every reason of
+// RLS-07 that applies.
+export const ROOM_REFUSALS = [
+  'invalid-tags',
+  'too-many-rooms',
+  'not-linked',
+  'agent-offline',
+  'site-not-open',
+  'not-your-character',
+  'undeclared-character',
+  'difficulty-locked',
+  'below-floor',
+  'already-in-room',
+  'in-ready-check',
+  'room-not-found',
+  'room-full',
+  'room-not-joinable',
+  'room-closed',
+  'not-fit',
+] as const;
+export const RoomRefusal = z.object({
+  error: z.enum(ROOM_REFUSALS),
+  reasons: z.array(RoomFitReason).min(1).optional(),
+});
+export type RoomRefusal = z.infer<typeof RoomRefusal>;

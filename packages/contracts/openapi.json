@@ -3261,6 +3261,21 @@
                             "minimum": 1,
                             "maximum": 8
                           },
+                          "tags": {
+                            "maxItems": 3,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "enum": [
+                                "teleporter",
+                                "leechers-welcome",
+                                "no-leechers",
+                                "beginners-welcome",
+                                "fast-runs",
+                                "chill"
+                              ]
+                            }
+                          },
                           "acceptsJoin": {
                             "type": "boolean"
                           },
@@ -3326,6 +3341,7 @@
                           "stage",
                           "members",
                           "capacity",
+                          "tags",
                           "acceptsJoin"
                         ],
                         "additionalProperties": false

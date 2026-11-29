@@ -514,6 +514,7 @@ describe('projectStreamEvent: the room list (RLS-12, RLS-13, RLS-15)', () => {
         stage: 'created' as const,
         members: 3,
         capacity: 8,
+        tags: ['chill' as const],
       },
     ],
     changed: [{ id: 'room-2', members: 5, stage: 'active' as const }],

@@ -173,6 +173,10 @@ export interface ListedRoomPayload {
   readonly stage: RoomStage;
   readonly members: number;
   readonly capacity: number;
+  /** The host's predefined tags; empty for a match's room (open-rooms OPR-02). */
+  readonly tags: readonly (
+    'teleporter' | 'leechers-welcome' | 'no-leechers' | 'beginners-welcome' | 'fast-runs' | 'chill'
+  )[];
 }
 
 /**

@@ -35,3 +35,8 @@ export function parseTags(value: readonly string[]): Result<RoomTag[], TagsRefus
   }
   return ok(tags);
 }
+
+/** The tags of a stored row that are still in the set: one that left it since the row was written is dropped on read (D-01). */
+export function knownTags(stored: readonly string[]): RoomTag[] {
+  return stored.filter((tag): tag is RoomTag => ROOM_TAGS.some((known) => known === tag));
+}

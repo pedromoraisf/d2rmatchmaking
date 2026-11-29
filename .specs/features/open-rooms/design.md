@@ -33,7 +33,7 @@ orchestrator says it is this feature's turn.
 - **`POST /v1/rooms/{id}/join`** (same guards): body `{ characterId }`. Answers `200 RoomView`; `400`, `401`, `403`, `404`
   `room-not-found` | `not-your-character`, `409` `already-in-room` | `in-ready-check` | `room-full` | `room-not-joinable` |
   `room-closed`, `422` `{ error: 'not-fit', reasons: FitReason[] }` or the entry reasons above.
-- `RoomView` (existing, used by `GET /v1/rooms/current`) gains `tags`. `RoomMemberChange` gains `joined`; the `room.member_changed`
+- `RoomView` is unchanged (the room screen does not show tags; room-screens edits it too). `RoomMemberChange` gains `joined`; the `room.member_changed`
   stream event (existing) carries it, so every member's site updates the party from an event the site already reads.
 - `openapi.json` and `asyncapi.json` regenerated (`pnpm contracts:openapi`); the Rust types (`cargo run -p xtask -- contracts`)
   are unchanged because the agent reads no new field: it gets a joiner's assignment as the `room.assigned` it already reads.

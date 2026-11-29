@@ -3,7 +3,7 @@ import { sql } from 'kysely';
 import type { Clock, MatchMember, Transaction } from '../../../../shared-kernel/index.ts';
 import { GameName } from '../../domain/game-name.ts';
 import { LobbyRoom, type RoomMember } from '../../domain/lobby-room.ts';
-import { ROOM_TAGS, type RoomTag } from '../../domain/room-tags.ts';
+import { knownTags } from '../../domain/room-tags.ts';
 import type { LobbyRoomRepository, RoomRunRecord } from '../../application/ports.ts';
 import { executorOf } from './executor.ts';
 import type { LobbyDatabase } from './schema.ts';
@@ -235,7 +235,7 @@ export class PostgresLobbyRoomRepository implements LobbyRoomRepository {
           ? { region: row.region, ladder: row.ladder, era: row.era, capacity: row.capacity }
           : null,
       // A tag that left the set since it was stored is dropped on read (spec D-01).
-      tags: row.tags.filter((tag): tag is RoomTag => ROOM_TAGS.some((known) => known === tag)),
+      tags: knownTags(row.tags),
       source: row.source,
       members: members.map((member) => ({
         accountId: member.account_id,

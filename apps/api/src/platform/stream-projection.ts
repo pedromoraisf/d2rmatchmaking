@@ -239,7 +239,7 @@ export async function projectStreamEvent(
             type: 'rooms.changed',
             data: {
               seq: payload.seq,
-              added: [...payload.added],
+              added: payload.added.map((row) => ({ ...row, tags: [...row.tags] })),
               changed: [...payload.changed],
               removed: [...payload.removed],
             },

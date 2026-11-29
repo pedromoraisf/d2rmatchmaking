@@ -102,7 +102,7 @@ describe('LobbyRoom.open (OPR-01, OPR-02)', () => {
       {
         accountId: 'ana',
         characterId: 'ana-sorc',
-        joinOrder: 0,
+        joinOrder: 1,
         role: 'host',
         confirmed: false,
         elsewhere: false,

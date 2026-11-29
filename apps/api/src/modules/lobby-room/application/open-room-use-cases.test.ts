@@ -512,6 +512,6 @@ describe('joinRoom (OPR-06 … OPR-08)', () => {
     const { roomId } = valueOf(await t.create());
     valueOf(await t.join('bruno', roomId));
     const room = await t.rooms.findById(roomId);
-    expect(room?.members.map((member) => member.joinOrder)).toEqual([0, 1]);
+    expect(room?.members.map((member) => member.joinOrder)).toEqual([1, 2]);
   });
 });

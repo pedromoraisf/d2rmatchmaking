@@ -99,6 +99,7 @@ describe('listingOf (RLS-02, RLS-10)', () => {
       stage: 'formed',
       members: 7,
       capacity: 8,
+      tags: [],
     });
   });
 

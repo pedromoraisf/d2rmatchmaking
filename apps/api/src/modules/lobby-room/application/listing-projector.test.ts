@@ -215,6 +215,7 @@ describe('what an event carries (RLS-13)', () => {
       stage: 'formed',
       members: 7,
       capacity: 8,
+      tags: [],
     });
 
     const observed = room.markAssignmentDelivered('account-1', START)?.room ?? room;
