@@ -56,10 +56,10 @@ Rules:
       room with the confirmation dialog, the F1 traced action names, the alert on a refused action. Component tests for
       host and member, every stage, keyboard order, the dialog's focus return, a refused clipboard, a refused action.
       Gate: `WEB exec vitest run src/features/lobby-room/RoomScreen.test.tsx && WEB typecheck && WEB exec eslint --max-warnings 0 src/features/lobby-room`
-- [ ] T6 — The ended states (RSC-16, RSC-17, RSC-18, RSC-20, RSC-21): `EndedRoom.tsx` with the expired, closed, left and
+- [x] T6 — The ended states (RSC-16, RSC-17, RSC-18, RSC-20, RSC-21): `EndedRoom.tsx` with the expired, closed, left and
       removed cards (the sentence, the run history, one primary "Back to open rooms" that goes to the room list's route,
       and the put-away button of F1 through `dismissed-rooms.ts`, unchanged). Tests per state, the dismissal surviving a
-      remount, an open room never dismissable, and a newer open room shown over a dismissed old one. Gate:
+      remount, an open room never dismissable (it is never shown here). The "newer open room over a dismissed old one" test belongs to the container (T10). The one button "Back to open rooms" is also the put-away button (RSC-16…RSC-20): `/` is the same page, so it dismisses and the list shows. Gate:
       `WEB exec vitest run src/features/lobby-room/EndedRoom.test.tsx src/features/lobby-room/dismissed-rooms.test.ts && WEB typecheck`
 - [ ] T7 — Live region, focus and host change (RSC-19, RSC-22): a small hook `useRoomAnnouncements(previous, current)`
       that returns the one polite message for a stage, presence, run or host change (once each, none on the first

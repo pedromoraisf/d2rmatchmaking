@@ -266,6 +266,12 @@
         "title": "Você não está mais nesta sala",
         "body": "O servidor removeu você da sala. Sua vaga reabre na lista de salas enquanto a sala tiver espaço para ela."
       }
+    },
+    "history": {
+      "run": "Corrida",
+      "gameName": "Nome do jogo",
+      "time": "Tempo",
+      "empty": "Nenhuma corrida ainda."
     }
   },
   "testMatch": {

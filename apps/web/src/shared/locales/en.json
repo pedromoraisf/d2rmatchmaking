@@ -266,6 +266,12 @@
         "title": "You are no longer in this room",
         "body": "The server removed you from the room. Your slot reopens on the room list while the room has room for it."
       }
+    },
+    "history": {
+      "run": "Run",
+      "gameName": "Game name",
+      "time": "Time",
+      "empty": "No runs yet."
     }
   },
   "testMatch": {

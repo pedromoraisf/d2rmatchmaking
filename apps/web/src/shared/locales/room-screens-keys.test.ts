@@ -21,6 +21,7 @@ const SCREEN_KEYS = [
   'announce',
   'hostSteps',
   'ending',
+  'history',
 ] as const;
 
 const leaves = (node: unknown, prefix: string): [string, string][] =>
