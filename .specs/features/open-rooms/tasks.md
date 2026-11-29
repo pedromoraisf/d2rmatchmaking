@@ -46,7 +46,7 @@ Commit per task, scope = module (`feat(lobby-room): …`). The first task of a s
 
 ## Batch 3: routes, stream, telemetry, docs, acceptance
 
-- [ ] T6 — Routes `POST /v1/rooms` and `POST /v1/rooms/:id/join` (session and same-origin guards, strict body schemas, the
+- [x] T6 — Routes `POST /v1/rooms` and `POST /v1/rooms/:id/join` (session and same-origin guards, strict body schemas, the
       status of every refusal); integration tests (201, every refusal, 401, 403, another region 404, a character of another
       player, two joins for the last slot at once, the quick-match ticket removed); the whole API integration suite incl.
       `openapi.int.test.ts` — gate:

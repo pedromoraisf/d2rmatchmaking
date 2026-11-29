@@ -88,7 +88,7 @@ branch together with its steps).
   (every member confirmed; its members are all there from the start).
 - **OPR-11** — WHEN a member joins THEN the joiner's agent SHALL be sent the room's assignment for the current run (the game
   name to look for) on its stream, and every member's site SHALL receive the member change; the server SHALL send data
-  only (AGENTS rule 5). The joiner SHALL see the room as theirs (`GET /v1/rooms/current`), and the host and members SHALL see
+  only (AGENTS rule 5). The joiner SHALL see the room as theirs (`GET /v1/me/room`), and the host and members SHALL see
   the joiner in the party, unconfirmed.
 - **OPR-12** — WHEN a member leaves, or the controlled drop of FR-32 removes one, THEN the slot SHALL reopen: a room that was
   full SHALL come back to the list as one `added` row within 2 s and accept joins again under OPR-08; the host role

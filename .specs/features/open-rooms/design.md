@@ -160,7 +160,7 @@ the disabled reason), `use-create-room.ts` and `use-join-room.ts` (the two POSTs
 `RoomRow` gains the Join button and the tags (`Tag` component), `EmptyState` and the header enable "Create a room" (OPW-05).
 Strings in `i18n` en and pt-BR with a key-parity test. The form is drawn from tokens and components, never the canvas's inline
 styles (ADR 041) and is described in the PR with a screenshot, as the brief's "Not designed yet" asks. After a success the site
-asks the room screen (`GET /v1/rooms/current`) and the stream's `room.assigned` does the rest, as for a match.
+asks the room screen (`GET /v1/me/room`) and the stream's `room.assigned` does the rest, as for a match.
 
 ## Edge cases and how they are covered
 

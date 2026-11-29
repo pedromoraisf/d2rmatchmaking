@@ -138,6 +138,7 @@ export type JoinRoomRequest = z.infer<typeof JoinRoomRequest>;
 // RLS-07 that applies.
 export const ROOM_REFUSALS = [
   'invalid-tags',
+  'unsupported-difficulty',
   'too-many-rooms',
   'not-linked',
   'agent-offline',

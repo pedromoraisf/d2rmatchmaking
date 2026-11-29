@@ -18,6 +18,7 @@ import { z } from 'zod';
 import type { AgentsPort } from '../modules/agents/index.ts';
 import { agentsRoutes } from '../modules/agents/adapters/http/routes.ts';
 import { lobbyRoomRoutes } from '../modules/lobby-room/adapters/http/routes.ts';
+import { openRoomRoutes } from '../modules/lobby-room/adapters/http/open-room-routes.ts';
 import { roomListRoutes } from '../modules/lobby-room/adapters/http/room-list-routes.ts';
 import { PostgresRoomListReader } from '../modules/lobby-room/adapters/postgres/postgres-room-list-reader.ts';
 import { PostgresGameNameSequence } from '../modules/lobby-room/adapters/postgres/postgres-game-name-sequence.ts';
@@ -648,6 +649,7 @@ export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
   });
   lobbyRoomRoutes(app, { useCases: lobby, guards: { ...guards, limitObservations: observationLimit.guard } });
   roomListRoutes(app, { useCases: roomList, guards });
+  openRoomRoutes(app, { useCases: { ...openRooms, getCurrentRoom: lobby.getCurrentRoom }, guards });
   matchmakingRoutes(app, { useCases: matchmaking, guards, stagingEndpoints: config.stagingEndpoints });
   queueRoutes(app, { useCases: queue, guards });
   readyCheckRoutes(app, { useCases: queue, guards });
