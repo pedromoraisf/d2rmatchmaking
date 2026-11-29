@@ -34,7 +34,7 @@ Rules:
       (CSP). Unit tests over a table of views and consents (AGW-02). Gate: agent unit gate
 - [x] T2 — The window's strings in English and pt-BR (`window.*`: six states, links, footer, terms, options, errors),
       with `locales.test.ts` extended: same keys in both files, no empty value (AGW-15). Gate: agent unit gate
-- [ ] T3 — `WindowFrame` (320 × 440 box, mascot, status line, text, one link, footer with Settings, Terms, version)
+- [x] T3 — `WindowFrame` (320 × 440 box, mascot, status line, text, one link, footer with Settings, Terms, version)
       and state 1, "pair this PC": the code in two groups, minutes left, "Get a new code" when paused or rate
       limited. Component tests in both languages and a story (AGW-01, AGW-03, AGW-16). Gate:
       `pnpm --filter @d2rmm/agent exec vitest run && pnpm --filter @d2rmm/agent typecheck && pnpm --filter @d2rmm/agent lint && node scripts/design/check-tokens.mjs`
