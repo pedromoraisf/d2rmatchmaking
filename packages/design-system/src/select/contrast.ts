@@ -12,5 +12,7 @@ export const manifest: ContrastManifest = {
     { fg: '--color-status-attention', bg: '--color-surface-page', kind: 'mark' },
     { fg: '--color-focus', bg: '--color-surface-page', kind: 'mark' },
   ],
-  decorative: ['--color-border'],
+  decorative: {
+    '--color-border': 'the disabled select edge: a disabled control is exempt from WCAG contrast',
+  },
 };

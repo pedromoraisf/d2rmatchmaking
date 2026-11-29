@@ -16,6 +16,10 @@ being true.
   agent-hexagonal-migration.
 - **Never poll.** Run long work (builds, test suites, `gh pr checks --watch`) in the background and continue on its
   notification. Why: one F0 worker made 1,204 status checks in 76 minutes.
+- **Prove a load-gate fix on the per-step numbers before spending a nightly run.** A fix to the load driver comes
+  with a unit test (or a local run) showing the measured event has bytes in every step, not only in the total. Why: in
+  F3 `room-list` the RLS-18 load gate failed three times; after the third fix `rooms.changed` still had bytes at 25
+  players and 0 B at every later step, which the run logs showed and no test had checked.
 - **Format files before the format check runs.** Files written by an agent or a tool (reports, `verification.md`) fail
   `pnpm format:check` until Prettier runs on them. Why: a verification gate was spent on formatting alone.
 

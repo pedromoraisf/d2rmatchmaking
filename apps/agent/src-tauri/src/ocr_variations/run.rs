@@ -15,7 +15,9 @@ use super::popup_fields::{MemoReader, card_field_stats, lifted_card_field_stats}
 use super::report::{Report, VariantResult, short_name};
 #[cfg(test)]
 use crate::ocr_check::SCREENSHOTS;
-use crate::ocr_check::{MAINTAINER_CARDS, folder_screenshots, read_screenshot};
+use crate::ocr_check::{
+    MAINTAINER_CARDS, PrintLanguage, folder_screenshots, read_screenshot, select_expectation,
+};
 
 /// The print whose card fields the report breaks down (the difficulty popup).
 /// The lifted diagnostic reads one variation in this many.
@@ -139,6 +141,7 @@ pub fn run_images(
     let memo = Arc::new(MemoReader::new(reader));
     let reader: Arc<dyn TextReader + Send + Sync> = memo.clone();
     let screens = ScreenReader::new(Arc::clone(&reader), Arc::new(LanguagePack::english()));
+    let pt_screens = portuguese_first(Arc::clone(&reader));
     let mut report = Report {
         seed,
         combos,
@@ -150,8 +153,12 @@ pub fn run_images(
         for (index, variation) in variations.iter().enumerate() {
             let varied = variation.apply(image);
             memo.next_frame();
-            let (verdict, field_variants) =
-                classify_image_detailed(name, &*reader, &screens, &varied);
+            let (verdict, field_variants) = classify_image_detailed(
+                name,
+                &*reader,
+                screens_for(name, &screens, &pt_screens),
+                &varied,
+            );
             let card_fields = (name == POPUP_PRINT).then(|| {
                 let mut fields = card_field_stats(&*reader, &varied, &pack, &MAINTAINER_CARDS);
                 // A popup whose column read no card: what the column agrees on once lifted (every third variation, for the
@@ -194,6 +201,29 @@ pub fn run_images(
         ));
     }
     report
+}
+
+/// The reader of a Brazilian client's print: the Brazilian words first and the English ones as the fallback, the steady state of
+/// a pt-BR client (`prefers_fallback`), so a pt-BR print costs one OCR pass per variation, as an English one does (spec decision 2).
+/// The English prints keep the English reader, unchanged. The shipped file that does not parse leaves the English reader.
+fn portuguese_first(reader: Arc<dyn TextReader + Send + Sync>) -> ScreenReader {
+    let pack = match crate::language_pack::shipped_portuguese() {
+        Ok(portuguese) => portuguese.with_fallback(LanguagePack::english()),
+        Err(_) => LanguagePack::english(),
+    };
+    ScreenReader::new(reader, Arc::new(pack))
+}
+
+/// The reader a print is classified with: the Brazilian-first one for a Brazilian selection print, the English one for the rest.
+fn screens_for<'a>(
+    name: &str,
+    english: &'a ScreenReader,
+    portuguese: &'a ScreenReader,
+) -> &'a ScreenReader {
+    match select_expectation(name) {
+        Some(expected) if expected.language == PrintLanguage::Portuguese => portuguese,
+        _ => english,
+    }
 }
 
 /// The prints a run reads: all of the folder's, or the shard's share of the ones that are there. The share is taken over the
@@ -591,5 +621,77 @@ mod tests {
             lines.iter().filter(|line| line.contains("skipped")).count(),
             SCREENSHOTS.len()
         );
+    }
+
+    /// Shows the given lines of a Brazilian selection screen, where the area holds them; any other read is blank.
+    struct PtScreen;
+
+    impl TextReader for PtScreen {
+        fn read(&self, _image: &Rgba, _region: Region) -> Result<ReadText, ReadError> {
+            Ok(ReadText {
+                text: String::new(),
+                confidence: 0.0,
+            })
+        }
+
+        fn read_lines(&self, _image: &Rgba, area: Region) -> Vec<TextLine> {
+            let line = |text: &str, middle: u32| TextLine {
+                text: text.to_string(),
+                region: Region {
+                    x: 1560,
+                    y: middle - 8,
+                    width: 200,
+                    height: 16,
+                },
+            };
+            [
+                line("vukVuka", 118),
+                line("Nv. 88 Maga", 141),
+                line("Criar novo", 940),
+            ]
+            .into_iter()
+            .filter(|line| {
+                area.y <= line.region.middle_y() && line.region.middle_y() < area.bottom()
+            })
+            .collect()
+        }
+    }
+
+    #[test]
+    fn a_brazilian_print_is_read_by_the_brazilian_first_reader_and_an_english_print_by_the_english_one()
+     {
+        use d2rmm_agent_core::ports::FrameReader;
+        use d2rmm_agent_domain::presence::Screen;
+
+        let reader: Arc<dyn TextReader + Send + Sync> = Arc::new(PtScreen);
+        let english = ScreenReader::new(Arc::clone(&reader), Arc::new(LanguagePack::english()));
+        let portuguese = portuguese_first(Arc::clone(&reader));
+        let frame = Rgba {
+            width: 1920,
+            height: 1080,
+            pixels: Vec::new(),
+        };
+        for name in [
+            "maintainer-select-pt-screen.png",
+            "maintainer-select-pt-difficulty.png",
+        ] {
+            assert!(std::ptr::eq(
+                screens_for(name, &english, &portuguese),
+                &portuguese
+            ));
+        }
+        for name in [
+            "maintainer-select-screen.png",
+            "maintainer-select-difficulty.png",
+            "maintainer-party-revealed.png",
+            "maintainer-automap-pt-mmbaalh-19.png",
+        ] {
+            assert!(
+                std::ptr::eq(screens_for(name, &english, &portuguese), &english),
+                "{name}"
+            );
+        }
+        assert_eq!(english.read(&frame).screen, Screen::Unknown);
+        assert_eq!(portuguese.read(&frame).screen, Screen::CharacterSelect);
     }
 }

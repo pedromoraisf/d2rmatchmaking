@@ -99,14 +99,13 @@ const SKIP_DIR = new Set([
   'node_modules',
   'dist',
   'storybook-static',
-  '.storybook',
   'coverage',
   'fonts',
   '.turbo',
   'target',
   '__screenshots__',
 ]);
-const SKIP_FILE = /(\.test\.|\.spec\.|\.d\.ts$|\/test\/|\/test-support\/|\/fixtures\/)/;
+const SKIP_FILE = /(\.test\.|\.spec\.|\.d\.ts$)/;
 
 function* walk(dir, root) {
   for (const name of readdirSync(dir)) {
@@ -176,6 +175,39 @@ export function checkAgainstLegacy(offenders, legacy) {
     errors.push(
       `the legacy list has ${legacy.files.length} files, above its ceiling of ${legacy.ceiling}: the list only shrinks.`,
     );
+  }
+  return errors;
+}
+
+/**
+ * The legacy list against the list on the base branch: a file may leave it, never join it, and the ceiling never rises. The
+ * ceiling inside the file is not enough on its own, because one edit raises both (DSY-03).
+ * @param {{ ceiling: number, files: string[] }} legacy
+ * @param {{ ceiling: number, files: string[] }} base
+ * @returns {string[]} errors
+ */
+export function checkAgainstBase(legacy, base) {
+  const errors = [];
+  // `x > undefined` is false: a base file without a numeric ceiling or a list of files must fail, never pass silently.
+  if (typeof base?.ceiling !== 'number' || !Number.isFinite(base.ceiling) || !Array.isArray(base.files)) {
+    return [
+      'the legacy list on the base has no numeric "ceiling" or no "files" list, so it cannot be compared',
+    ];
+  }
+  if (
+    typeof legacy?.ceiling !== 'number' ||
+    !Number.isFinite(legacy.ceiling) ||
+    !Array.isArray(legacy.files)
+  ) {
+    return ['the legacy list has no numeric "ceiling" or no "files" list'];
+  }
+  const before = new Set(base.files);
+  for (const file of legacy.files) {
+    if (!before.has(file))
+      errors.push(`${file} joined the legacy list; it is not on the base's list. The list only shrinks.`);
+  }
+  if (legacy.ceiling > base.ceiling) {
+    errors.push(`the legacy ceiling rose from ${base.ceiling} to ${legacy.ceiling}; it only goes down.`);
   }
   return errors;
 }
