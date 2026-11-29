@@ -11,6 +11,12 @@ are built by the batches of `.specs/features/delivery-platform/tasks.md`.
 | API   | Render PR preview with its own Neon branch (030)   | Render `d2rmm-api`, `D2RMM_ENV=staging`      | Render `d2rmm-api-production`          |
 | agent | installer artifact `com.d2rmm.agent.preview`       | installer artifact `com.d2rmm.agent.staging` | GitHub Release `com.d2rmm.agent` (015) |
 
+The agent's channel (`D2RMM_CHANNEL`) reaches three places: the installer's identifier and product name (`channels.json`), the
+window bundle (`stage-build.yml` passes it to `pnpm --filter @d2rmm/agent build`; the diagnostics panel is built into
+preview and staging windows only, AGW-14) and the binary (`--features diagnostics-panel` for the same two channels). Each
+channel also names its site in `channels.json` (`siteBase`), which the window's links open. Production (`release-agent.yml`)
+passes none of them: no channel, no feature, no panel.
+
 The agent's production release is public only after it is signed (when signing is on) and its assets are checked as a set:
 build, then sign, then publish, in [`releases.md`](releases.md). Preview and staging installers are never GitHub Releases.
 

@@ -2,7 +2,7 @@
 // secrets and after a push, so their shape is checked here: triggers, secrets, expressions, pins, stage names and the
 // order smoke → promote.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
@@ -362,6 +362,7 @@ test('the agent build: one Windows build per channel, smoke-started against its 
   const smoke = index((s) => s.run?.includes('--self-check --online'));
   const verdict = index((s) => s.run?.includes('scripts/delivery/self-check-line.mjs'));
   const upload = index((s) => s.name === 'Upload the agent installers');
+  const windowBuild = index((s) => s.run === 'pnpm --filter @d2rmm/agent build');
   assert.ok(
     base >= 0 &&
       base < wake &&
@@ -372,6 +373,15 @@ test('the agent build: one Windows build per channel, smoke-started against its 
       verdict < upload,
     'API, wake, channel config, compile, smoke start, verdict, then upload',
   );
+  // The window bundle and the binary get the same channel: the panel is in the bundle (D2RMM_CHANNEL at the window build)
+  // and its data path is in the binary (the Cargo feature) for preview and staging only, never for production (AGW-14).
+  assert.ok(windowBuild >= 0 && windowBuild < compile, 'the window is built before the installer');
+  assert.equal(steps[windowBuild].env.D2RMM_CHANNEL, '${{ inputs.channel }}');
+  assert.equal(
+    steps[compile].env.AGENT_FEATURES,
+    "${{ inputs.channel != 'production' && '--features diagnostics-panel' || '' }}",
+  );
+  assert.match(steps[compile].run, / -- --locked \$AGENT_FEATURES$/);
   // The build is told its channel and API, and takes its identifier and updater from the one table.
   assert.equal(steps[compile].env.D2RMM_CHANNEL, '${{ inputs.channel }}');
   assert.equal(steps[compile].env.D2RMM_API_BASE, '${{ steps.agent_api.outputs.base }}');
@@ -505,4 +515,18 @@ test('the Pages branch passes through env and is quoted, and a failed wrangler f
   assert.match(publish.run, /wrangler pages deploy .*\| tee /);
   // Only an explicit `shell: bash` runs with pipefail; the default `bash -e` reports the exit code of tee.
   assert.equal(publish.shell, 'bash');
+});
+
+test('only the preview and staging build enables the diagnostics feature: no other workflow can build a panel into an installer (AGW-14)', () => {
+  const dir = path.join(root, '.github/workflows');
+  for (const name of readdirSync(dir).filter((file) => /\.ya?ml$/.test(file))) {
+    const body = text(name);
+    if (name === 'stage-build.yml') {
+      // It names the feature only behind the channel test, for preview and staging.
+      assert.equal(body.match(/diagnostics-panel/g)?.length, 1, 'one place passes the feature');
+      assert.match(body, /inputs\.channel != 'production' && '--features diagnostics-panel'/);
+    } else {
+      assert.doesNotMatch(body, /diagnostics-panel/, `${name} must not enable the diagnostics feature`);
+    }
+  }
 });
