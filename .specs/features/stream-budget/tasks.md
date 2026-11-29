@@ -26,7 +26,7 @@ run (Q1, Q4 of `spec.md`).
       response size), and write the split with the per-route headers into `.specs/features/stream-budget/measure.md`, so
       the orchestrator can pick SBG-05's cuts before a nightly spends a run. Gate: `pnpm format:check` and a unit test that
       the model's total is within 2 % of the run's 121,928.
-- [ ] T3 — Spike, nothing shipped: gzip with a sync flush per event on a local API against the journey's frames (site
+- [x] T3 — Spike, nothing shipped: gzip with a sync flush per event on a local API against the journey's frames (site
       stream, agent stream), measured saving per event type and the time to the first byte of an event; the result
       goes in `measure.md` with a verdict on the two conditions of SBG-04. Gate: the numbers in `measure.md`; a
       unit test that a compressed stream's events inflate to the frames the plain stream writes.
