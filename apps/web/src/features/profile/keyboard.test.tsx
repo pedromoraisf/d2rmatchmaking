@@ -34,7 +34,7 @@ const agent: AgentView = {
 };
 
 describe('the profile by keyboard (PRF-14)', () => {
-  it('visits sign out, the agent controls, the two declaration groups and the language, in that order', async () => {
+  it('visits sign out, the agent controls, the two declaration groups, the language and the region, in that order', async () => {
     renderInLanguage(
       <ProfilePage
         session={alice}
@@ -44,12 +44,13 @@ describe('the profile by keyboard (PRF-14)', () => {
         onRevoked={() => undefined}
         characters={[zon]}
         onDeclared={() => undefined}
+        onRegionChanged={() => undefined}
         onSignedOut={() => undefined}
       />,
     );
     const user = userEvent.setup();
     const visited: string[] = [];
-    for (let step = 0; step < 6; step += 1) {
+    for (let step = 0; step < 7; step += 1) {
       await user.tab();
       const focused = document.activeElement as HTMLElement;
       visited.push(
@@ -64,6 +65,7 @@ describe('the profile by keyboard (PRF-14)', () => {
       'Ladder',
       'Classic',
       'Language',
+      'Region',
     ]);
     // A group of radio buttons is one stop, and Save is off until both groups are chosen, so it takes no focus yet.
     expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true);

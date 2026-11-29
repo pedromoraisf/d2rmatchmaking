@@ -1,6 +1,6 @@
 // The Profile screen (PRF-01, artboard 07): the account, the desktop agent, the characters and Preferences, in that
 // order. It takes what the site already reads and changes nothing about how it is read.
-import type { AgentView, CharacterView, MeResponse } from '@d2rmm/contracts';
+import type { AgentView, CharacterView, MeResponse, Region } from '@d2rmm/contracts';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ApiClient } from '../../shared/api-client.ts';
@@ -21,6 +21,8 @@ export interface ProfilePageProps {
   characters: readonly CharacterView[];
   /** Called after a declaration is saved, so the characters are read again. */
   onDeclared: () => void;
+  /** Called with the region after it was stored, so the site's session carries it. */
+  onRegionChanged: (region: Region) => void;
   onSignedOut: () => void;
 }
 
@@ -32,6 +34,7 @@ export function ProfilePage({
   onRevoked,
   characters,
   onDeclared,
+  onRegionChanged,
   onSignedOut,
 }: ProfilePageProps) {
   const { t } = useTranslation();
@@ -41,7 +44,7 @@ export function ProfilePage({
       <AccountSection session={session} client={client} onSignedOut={onSignedOut} />
       <AgentSection agent={agent} client={client} pairing={pairing} onRevoked={onRevoked} />
       <CharactersSection characters={characters} client={client} onDeclared={onDeclared} />
-      <PreferencesSection />
+      <PreferencesSection region={session.region} client={client} onRegionChanged={onRegionChanged} />
     </div>
   );
 }

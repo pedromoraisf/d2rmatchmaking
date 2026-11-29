@@ -28,6 +28,7 @@ function renderPage(status = 204, languages: readonly string[] = ['en-US']) {
       onRevoked={() => undefined}
       characters={[]}
       onDeclared={() => undefined}
+      onRegionChanged={() => undefined}
       onSignedOut={onSignedOut}
     />,
     languages,

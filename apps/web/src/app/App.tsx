@@ -399,6 +399,13 @@ export function App({
           onRevoked={() => void refreshSite()}
           characters={boot.characters}
           onDeclared={() => void refreshCharacters()}
+          onRegionChanged={(region) => {
+            setBoot((current) =>
+              current.status === 'ready' && current.session !== null
+                ? { ...current, session: { ...current.session, region } }
+                : current,
+            );
+          }}
           onSignedOut={() => {
             setBoot((current) =>
               current.status === 'ready'

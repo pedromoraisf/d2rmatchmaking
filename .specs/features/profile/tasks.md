@@ -80,10 +80,10 @@ Before T8: `git fetch origin && git merge origin/phase/F3` on `feat/F3-profile`,
       declare route, a span with the region as its only attribute, and the unit tests, including every refusal (PRF-11,
       PRF-15). Gate:
       `pnpm --filter @d2rmm/api exec vitest run src/modules/identity && pnpm --filter @d2rmm/api typecheck && pnpm --filter @d2rmm/api lint && pnpm arch`
-- [ ] T10 — API integration: the route against Testcontainers Postgres (set, read back through `GET /v1/me`, refused
+- [x] T10 — API integration: the route against Testcontainers Postgres (set, read back through `GET /v1/me`, refused
       region, no session, other origin) and the route-list test of `openapi.int.test.ts` with the new route (lessons:
       a route change runs the whole API integration suite). Gate: `pnpm test:integration`
-- [ ] T11 — Site: `setRegion` in the API client with its test, the region control in Preferences (a native select of
+- [x] T11 — Site: `setRegion` in the API client with its test, the region control in Preferences (a native select of
       Americas, Europe, Asia; the saved value read from `me`; a failed save says so and keeps the old value) (PRF-11).
       Gate: Web gate
 - [ ] T12 — Site: the room list's reason for an undeclared character reads the profile's words (the shared key of T2),
