@@ -5,7 +5,7 @@ authenticated, state-changing routes that put an account into a room: session, s
 and what a joiner's agent is told).
 
 **Depends on**: `room-list` (merged, PR #225: `listingOf`, `acceptsJoin`, `fitOf`, `GET /v1/rooms`, the `rooms.*` stream
-events). Part B also waits for `design-system` and `room-list-screen`. `quick-match` waits for this feature. **Contracts**:
+events). `quick-match` waits for this feature. **Contracts**:
 this feature edits `packages/contracts` last of the three (AD-035: `room-screens`, then `profile`, then this one).
 
 ## Problem
@@ -20,12 +20,11 @@ room or ticket at a time (INV-04), and presence is confirmed by the agent (INV-0
 
 ## Parts (how the feature is delivered)
 
-- **Part A — API** (`OPR-`): create, join, tags, the stage rules, slots that reopen, the joiner's assignment, the staging bots.
-  Needs only `room-list`.
-- **Part B — site** (`OPW-`): the create-room form, the Join button and the tags on a row. Needs `design-system` and
-  `room-list-screen`. Its scenarios stay in `acceptance.draft.feature` until their steps exist; like `room-list`'s T12, task
-  T11 splits Part B into its own feature `open-rooms-screen` so that Part A's PR carries no scenario whose steps need an
-  unbuilt screen (lessons: a feature's `acceptance.feature` reaches the phase branch together with its steps).
+This feature is the API part (`OPR-`): create, join, tags, the stage rules, slots that reopen, the joiner's assignment and the
+staging bots. It needs only `room-list`. The site part (the create-room form, the Join button, the tags on a row; `OPW-`) was
+split off in T11 into its own feature **`open-rooms-screen`**, which waits for `design-system` and `room-list-screen`, so that
+this PR carries no scenario whose steps need an unbuilt screen (lessons: a feature's `acceptance.feature` reaches the phase
+branch together with its steps).
 
 ## Out of scope
 
@@ -42,8 +41,6 @@ room or ticket at a time (INV-04), and presence is confirmed by the agent (INV-0
 | Tuning the 1 s window or the stream's bytes                                               | `stream-budget`                                                          |
 
 ## Requirements
-
-### Part A — API
 
 - **OPR-01** — WHEN a signed-in player asks `POST /v1/rooms` with `activity`, `difficulty`, `tags` and `characterId` of one
   of their characters THEN Lobby Room SHALL open a platform room in stage `formed`, run 1, with the player as its host and
@@ -109,23 +106,6 @@ room or ticket at a time (INV-04), and presence is confirmed by the agent (INV-0
   presence as members; and a scenario `host-open-room`: one bot creates an open room and its fake agent creates the game,
   so the lone maintainer can join it from the list. Both SHALL refuse a target that is not staging and add no server route.
 
-### Part B — site (waits for `room-list-screen`)
-
-- **OPW-01** — WHEN the player presses "Create a room" (the list's header and its empty state) THEN the site SHALL open a form
-  dialog with the activity, the difficulty and the tags, showing the active character's ladder, core and era read-only, and
-  SHALL create the room with `POST /v1/rooms`; on success it SHALL go to the room screen.
-- **OPW-02** — The form SHALL offer only the difficulties unlocked on the active character and only the glossary's activities,
-  SHALL allow at most three tags from the predefined set, and SHALL disable "Create" with the reason shown when the
-  character has not declared ladder and era, the agent is offline or the account is already in a room.
-- **OPW-03** — Each row SHALL carry a "Join" action enabled only when the row accepts a join and the active character fits;
-  otherwise it SHALL be disabled with the reason (full, PvP already started, the fit reason). WHEN the join succeeds THEN the
-  site SHALL go to the room screen; WHEN the API refuses it THEN the site SHALL show the reason and keep the list.
-- **OPW-04** — A row SHALL show its tags, built from the design system's tag component.
-- **OPW-05** — The list's two empty-state buttons and the header button, disabled by `room-list-screen` (RLU-05) until this
-  feature merges, SHALL be enabled for "Create a room".
-- **OPW-06** — Every string of the form and the join action SHALL exist in English and pt-BR, be operable by keyboard alone
-  and not scroll the page sideways at 390 px (NFR-12, NFR-13).
-
 ## Sources
 
 | ID     | Source                                                                                                       |
@@ -146,17 +126,10 @@ room or ticket at a time (INV-04), and presence is confirmed by the agent (INV-0
 | OPR-14 | AGENTS rule 10; NFR-09, NFR-04; `docs/engineering/telemetry.md`                                              |
 | OPR-15 | AGENTS rule 2; ADR 020                                                                                       |
 | OPR-16 | brief exit criterion "a staging run with bots that join an open room"; `staging-bots` SBT-01…; ADR 032 XII   |
-| OPW-01 | FR-37; canvas 03 ("CREATE ROOM"); brief ("Not designed yet": the form to create a room)                      |
-| OPW-02 | FR-37, FR-09, FR-31; PRD FR-02 (declared ladder and era)                                                     |
-| OPW-03 | FR-26; canvas 03 ("JOIN", "FULL"); RLU-04                                                                    |
-| OPW-04 | FR-37; canvas 03; ADR 041 (tag component)                                                                    |
-| OPW-05 | RLU-05                                                                                                       |
-| OPW-06 | NFR-12, NFR-13; AGENTS rule 9                                                                                |
 
 ## Requirements to prove
 
-The `## Requirement Traceability` table, and the `acceptance.feature` it needs, arrive with the steps in task T10
-(Part A) and with the split feature `open-rooms-screen` (Part B, T11). Until then the scenarios are in
+The `## Requirement Traceability` table, and the `acceptance.feature` it needs, arrive with the steps in task T10. Until then the scenarios are in
 `acceptance.draft.feature` and `acceptance.feature` is a stub, because a feature's file reaches the phase branch together
 with its steps (lessons). The proof planned for each requirement:
 
@@ -178,12 +151,6 @@ with its steps (lessons). The proof planned for each requirement:
 | OPR-14         | Telemetry                | unit tests with an in-memory span exporter + `reader.collect()` (no scenario)              |
 | OPR-15         | Contracts first          | `pnpm contracts:check` + `openapi.int.test.ts` (no scenario)                               |
 | OPR-16         | Staging bots             | `scripts/staging` unit tests + dry run against the acceptance stack + acceptance `@OPR-16` |
-| OPW-01         | The create form          | component tests + acceptance `@OPW-01`                                                     |
-| OPW-02         | Form limits              | component tests + acceptance `@OPW-02`                                                     |
-| OPW-03         | Join action              | component tests + acceptance `@OPW-03`                                                     |
-| OPW-04         | Tags on a row            | component test + acceptance `@OPW-04`                                                      |
-| OPW-05         | Empty-state calls        | component test + acceptance `@OPW-05`                                                      |
-| OPW-06         | Language, keyboard, 390  | i18n key parity + viewport check + acceptance `@OPW-06 @NFR-13`                            |
 
 ## Decisions (conservative defaults; ★ = the maintainer should see it)
 

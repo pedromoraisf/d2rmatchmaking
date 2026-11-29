@@ -1,7 +1,6 @@
 # Open rooms — Tasks
 
-Spec: `spec.md` · Design: `design.md` · Scenarios: `acceptance.draft.feature` (Part A moves to `acceptance.feature` in T10, Part B
-with the split in T11) · Branch: `feat/F3-open-rooms` → `phase/F3`
+Spec: `spec.md` · Design: `design.md` · Scenarios: `acceptance.draft.feature` (moves to `acceptance.feature` in T10) · Branch: `feat/F3-open-rooms` → `phase/F3`
 
 Rules: domain pure (`now` passed in, no I/O); no test weakened, `acceptance.feature` and the scenarios not edited to pass; no
 `packages/contracts` edit and no regeneration of `openapi.json` / `asyncapi.json` before the orchestrator says it is this
@@ -10,7 +9,12 @@ edited; no game screenshot; no mutation in any gate (rule 12, ADR 029); i18n and
 Node commands with `PATH=/opt/node26/bin:$PATH`; integration needs Docker (`DOCKER_CONFIG=<dir holding {}>`). One Conventional
 Commit per task, scope = module (`feat(lobby-room): …`). The first task of a session: `git fetch --unshallow origin` if shallow.
 
-## Batch 1: domain, data, use cases (no contract edit)
+## Batch 1: split, domain, data, use cases (no contract edit)
+
+- [x] T11 — Split the site part into its own feature `open-rooms-screen` (like `room-list`'s T12): its spec takes OPW-01…06 with
+      their sources, proof and decisions, its draft takes the `@OPW-` scenarios, its tasks take the site work; this feature's
+      spec, draft and tasks drop them — gate:
+      `PATH=/opt/node26/bin:$PATH pnpm specs:check && PATH=/opt/node26/bin:$PATH pnpm acceptance:check`
 
 - [ ] T1 — Domain: `room-tags.ts` (`ROOM_TAGS`, `parseTags`, `capacityOf`), `LobbyRoom.open`, `LobbyRoom.join`, `isReadyToStart`
       used by `observe` and `leave`, the unconfirmed joiner confirmed in an `active` leveling room, `tags` and `source` on the
@@ -70,24 +74,10 @@ Commit per task, scope = module (`feat(lobby-room): …`). The first task of a s
 
 ## Batch 4: staging bots
 
-- [ ] T11a — Bots: the input `scenario` (`queue` | `join-open-room` | `host-open-room`) in `staging-bots.yml` and
+- [ ] T12 — Bots: the input `scenario` (`queue` | `join-open-room` | `host-open-room`) in `staging-bots.yml` and
       `scripts/staging/bots.mjs`, the two scenarios of the design § Staging bots, a refusal of a non-staging target before
       any request, the skill `staging-bots` and its notes; unit tests in `scripts/staging` (input validation, the room
       choice, the refusal) and a dry run against the acceptance stack for `@OPR-16` — gate:
       `PATH=/opt/node26/bin:$PATH pnpm exec node --test scripts/staging && PATH=/opt/node26/bin:$PATH pnpm exec turbo run test:acceptance -- --grep @OPR-16 --trace off`
 
-## Batch 5: site (starts when the orchestrator says `design-system` and `room-list-screen` merged)
-
-- [ ] T11 — Split Part B into its own feature `open-rooms-screen` (like `room-list`'s T12): its `spec.md` takes OPW-01…06
-      with their sources and decisions, `acceptance.draft.feature` takes the `@OPW-` scenarios, `tasks.md` takes T12 and T13;
-      this feature's spec, draft and tasks drop them; `pnpm specs:check` and `pnpm acceptance:check` stay green — gate:
-      `PATH=/opt/node26/bin:$PATH pnpm specs:check && PATH=/opt/node26/bin:$PATH pnpm acceptance:check`
-- [ ] T12 — Site: `CreateRoomDialog`, `use-create-room`, `use-join-room`, the Join action and the tags on `RoomRow`, the enabled
-      entry points of the empty state and header; i18n en and pt-BR with key parity; tokens and components only; component
-      tests including keyboard use and each disabled reason — gate:
-      `PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/web exec vitest run src/features/room-list src/shared && PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/web lint`
-- [ ] T13 — Acceptance steps for every `@OPW-` scenario, the 390 px viewport check, the create form described in the PR with a
-      screenshot; scenarios not edited — gate:
-      `PATH=/opt/node26/bin:$PATH pnpm exec turbo run test:acceptance -- --grep @OPW- --trace off && PATH=/opt/node26/bin:$PATH pnpm acceptance:check`
-
-Part A: T1–T11a (batches 1–4). Part B: T11–T13 (batch 5, in `open-rooms-screen` after the split).
+Part B (the site) is the feature `open-rooms-screen`, split off by T11 (done in this batch's commit), which waits for `design-system` and `room-list-screen`.

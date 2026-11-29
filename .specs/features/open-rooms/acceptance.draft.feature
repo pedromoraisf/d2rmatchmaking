@@ -1,5 +1,5 @@
 # Scenarios of open-rooms, waiting for their steps (ADR 023). English Gherkin, tagged with the requirement they prove.
-# Part A (@api, OPR-) moves to acceptance.feature in T10 with its steps; Part B (@web, OPW-) moves with the split feature in T11.
+# They move to acceptance.feature in T10 with their steps. The site scenarios (@OPW-) live in open-rooms-screen.
 # not-scenario: OPR-14 — proved by unit tests with an in-memory span exporter and a counter read with reader.collect()
 # not-scenario: OPR-15 — proved by `pnpm contracts:check` and openapi.int.test.ts, which pins every route
 
@@ -12,6 +12,7 @@ Feature: A player creates an open room or joins one directly
     Given the platform is running with a fake clock
     And a signed-in player "Ana" in the Americas whose Sorceress is level 80 on ladder in the Lord of Destruction era
     And Ana's agent is paired and online and her site is open
+
 
   @OPR-01 @FR-37 @FR-14 @api
   Scenario: Creating a room makes the player its host
@@ -334,73 +335,3 @@ Feature: A player creates an open room or joins one directly
   Scenario: The bots refuse a target that is not staging
     When the bots are started with the scenario "join-open-room" against a production API
     Then they stop before any request
-
-  @OPW-01 @FR-37 @web
-  Scenario: Creating a room from the list
-    Given Ana is on the room list
-    When Ana presses "Create a room"
-    And she chooses Baal, Hell and the tags "teleporter" and "fast-runs"
-    And she presses "Create"
-    Then she is on the room screen of her new room
-    And the form showed her character's ladder, core and Lord of Destruction era read-only
-
-  @OPW-02 @FR-37 @FR-09 @web
-  Scenario: The form offers only what the character may do
-    Given Ana's character has unlocked Normal and Nightmare
-    When Ana opens the create form
-    Then the difficulties offered are Normal and Nightmare
-    And the activities offered are Baal, Chaos, Cows, Terror Zone, Heralds, Duel 1v1, Duel 2v2 and Arena 6
-    And she cannot choose a fourth tag after three
-
-  @OPW-02 @FR-37 @FR-31 @web
-  Scenario Outline: The create button is disabled with its reason
-    Given <condition>
-    When Ana opens the create form
-    Then "Create" is disabled and says <reason>
-
-    Examples:
-      | condition                                        | reason                                      |
-      | Ana's character has no declared ladder and era   | "Declare the ladder and era on your profile" |
-      | Ana's agent is offline                           | "Your agent is offline"                     |
-      | Ana is already in a room                         | "You are already in a room"                 |
-
-  @OPW-03 @FR-26 @web
-  Scenario: Joining a room from its row
-    Given Ana is on the room list with an open Baal room of Bruno that her character fits
-    When Ana presses "Join" on that row
-    Then she is on the room screen of that room
-
-  @OPW-03 @FR-26 @web
-  Scenario Outline: A row that cannot be joined says why
-    Given Ana is on the room list with <row>
-    Then the "Join" of that row is disabled and says <reason>
-
-    Examples:
-      | row                                              | reason                            |
-      | a full room                                      | "Full"                            |
-      | a PvP room that already started                  | "Already started"                 |
-      | a room of another ladder                         | "Different ladder"                |
-
-  @OPW-03 @FR-26 @web
-  Scenario: A join refused after the click keeps the player on the list
-    Given Ana is on the room list with a room that fills up just before she joins
-    When Ana presses "Join" on that row
-    Then she sees "This room is full" and stays on the list
-
-  @OPW-04 @FR-37 @web
-  Scenario: A row shows its tags
-    Given Ana is on the room list with a room tagged "teleporter" and "chill"
-    Then that row shows the tags "Teleporter" and "Chill"
-
-  @OPW-05 @FR-37 @web
-  Scenario: The empty state's call to create a room works
-    Given Ana is on the room list and no room is open
-    When Ana presses "Create a room" in the empty state
-    Then the create form is open
-
-  @OPW-06 @NFR-12 @NFR-13 @web
-  Scenario: The form works in Portuguese, by keyboard, on a phone
-    Given Ana's language is Portuguese and her screen is 390 pixels wide
-    When she creates a room using only the keyboard
-    Then every label of the form is in Portuguese
-    And the page does not scroll sideways
