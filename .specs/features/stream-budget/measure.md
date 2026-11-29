@@ -126,10 +126,11 @@ proxy, which writes its own heads, so the gain may be the meter's and not the bi
 
 ## Does k6 ask for gzip on the stream?
 
-By default, yes, and it must not be told to. The load image's SSE extension (`xk6-sse` v0.2.0, `sse.go`) opens the stream with a
+By default, yes, and it must not be told to. The load image's SSE extension (`xk6-sse` v0.2.0, `sse.go` lines 197 to 205 and 233 to 238) opens the stream with a
 plain Go `http.Transport` (compression not disabled) and sets only the headers the script gives it. Go then sends
 `Accept-Encoding: gzip` itself and inflates the body as it reads it. An explicit `Accept-Encoding` header in the script would turn
 that off (Go does not inflate a body it did not ask for) and the journey would read compressed bytes as events. So the journey sets
 no `Accept-Encoding`, and the first run that has the gzip head says in `streamWireRatio` what the compression did to the frames.
 The extension reports no wire bytes of its own, so the by-event numbers of a compressed run stay an estimate (the report says
-so), and the total is the meter's, exact.
+so), and the total is the meter's, exact. The run's report says in a line under the by-event table whether gzip was negotiated
+(`streamWireRatio` below 1) or the streams were plain (1), and the log prints the ratio of each step.

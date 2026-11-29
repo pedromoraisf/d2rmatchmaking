@@ -268,7 +268,7 @@ jobs:
             console.log('egress bytesByEventPerPlayerHour', JSON.stringify(s.bytesByEventPerPlayerHour));
             console.log('egress otherBreakdownPerPlayerHour', JSON.stringify(s.otherBreakdownPerPlayerHour));
             for (const step of s.steps ?? []) console.log('egress step', step.players ?? step.step, JSON.stringify(step.bytesByEvent));
-            for (const step of s.steps ?? []) console.log('egress other step', step.players ?? step.step, JSON.stringify(step.otherBreakdown));
+            for (const step of s.steps ?? []) console.log('egress other step', step.players ?? step.step, JSON.stringify(step.otherBreakdown), 'streamWireRatio', step.streamWireRatio);
           "
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
