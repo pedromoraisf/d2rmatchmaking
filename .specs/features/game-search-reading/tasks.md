@@ -47,7 +47,7 @@ steps). No task before T10 runs an acceptance gate, and the orchestrator opens t
       OCR calls of a look at each screen (selection, in game, automap, an unknown frame at a search look and at a resting
       look), measured and written into the tests as `N` and `M` of `design.md`'s budget table. Tests only; no non-test line
       changes — gate: `cd apps/agent/src-tauri && cargo nextest run -p d2rmm-agent-domain -p d2rmm-agent-core --lib`
-- [ ] T2 — The drawn fixtures (design.md "Drawn fixtures"): `xtask draw-fixture game-search` writes the PNGs and sidecars to
+- [x] T2 — The drawn fixtures (design.md "Drawn fixtures"): `xtask draw-fixture game-search` writes the PNGs and sidecars to
       `apps/agent/fixtures/game-search/`, English and pt-BR (draft words), windowed (1056 high) and full screen (1080 high);
       the fixture-font glyph test and the reproducibility test; `check-images` accepts them — gate:
       `cd apps/agent/src-tauri && cargo nextest run -p xtask && node ../../../scripts/check-images.mjs`
