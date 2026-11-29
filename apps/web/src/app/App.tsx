@@ -434,12 +434,7 @@ export function App({
           characters={boot.characters}
           client={client}
           notice={queueNotice}
-          onJoined={(ticket) => {
-            setBoot((current) =>
-              current.status === 'ready' ? { ...current, queue: ticket, queueNotice: null } : current,
-            );
-            void refreshQueue();
-          }}
+          onJoined={() => refreshQueue()}
         />
       ) : null}
       {session !== null ? (

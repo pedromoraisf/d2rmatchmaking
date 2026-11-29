@@ -3,10 +3,10 @@
 import {
   AgentView,
   ConfigResponse,
+  JoinQueueResponse,
   MeResponse,
   MyCharactersResponse,
   MyQueueTicketResponse,
-  QueueTicketView,
   ReadyCheckView,
   RoomView,
 } from '@d2rmm/contracts';
@@ -61,7 +61,7 @@ export interface ApiClient {
   revokeAgent(agentId: string): Promise<ApiResult<void>>;
   declareCharacter(characterId: string, body: DeclareCharacterRequest): Promise<ApiResult<void>>;
   myQueueTicket(): Promise<ApiResult<MyQueueTicketResponse>>;
-  joinQueue(body: JoinQueueRequest): Promise<ApiResult<QueueTicketView>>;
+  joinQueue(body: JoinQueueRequest): Promise<ApiResult<JoinQueueResponse>>;
   leaveQueue(ticketId: string): Promise<ApiResult<void>>;
   acceptReadyCheck(checkId: string): Promise<ApiResult<void>>;
   /** The account's open ready check, or null when it is in none (RDY-11: the API answers 204). */
@@ -137,14 +137,14 @@ export function createApiClient(fetcher: Fetcher = (url, init) => fetch(url, ini
   }
 
   // A refusal (409 or 422) is not a failure of the request: its reason is the code the site translates (QUE-15).
-  async function joinQueue(body: JoinQueueRequest): Promise<ApiResult<QueueTicketView>> {
+  async function joinQueue(body: JoinQueueRequest): Promise<ApiResult<JoinQueueResponse>> {
     const response = await transmit('POST', '/v1/queue/tickets', body);
     if (response === null) {
       return { ok: false, failure: 'failed' };
     }
     if (response.ok) {
       try {
-        return { ok: true, value: QueueTicketView.parse(await response.json()) };
+        return { ok: true, value: JoinQueueResponse.parse(await response.json()) };
       } catch {
         return { ok: false, failure: 'failed' };
       }
