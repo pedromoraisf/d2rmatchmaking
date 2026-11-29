@@ -238,7 +238,8 @@ Given('the preview sign-in mode is off', async ({ world, scenario }) => {
   journeyOf(world, scenario.values);
 });
 
-Given(/^the sign-in code lives (\d+) seconds$/, (_fixtures, seconds: string) => {
+Given(/^the sign-in code lives (\d+) seconds$/, ({ world }, seconds: string) => {
+  expect(world.stack.staging.api, 'the staging API the lifetime is configured on').toBeDefined();
   expect(Number(seconds), 'the lifetime the stack configures').toBe(PREVIEW_CODE_TTL_SECONDS);
 });
 
