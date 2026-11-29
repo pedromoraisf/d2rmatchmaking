@@ -18,7 +18,13 @@ function renderPage(status = 204, languages: readonly string[] = ['en-US']) {
   };
   const onSignedOut = vi.fn();
   renderInLanguage(
-    <ProfilePage session={alice} client={createApiClient(fetcher)} onSignedOut={onSignedOut} />,
+    <ProfilePage
+      session={alice}
+      client={createApiClient(fetcher)}
+      characters={[]}
+      onDeclared={() => undefined}
+      onSignedOut={onSignedOut}
+    />,
     languages,
   );
   return { requests, onSignedOut };

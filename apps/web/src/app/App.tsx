@@ -386,6 +386,8 @@ export function App({
         <ProfilePage
           session={session}
           client={client}
+          characters={boot.characters}
+          onDeclared={() => void refreshCharacters()}
           onSignedOut={() => {
             setBoot((current) =>
               current.status === 'ready'

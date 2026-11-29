@@ -51,7 +51,7 @@ gathers all of it in one **Profile** screen: the account, the desktop agent, the
   show it within 2 seconds without a reload (NFR-01, CHR-12). WITH no character the section SHALL say "Enter a game
   with it once. The agent sees it and it shows up here." and SHALL NOT offer to add one by hand.
 - **PRF-03** — WHEN a player declares ladder (ladder or non-ladder) and era (classic, expansion, Reign of the Warlock)
-  for one character THEN the site SHALL store both once for that character through `POST /v1/characters/:id/declare`
+  for one character THEN the site SHALL store both once for that character through `PATCH /v1/me/characters/:id`
   (the route of CHR-15, unchanged), show the character as ready, and keep the declaration when the agent reads the
   character again (CHR-09). A declared character SHALL show its ladder and era read-only and SHALL offer no way to
   change them [maintainer, 2026-11-29: the PRD says "uma vez por personagem" and wins over the canvas's Edit]. The groups SHALL be native radio buttons usable by keyboard, and "Save" SHALL stay

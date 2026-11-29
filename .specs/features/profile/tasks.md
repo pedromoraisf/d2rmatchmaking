@@ -48,7 +48,7 @@ Rules:
       header profile chip linking to it, and the Preferences list as label, help and control rows with the accept hotkey
       row (words only: set in the agent, default Ctrl+Shift+A; no field, no agent command) and no placeholder for the sightings switch. Component tests in both
       languages (PRF-01, PRF-10, PRF-12). Gate: Web gate
-- [ ] T4 — The characters section: the existing `CharacterList` content on design-system parts, each card with its state
+- [x] T4 — The characters section: the existing `CharacterList` content on design-system parts, each card with its state
       (Ready to queue, or the declare reason in words), the declare form with "Save" off until both groups are chosen,
       a declared character read-only (no Edit), the empty text, keyboard-only use; the old `CharacterList` tests migrated one to
       one (PRF-02, PRF-03, PRF-04). Gate: Web gate
