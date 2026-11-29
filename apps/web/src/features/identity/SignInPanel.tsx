@@ -10,6 +10,8 @@ import styles from './SignInPanel.module.css';
 
 const SIGNED_IN_CLASS = `${styles['panel']} ${styles['signedIn']}`;
 const GHOST = 'ghost';
+/** `sign-in` carries no style: it is the structural mark the journeys' steps find the signed-out controls by. */
+const SIGNED_OUT_CLASS = `sign-in ${styles['panel']}`;
 
 /** Where the Battle.net sign-in starts: the Pages proxy forwards `/api/*` to the API (ADR 012). */
 export const BNET_LOGIN_PATH = '/api/v1/auth/bnet/login';
@@ -99,7 +101,7 @@ export function SignInPanel({
   }
 
   return (
-    <section className={styles['panel']}>
+    <section className={SIGNED_OUT_CLASS}>
       {bnetSignIn ? <Cta href={BNET_LOGIN_PATH}>{t('signIn.bnetLink')}</Cta> : null}
       {bnetFailed ? (
         <p role="alert" className={styles['alert']}>

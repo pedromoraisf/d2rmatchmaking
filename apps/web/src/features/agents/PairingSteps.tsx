@@ -10,6 +10,8 @@ import styles from './PairingSteps.module.css';
 
 const ONLINE = 'online';
 const ACCENT = 'accent';
+/** `pairing` carries no style: it is the structural mark the journeys' steps find the pairing screen by. */
+const PAIRING_CLASS = 'pairing';
 
 export interface PairingStepsProps {
   client: ApiClient;
@@ -50,7 +52,7 @@ export function PairingSteps({ client, paired, onPaired, downloadUrl, installerS
   }
 
   return (
-    <Panel heading={t('pairing.title')} headingLevel={2}>
+    <Panel className={PAIRING_CLASS} heading={t('pairing.title')} headingLevel={2}>
       <ol className={styles['steps']}>
         <li className={styles['step']}>
           <Tag tone={ACCENT}>1</Tag>
