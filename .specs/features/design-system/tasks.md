@@ -150,5 +150,5 @@ Rules:
       a story that errors or never gets there fails with a clear message, `updateSnapshots: 'none'` makes a missing baseline a
       failure that writes nothing, and a test proves the guard (orchestrator, run 46204583054: six Dialog stories timed out).
       Gate: `pnpm --filter @d2rmm/design-system test:visual:list`
-- [ ] T44 — Commit the visual baselines taken from the `visual-actual` artifact of the CI run of the commit that includes T41, after looking
+- [x] T44 — Commit the visual baselines taken from the `visual-actual` artifact of the CI run of the commit that includes T41, after looking
       at a sample at 1280 and 390 px (DSY-13). Gate: `node scripts/check-images.mjs && pnpm --filter @d2rmm/design-system test:visual:list`
