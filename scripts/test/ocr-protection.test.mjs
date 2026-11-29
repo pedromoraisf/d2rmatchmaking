@@ -12,7 +12,7 @@ import {
 
 const toml = readFileSync(defaultConfig, 'utf8');
 
-test('the reading modules are the thirteen domain modules and the four core modules (OCP-02; game-search-reading adds three)', () => {
+test('the reading modules are the fourteen domain modules and the four core modules (OCP-02; game-search-reading adds three)', () => {
   assert.deepEqual([...readingModules()].sort(), [
     'core/src/automap_name.rs',
     'core/src/chat_step.rs',
@@ -24,6 +24,7 @@ test('the reading modules are the thirteen domain modules and the four core modu
     'domain/src/chat.rs',
     'domain/src/game_name_match.rs',
     'domain/src/game_search.rs',
+    'domain/src/game_search_layout.rs',
     'domain/src/hud_track.rs',
     'domain/src/language.rs',
     'domain/src/layout.rs',
