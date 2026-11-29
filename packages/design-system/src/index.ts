@@ -17,3 +17,4 @@ export { Header, type HeaderNavItem, type HeaderProps } from './shell/Header.tsx
 export { PageShell, type PageShellProps } from './shell/PageShell.tsx';
 export { ProfileChip, type ProfileChipProps } from './shell/ProfileChip.tsx';
 export { Stepper, type StepState, type StepperProps, type StepperStep } from './stepper/Stepper.tsx';
+export { PartyTile, type PartyPresence, type PartyTileProps } from './party-tile/PartyTile.tsx';

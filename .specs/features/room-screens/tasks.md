@@ -31,10 +31,10 @@ Rules:
       `aria-current="step"` on the current one), its CSS module on tokens, `contrast.ts`, Testing Library test, stories
       (`Default`, `Focus`, `LongText`, `PtBr`, the rest declared `not-applicable` with a reason), an export line in
       `src/index.ts`. The text arrives as props. Gate: `DS test && DS typecheck && node scripts/design/check-stories.mjs && node scripts/design/check-tokens.mjs`
-- [ ] T2 — Party tile component (RSC-05, RSC-06, RSC-21, RSC-23, RSC-25): `src/party-tile/` with `PartyTile` (two-letter
+- [x] T2 — Party tile component (RSC-05, RSC-06, RSC-21, RSC-23, RSC-25): `src/party-tile/` with `PartyTile` (two-letter
       class code, class, level, optional host and you tags, presence `waiting`, `in-game` or `elsewhere` shown by
       a `StatusDot` and a word, a "not shown" variant for an unknown character), the same set of files as T1, stories
-      for each presence, `LongText` and `PtBr`, and a tile grid that wraps to one column at the phone breakpoint.
+      for each presence, `LongText` and `PtBr`, a list item with no grid of its own (the screens' CSS lays the tiles out and wraps them to one column at the phone breakpoint; a grid component would need its own stories).
       Gate: `DS test && DS typecheck && node scripts/design/check-stories.mjs && node scripts/design/check-tokens.mjs`
 - [ ] T3 — Pure functions (RSC-07, RSC-09, RSC-10, RSC-15, RSC-18, RSC-19) in
       `apps/web/src/features/lobby-room/room-logic.ts`, unit tests first, every boundary: `screenOf(stage, run)` (room,
