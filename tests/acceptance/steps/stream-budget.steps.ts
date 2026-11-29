@@ -1,4 +1,4 @@
-// Steps of stream-budget (SBG-02, SBG-03, SBG-06): the stream carries what each side reads. Black box: the raw streams of
+// Steps of stream-budget (SBG-02, SBG-06): the stream carries what each side reads. Black box: the raw streams of
 // the API, the simulated agents, and the room's own view for the room id and the game name.
 import { expect } from '@playwright/test';
 import { Given, Then, When } from '../fixtures.ts';
@@ -56,7 +56,7 @@ async function observeRoomName(world: World, name: string): Promise<void> {
   expect(world.last?.status, `the observation of ${name}'s agent`).toBe(202);
 }
 
-// --- SBG-02, SBG-03: the site's stage change lists no one, except where it changes a mark ---------------------------
+// --- SBG-02: the site's stage change lists no one, except where it changes a mark ---------------------------
 
 Given('a room of two players whose sites and agents are watching', async ({ world }) => {
   await formRoom(world);
@@ -149,28 +149,6 @@ Then("each player's site is then told the room is active with an empty member li
   }
 });
 
-Then('each listed member has an account, a join order, a role and a mark', async ({ world }) => {
-  await everySite(world, bothConfirmed);
-  for (const name of PLAYERS) {
-    const members = dataOf(receivedOf(world).get(name) as StreamEvent).members ?? [];
-    expect(members.length, `the players listed to ${name}`).toBe(2);
-    for (const member of members) {
-      expect(typeof member.accountId, 'account').toBe('string');
-      expect(typeof member.joinOrder, 'join order').toBe('number');
-      expect(typeof member.role, 'role').toBe('string');
-      expect(typeof member.confirmed, 'mark').toBe('boolean');
-    }
-  }
-});
-
-Then('no listed member has a character id or a team', ({ world }) => {
-  for (const name of PLAYERS) {
-    for (const member of dataOf(receivedOf(world).get(name) as StreamEvent).members ?? []) {
-      expect(Object.keys(member), `the fields told to ${name}`).not.toContain('characterId');
-      expect(Object.keys(member), `the fields told to ${name}`).not.toContain('team');
-    }
-  }
-});
 // --- SBG-06: a reconnect loop and a list loop are slowed down, a normal player never meets the limit ----------------------
 
 const STREAM_OPENS_PER_MINUTE = 10;

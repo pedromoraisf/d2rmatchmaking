@@ -1,5 +1,6 @@
 # Acceptance scenarios for stream-budget (ADR 023). English Gherkin. Executed as-is by tests/acceptance (playwright-bdd).
-# The site's reducer for SBG-02 and SBG-03 is proved by site-state.test.ts, and end to end by the lobby-rooms scenarios "both sites show the room Active and both members confirmed", which run against the changed API.
+# The site's reducer for SBG-02 is proved by site-state.test.ts, and end to end by the lobby-rooms scenarios "both sites show the room Active and both members confirmed", which run against the changed API.
+# SBG-03 is dropped (spec.md). SBG-04's scenarios wait for their steps in acceptance.draft.feature (T6).
 # not-scenario: SBG-01 — proved by unit tests on the load summary, journey state and `load:publish`, and the nightly's load section
 # not-scenario: SBG-05 — proved by API integration tests on each route's headers and status (openapi.int.test.ts pins the routes) and the nightly's bytes by route group
 # not-scenario: SBG-06 (telemetry) — the refusal is counted by the request metrics (route and status class) and marks its span with the group: guards.test.ts and route-limit.test.ts
@@ -35,29 +36,6 @@ Feature: A player-hour costs few bytes, and nothing the player sees is lost
     When the other player's agent sees the room's game name
     Then each player's site is told the room's members with both marks confirmed
     And each player's site is then told the room is active with an empty member list
-
-  @SBG-03 @NFR-14 @api
-  Scenario: A member in an event has only what the site reads
-    Given a room of two players whose sites and agents are watching
-    And the room is Created
-    When the other player's agent sees the room's game name
-    Then each listed member has an account, a join order, a role and a mark
-    And no listed member has a character id or a team
-
-  @SBG-04 @NFR-14 @api
-  Scenario: A client that asks gets the stream compressed and still gets every event at once
-    Given a signed-in player whose site stream asks for gzip
-    When an event of the player is written to the stream
-    Then the stream answers compressed
-    And the player has the event, readable, within 2 seconds
-    And the bytes on the wire are fewer than the same event written plain
-
-  @SBG-04 @NFR-14 @api
-  Scenario: A client that does not ask gets the stream as before
-    Given a signed-in player whose site stream does not ask for gzip
-    When an event of the player is written to the stream
-    Then the stream answers plain
-    And the player has the event within 2 seconds
 
   @SBG-06 @NFR-14 @api
   Scenario: A player who reconnects the stream too often is slowed down

@@ -44,10 +44,12 @@ run (Q1, Q4 of `spec.md`).
       10), the whole API integration suite, and the `@SBG-06` steps. A 429 on the routes is a documented answer: if
       that edits `openapi.json` it moves to Batch 3. Gate:
       `DOCKER_CONFIG=<empty-config-dir> PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/api exec vitest run -c vitest.integration.config.ts && PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/api exec vitest run src/platform && PATH=/opt/node26/bin:$PATH pnpm contracts:check && PATH=/opt/node26/bin:$PATH pnpm exec turbo run test:acceptance -- --grep @SBG-06`
-- [ ] T6 — Compressed stream (SBG-04), **only if the orchestrator confirms Q1 after T3**: negotiation on
-      `Accept-Encoding`, a sync flush per event and per keep-alive, plain for a client that does not ask, a hub test with
-      a fake clock, and the `@SBG-04` steps. Gate:
-      `PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/api exec vitest run src/platform && DOCKER_CONFIG=<empty-config-dir> PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/api exec vitest run -c vitest.integration.config.ts && PATH=/opt/node26/bin:$PATH pnpm exec turbo run test:acceptance -- --grep @SBG-04`
+- [ ] T6 — Compressed stream (SBG-04, Q1 decided): the API compresses a stream whose request sends `Accept-Encoding: gzip`
+      with a sync flush after every write (event and keep-alive), plain otherwise; a hub test with a fake clock that each
+      event inflates at once; the agent's HTTP client gets the `reqwest` `gzip` feature only (no reading module; `cargo deny`
+      and the agent's stream tests); the `@SBG-04` scenarios move from `acceptance.draft.feature` to `acceptance.feature` with
+      their steps. Gate:
+      `PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/api exec vitest run src/platform && DOCKER_CONFIG=<empty-config-dir> PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/api exec vitest run -c vitest.integration.config.ts && cargo nextest run --manifest-path apps/agent/src-tauri/Cargo.toml -p d2rmm-agent-adapters --lib && (cd apps/agent/src-tauri && cargo deny --locked check) && PATH=/opt/node26/bin:$PATH pnpm exec turbo run test:acceptance -- --grep @SBG-04`
 - [ ] T7 — HTTP headers and bodies the SBG-01 measure ranks first, that need no contract edit (SBG-05): the headers of the JSON
       routes the journey calls; a test per route of the headers it sends and the ones it must keep (cookie, CORS,
       `no-store`). The tasks that change a status or a body are in Batch 3. Gate: the whole API integration suite and
@@ -55,10 +57,7 @@ run (Q1, Q4 of `spec.md`).
 
 ## Batch 3: contract cuts (wait for the orchestrator: AD-035)
 
-- [ ] T8 — Members of stream events without `characterId` and `team` (SBG-03): the contract (`packages/contracts`), the
-      projection, the site's parsers, the agent's schema if it shares the member type, the regenerated `openapi.json` and
-      `asyncapi.json`, and the `@SBG-03` steps. Gate:
-      `PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/contracts exec vitest run && PATH=/opt/node26/bin:$PATH pnpm contracts:openapi && git add packages/contracts && PATH=/opt/node26/bin:$PATH pnpm contracts:check && PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/api exec vitest run src/platform && PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/web exec vitest run src/app && cargo nextest run --manifest-path apps/agent/src-tauri/Cargo.toml -p d2rmm-agent-adapters --lib`
+- ~~T8 — Members of stream events without `characterId` and `team` (SBG-03)~~ — dropped, see `spec.md`.
 - [ ] T8b — Site `room.stage_changed` with `members: []` (SBG-02, the projection half of T4): the contract
       `RoomStageChangedEvent.members` accepts an empty list (`min(0)`), the projection lists the members only for `created`,
       `expired` and `closed` (the change is in `git show f8c47e28 -- apps/api/src/platform`), regenerated `asyncapi.json`, and

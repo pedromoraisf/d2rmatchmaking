@@ -75,16 +75,17 @@ feature (see Decisions, Q1). If the run still ends above 125,000, SBG-07 asks fo
   stream-egress SEG-01 pins them. For every other stage change, `room.assigned`, `room.run_opened` and `room.member_changed`
   carry every change of a mark, and a unit test over the room's domain SHALL prove it for every transition that emits
   `RoomStageChanged`. The agent's copy and the events that list members are unchanged.
-- **SBG-03** — Every stream event that lists members SHALL send each member with only the fields the site reads
-  (`accountId`, `joinOrder`, `role`, `confirmed`), no `characterId` and no `team` (`docs/engineering/stream-events.md`,
-  "What no consumer reads"). The contract SHALL change accordingly (`asyncapi.json` regenerated), and the agent's
-  schema SHALL follow if its copy shares the member type.
-- **SBG-04** — WHEN a stream request carries `Accept-Encoding: gzip` THEN the API MAY answer with
-  `Content-Encoding: gzip` and flush every event's bytes the moment it is written, so no event waits for a buffer: the
-  event reaches the client within the same 2 s as without compression (NFR-01). A request without it SHALL get the
-  stream as today. The decision to ship it is Q1: it is built only if the spike of the feature (T3) shows a saving of at
-  least 40 % of the stream's bytes and an event that arrives unbuffered through the Render proxy and the Cloudflare
-  Pages proxy, both measured, not assumed.
+- **SBG-03** — _Dropped (orchestrator, 2026-11-29)._ It would have sent each member with only the fields the site reads (no
+  `characterId`, no `team`), a contract edit worth about 20,000 bytes plain and **about 3,000 once the stream is compressed**
+  (`measure.md`: the site stream is 24,115 compressed today and 21,013 with SBG-02 and SBG-03). The saving no longer pays for its
+  turn on `packages/contracts`. The requirement stays listed so its number is not reused.
+- **SBG-04** — WHEN a stream request carries `Accept-Encoding: gzip` THEN the API SHALL answer with
+  `Content-Encoding: gzip` and flush every write (an event or a keep-alive comment) with a sync flush the moment it is
+  written, so no event waits for a buffer: the event reaches the client within the same 2 s as without compression
+  (NFR-01). A request without it SHALL get the stream as today. The agent SHALL ask for it (the HTTP client's `gzip`
+  feature) and read the stream through it. Confirmed by the orchestrator (2026-11-29) after the spike of `measure.md`: gzip with
+  a sync flush saves 91 % of the site stream and 70 % of the agent's, with p95 1 ms to read an event. The time to first byte
+  through Render and the Cloudflare Pages proxy is an **open check** for the staging environment, not a proved fact.
 - **SBG-05** — Each HTTP answer the journey receives (`GET /v1/me/characters`, `POST /v1/queue/tickets`,
   `POST /v1/ready-checks/:id/accept`, `POST /v1/lobby-rooms/:id/observations`, `POST /v1/lobby-rooms/:id/close`,
   `POST /v1/agents/heartbeat`, `GET /v1/agents/me`) SHALL carry only the headers and the body fields its caller reads: no
@@ -111,14 +112,14 @@ feature (see Decisions, Q1). If the run still ends above 125,000, SBG-07 asks fo
 
 ## Decisions
 
-- **Q1 — compression of the stream (SBG-04) and the 125,000 target.** Without it the arithmetic above stops near
+- **Q1 — compression of the stream (SBG-04) and the 125,000 target (decided: build it).** Without it the arithmetic above stops near
   263,000. Recommendation: build the spike first (T3, measurement only, nothing shipped); adopt SBG-04 only if the two
   conditions of SBG-04 hold; otherwise report what remains (SBG-07) and ask the maintainer whether to move the target.
 - **Q2 — SBG-06 limits.** Conservative defaults taken: 10 stream connections and 60 list reads a minute per account.
 - **Q3 — SBG-02 keeps the key, and edits the contract after all.** `members: []` instead of omitting `members` keeps an old
   site reading the event, but the site parses `room.stage_changed` with `members: z.array(Member).min(1)`: an empty list is
   dropped. SBG-02's projection therefore waits for the contracts batch (T8b); the proof and the site's reducer are in.
-- **Q4 — contract order (AD-035).** SBG-02 (the empty list), SBG-03 and any status or body change of SBG-05 edit `packages/contracts`; they wait
+- **Q4 — contract order (AD-035).** SBG-02 (the empty list) and any status or body change of SBG-05 edit `packages/contracts`; they wait
   for the orchestrator's turn (after `open-rooms`, unless told otherwise) and are one batch of their own. SBG-01,
   SBG-04 and SBG-06 do not edit `packages/contracts`.
 
@@ -128,7 +129,7 @@ feature (see Decisions, Q1). If the run still ends above 125,000, SBG-07 asks fo
 | ------ | ----------------------------------------------------------------------------------------------------------------------- |
 | SBG-01 | NFR-14; brief (stream-budget: "the cuts that bring bytes per player-hour to the target"); `load-baseline` LB-10, SEG-02 |
 | SBG-02 | NFR-14; `docs/engineering/stream-events.md` ("The site's `room.stage_changed` carries the members only so the marks…")  |
-| SBG-03 | NFR-14; `stream-events.md` ("member `characterId` and `team`, in every event that lists members")                       |
+| SBG-03 | dropped, see its requirement                                                                                            |
 | SBG-04 | NFR-14, NFR-01; ADR 005, ADR 007 (the stream); load-T9.md ("the 70,000 target needs both and more")                     |
 | SBG-05 | NFR-14; the "other" bytes of nightly 46275434590 (121,928)                                                              |
 | SBG-06 | `.specs/phases/F3/decisions.md` row of `room-list` (two minor security findings of #225); AD-186; rule 10               |

@@ -23,8 +23,8 @@ keep-alive comments the site stream is within 5 % of the measured 262,627 and th
 - **Time to read an event** (loopback, flush after each write, Node `fetch` inflating): p50 0.4 ms, p95 1.0 ms, max 12 ms
   over 60 events. The budget is NFR-01's 2 s; the sandbox measures the codec, not the network.
 - **What compression does to the cuts.** Compressed, the site stream costs 24.1K today and 21.0K after SBG-02 and SBG-03: the
-  two cuts that edit nothing shipped save about 3K once compression is on. SBG-03 (a contract edit) is then not worth its
-  turn on `packages/contracts`; SBG-02 is built already and costs nothing.
+  two cuts save about 3K once compression is on. SBG-03 (a contract edit) was dropped for that reason (orchestrator,
+  2026-11-29); SBG-02 costs nothing more.
 - **What is left.** Both streams compressed come to about 34.0K (site 24.1K + agent 9.9K) against 296.8K now, so 418,755
   becomes about 156,000. **125,000 still needs about 31,000 off the 121,928 of "other"** (SBG-05). The split of "other" is
   the run that T1 asks for.
