@@ -1,6 +1,6 @@
 # Acceptance scenarios for stream-budget (ADR 023). English Gherkin. Executed as-is by tests/acceptance (playwright-bdd).
 # The site's reducer for SBG-02 is proved by site-state.test.ts, and end to end by the lobby-rooms scenarios "both sites show the room Active and both members confirmed", which run against the changed API.
-# SBG-03 is dropped (spec.md). SBG-04's scenarios wait for their steps in acceptance.draft.feature (T6).
+# SBG-03 is dropped (spec.md). SBG-04's scenarios wait for their steps, and two SBG-02 scenarios for the contract (T8b), in acceptance.draft.feature.
 # not-scenario: SBG-01 — proved by unit tests on the load summary, journey state and `load:publish`, and the nightly's load section
 # not-scenario: SBG-05 — proved by API integration tests on each route's headers and status (openapi.int.test.ts pins the routes) and the nightly's bytes by route group
 # not-scenario: SBG-06 (telemetry) — the refusal is counted by the request metrics (route and status class) and marks its span with the group: guards.test.ts and route-limit.test.ts
@@ -15,27 +15,11 @@ Feature: A player-hour costs few bytes, and nothing the player sees is lost
     Given the platform is running with a fake clock
 
   @SBG-02 @NFR-14 @api
-  Scenario: The site hears a stage change without the member list
-    Given a room of two players whose sites and agents are watching
-    When the host's agent fetches the room assignment
-    Then each player's site is told the room and its new stage
-    And that message carries an empty member list
-    And the agents are told nothing about the stage
-
-  @SBG-02 @NFR-14 @api
   Scenario: The stage that confirms the host still lists the members
     Given a room of two players whose sites and agents are watching
     When the host's agent has the assignment and sees the room's game name
     Then each player's site is told the room is created with both players listed
     And the host is confirmed in that list and the other player is not
-
-  @SBG-02 @NFR-14 @api
-  Scenario: A confirmation reaches the sites with its marks, and the stage change after it lists no one
-    Given a room of two players whose sites and agents are watching
-    And the room is Created
-    When the other player's agent sees the room's game name
-    Then each player's site is told the room's members with both marks confirmed
-    And each player's site is then told the room is active with an empty member list
 
   @SBG-06 @NFR-14 @api
   Scenario: A player who reconnects the stream too often is slowed down
