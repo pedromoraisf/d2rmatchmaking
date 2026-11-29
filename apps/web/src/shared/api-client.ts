@@ -3,15 +3,15 @@
 import {
   AgentView,
   ConfigResponse,
+  JoinQueueResponse,
   MeResponse,
   MyCharactersResponse,
   MyQueueTicketResponse,
-  QueueTicketView,
   ReadyCheckView,
   RoomView,
 } from '@d2rmm/contracts';
 import { QueueRefusal } from '@d2rmm/contracts';
-import type { DeclareCharacterRequest, JoinQueueRequest, QueueRefusalCode } from '@d2rmm/contracts';
+import type { DeclareCharacterRequest, JoinQueueRequest, QueueRefusalCode, Region } from '@d2rmm/contracts';
 
 export interface Parser<T> {
   parse(input: unknown): T;
@@ -60,8 +60,11 @@ export interface ApiClient {
   pair(code: string): Promise<ApiResult<void>>;
   revokeAgent(agentId: string): Promise<ApiResult<void>>;
   declareCharacter(characterId: string, body: DeclareCharacterRequest): Promise<ApiResult<void>>;
+  /** The player's region, set from the profile (PRF-11). */
+  setRegion(region: Region): Promise<ApiResult<void>>;
   myQueueTicket(): Promise<ApiResult<MyQueueTicketResponse>>;
-  joinQueue(body: JoinQueueRequest): Promise<ApiResult<QueueTicketView>>;
+  /** The id of the ticket the API made, or null when the answer was 2xx but its body did not parse: the join happened (SBG-09). */
+  joinQueue(body: JoinQueueRequest): Promise<ApiResult<{ readonly id: string | null }>>;
   leaveQueue(ticketId: string): Promise<ApiResult<void>>;
   acceptReadyCheck(checkId: string): Promise<ApiResult<void>>;
   /** The account's open ready check, or null when it is in none (RDY-11: the API answers 204). */
@@ -78,7 +81,7 @@ export interface ApiClient {
 export function createApiClient(fetcher: Fetcher = (url, init) => fetch(url, init)): ApiClient {
   /** The raw answer of a request, or null when the request never reached the API. */
   async function transmit(
-    method: 'GET' | 'POST' | 'DELETE' | 'PATCH',
+    method: 'GET' | 'POST' | 'PUT' | 'DELETE' | 'PATCH',
     path: string,
     body?: unknown,
     signal?: AbortSignal,
@@ -103,7 +106,7 @@ export function createApiClient(fetcher: Fetcher = (url, init) => fetch(url, ini
   }
 
   async function send(
-    method: 'GET' | 'POST' | 'DELETE' | 'PATCH',
+    method: 'GET' | 'POST' | 'PUT' | 'DELETE' | 'PATCH',
     path: string,
     body?: unknown,
     signal?: AbortSignal,
@@ -130,23 +133,25 @@ export function createApiClient(fetcher: Fetcher = (url, init) => fetch(url, ini
   async function write(
     path: string,
     body: unknown,
-    method: 'POST' | 'DELETE' | 'PATCH' = 'POST',
+    method: 'POST' | 'PUT' | 'DELETE' | 'PATCH' = 'POST',
   ): Promise<ApiResult<void>> {
     const sent = await send(method, path, body);
     return sent.ok ? { ok: true, value: undefined } : sent;
   }
 
   // A refusal (409 or 422) is not a failure of the request: its reason is the code the site translates (QUE-15).
-  async function joinQueue(body: JoinQueueRequest): Promise<ApiResult<QueueTicketView>> {
+  async function joinQueue(body: JoinQueueRequest): Promise<ApiResult<{ readonly id: string | null }>> {
     const response = await transmit('POST', '/v1/queue/tickets', body);
     if (response === null) {
       return { ok: false, failure: 'failed' };
     }
     if (response.ok) {
+      // A 2xx is a join: the ticket exists. A body the site cannot parse (a deploy changed its shape) costs the id, not the join; the
+      // caller reads the ticket again either way (SBG-05, SBG-09).
       try {
-        return { ok: true, value: QueueTicketView.parse(await response.json()) };
+        return { ok: true, value: { id: JoinQueueResponse.parse(await response.json()).id } };
       } catch {
-        return { ok: false, failure: 'failed' };
+        return { ok: true, value: { id: null } };
       }
     }
     if (response.status === 409 || response.status === 422) {
@@ -197,6 +202,7 @@ export function createApiClient(fetcher: Fetcher = (url, init) => fetch(url, ini
     revokeAgent: (agentId) => write(`/v1/agents/${encodeURIComponent(agentId)}`, {}, 'DELETE'),
     declareCharacter: (characterId, body) =>
       write(`/v1/me/characters/${encodeURIComponent(characterId)}`, body, 'PATCH'),
+    setRegion: (region) => write('/v1/me/region', { region }, 'PUT'),
     myQueueTicket: () => read('/v1/queue/tickets/me', MyQueueTicketResponse),
     joinQueue: (body) => joinQueue(body),
     leaveQueue: (ticketId) => write(`/v1/queue/tickets/${encodeURIComponent(ticketId)}`, {}, 'DELETE'),

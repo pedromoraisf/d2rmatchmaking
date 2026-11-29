@@ -3,7 +3,7 @@
 // with its reason. Every control is a native element, so the keyboard reaches all of it (QMT-09).
 import { useId, useState } from 'react';
 import { Button, Dialog } from '@d2rmm/design-system';
-import type { CharacterView, QueueRefusalCode, QueueTicketView } from '@d2rmm/contracts';
+import type { CharacterView, QueueRefusalCode } from '@d2rmm/contracts';
 import { useTranslation } from 'react-i18next';
 import type { ApiClient } from '../../shared/api-client.ts';
 import { LEVEL_FLOORS, type QueueDifficulty } from '../../shared/entry-reason.ts';
@@ -46,8 +46,11 @@ export interface QuickMatchDialogProps {
   /** The player's own region, the one the list shows (★1). */
   readonly region: QueueRegionValue;
   readonly client: ApiClient;
-  /** Called with the waiting ticket after the queue accepted the join. */
-  readonly onJoined: (ticket: QueueTicketView) => void;
+  /**
+   * Called with the id of the ticket the queue made. The API's answer is the id only (stream-budget SBG-05), so the page reads the
+   * ticket itself; the step stays busy until the returned promise settles, and the banner that takes its place needs that view.
+   */
+  readonly onJoined: (joined: { readonly id: string | null }) => Promise<void>;
 }
 
 function withoutMinLevel(answers: QuickMatchAnswers): QuickMatchAnswers {
@@ -90,12 +93,13 @@ export function QuickMatchDialog(props: QuickMatchDialogProps) {
     }
     setSending(true);
     const joined = await client.joinQueue(plan.request);
-    setSending(false);
     if (joined.ok) {
       setFailure(null);
-      onJoined(joined.value);
+      await onJoined(joined.value);
+      setSending(false);
       return;
     }
+    setSending(false);
     setFailure(joined.failure === 'refused' && joined.refusal !== undefined ? joined.refusal : 'failed');
     setPenaltySeconds(
       joined.failure === 'refused' && joined.secondsLeft !== undefined ? joined.secondsLeft : null,

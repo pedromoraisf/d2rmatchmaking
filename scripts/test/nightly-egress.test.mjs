@@ -136,3 +136,39 @@ test('no change between two runs says so; an earlier run without a breakdown giv
 test('with no previous report the trend stays empty, as before', () => {
   assert.equal(compare(reportOf(fromLoadSummary(summary())), null), null);
 });
+
+test('a step carries what other holds per player-hour, and the report shows it (SBG-01)', () => {
+  const split = {
+    httpHeaders: { queue: 5_000, agents: 2_500 },
+    httpBodies: { queue: 10_000, characters: 0 },
+    streamOverhead: 110_000,
+  };
+  const [row] = fromLoadSummary(summary({ steps: [step(100, { otherBreakdown: split })] })).steps;
+  assert.deepEqual(row.otherBreakdown, {
+    httpHeaders: { queue: 2_000, agents: 1_000 },
+    httpBodies: { queue: 4_000, characters: 0 },
+    streamOverhead: 44_000,
+  });
+  const text = toMarkdown(
+    reportOf(fromLoadSummary(summary({ steps: [step(100, { otherBreakdown: split })] }))),
+  );
+  assert.match(text, /What "other" holds/);
+  assert.match(text, /HTTP headers/);
+  assert.doesNotMatch(text, /characters \| HTTP body/, 'a group with no bytes has no row');
+});
+
+test('a run without the split reports none and the report still builds', () => {
+  const load = fromLoadSummary(summary());
+  assert.equal(load.steps[0].otherBreakdown, null);
+  assert.doesNotMatch(toMarkdown(reportOf(load)), /What "other" holds/);
+});
+
+test('a run says under the table whether gzip was negotiated (SBG-04)', () => {
+  const compressed = fromLoadSummary(summary({ steps: [step(100, { streamWireRatio: 0.123456 })] }));
+  assert.equal(compressed.steps[0].streamWireRatio, 0.123);
+  assert.match(toMarkdown(reportOf(compressed)), /The streams were compressed.*0\.123/);
+  const plain = fromLoadSummary(summary({ steps: [step(100, { streamWireRatio: 1 })] }));
+  assert.match(toMarkdown(reportOf(plain)), /The streams were plain.*gzip was not negotiated/);
+  assert.doesNotMatch(toMarkdown(reportOf(plain)), /The streams were compressed/);
+  assert.equal(fromLoadSummary(summary()).steps[0].streamWireRatio, null);
+});

@@ -9,7 +9,7 @@ import { Given, Then, When } from '../fixtures.ts';
 const STOPS = 'design-system.stops';
 
 /** How many controls the header walk records: the skip link, the Open rooms entry and the first account control. */
-const WALK_LENGTH = 3;
+const WALK_LENGTH = 4;
 
 const LANGUAGES: Record<string, string> = { English: 'en-US', Portuguese: 'pt-BR' };
 
@@ -131,14 +131,20 @@ When(/^(\w+) opens the site and presses Tab repeatedly$/, async ({ world, scenar
 Then(
   'the focus visits the skip link, the Open rooms entry and the account controls, in that order',
   ({ scenario }) => {
-    const [skip, entry, account] = (scenario.values.get(STOPS) ?? []) as Stop[];
+    const [skip, entry, account, signOut] = (scenario.values.get(STOPS) ?? []) as Stop[];
     expect(skip, 'the first stop is the skip link').toMatchObject({ role: 'link', name: 'Skip to content' });
     expect(entry, 'the second stop is the Open rooms entry').toMatchObject({
       role: 'link',
       name: 'Open rooms',
       inHeader: true,
     });
-    expect(account, 'the third stop is an account control in the header').toMatchObject({
+    // The account controls are the profile chip (PRF-01) and then Sign out.
+    expect(account, 'the third stop is the profile chip in the header').toMatchObject({
+      role: 'link',
+      inHeader: true,
+    });
+    expect(account?.name, 'the profile chip names the player').toMatch(/Signed in as Alice$/);
+    expect(signOut, 'the fourth stop is Sign out in the header').toMatchObject({
       role: 'button',
       name: 'Sign out',
       inHeader: true,

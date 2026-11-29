@@ -659,6 +659,26 @@ describe('App', () => {
     );
   });
 
+  it('reads its state again when a stream event does not parse, and says which one (SBG-09)', async () => {
+    const { fetch, calls } = routeFetch({
+      'GET /api/v1/config': () => jsonResponse(200, config),
+      'GET /api/v1/me': () => jsonResponse(200, player),
+      'GET /api/v1/agents/me': () => jsonResponse(200, { status: 'none' }),
+      'GET /api/v1/me/room': () => jsonResponse(200, room),
+    });
+    const stream = fakeStream();
+    renderInLanguage(<App client={createApiClient(fetch)} openStream={stream.openStream} />);
+    await screen.findByText('mmbaalh-12');
+    const before = calls.filter((call) => call.url === '/api/v1/me/room').length;
+    await vi.waitFor(() => expect(stream.seen.handlers).toBeDefined());
+    act(() => {
+      stream.seen.handlers?.onInvalid?.('room.member_changed');
+    });
+    await vi.waitFor(() =>
+      expect(calls.filter((call) => call.url === '/api/v1/me/room').length).toBe(before + 1),
+    );
+  });
+
   it('hides "Start test match" when staging endpoints are off', async () => {
     const { fetch } = routeFetch({
       'GET /api/v1/config': () => jsonResponse(200, { ...config, stagingEndpoints: false }),

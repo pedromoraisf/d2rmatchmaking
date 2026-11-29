@@ -1,6 +1,6 @@
 import type { Kysely } from 'kysely';
 import type { Clock } from '../../../../shared-kernel/index.ts';
-import type { Account, BattleNetAccount } from '../../domain/account.ts';
+import type { Account, AccountRegion, BattleNetAccount } from '../../domain/account.ts';
 import type { AccountRepository } from '../../application/ports.ts';
 import type { IdentityDatabase } from './schema.ts';
 
@@ -94,5 +94,14 @@ export class PostgresAccountRepository implements AccountRepository {
       .set({ battletag, display_name: displayName })
       .where('id', '=', accountId)
       .execute();
+  }
+
+  async updateRegion(accountId: string, region: AccountRegion): Promise<boolean> {
+    const updated = await this.#db
+      .updateTable('identity.accounts')
+      .set({ region })
+      .where('id', '=', accountId)
+      .executeTakeFirst();
+    return updated.numUpdatedRows > 0n;
   }
 }

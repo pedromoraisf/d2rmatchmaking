@@ -173,6 +173,40 @@ describe('api client', () => {
     });
   });
 
+  it('takes a 2xx join answer it cannot parse as a join, with no ticket id (SBG-09)', async () => {
+    const body = {
+      mode: 'pvp' as const,
+      characterId: 'c-1',
+      difficulty: 'normal' as const,
+      region: 'americas' as const,
+      format: 'duel' as const,
+      rules: 'gm' as const,
+    };
+    for (const answer of ['{"unexpected":true}', 'not json', '']) {
+      const { fetch } = routeFetch({
+        'POST /api/v1/queue/tickets': () => new Response(answer, { status: 201 }),
+      });
+      expect(await createApiClient(fetch).joinQueue(body)).toStrictEqual({ ok: true, value: { id: null } });
+    }
+  });
+
+  it('still reads the id of the join answer when it parses, and still refuses on a 5xx (SBG-05, SBG-09)', async () => {
+    const body = {
+      mode: 'pvp' as const,
+      characterId: 'c-1',
+      difficulty: 'normal' as const,
+      region: 'americas' as const,
+      format: 'duel' as const,
+      rules: 'gm' as const,
+    };
+    const ok = routeFetch({
+      'POST /api/v1/queue/tickets': () => jsonResponse(201, { id: 'q-1', status: 'waiting' }),
+    });
+    expect(await createApiClient(ok.fetch).joinQueue(body)).toStrictEqual({ ok: true, value: { id: 'q-1' } });
+    const down = routeFetch({ 'POST /api/v1/queue/tickets': () => jsonResponse(500, {}) });
+    expect(await createApiClient(down.fetch).joinQueue(body)).toStrictEqual({ ok: false, failure: 'failed' });
+  });
+
   it('reads the open ready check, or null on 204 (RDY-11)', async () => {
     const check = {
       id: 'rc-1',
@@ -192,5 +226,29 @@ describe('api client', () => {
 
     const none = routeFetch({ 'GET /api/v1/ready-checks/me': () => new Response(null, { status: 204 }) });
     expect(await createApiClient(none.fetch).myReadyCheck()).toStrictEqual({ ok: true, value: null });
+  });
+});
+
+describe('api client, the region (PRF-11)', () => {
+  it('puts the region as JSON on /v1/me/region', async () => {
+    const { fetch, calls } = routeFetch({ 'PUT /api/v1/me/region': () => jsonResponse(204) });
+    const client = createApiClient(fetch);
+
+    expect((await client.setRegion('europe')).ok).toBe(true);
+
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.init.method).toBe('PUT');
+    expect(calls[0]?.init.headers).toStrictEqual({ 'Content-Type': 'application/json' });
+    expect(calls[0]?.init.body).toBe('{"region":"europe"}');
+  });
+
+  it.each([
+    [400, 'invalid'],
+    [401, 'unauthenticated'],
+    [500, 'failed'],
+  ])('answers a %s as a failure the site can tell apart', async (status, failure) => {
+    const { fetch } = routeFetch({ 'PUT /api/v1/me/region': () => jsonResponse(status) });
+
+    expect(await createApiClient(fetch).setRegion('asia')).toStrictEqual({ ok: false, failure });
   });
 });

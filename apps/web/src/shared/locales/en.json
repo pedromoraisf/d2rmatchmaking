@@ -485,6 +485,131 @@
       "getAgent": "Get the agent"
     }
   },
+  "roomList": {
+    "heading": "Open rooms",
+    "summary": "{{rooms}} rooms · {{players}} players inside",
+    "tableLabel": "Room list",
+    "columns": {
+      "room": "Room",
+      "stage": "Stage",
+      "party": "Party",
+      "status": "Status"
+    },
+    "partyLabel": "{{members}} of {{capacity}} players",
+    "party": "{{members}} / {{capacity}}",
+    "origin": {
+      "platform": "D2RMM room",
+      "spotted": "Spotted in game"
+    },
+    "activities": {
+      "baal": "Baal",
+      "chaos": "Chaos",
+      "cows": "Cows",
+      "tz": "Terror Zone",
+      "heralds": "Heralds",
+      "duel1v1": "Duel 1v1",
+      "duel2v2": "Duel 2v2",
+      "arena6": "Arena 6"
+    },
+    "filters": {
+      "label": "Filters",
+      "clear": "Clear",
+      "origin": "Origin",
+      "originAll": "All",
+      "activity": "Activity",
+      "activityAll": "All activities",
+      "difficulty": "Difficulty",
+      "difficultyAll": "All difficulties",
+      "ladder": "Ladder",
+      "ladderAll": "Ladder and non-ladder",
+      "core": "Mode",
+      "coreAll": "Softcore and hardcore",
+      "freeSlot": "Only rooms with a free slot",
+      "joinable": "Only rooms my character can join",
+      "character": "Play as",
+      "characterOption": "{{name}}, {{characterClass}}, level {{level}}",
+      "noCharacter": "No character read yet: open the game with the agent running to see which rooms fit you."
+    },
+    "status": {
+      "full": "Full",
+      "notJoinable": "Not joinable now",
+      "fits": "Your character fits",
+      "doesNotFit": "Your character does not fit: {{reasons}}"
+    },
+    "reasons": {
+      "undeclared-character": "Declare ladder and era to queue with this character",
+      "difficulty-locked": "this difficulty is locked",
+      "below-floor": "level too low",
+      "ladder-mismatch": "another ladder or mode",
+      "era-mismatch": "another era"
+    },
+    "empty": {
+      "title": "No room matches these filters",
+      "body": "Open one yourself and it shows up here for everyone, or use quick match and we build the party from these filters.",
+      "create": "Create a room",
+      "quick": "Quick match",
+      "soon": "Not available yet: this opens with the room and quick match features."
+    },
+    "waiting": "Waiting for the list…"
+  },
+  "profile": {
+    "title": "Profile",
+    "account": {
+      "heading": "Account",
+      "signedInWith": "Signed in with Battle.net",
+      "signOut": "Sign out",
+      "failed": "Signing out failed. Try again."
+    },
+    "agent": {
+      "heading": "Desktop agent",
+      "none": "No agent paired",
+      "offline": "Offline",
+      "gameClosed": "Online · game closed",
+      "gameOpen": "Online · game open",
+      "lastSeen": "Last seen {{time}}",
+      "neverSeen": "Not seen yet",
+      "readOnly": "Read-only. The agent only looks at the game window.",
+      "pairAnother": "Pair another PC",
+      "pairNote": "The new PC takes the place of the current one. This PC stops confirming your presence once the code is accepted.",
+      "pairCancel": "Keep this PC",
+      "revoke": {
+        "button": "Revoke agent",
+        "title": "Revoke this agent?",
+        "body": "This PC stops confirming your presence.",
+        "confirm": "Revoke",
+        "cancel": "Cancel"
+      }
+    },
+    "characters": {
+      "heading": "Your characters",
+      "intro": "The agent reads name, class and level from the game. You declare the rest once.",
+      "empty": "Enter a game with it once. The agent sees it and it shows up here.",
+      "ready": "Ready to queue",
+      "undeclared": "Declare ladder and era to queue with this character",
+      "save": "Save"
+    },
+    "preferences": {
+      "heading": "Preferences",
+      "language": {
+        "label": "Language",
+        "help": "The language of this site. The agent follows the Windows display language.",
+        "en": "English",
+        "ptBR": "Português (Brasil)"
+      },
+      "hotkey": {
+        "label": "Accept hotkey",
+        "help": "Set in the agent, in Agent options from the tray menu. The default is {{hotkey}}."
+      },
+      "region": {
+        "label": "Region",
+        "help": "The room list and quick match use your region.",
+        "americas": "Americas",
+        "europe": "Europe",
+        "asia": "Asia",
+        "failed": "The region was not saved. Try again."
+      }
+    }
+  },
   "quickMatch": {
     "title": "Quick match",
     "character": "Character",

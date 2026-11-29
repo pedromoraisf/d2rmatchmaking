@@ -2,7 +2,7 @@
 // off and its reason shown while an entry rule fails. Every control is a native element, so the keyboard reaches all of it.
 import { useId, useState, type FormEvent } from 'react';
 import './queue.css';
-import type { CharacterView, QueueRefusalCode, QueueTicketView } from '@d2rmm/contracts';
+import type { CharacterView, QueueRefusalCode } from '@d2rmm/contracts';
 import { useTranslation } from 'react-i18next';
 import type { ApiClient } from '../../shared/api-client.ts';
 import { classKey, difficultyKey } from '../../shared/labels.ts';
@@ -55,7 +55,8 @@ export function QueuePanel({
   /** Why the last ticket left on its own, shown once above the form (QUE-14). */
   readonly notice: 'agent-offline' | 'agent-revoked' | 'site-closed' | null;
   /** Called with the waiting ticket after a join is accepted. */
-  readonly onJoined: (ticket: QueueTicketView) => void;
+  /** The id of the ticket the API made. The panel waits for the returned promise: the queue read that follows takes its place. */
+  readonly onJoined: (joined: { readonly id: string | null }) => Promise<void>;
 }) {
   const { t } = useTranslation();
   const ids = useId();
@@ -96,12 +97,15 @@ export function QueuePanel({
         : { mode: 'leveling' as const, ...base, activity, role, minLevel };
     setSending(true);
     const joined = await client.joinQueue(body);
-    setSending(false);
     if (joined.ok) {
       setFailure(null);
-      onJoined(joined.value);
+      // The form stays "sending" until the ticket has been read: the API's answer is its id only (stream-budget SBG-05), and the
+      // panel that replaces this one needs the ticket's view.
+      await onJoined(joined.value);
+      setSending(false);
       return;
     }
+    setSending(false);
     // The API's reason for a refusal, or the generic failure for anything else.
     setFailure(joined.failure === 'refused' && joined.refusal !== undefined ? joined.refusal : 'failed');
     setPenaltySeconds(

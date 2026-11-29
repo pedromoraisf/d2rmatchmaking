@@ -58,6 +58,15 @@ beforeEach(async () => {
   app.get('/site', { preHandler: [guards.requireSession] }, async (request) => ({
     accountId: request.accountId,
   }));
+  app.get('/rooms', { preHandler: [guards.requireSession, guards.limitRoomList] }, async () => ({
+    rooms: [],
+  }));
+  app.get('/stream-agent', { preHandler: [guards.requireAgent, guards.limitStream] }, async () => ({
+    open: true,
+  }));
+  app.get('/stream-site', { preHandler: [guards.requireSession, guards.limitStream] }, async () => ({
+    open: true,
+  }));
   app.post('/site-write', { preHandler: [guards.requireSameOrigin, guards.requireSession] }, async () => ({
     ok: true,
   }));
@@ -373,5 +382,51 @@ describe('requireAgentOrSite', () => {
     });
 
     expect(response.statusCode).toBe(401);
+  });
+});
+
+describe('limitRoomList and limitStream (stream-budget SBG-06)', () => {
+  const site = { cookie: SESSION_COOKIE };
+
+  it('lets 60 room-list reads a minute through and refuses the 61st with 429 and Retry-After', async () => {
+    for (let read = 0; read < 60; read += 1) {
+      expect((await app.inject({ method: 'GET', url: '/rooms', headers: site })).statusCode).toBe(200);
+    }
+
+    const refused = await app.inject({ method: 'GET', url: '/rooms', headers: site });
+
+    expect(refused.statusCode).toBe(429);
+    expect(refused.json()).toEqual({ error: 'rate-limited' });
+    expect(Number(refused.headers['retry-after'])).toBeGreaterThanOrEqual(1);
+  });
+
+  it('lets 10 stream connections a minute through and refuses the 11th', async () => {
+    for (let open = 0; open < 10; open += 1) {
+      expect((await app.inject({ method: 'GET', url: '/stream-site', headers: site })).statusCode).toBe(200);
+    }
+
+    const refused = await app.inject({ method: 'GET', url: '/stream-site', headers: site });
+
+    expect(refused.statusCode).toBe(429);
+    expect(Number(refused.headers['retry-after'])).toBeGreaterThanOrEqual(1);
+  });
+
+  it('counts the site streams of an account and the streams of an agent apart, and the routes apart', async () => {
+    for (let open = 0; open < 10; open += 1) {
+      await app.inject({ method: 'GET', url: '/stream-site', headers: site });
+    }
+
+    const site11 = await app.inject({ method: 'GET', url: '/stream-site', headers: site });
+    const agentFirst = await app.inject({ method: 'GET', url: '/stream-agent', headers: AGENT_HEADERS });
+    for (let open = 1; open < 10; open += 1) {
+      await app.inject({ method: 'GET', url: '/stream-agent', headers: AGENT_HEADERS });
+    }
+    const agent11 = await app.inject({ method: 'GET', url: '/stream-agent', headers: AGENT_HEADERS });
+    const list = await app.inject({ method: 'GET', url: '/rooms', headers: site });
+
+    expect(site11.statusCode).toBe(429);
+    expect(agentFirst.statusCode, "the site's connections do not use up the agent's").toBe(200);
+    expect(agent11.statusCode).toBe(429);
+    expect(list.statusCode, 'the stream limit does not use up the list limit').toBe(200);
   });
 });

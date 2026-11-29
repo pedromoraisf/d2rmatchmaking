@@ -13,9 +13,16 @@ import {
   SiteStreamEvent,
 } from './stream.ts';
 
+// The members as the site's stream lists them: no character and no team (stream-budget SBG-03).
 const members = [
-  { accountId: 'acc-host', characterId: null, joinOrder: 1, role: 'host' },
-  { accountId: 'acc-guest', characterId: null, joinOrder: 2, role: 'member' },
+  { accountId: 'acc-host', joinOrder: 1, role: 'host' },
+  { accountId: 'acc-guest', joinOrder: 2, role: 'member' },
+];
+
+// The same members as the room keeps them, with their characters and teams: what the stream no longer sends the site.
+const roomMembers = [
+  { accountId: 'acc-host', characterId: 'char-1', joinOrder: 1, role: 'host', team: 'a' },
+  { accountId: 'acc-guest', characterId: 'char-2', joinOrder: 2, role: 'member', team: 'b' },
 ];
 
 const assigned = {
@@ -34,6 +41,23 @@ const presence = {
 };
 
 describe('stream events', () => {
+  it("does not carry a member's character or team to the site, whatever the room keeps (SBG-03)", () => {
+    const withCharacters = { ...assigned, data: { ...assigned.data, members: roomMembers } };
+    expect(SiteStreamEvent.parse(withCharacters)).toStrictEqual(assigned);
+    for (const event of [
+      { type: 'room.stage_changed', data: { roomId: '4821', stage: 'created', members: roomMembers } },
+      {
+        type: 'room.member_changed',
+        data: { roomId: '4821', change: 'confirmed', accountId: 'acc-host', members: roomMembers },
+      },
+      { type: 'room.run_opened', data: { ...assigned.data, members: roomMembers } },
+    ]) {
+      const parsed = JSON.stringify(SiteStreamEvent.parse(event));
+      expect(parsed).not.toContain('characterId');
+      expect(parsed).not.toContain('team');
+    }
+  });
+
   it('accepts the room.assigned example', () => {
     expect(RoomAssignedEvent.parse(assigned)).toStrictEqual(assigned);
   });
@@ -97,6 +121,16 @@ describe('stream events', () => {
     expect(AgentStreamEvent.safeParse(started).success).toBe(false);
     expect(SiteStreamEvent.parse(started)).toStrictEqual(started);
     expect(SiteStreamEvent.safeParse(lean).success).toBe(false);
+  });
+
+  it('lets the site stage change carry an empty member list, and still needs the key (SBG-02)', () => {
+    const lean = { type: 'room.stage_changed', data: { roomId: '4821', stage: 'active', members: [] } };
+    expect(RoomStageChangedEvent.parse(lean)).toStrictEqual(lean);
+    expect(SiteStreamEvent.parse(lean)).toStrictEqual(lean);
+    expect(
+      SiteStreamEvent.safeParse({ type: 'room.stage_changed', data: { roomId: '4821', stage: 'active' } })
+        .success,
+    ).toBe(false);
   });
 
   it('keeps the members on the site stream stage change', () => {

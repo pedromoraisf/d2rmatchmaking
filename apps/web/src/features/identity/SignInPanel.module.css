@@ -13,13 +13,6 @@
   align-items: center;
 }
 
-.name {
-  margin: 0;
-  color: var(--color-text);
-  font-size: var(--text-sm);
-  overflow-wrap: anywhere;
-}
-
 .test {
   display: grid;
   gap: var(--space-1);

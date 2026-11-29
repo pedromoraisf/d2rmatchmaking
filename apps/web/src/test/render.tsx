@@ -4,8 +4,13 @@ import type { ReactElement, ReactNode } from 'react';
 import { I18nextProvider } from 'react-i18next';
 import { createI18n } from '../app/i18n.ts';
 
+/** The element wrapped in a fresh i18n instance; for `rerender`, which would otherwise drop the provider. */
+export function inLanguage(ui: ReactElement, languages: readonly string[] = ['en-US']): ReactElement {
+  return <I18nextProvider i18n={createI18n(languages)}>{ui}</I18nextProvider>;
+}
+
 export function renderInLanguage(ui: ReactElement, languages: readonly string[] = ['en-US']): RenderResult {
-  return render(<I18nextProvider i18n={createI18n(languages)}>{ui}</I18nextProvider>);
+  return render(inLanguage(ui, languages));
 }
 
 /** A wrapper that gives `renderHook` and `render` a fresh i18n instance for the given browser languages. */

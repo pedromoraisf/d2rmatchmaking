@@ -10,12 +10,12 @@ import type { ApiClient } from '../../shared/api-client.ts';
 import { classKey, classMark, difficultyKey } from '../../shared/labels.ts';
 import styles from './ReadyCheckOverlay.module.css';
 import { useClock } from './use-clock.ts';
+import { AGENT_HOTKEY } from '../../shared/agent-hotkey.ts';
 
 /** The time members have to answer (RDY-01): the ring starts full at this many seconds. */
 export const READY_CHECK_SECONDS = 60;
 
-/** The keyboard shortcut the agent registers (RDY-07); it is fixed in F1 (the spec's decisions). */
-export const AGENT_HOTKEY = 'Ctrl+Shift+A';
+export { AGENT_HOTKEY };
 
 const ACCEPT = 'accept' as const;
 const GHOST = 'ghost' as const;

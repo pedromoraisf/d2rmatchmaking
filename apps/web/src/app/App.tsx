@@ -14,6 +14,8 @@ import { AgentPill } from '../features/agents/AgentPill.tsx';
 import { PairingSteps } from '../features/agents/PairingSteps.tsx';
 import { PresencePanel } from '../features/agents/PresencePanel.tsx';
 import { HomePage } from '../features/home/HomePage.tsx';
+import { ProfilePage } from '../features/profile/ProfilePage.tsx';
+import { isProfilePath } from '../shared/profile-path.ts';
 import { CharacterList } from '../features/identity/CharacterList.tsx';
 import { BNET_LOGIN_PATH, SignInPanel } from '../features/identity/SignInPanel.tsx';
 import { RoomArea } from '../features/lobby-room/RoomArea.tsx';
@@ -23,8 +25,14 @@ import { ReadyCheckOverlay } from '../features/quick-match/ReadyCheckOverlay.tsx
 import { SearchingPanel } from '../features/matchmaking/SearchingPanel.tsx';
 import { StartTestMatchButton } from '../features/lobby-room/StartTestMatchButton.tsx';
 import { type ApiClient, createApiClient } from '../shared/api-client.ts';
-import { setSiteJourney, tracingFetcher } from '../shared/telemetry.ts';
+import { setSiteJourney, tracedAction, tracingFetcher } from '../shared/telemetry.ts';
 import { currentTier, subscribeTier } from '../shared/telemetry-tier.ts';
+import {
+  applyRoomListEvent,
+  EMPTY_ROOM_LIST,
+  type RoomListState,
+} from '../features/room-list/room-list-state.ts';
+import { RoomListScreen } from '../features/room-list/RoomListScreen.tsx';
 import { openSiteStream, type StreamOpener } from '../shared/stream.ts';
 import { AGENT_DOWNLOAD_URL, Layout } from './Layout.tsx';
 import { readWhenAwake, type WakeOptions } from './wake-retry.ts';
@@ -65,7 +73,8 @@ const defaultClient = createApiClient(tracingFetcher((url, init) => fetch(url, i
  */
 export const AGENT_PRESENCE_REREAD_MS = 300_000;
 
-const defaultOpenStream: StreamOpener = (handlers) => openSiteStream(handlers);
+const defaultOpenStream: StreamOpener = (handlers, options) =>
+  openSiteStream(handlers, (url) => new EventSource(url), options);
 
 // A 401 on /v1/me is the signed-out view, not a failure (AWS-03, AWS-04).
 async function loadBoot(client: ApiClient, wake: WakeOptions): Promise<Boot> {
@@ -147,9 +156,16 @@ export function App({
     clearSignInFailure(window.location, window.history);
   }, []);
 
+  // The list of open rooms comes from the stream only (RLU-06); it is shown while the player is in no room, and the stream
+  // carries it (`rooms=1`) only then (D-09). Leaving the list drops it, and the next open brings a new snapshot.
+  const [roomList, setRoomList] = useState<RoomListState>(EMPTY_ROOM_LIST);
+  const listShown = signedIn && boot.status === 'ready' && boot.room === null;
+
   // Stream events applied so far. A read that an event overtook may answer older than that event, so its answer is
   // ignored and the site reads again.
   const streamEvents = useRef(0);
+  // True while the read that an unparseable event asked for is under way: a burst of such events reads once (SBG-09).
+  const rereadingInvalid = useRef(false);
 
   // The characters are read again on every `characters.updated` (CHR-12). Only the latest read may update the list, so
   // a slow answer to an older read never shows over a newer one. A failed read keeps what is on screen.
@@ -247,31 +263,51 @@ export function App({
     if (!signedIn) {
       return undefined;
     }
-    return openStream({
-      onOpen: () => {
-        void refreshSite();
+    const closeStream = openStream(
+      {
+        onOpen: () => {
+          void refreshSite();
+        },
+        // An event the site cannot parse (the room list's two included) is one the API and the site disagree on (a deploy in
+        // between): the state is read again, as on an open, and a span names the event's type, never its data (SBG-09). A burst of
+        // them reads once at a time.
+        onInvalid: (type) => {
+          void tracedAction(`web.stream.invalid-event.${type}`, () => undefined);
+          if (!rereadingInvalid.current) {
+            rereadingInvalid.current = true;
+            void refreshSite().finally(() => {
+              rereadingInvalid.current = false;
+            });
+          }
+        },
+        onEvent: (event) => {
+          streamEvents.current += 1;
+          setRoomList((current) => applyRoomListEvent(current, event));
+          setBoot((current) => (current.status === 'ready' ? applyStreamEvent(current, event) : current));
+          if (event.type === 'characters.updated') {
+            void refreshCharacters();
+          }
+          if (
+            event.type === 'room.assigned' ||
+            (event.type === 'room.stage_changed' &&
+              (event.data.stage === 'formed' || event.data.stage === 'awaiting_host')) ||
+            event.type === 'room.run_opened' ||
+            (event.type === 'room.member_changed' &&
+              event.data.change !== 'confirmed' &&
+              event.data.change !== 'elsewhere' &&
+              event.data.change !== 'returned')
+          ) {
+            void refreshRoom(event.data.roomId);
+          }
+        },
       },
-      onEvent: (event) => {
-        streamEvents.current += 1;
-        setBoot((current) => (current.status === 'ready' ? applyStreamEvent(current, event) : current));
-        if (event.type === 'characters.updated') {
-          void refreshCharacters();
-        }
-        if (
-          event.type === 'room.assigned' ||
-          (event.type === 'room.stage_changed' &&
-            (event.data.stage === 'formed' || event.data.stage === 'awaiting_host')) ||
-          event.type === 'room.run_opened' ||
-          (event.type === 'room.member_changed' &&
-            event.data.change !== 'confirmed' &&
-            event.data.change !== 'elsewhere' &&
-            event.data.change !== 'returned')
-        ) {
-          void refreshRoom(event.data.roomId);
-        }
-      },
-    });
-  }, [signedIn, openStream, refreshSite, refreshCharacters, refreshRoom]);
+      { rooms: listShown },
+    );
+    return () => {
+      closeStream();
+      setRoomList(EMPTY_ROOM_LIST);
+    };
+  }, [signedIn, listShown, openStream, refreshSite, refreshCharacters, refreshRoom]);
 
   // The agent is read again while it shows online (ARL-06, SEG-05). The API marks an agent offline 45 s after its last
   // heartbeat and says so once, as a transient event that is never replayed; a browser keeps a half-dead event stream open
@@ -373,6 +409,44 @@ export function App({
       </Layout>
     );
   }
+  // The profile (PRF-01): the signed-in player's account, agent, characters and preferences on one page.
+  if (isProfilePath(window.location.pathname)) {
+    return (
+      <Layout installerSigned={installerSigned} bare agent={<AgentPill agent={agent} />} account={account}>
+        <ProfilePage
+          session={session}
+          client={client}
+          agent={agent}
+          pairing={
+            <PairingSteps
+              client={client}
+              paired={false}
+              downloadUrl={AGENT_DOWNLOAD_URL}
+              installerSigned={installerSigned}
+              onPaired={() => void refreshSite()}
+            />
+          }
+          onRevoked={() => void refreshSite()}
+          characters={boot.characters}
+          onDeclared={() => void refreshCharacters()}
+          onRegionChanged={(region) => {
+            setBoot((current) =>
+              current.status === 'ready' && current.session !== null
+                ? { ...current, session: { ...current.session, region } }
+                : current,
+            );
+          }}
+          onSignedOut={() => {
+            setBoot((current) =>
+              current.status === 'ready'
+                ? { ...current, session: null, agent: null, room: null, pairedNotice: false }
+                : current,
+            );
+          }}
+        />
+      </Layout>
+    );
+  }
   return (
     <Layout
       installerSigned={installerSigned}
@@ -415,6 +489,7 @@ export function App({
       {session !== null && readyCheck !== null ? (
         <ReadyCheckOverlay key={readyCheck.id} readyCheck={readyCheck} client={client} />
       ) : null}
+      {listShown ? <RoomListScreen list={roomList} characters={boot.characters} /> : null}
       {session !== null ? (
         <RoomArea room={room} you={session.accountId} client={client} onActed={() => void refreshSite()} />
       ) : null}
@@ -434,12 +509,7 @@ export function App({
           characters={boot.characters}
           client={client}
           notice={queueNotice}
-          onJoined={(ticket) => {
-            setBoot((current) =>
-              current.status === 'ready' ? { ...current, queue: ticket, queueNotice: null } : current,
-            );
-            void refreshQueue();
-          }}
+          onJoined={() => refreshQueue()}
         />
       ) : null}
       {session !== null ? (

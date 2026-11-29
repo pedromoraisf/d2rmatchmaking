@@ -1,6 +1,6 @@
 import { cleanup, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { CharacterView, QueueTicketView } from '@d2rmm/contracts';
+import type { CharacterView } from '@d2rmm/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createApiClient } from '../../shared/api-client.ts';
 import { jsonResponse, routeFetch } from '../../test/fake-api.ts';
@@ -22,24 +22,6 @@ const SORC: CharacterView = {
   readAt: '2026-11-10T12:00:00.000Z',
 };
 
-const TICKET: QueueTicketView = {
-  id: 'q-1',
-  status: 'waiting',
-  mode: 'leveling',
-  options: {
-    mode: 'leveling',
-    characterId: 'c-sorc',
-    difficulty: 'hell',
-    region: 'americas',
-    activity: 'baal',
-    role: 'teleporter',
-    minLevel: 70,
-  },
-  joinedAt: '2026-11-10T12:00:00.000Z',
-  band: null,
-  poolSize: 1,
-};
-
 const REGION = 'americas' as const;
 const BAAL_HELL: QuickMatchFilters = { activity: 'baal', difficulty: 'hell' };
 
@@ -50,7 +32,7 @@ function show(
   languages: readonly string[] = ['en-US'],
 ) {
   const api = routeFetch(routes);
-  const onJoined = vi.fn();
+  const onJoined = vi.fn(() => Promise.resolve());
   const onClose = vi.fn();
   renderInLanguage(
     <QuickMatchDialog
@@ -134,13 +116,13 @@ describe('QuickMatchDialog: Search', () => {
   it('waits for every answer, then sends the ticket with the player region', async () => {
     const user = userEvent.setup();
     const { api, onJoined } = show(BAAL_HELL, {
-      'POST /api/v1/queue/tickets': () => jsonResponse(201, TICKET),
+      'POST /api/v1/queue/tickets': () => jsonResponse(201, { id: 'q-1', status: 'waiting' }),
     });
     expect(search()).toHaveProperty('disabled', true);
     await user.click(screen.getByRole('radio', { name: 'Teleporter' }));
     expect(search()).toHaveProperty('disabled', false);
     await user.click(search());
-    await waitFor(() => expect(onJoined).toHaveBeenCalledWith(TICKET));
+    await waitFor(() => expect(onJoined).toHaveBeenCalledWith({ id: 'q-1' }));
     expect(JSON.parse(String(api.calls[0]?.init.body))).toStrictEqual({
       mode: 'leveling',
       characterId: 'c-sorc',
@@ -218,7 +200,9 @@ describe('QuickMatchDialog: closing and keyboard', () => {
 
   it('is reachable and answerable with the keyboard alone', async () => {
     const user = userEvent.setup();
-    const { onJoined } = show(BAAL_HELL, { 'POST /api/v1/queue/tickets': () => jsonResponse(201, TICKET) });
+    const { onJoined } = show(BAAL_HELL, {
+      'POST /api/v1/queue/tickets': () => jsonResponse(201, { id: 'q-1', status: 'waiting' }),
+    });
     // Focus moves in when the step opens, on the first answer; Space chooses it, Tab goes on to the level, Cancel and Search.
     expect(screen.getByRole('radio', { name: 'Teleporter' })).toBe(document.activeElement);
     await user.keyboard(' ');

@@ -381,7 +381,8 @@ Then(/^"([^"]+)" has no ladder or era declared$/, async ({ world }, characterNam
 });
 
 // CHR-11: the site lists the player's characters, reachable with the keyboard, and says how to add them when there are none.
-When(/^(\w+) opens the site$/, async ({ world }, name: string) => {
+// "she opens the site" is room-list-screen's (a pronoun is not a player's name).
+When(/^(?!she )(\w+) opens the site$/, async ({ world }, name: string) => {
   await openSiteSignedIn(world, name);
 });
 
@@ -442,7 +443,7 @@ When(
 );
 
 Then(
-  /^she sees "([^"]+)" as (ladder|non-ladder), (.+)$/,
+  /^she sees "([^"]+)" as (ladder|non-ladder), ([A-Za-z ]+)$/,
   async ({ world }, characterName: string, ladder: string, era: string) => {
     const card = characterCard(world.currentVisitor.page, characterName);
     await expect(

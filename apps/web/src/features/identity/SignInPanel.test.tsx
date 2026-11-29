@@ -111,6 +111,9 @@ describe('SignInPanel', () => {
     const onSignedOut = vi.fn();
     panel({ client: createApiClient(fetch), session: me, onSignedOut });
     const user = userEvent.setup();
+    // The profile chip (PRF-01) is the first stop; the button is the second.
+    await user.tab();
+    expect(document.activeElement).toBe(screen.getByRole('link', { name: /Signed in as/ }));
     await user.tab();
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Sign out' }));
     await user.keyboard('{Enter}');
