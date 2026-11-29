@@ -44,7 +44,7 @@ run (Q1, Q4 of `spec.md`).
       10), the whole API integration suite, and the `@SBG-06` steps. A 429 on the routes is a documented answer: if
       that edits `openapi.json` it moves to Batch 3. Gate:
       `DOCKER_CONFIG=<empty-config-dir> PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/api exec vitest run -c vitest.integration.config.ts && PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/api exec vitest run src/platform && PATH=/opt/node26/bin:$PATH pnpm contracts:check && PATH=/opt/node26/bin:$PATH pnpm exec turbo run test:acceptance -- --grep @SBG-06`
-- [ ] T6 — Compressed stream (SBG-04, Q1 decided): the API compresses a stream whose request sends `Accept-Encoding: gzip`
+- [x] T6 — Compressed stream (SBG-04, Q1 decided): the API compresses a stream whose request sends `Accept-Encoding: gzip`
       with a sync flush after every write (event and keep-alive), plain otherwise; a hub test with a fake clock that each
       event inflates at once; the agent's HTTP client gets the `reqwest` `gzip` feature only (no reading module; `cargo deny`
       and the agent's stream tests); the `@SBG-04` scenarios move from `acceptance.draft.feature` to `acceptance.feature` with

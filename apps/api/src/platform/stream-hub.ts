@@ -6,6 +6,7 @@ import type { SiteStreamEvent } from '@d2rmm/contracts';
 import { D2R_STREAM_KIND, INSTRUMENT_NAMES } from '@d2rmm/telemetry';
 import type { AnyDomainEvent, BusEvent, Cancel, EventBus, Scheduler } from '../shared-kernel/index.ts';
 import type { Guards } from './http/guards.ts';
+import { acceptsGzip, gzipWriter, plainWriter, type StreamWriter } from './stream-compression.ts';
 import type { ErrorLog } from './error-log.ts';
 import type { PlatformDatabase } from './postgres/database.ts';
 import {
@@ -116,6 +117,7 @@ class Connection {
   readonly principal: Principal;
   cursor: bigint;
   readonly #raw: ServerResponse;
+  readonly #writer: StreamWriter;
   readonly #cancels: Cancel[] = [];
   readonly #onClose: (connection: Connection) => void;
   readonly #buffer: PendingDispatch[] = [];
@@ -130,10 +132,12 @@ class Connection {
     raw: ServerResponse;
     cursor: bigint;
     replaying: boolean;
+    compress: boolean;
     onClose: (connection: Connection) => void;
   }) {
     this.principal = options.principal;
     this.#raw = options.raw;
+    this.#writer = options.compress ? gzipWriter(options.raw) : plainWriter(options.raw);
     this.cursor = options.cursor;
     this.#replaying = options.replaying;
     this.#onClose = options.onClose;
@@ -225,9 +229,7 @@ class Connection {
       cancel();
     }
     this.#onClose(this);
-    if (!this.#raw.writableEnded) {
-      this.#raw.end();
-    }
+    this.#writer.end();
   }
 
   #accepts(delivery: Delivery): boolean {
@@ -247,7 +249,7 @@ class Connection {
 
   #write(chunk: string): void {
     if (!this.#closed && !this.#raw.writableEnded && !this.#raw.destroyed) {
-      this.#raw.write(chunk);
+      this.#writer.write(chunk);
     }
   }
 }
@@ -365,10 +367,14 @@ export class StreamHub {
     this.#makeRoomFor(principal);
     reply.hijack();
     const raw = reply.raw;
+    // A client that asks gets the stream gzip-compressed, flushed after every write; one that does not gets it plain (SBG-04).
+    const compress = acceptsGzip(request.headers['accept-encoding']);
     raw.writeHead(200, {
       'Content-Type': 'text/event-stream',
       'Cache-Control': 'no-store, no-transform',
       'X-Accel-Buffering': 'no',
+      Vary: 'Accept-Encoding',
+      ...(compress ? { 'Content-Encoding': 'gzip' } : {}),
     });
     raw.flushHeaders();
     const watching =
@@ -381,6 +387,7 @@ export class StreamHub {
       cursor: afterId ?? 0n,
       // Live events wait while the connection sends the list and replays what it missed, so none is sent before them.
       replaying: afterId !== undefined || watching,
+      compress,
       onClose: (closing) => {
         if (this.#connections.delete(closing)) {
           this.#sseConnections.add(-1, { [D2R_STREAM_KIND]: closing.principal.kind });

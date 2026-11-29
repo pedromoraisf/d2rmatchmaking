@@ -1,5 +1,7 @@
 // Steps of stream-budget (SBG-02, SBG-06): the stream carries what each side reads. Black box: the raw streams of
 // the API, the simulated agents, and the room's own view for the room id and the game name.
+import { get, type IncomingMessage } from 'node:http';
+import { constants, gunzipSync } from 'node:zlib';
 import { expect } from '@playwright/test';
 import { Given, Then, When } from '../fixtures.ts';
 import type { EventStream, StreamEvent } from '../support/sse.ts';
@@ -250,4 +252,112 @@ When('the player reads the room list again in that minute', async ({ world }) =>
 
 Then('another signed-in player reads the room list without trouble', async ({ world }) => {
   expect((await ask(world, 'Bea', '/v1/rooms')).status).toBe(200);
+});
+
+// --- SBG-04: the stream is compressed for a client that asks, and every event is still read at once ------------------------
+
+/** One raw read of the site stream: the head of the answer and every byte that arrived, with when each arrived. */
+interface RawStream {
+  readonly response: IncomingMessage;
+  readonly arrivals: { readonly at: number; readonly bytes: Buffer }[];
+}
+interface Streams {
+  readonly compressed: RawStream;
+  readonly plain: RawStream;
+  /** The moments the ten heartbeats were accepted, in order. */
+  sent: number[];
+}
+const streams = new WeakMap<World, Streams>();
+const streamsOf = (world: World): Streams => {
+  const found = streams.get(world);
+  if (found === undefined) throw new Error('two streams first');
+  return found;
+};
+
+async function openRaw(world: World, session: string, acceptEncoding: string | null): Promise<RawStream> {
+  const headers: Record<string, string> = {
+    Cookie: `${SESSION_COOKIE}=${session}`,
+    Accept: 'text/event-stream',
+  };
+  if (acceptEncoding !== null) headers['Accept-Encoding'] = acceptEncoding;
+  const response = await new Promise<IncomingMessage>((resolve, reject) => {
+    const request = get(`${world.site.api}/v1/stream`, { headers }, resolve);
+    request.on('error', reject);
+  });
+  const arrivals: { at: number; bytes: Buffer }[] = [];
+  response.on('data', (bytes: Buffer) => arrivals.push({ at: Date.now(), bytes }));
+  return { response, arrivals };
+}
+
+const wireOf = (stream: RawStream): Buffer => Buffer.concat(stream.arrivals.map((arrival) => arrival.bytes));
+const textOf = (stream: RawStream): string => wireOf(stream).toString('utf8');
+const inflatedOf = (bytes: Buffer): string =>
+  gunzipSync(bytes, { finishFlush: constants.Z_SYNC_FLUSH }).toString('utf8');
+const presenceEvents = (text: string): number => text.split('event: agent.presence_changed').length - 1;
+
+Given(
+  'a signed-in player whose agent is paired, with one stream that asks for gzip and one that does not',
+  async ({ world }) => {
+    const agent = await world.pairAgent('Ana');
+    expect((await agent.heartbeat(ONLINE)).status, "Ana's agent is online").toBe(204);
+    const session = await world.sessionOf('Ana');
+    streams.set(world, {
+      compressed: await openRaw(world, session, 'gzip'),
+      plain: await openRaw(world, session, null),
+      sent: [],
+    });
+  },
+);
+
+When('the agent reports ten changes of what the game shows', async ({ world }) => {
+  const state = streamsOf(world);
+  const agent = world.currentAgentOf('Ana');
+  for (let change = 0; change < 10; change += 1) {
+    const before = presenceEvents(textOf(state.plain));
+    // The agent started on the character select screen, so every heartbeat of the loop is a change.
+    const screen = change % 2 === 0 ? 'AUTOMAP_OPEN' : 'CHARACTER_SELECT';
+    const reported = await agent.heartbeat({ running: true, screen });
+    expect(reported.status, `the heartbeat ${change + 1}`).toBe(204);
+    state.sent.push(Date.now());
+    // The next change is sent once this one has reached the plain stream, so each event is its own write.
+    await expect
+      .poll(() => presenceEvents(textOf(state.plain)), { timeout: STREAM_WAIT_MS })
+      .toBe(before + 1);
+  }
+});
+
+Then('the stream that asked answers compressed and the other answers plain', ({ world }) => {
+  const state = streamsOf(world);
+  expect(state.compressed.response.headers['content-encoding'], 'the stream that asked').toBe('gzip');
+  expect(state.plain.response.headers['content-encoding'], 'the stream that did not').toBeUndefined();
+});
+
+Then('each of the ten events reaches the compressed stream within 2 seconds, readable', async ({ world }) => {
+  const state = streamsOf(world);
+  await expect
+    .poll(() => presenceEvents(inflatedOf(wireOf(state.compressed))), { timeout: STREAM_WAIT_MS })
+    .toBe(10);
+  // The bytes that had arrived 2 s after each heartbeat already held its event.
+  for (const [index, sentAt] of state.sent.entries()) {
+    const arrived = Buffer.concat(
+      state.compressed.arrivals
+        .filter((arrival) => arrival.at <= sentAt + 2_000)
+        .map((arrival) => arrival.bytes),
+    );
+    expect(
+      presenceEvents(inflatedOf(arrived)),
+      `the events readable 2 s after the heartbeat ${index + 1}`,
+    ).toBeGreaterThanOrEqual(index + 1);
+  }
+});
+
+Then('the compressed stream carries fewer bytes on the wire than the plain one', ({ world }) => {
+  const state = streamsOf(world);
+  expect(wireOf(state.compressed).length, 'bytes on the wire').toBeLessThan(wireOf(state.plain).length);
+});
+
+Then('the plain stream has the ten events as text, in order', ({ world }) => {
+  const text = textOf(streamsOf(world).plain);
+  expect(presenceEvents(text), 'the events as text').toBe(10);
+  expect(text, 'the frames as the API writes them').toContain('event: agent.presence_changed\ndata: {');
 });

@@ -1,6 +1,6 @@
 # Acceptance scenarios for stream-budget (ADR 023). English Gherkin. Executed as-is by tests/acceptance (playwright-bdd).
 # The site's reducer for SBG-02 is proved by site-state.test.ts, and end to end by the lobby-rooms scenarios "both sites show the room Active and both members confirmed", which run against the changed API.
-# SBG-03 is dropped (spec.md). SBG-04's scenarios wait for their steps, and two SBG-02 scenarios for the contract (T8b), in acceptance.draft.feature.
+# SBG-03 is dropped (spec.md). Two SBG-02 scenarios wait for the contract (T8b) in acceptance.draft.feature.
 # not-scenario: SBG-01 — proved by unit tests on the load summary, journey state and `load:publish`, and the nightly's load section
 # not-scenario: SBG-05 — proved by API integration tests on each route's headers and status (openapi.int.test.ts pins the routes) and the nightly's bytes by route group
 # not-scenario: SBG-06 (telemetry) — the refusal is counted by the request metrics (route and status class) and marks its span with the group: guards.test.ts and route-limit.test.ts
@@ -20,6 +20,20 @@ Feature: A player-hour costs few bytes, and nothing the player sees is lost
     When the host's agent has the assignment and sees the room's game name
     Then each player's site is told the room is created with both players listed
     And the host is confirmed in that list and the other player is not
+
+  @SBG-04 @NFR-14 @api
+  Scenario: A client that asks gets the stream compressed and still gets every event at once
+    Given a signed-in player whose agent is paired, with one stream that asks for gzip and one that does not
+    When the agent reports ten changes of what the game shows
+    Then the stream that asked answers compressed and the other answers plain
+    And each of the ten events reaches the compressed stream within 2 seconds, readable
+    And the compressed stream carries fewer bytes on the wire than the plain one
+
+  @SBG-04 @NFR-14 @api
+  Scenario: A client that does not ask gets the stream as before
+    Given a signed-in player whose agent is paired, with one stream that asks for gzip and one that does not
+    When the agent reports ten changes of what the game shows
+    Then the plain stream has the ten events as text, in order
 
   @SBG-06 @NFR-14 @api
   Scenario: A player who reconnects the stream too often is slowed down
