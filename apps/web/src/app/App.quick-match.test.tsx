@@ -278,3 +278,27 @@ describe('the ready check over the list (QMT-06, QMT-07)', () => {
     expect(screen.queryByRole('status')).toBeNull();
   });
 });
+
+describe('the matchmaking page is gone (QMT-08)', () => {
+  afterEach(() => {
+    window.history.replaceState(null, '', '/');
+  });
+
+  it.each(['/matchmaking', '/matchmaking/'])(
+    'shows the room list at the old address %s and puts the list address in the bar',
+    async (path) => {
+      window.history.pushState(null, '', path);
+      setup();
+      expect(await screen.findByRole('heading', { name: 'Open rooms' })).toBeTruthy();
+      await waitFor(() => expect(window.location.pathname).toBe('/'));
+    },
+  );
+
+  it('has no form of the old page: no mode switch, no Find match', async () => {
+    setup();
+    await screen.findByRole('heading', { name: 'Open rooms' });
+    expect(screen.queryByRole('button', { name: 'Find match' })).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Queue' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Find a match' })).toBeNull();
+  });
+});

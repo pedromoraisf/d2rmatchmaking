@@ -15,6 +15,7 @@ import { PairingSteps } from '../features/agents/PairingSteps.tsx';
 import { PresencePanel } from '../features/agents/PresencePanel.tsx';
 import { HomePage } from '../features/home/HomePage.tsx';
 import { ProfilePage } from '../features/profile/ProfilePage.tsx';
+import { isLegacyMatchmakingPath, ROOM_LIST_PATH } from '../shared/legacy-paths.ts';
 import { isProfilePath } from '../shared/profile-path.ts';
 import { CharacterList } from '../features/identity/CharacterList.tsx';
 import { BNET_LOGIN_PATH, SignInPanel } from '../features/identity/SignInPanel.tsx';
@@ -176,6 +177,13 @@ export function App({
   const [signInFailed] = useState(() => signInFailedIn(window.location.search));
   useEffect(() => {
     clearSignInFailure(window.location, window.history);
+  }, []);
+
+  // The matchmaking page is gone (QMT-08): its old address shows the room list and the address bar says so.
+  useEffect(() => {
+    if (isLegacyMatchmakingPath(window.location.pathname)) {
+      window.history.replaceState(window.history.state, '', ROOM_LIST_PATH);
+    }
   }, []);
 
   // The list of open rooms comes from the stream only (RLU-06); it is shown while the player is in no room, and the stream

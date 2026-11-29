@@ -36,7 +36,7 @@ batches are ordered by what does not need #234 first.
       `queue.updated` and `left` drive the banner and the notice, the overlay mounts over any screen (★4), the browser spans and the
       ready-check outcome counter (QMT-10); tests on `RoomListScreen` and `App` — gate:
       `PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/web exec vitest run src/features src/app && PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/web typecheck`
-- [ ] T6 — Remove the matchmaking page: `QueuePanel`, `SearchingPanel`, `queue.css`, their tests and the page composition in
+- [x] T6 — Remove the matchmaking page: `QueuePanel`, `SearchingPanel`, `queue.css`, their tests and the page composition in
       `App.tsx`; the old path redirects to the list (★5); what is still used (entry reasons, labels) moved, not deleted; `pnpm arch`
       green — gate:
       `PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/web exec vitest run && PATH=/opt/node26/bin:$PATH pnpm arch && PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/web lint`
