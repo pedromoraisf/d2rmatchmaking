@@ -208,6 +208,37 @@ pub fn handle_open_site(
     crate::site_links::open_site(site_base, target, opener)
 }
 
+/// What the window gets of the agent's state (AGW-14). With the `diagnostics-panel` feature (preview and staging builds) the
+/// view goes through as it is. Without it (production) the panel's data is dropped here, so the production binary has no
+/// path that sends it to the window: the last look's counts, the capture's numbers, the last hotkey press and the config
+/// version. Only the reason code that the "needs attention" state reads (`capture.reason`) is kept.
+#[cfg(feature = "diagnostics-panel")]
+pub fn view_for_window(view: AgentView) -> AgentView {
+    view
+}
+
+/// See the build with the feature: this one is production's.
+#[cfg(not(feature = "diagnostics-panel"))]
+pub fn view_for_window(mut view: AgentView) -> AgentView {
+    view.diagnostics = None;
+    view.last_press = None;
+    view.config_version = 0;
+    view.capture = view
+        .capture
+        .and_then(|capture| capture.reason)
+        .map(|reason| d2rmm_agent_core::view::CaptureView {
+            brightness: 0,
+            blank: false,
+            window_width: None,
+            window_height: None,
+            party: None,
+            method: "none",
+            read_rate_percent: 0,
+            reason: Some(reason),
+        });
+    view
+}
+
 /// The diagnostics store of this app: its own file in the configuration directory (OBT-15).
 pub fn diagnostics_store_in(directory: Option<PathBuf>) -> FileDiagnosticsStore {
     FileDiagnosticsStore::in_directory(directory)
@@ -302,7 +333,7 @@ mod shell {
         apply_saved_diagnostics, code_name, consent_store_in, diagnostics_store_in,
         handle_get_consent, handle_get_diagnostics, handle_get_new_code, handle_open_site,
         handle_set_consent, handle_set_diagnostics, is_app_url, press_of, reconcile_and_report,
-        report_dispatch_failed, wanted_hotkey,
+        report_dispatch_failed, view_for_window, wanted_hotkey,
     };
     use crate::adapters::token_store::KeyringTokenStore;
     use crate::channel::Channel;
@@ -532,7 +563,7 @@ mod shell {
         fn publish(&self, view: AgentView) {
             self.feed_fixture(&view);
             self.hotkey.request(&view);
-            let _ = self.app.emit(AGENT_STATE, view);
+            let _ = self.app.emit(AGENT_STATE, view_for_window(view));
         }
     }
 
@@ -740,7 +771,7 @@ mod tests {
         apply_saved_diagnostics, code_name, consent_store_in, diagnostics_store_in,
         handle_get_consent, handle_get_diagnostics, handle_get_new_code, handle_open_site,
         handle_set_consent, handle_set_diagnostics, is_app_url, press_of, reconcile_and_report,
-        reconcile_slot, report_dispatch_failed, wanted_hotkey,
+        reconcile_slot, report_dispatch_failed, view_for_window, wanted_hotkey,
     };
     use crate::config;
 
@@ -1109,6 +1140,97 @@ mod tests {
             *refusing.calls.borrow(),
             [("Ctrl+Shift+Q".to_string(), false)]
         );
+    }
+
+    fn busy_view() -> d2rmm_agent_core::view::AgentView {
+        use d2rmm_agent_core::view::{
+            AgentView, CaptureView, Connectivity, DiagnosticsView, PairingView, UpdateView,
+        };
+        AgentView {
+            pairing: PairingView::Paired,
+            connectivity: Connectivity::Connected,
+            room: None,
+            update: UpdateView::Idle,
+            ready_check_open: false,
+            hotkey: "Ctrl+Shift+A".to_string(),
+            hotkey_unavailable: Some(HotkeyFailure::Refused),
+            last_press: Some(HotkeyPress::Accept),
+            diagnostics: Some(DiagnosticsView {
+                screen: "inGame",
+                frame_width: 1920,
+                frame_height: 1080,
+                cards_read: 3,
+                cards_settled: 2,
+                popup_options_found: 1,
+                rejected: Vec::new(),
+                post: "ok",
+            }),
+            capture: Some(CaptureView {
+                brightness: 90,
+                blank: false,
+                window_width: Some(1920),
+                window_height: Some(1080),
+                party: None,
+                method: "print-window",
+                read_rate_percent: 80,
+                reason: Some("nothing"),
+            }),
+            config_version: 7,
+        }
+    }
+
+    #[cfg(not(feature = "diagnostics-panel"))]
+    #[test]
+    fn a_build_without_the_panel_sends_the_window_no_diagnostics_data() {
+        let sent = view_for_window(busy_view());
+        assert_eq!(sent.diagnostics, None);
+        assert_eq!(sent.last_press, None);
+        assert_eq!(sent.config_version, 0);
+        let capture = sent.capture.expect("the reason is kept");
+        assert_eq!(capture.reason, Some("nothing"));
+        assert_eq!(
+            (
+                capture.brightness,
+                capture.blank,
+                capture.method,
+                capture.read_rate_percent
+            ),
+            (0, false, "none", 0)
+        );
+        assert_eq!(
+            (capture.window_width, capture.window_height, capture.party),
+            (None, None, None)
+        );
+        // What the needs-attention state reads stays.
+        assert_eq!(sent.hotkey_unavailable, Some(HotkeyFailure::Refused));
+        assert_eq!(sent.hotkey, "Ctrl+Shift+A");
+    }
+
+    #[cfg(not(feature = "diagnostics-panel"))]
+    #[test]
+    fn a_build_without_the_panel_keeps_no_capture_when_there_is_no_reason() {
+        let mut view = busy_view();
+        if let Some(capture) = view.capture.as_mut() {
+            capture.reason = None;
+        }
+        assert_eq!(view_for_window(view).capture, None);
+    }
+
+    #[cfg(feature = "diagnostics-panel")]
+    #[test]
+    fn a_build_with_the_panel_sends_the_view_as_it_is() {
+        assert_eq!(view_for_window(busy_view()), busy_view());
+    }
+
+    #[test]
+    fn the_window_is_one_fixed_320_by_440_box() {
+        let conf: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).expect("tauri.conf.json");
+        let window = &conf["app"]["windows"][0];
+        assert_eq!(window["label"], "main");
+        assert_eq!(window["width"], 320);
+        assert_eq!(window["height"], 440);
+        assert_eq!(window["resizable"], false);
     }
 
     #[test]

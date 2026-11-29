@@ -56,6 +56,11 @@ impl Channel {
         }
     }
 
+    /// Whether this channel's window has the diagnostics panel (AGW-13, AGW-14): preview and staging only.
+    pub fn shows_diagnostics(self) -> bool {
+        matches!(self, Channel::Preview | Channel::Staging)
+    }
+
     /// The identifier, product name and updater switch of the channel, from `channels.json`.
     pub fn config(self) -> ChannelConfig {
         let table: Value = serde_json::from_str(CHANNELS).expect("channels.json is valid JSON");
@@ -151,6 +156,13 @@ mod tests {
             "com.d2rmm.agent.staging"
         );
         assert_eq!(Channel::Production.config().identifier, "com.d2rmm.agent");
+    }
+
+    #[test]
+    fn only_preview_and_staging_show_the_diagnostics_panel() {
+        assert!(Channel::Preview.shows_diagnostics());
+        assert!(Channel::Staging.shows_diagnostics());
+        assert!(!Channel::Production.shows_diagnostics());
     }
 
     #[test]

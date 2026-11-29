@@ -60,7 +60,7 @@ same fixtures in both languages as the state gallery.
       plugin's permissions. Unit tests of every target, of an unknown name (opens nothing) and of the three channels'
       bases. Gate:
       `cargo nextest run --manifest-path apps/agent/src-tauri/Cargo.toml -p d2rmm-agent --lib && cargo deny --manifest-path apps/agent/src-tauri/Cargo.toml --locked check && cargo clippy --manifest-path apps/agent/src-tauri/Cargo.toml -p d2rmm-agent --all-targets -- -D warnings && node --test scripts/test/agent-source-rules.test.mjs scripts/test/delivery-workflows.test.mjs`
-- [ ] T9 — `tauri.conf.json` window 320 × 440, not resizable, with the test that pins it (AGW-01); `shows_diagnostics` for the
+- [x] T9 — `tauri.conf.json` window 320 × 440, not resizable, with the test that pins it (AGW-01); `shows_diagnostics` for the
       three channels, the `diagnostics-panel` Cargo feature, `view_for_window` (drops `diagnostics` and `capture`
       without the feature) and the `--self-check` `diagnostics` check (AGW-14, Rust half). Gate: `cargo nextest run --manifest-path apps/agent/src-tauri/Cargo.toml -p d2rmm-agent --lib && node --test scripts/test/agent-source-rules.test.mjs`
 - [ ] T10 — The tray: the menu model (items and order, pure), the `tray-icon` feature of `tauri`, the tray built in the

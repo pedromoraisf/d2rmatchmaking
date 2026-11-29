@@ -86,6 +86,10 @@ fn run_self_check(options: self_check::Options) -> i32 {
         },
     );
     checks.push(channel_check);
+    checks.push(self_check::diagnostics_check(
+        channel::build_channel(),
+        cfg!(feature = "diagnostics-panel"),
+    ));
     let version = app::app_context().package_info().version.to_string();
     let _ = writeln!(
         std::io::stdout(),
