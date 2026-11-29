@@ -31,7 +31,11 @@
 }
 
 .label {
-  overflow-wrap: anywhere;
+  min-width: 0;
+  /* A word that fits on its own line is never split: the label wraps between words, and breaks inside one only when the
+     word alone is wider than the step. */
+  overflow-wrap: break-word;
+  word-break: normal;
 }
 
 /* The state word is for assistive technology; the shape of the mark tells it to everyone else. */
@@ -73,4 +77,12 @@
 .upcoming .mark {
   background: transparent;
   border-style: dashed;
+}
+
+/* On a phone each step has the row to itself, so a long label in any language wraps between words instead of squeezing
+   into a column too narrow for them. */
+@media (max-width: 40rem) {
+  .step {
+    flex-basis: 100%;
+  }
 }

@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { Stepper, type StepperStep } from './Stepper.tsx';
@@ -36,5 +38,20 @@ describe('Stepper (RSC-02)', () => {
     render(<Stepper label="Room stages" steps={steps} stateLabels={stateLabels} />);
     expect(screen.queryByRole('button')).toBeNull();
     expect(screen.queryByRole('link')).toBeNull();
+  });
+});
+
+describe('Stepper wrapping (RSC-25)', () => {
+  const css = readFileSync(join(import.meta.dirname, 'Stepper.module.css'), 'utf8');
+  const labelRule = /\.label\s*\{([^}]*)\}/u.exec(css)?.[1] ?? '';
+
+  it('never breaks a word that fits on its own line: no overflow-wrap: anywhere, no break-all', () => {
+    expect(labelRule).toMatch(/overflow-wrap:\s*break-word/u);
+    expect(labelRule).toMatch(/word-break:\s*normal/u);
+    expect(css).not.toMatch(/overflow-wrap:\s*anywhere|word-break:\s*break-all/u);
+  });
+
+  it('gives each step the whole row on a phone, so its label has room to wrap between words', () => {
+    expect(css).toMatch(/@media \(max-width: 40rem\)\s*\{\s*\.step\s*\{\s*flex-basis:\s*100%/u);
   });
 });
