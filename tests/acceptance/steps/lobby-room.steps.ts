@@ -2,8 +2,9 @@
 // agent sees and reports, the streams that carry only their own events, the reconnect from the last event, and the origin
 // of the site's requests. Black box: HTTP, SSE and the browser only.
 import { AgentRoomAssignedEvent, Assignment, RoomView } from '@d2rmm/contracts';
-import { expect, type Page, type Route } from '@playwright/test';
+import { expect, type Route } from '@playwright/test';
 import { Given, Then, When, type Scenario } from '../fixtures.ts';
+import { currentStep, gameNameOf, roomScreen } from '../support/room-ui.ts';
 import { EventStream } from '../support/sse.ts';
 import { SESSION_COOKIE, type Visitor, type World } from '../support/world.ts';
 
@@ -16,11 +17,6 @@ const PREVIOUS_GAME_NAME = 'previous-game-name';
 /** Does an event's data carry the given stage, without a cast: the data is unknown until its fields are checked. */
 function hasStage(data: unknown, stage: string): boolean {
   return typeof data === 'object' && data !== null && 'stage' in data && data.stage === stage;
-}
-
-/** The step of the room panel's stepper the room is in: the stepper lists every stage, so only this one tells the stage. */
-function currentStage(page: Page) {
-  return page.locator('ol.stepper li[aria-current="step"]');
 }
 
 function escapeRegExp(text: string): string {
@@ -104,13 +100,13 @@ Then(
   async ({ world }, prefix: string, noPassword: string, stage: string) => {
     const page = world.currentVisitor.page;
     await expect(
-      page.locator('code.credential').filter({ hasText: new RegExp(`${escapeRegExp(prefix)}\\d+`) }),
+      gameNameOf(page).filter({ hasText: new RegExp(`${escapeRegExp(prefix)}\\d+`) }),
       `a room named like ${prefix}`,
     ).toBeVisible({
       timeout: 2_000,
     });
     await expect(page.getByText(noPassword, { exact: true })).toBeVisible();
-    await expect(currentStage(page)).toHaveText(stage);
+    await expect(currentStep(page)).toHaveText(stage);
   },
 );
 
@@ -139,20 +135,20 @@ Then(
 );
 
 Then(/^within 2 seconds the site shows the room as "(.+)"$/, async ({ world }, stage: string) => {
-  await expect(currentStage(world.currentVisitor.page), `the room as ${stage}`).toHaveText(stage, {
+  await expect(currentStep(world.currentVisitor.page), `the room as ${stage}`).toHaveText(stage, {
     timeout: 2_000,
   });
 });
 
 Then(/^the site shows the room as "(.+)"$/, async ({ world }, stage: string) => {
-  await expect(currentStage(world.currentVisitor.page), `the room as ${stage}`).toHaveText(stage);
+  await expect(currentStep(world.currentVisitor.page), `the room as ${stage}`).toHaveText(stage);
 });
 
 Then(/^the site shows the room's game name and the stage "(.+)"$/, async ({ world }, stage: string) => {
   const page = world.currentVisitor.page;
   const room = roomOf(world, hostOf(world));
   await expect(page.getByText(room.gameName, { exact: true }), 'the game name').toBeVisible();
-  await expect(currentStage(page), `the stage ${stage}`).toHaveText(stage);
+  await expect(currentStep(page), `the stage ${stage}`).toHaveText(stage);
 });
 
 Then(
@@ -592,6 +588,6 @@ Then('the site shows no room', async ({ world, scenario }) => {
   const reads = existingRoomReads(scenario);
   // The loading read and the stream-open read have both answered before the room can be gone.
   await expect.poll(() => reads.answered, { timeout: 5_000 }).toBeGreaterThanOrEqual(2);
-  await expect(world.currentVisitor.page.getByText('Game name', { exact: true })).toBeHidden();
+  await expect(roomScreen(world.currentVisitor.page)).toHaveCount(0);
   await stopRoomReads(world, scenario);
 });

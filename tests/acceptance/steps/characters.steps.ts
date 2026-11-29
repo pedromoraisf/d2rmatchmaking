@@ -222,8 +222,9 @@ async function openSiteSignedIn(world: World, name: string): Promise<void> {
   } finally {
     world.pendingSessionCookie = previous;
   }
+  // The header says it in the browser's language: "Signed in as" or, for a player whose language is Portuguese, "Conectado como".
   await expect(
-    visitor.page.getByText(`Signed in as ${name}`, { exact: true }),
+    visitor.page.getByText(new RegExp(`^(Signed in as|Conectado como) ${name}$`, 'u')),
     `"${name}" is signed in`,
   ).toBeVisible();
   world.player(name).visitor = visitor;
