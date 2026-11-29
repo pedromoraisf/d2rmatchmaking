@@ -86,7 +86,7 @@ same fixtures in both languages as the state gallery.
 The Storybook join (`design.md`, last section) is a task of its own that waits for the orchestrator's word and for #227;
 it is added here when it is cleared.
 
-- [ ] T15 — `stage-build.yml` passes `D2RMM_CHANNEL` to the step that builds the window and `--features
+- [x] T15 — `stage-build.yml` passes `D2RMM_CHANNEL` to the step that builds the window and `--features
 diagnostics-panel` to `tauri build` for preview and staging; `release-agent.yml` passes neither (production).
       `ci.yml`, `nightly.yml` and `ocr-real.yml` are not edited. Workflow tests updated, including the consistency
       test of design.md. Gate:
