@@ -2,7 +2,7 @@
 // off and its reason shown while an entry rule fails. Every control is a native element, so the keyboard reaches all of it.
 import { useId, useState, type FormEvent } from 'react';
 import './queue.css';
-import type { CharacterView, JoinQueueResponse, QueueRefusalCode } from '@d2rmm/contracts';
+import type { CharacterView, QueueRefusalCode } from '@d2rmm/contracts';
 import { useTranslation } from 'react-i18next';
 import type { ApiClient } from '../../shared/api-client.ts';
 import { classKey, difficultyKey } from '../../shared/labels.ts';
@@ -51,7 +51,7 @@ export function QueuePanel({
   readonly notice: 'agent-offline' | 'agent-revoked' | 'site-closed' | null;
   /** Called with the waiting ticket after a join is accepted. */
   /** The id of the ticket the API made. The panel waits for the returned promise: the queue read that follows takes its place. */
-  readonly onJoined: (joined: JoinQueueResponse) => Promise<void>;
+  readonly onJoined: (joined: { readonly id: string | null }) => Promise<void>;
 }) {
   const { t } = useTranslation();
   const ids = useId();

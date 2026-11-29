@@ -130,7 +130,7 @@ describe('QueuePanel', () => {
 
     await userEvent.setup().click(screen.getByRole('button', { name: 'Find match' }));
 
-    await vi.waitFor(() => expect(onJoined).toHaveBeenCalledWith({ id: TICKET.id, status: 'waiting' }));
+    await vi.waitFor(() => expect(onJoined).toHaveBeenCalledWith({ id: TICKET.id }));
     expect(joinBody(calls)).toStrictEqual({
       mode: 'pvp',
       characterId: 'c-sorc',

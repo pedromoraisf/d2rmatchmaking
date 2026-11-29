@@ -87,7 +87,7 @@ run (Q1, Q4 of `spec.md`).
 ## Batch 5: review of #237
 
 - [x] T12 — Write the accepted cross-version breaks of SBG-03 and SBG-05 in `spec.md` and `measure.md`, with the backpressure note (docs).
-- [ ] T13 — The site's defence (SBG-09): an event that fails its parse reads the state again and records a span; a 2xx join answer that
+- [x] T13 — The site's defence (SBG-09): an event that fails its parse reads the state again and records a span; a 2xx join answer that
       does not parse is a join. Unit tests first. Gate:
       `PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/web exec vitest run && PATH=/opt/node26/bin:$PATH pnpm typecheck && PATH=/opt/node26/bin:$PATH pnpm lint`
 
