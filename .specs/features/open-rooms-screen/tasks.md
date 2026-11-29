@@ -23,7 +23,7 @@ Conventional Commit per task, scope = `web`.
       the fit reasons) and the refusal shown on the row after a click; `TableBox` gets five columns; component tests for each
       reason and for the refusal — gate:
       `PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/web exec vitest run src/features/room-list && PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/web lint`
-- [ ] T4 — Wiring: the head's "Create a room" button and the empty state's `onCreate`, the new props of `RoomListScreen`, and what
+- [x] T4 — Wiring: the head's "Create a room" button and the empty state's `onCreate`, the new props of `RoomListScreen`, and what
       `App.tsx` passes (`client`, `agentOnline`, `inRoom`, `onEntered` = the site refresh that shows the room screen); tests on the
       screen and on `App` — gate:
       `PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/web exec vitest run src/features src/app && PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/web typecheck && PATH=/opt/node26/bin:$PATH pnpm arch`
