@@ -53,8 +53,8 @@ gathers all of it in one **Profile** screen: the account, the desktop agent, the
 - **PRF-03** — WHEN a player declares ladder (ladder or non-ladder) and era (classic, expansion, Reign of the Warlock)
   for one character THEN the site SHALL store both once for that character through `POST /v1/characters/:id/declare`
   (the route of CHR-15, unchanged), show the character as ready, and keep the declaration when the agent reads the
-  character again (CHR-09). A declared character SHALL offer "Edit", which opens the same two groups with the stored
-  values chosen; saving replaces them. The groups SHALL be native radio buttons usable by keyboard, and "Save" SHALL stay
+  character again (CHR-09). A declared character SHALL show its ladder and era read-only and SHALL offer no way to
+  change them [maintainer, 2026-11-29: the PRD says "uma vez por personagem" and wins over the canvas's Edit]. The groups SHALL be native radio buttons usable by keyboard, and "Save" SHALL stay
   off until both are chosen.
 - **PRF-04** — WHILE a character has no ladder or no era declared, the site SHALL NOT let the player queue with it
   (quick match, QUE-15 reason `undeclared`), and the card SHALL say why in words, not colour alone. The API stays the
@@ -87,8 +87,7 @@ gathers all of it in one **Profile** screen: the account, the desktop agent, the
   reload, and the choice SHALL be kept in this browser (`localStorage`, wrapped in try/catch) and win over the browser's
   preferred language on the next visit. The agent window follows the Windows display language (AGS-31); the section
   SHALL say so in one line and SHALL NOT claim to change the agent.
-- **PRF-10** — The Preferences section SHALL show the accept hotkey the ready check uses (`Ctrl+Shift+A`) as text, with
-  "Global shortcut handled by the agent" and one line saying it is changed in the agent's options. The site SHALL NOT
+- **PRF-10** — The Preferences section SHALL say in words that the accept hotkey is set in the agent (Agent options, from the tray menu) and that the default is `Ctrl+Shift+A` [maintainer, 2026-11-29]. It SHALL NOT present the default as the player's current key. The site SHALL NOT
   offer a field that changes it and SHALL NOT send the agent a command (rule 5).
 - **PRF-11** — The Preferences section SHALL offer the player's region (Americas, Europe, Asia). WHEN the player
   chooses one THEN the site SHALL call `PUT /v1/me/region`, the API SHALL store it on the account
@@ -123,7 +122,7 @@ contracts:openapi` SHALL leave no drift (rule 2, ADR 020). _Waits for `room-list
 | ------ | ---------------------------------------------------------------------------------------------------------------------------- |
 | PRF-01 | Brief exit criterion "Profile"; artboard 07; FR-02; direction-2026-11 (screens table, 07)                                    |
 | PRF-02 | FR-02; CHR-11, CHR-12; artboard 07 ("Your characters", "Another character?")                                                 |
-| PRF-03 | FR-02 ("uma vez por personagem"); CHR-15, CHR-09; artboard 07 (chips, Save, Edit); direction decision 5                      |
+| PRF-03 | FR-02 ("uma vez por personagem"); CHR-15, CHR-09; artboard 07 (chips, Save); direction decision 5                            |
 | PRF-04 | FR-02 ("sem a declaração o personagem não entra em sala nem em fila"); QUE-03, QUE-15; brief exit criterion                  |
 | PRF-05 | FR-02; FR-26; `room-list` D-04 (`undeclared-character`)                                                                      |
 | PRF-06 | FR-05; CHR-05, AWS-06, SHL-02; artboard 07 ("Desktop agent")                                                                 |
@@ -171,16 +170,15 @@ Marked ★ are the ones the maintainer should confirm; they go to the phase `dec
   display language and the site cannot command it (rule 5); the artboard's "Site and agent" becomes "Site" with one
   line on the agent. Storing it on the account would add a column and a route for a convenience. Reversal: an account
   field later.
-- **D-03 ★ The hotkey is shown, never set, on the site.** The agent registers the hotkey on the PC and the site sends it
-  data only. The constant `AGENT_HOTKEY` the ready check already uses is the shown value; if the player changed it in the
-  agent, the site still shows `Ctrl+Shift+A`. Reporting the hotkey in the heartbeat is a contract change for a later
-  feature. Reversal: an optional `hotkey` in the heartbeat and `AgentView`.
+- **D-03 [maintainer] The hotkey is described, never shown as the player's key and never set, on the site.** The player
+  can change it in the agent's options, so the site would state something false; it says where it is set and the
+  default. Reporting the hotkey in the heartbeat is a contract change for a later feature. Reversal: an optional
+  `hotkey` in the heartbeat and `AgentView`.
 - **D-04 ★ Changing the region does not touch an open ticket or room.** A ticket and a room carry the region they were
   made with (RLS-01); the new region applies to the next list read and the next ticket. No 409 while queued. Reversal:
   refuse the change while a ticket is open.
-- **D-05 Ladder and era are "once" per character but editable.** The artboard draws an Edit button. A wrong declaration
-  would otherwise need support. Changing it does not move rating history; ratings are per character, ladder and era in
-  Ranking (F5), which owns what a change means.
+- **D-05 [maintainer] A declaration is made once and has no edit in F3.** The requirement (FR-02) wins over the canvas's
+  Edit button. A wrong declaration is a support case until a later feature decides what a change means for ratings.
 - **D-06 Revoking is offered as a text button with a confirmation dialog**, next to "Pair another PC". The artboard draws
   only the second; FR-04 needs the first on the site, and today's site already has it (`revokeAgent`).
 - **D-07 The existing character list and pairing components are moved and restyled, not rewritten.** `CharacterList`,
@@ -194,9 +192,9 @@ Marked ★ are the ones the maintainer should confirm; they go to the phase `dec
 ## Open questions (with the default taken)
 
 1. **Where does the language choice live?** Default: this browser only (D-02).
-2. **Should the site be able to change the hotkey?** Default: no; shown only (D-03).
+2. **The hotkey** — settled by the maintainer: described in words, never shown as the player's key (D-03).
 3. **May the region change while a ticket is open?** Default: yes, the ticket keeps its own region (D-04).
-4. **Is "Edit" on a declared character wanted, given "uma vez por personagem"?** Default: yes (D-05).
+4. **Edit on a declared character** — settled by the maintainer: none in F3 (D-05).
 5. **Is a revoke button wanted on the profile, or is "Pair another PC" the only way?** Default: both (D-06).
 
 ## Risks

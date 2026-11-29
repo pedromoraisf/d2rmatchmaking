@@ -53,12 +53,13 @@ Feature: The profile holds the player's account, characters, agent and preferenc
     And she no longer sees "Declare ladder and era to queue with this character" on "Sorc"
 
   @PRF-03 @FR-02 @web
-  Scenario: The declaration survives a new reading and can be edited
+  Scenario: A declared character keeps its declaration and offers no way to change it
     Given Alice's agent has registered "Sorc" a level 85 softcore Sorceress with Normal and Nightmare unlocked
     And Alice has declared "Sorc" as ladder, Reign of the Warlock
     When Alice's agent registers "Sorc" a level 86 softcore Sorceress with Normal and Nightmare unlocked
-    And Alice opens the profile and edits "Sorc" to non-ladder, Expansion
-    Then she sees "Sorc" at level 86 as non-ladder, Expansion
+    And Alice opens the profile
+    Then she sees "Sorc" at level 86 as ladder, Reign of the Warlock
+    And "Sorc" offers no control to change ladder or era
 
   @PRF-03 @FR-02 @web
   Scenario: Save stays off until both ladder and era are chosen
@@ -154,10 +155,11 @@ Feature: The profile holds the player's account, characters, agent and preferenc
     Then the profile shows "Seus personagens" without a reload
 
   @PRF-10 @FR-12 @web
-  Scenario: The profile shows the accept hotkey and offers no way to change it
+  Scenario: The profile says where the accept hotkey is set and offers no way to change it
     When Alice opens the profile
-    Then the "Preferences" section shows "Ctrl+Shift+A" and "Global shortcut handled by the agent"
-    And it says the hotkey is changed in the agent's options
+    Then the "Preferences" section says the accept hotkey is set in the agent, in Agent options from the tray menu
+    And it says the default is "Ctrl+Shift+A"
+    And it does not show "Ctrl+Shift+A" as her current key
     And it has no field that changes the hotkey
     And the site sent the agent no command
 

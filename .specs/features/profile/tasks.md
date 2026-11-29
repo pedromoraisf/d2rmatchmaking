@@ -33,7 +33,7 @@ Rules:
 
 ## Batch 1 — the screen, from `apps/web` only (does not wait for #225)
 
-- [ ] T1 — The profile's strings in English and pt-BR (`profile.*`: sections, character states, declare and edit, agent
+- [ ] T1 — The profile's strings in English and pt-BR (`profile.*`: sections, character states, declare, agent
       states, revoke dialog, pairing note, language, hotkey, region labels, errors), `locales.test.ts` still green
       (same keys, none empty) and a test that no `profile.*` value is typed in capitals (PRF-13). Gate:
       `pnpm --filter @d2rmm/web exec vitest run src/shared/locales && pnpm --filter @d2rmm/web typecheck`
@@ -46,11 +46,11 @@ Rules:
 - [ ] T3 — The page shell: `ProfilePage` with the four sections in order, the account section (name, "Signed in with
       Battle.net", Sign out), the pathname branch for `/profile` in `App.tsx` (a visitor gets the landing page), the
       header profile chip linking to it, and the Preferences list as label, help and control rows with the accept hotkey
-      row (text only, no field, no agent command) and no placeholder for the sightings switch. Component tests in both
+      row (words only: set in the agent, default Ctrl+Shift+A; no field, no agent command) and no placeholder for the sightings switch. Component tests in both
       languages (PRF-01, PRF-10, PRF-12). Gate: Web gate
 - [ ] T4 — The characters section: the existing `CharacterList` content on design-system parts, each card with its state
       (Ready to queue, or the declare reason in words), the declare form with "Save" off until both groups are chosen,
-      "Edit" on a declared character, the empty text, keyboard-only use; the old `CharacterList` tests migrated one to
+      a declared character read-only (no Edit), the empty text, keyboard-only use; the old `CharacterList` tests migrated one to
       one (PRF-02, PRF-03, PRF-04). Gate: Web gate
 - [ ] T5 — The agent section: the states of T2, "Last seen", the read-only line, the pairing steps when none is paired,
       "Pair another PC" with the replace note, and the revoke control with its confirmation dialog (focus kept inside,
