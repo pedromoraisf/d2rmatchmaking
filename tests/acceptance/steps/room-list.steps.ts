@@ -114,6 +114,7 @@ interface Row {
   readonly members: number;
   readonly capacity: number;
   readonly acceptsJoin: boolean;
+  readonly tags?: string[];
   readonly fit?: { ok: boolean; reasons?: string[] };
 }
 
@@ -633,9 +634,12 @@ Then('the row carries counts only', async ({ world }) => {
       'members',
       'origin',
       'stage',
+      // The host's predefined tags, from open-rooms: labels of a closed set, never free text or a name.
+      'tags',
     ].sort(),
   );
   expect(typeof row?.members).toBe('number');
+  expect(Array.isArray(row?.tags)).toBe(true);
 });
 
 Then('the answer names no account, BattleTag or character', async ({ world }) => {
