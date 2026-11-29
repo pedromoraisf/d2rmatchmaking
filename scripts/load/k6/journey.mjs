@@ -454,8 +454,9 @@ export function site() {
 
   const openedAt = nowMs();
   tally(requests, openedAt);
+  // The site watches the room list (room-list RLS-11, RLS-18): the list on connect and its changes cost bytes like any event.
   const res = sse.open(
-    BASE + '/v1/stream',
+    BASE + '/v1/stream?rooms=1',
     {
       headers: { Cookie: player.cookie, 'X-Forwarded-For': player.address },
       timeout: streamTimeout(openedAt),

@@ -6,6 +6,8 @@ export type { AccountRepository, SecretHasher, SessionRepository } from './appli
 export { createCharacterUseCases } from './application/character-use-cases.ts';
 export type { CharacterUseCases, CharacterUseCasesDeps } from './application/character-use-cases.ts';
 export type { CharacterRepository, StoredCharacter } from './application/character-ports.ts';
+export { createRegionOf } from './application/account-region.ts';
+export type { AccountRegion } from './domain/account.ts';
 export type { CharacterFacts } from './application/character-of.ts';
 
 /** The Identity module's public port, used by the platform guards and other modules (design.md § Identity module). */

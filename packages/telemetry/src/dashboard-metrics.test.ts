@@ -30,6 +30,7 @@ const PROMETHEUS_NAMES: Record<string, string> = {
   [INSTRUMENT_NAMES.readyCheckResolved]: 'd2r_ready_check_resolved_total',
   [INSTRUMENT_NAMES.roomFinalStage]: 'd2r_room_final_stage_total',
   [INSTRUMENT_NAMES.roomTimeToActive]: 'd2r_room_time_to_active_seconds',
+  [INSTRUMENT_NAMES.roomListChanges]: 'd2r_room_list_changes_total',
 };
 
 /** PromQL words that are functions or keywords, not metric names. */

@@ -147,5 +147,10 @@ export function applyStreamEvent<S extends SiteView>(state: S, event: SiteStream
       return state.readyCheck?.id === event.data.id ? { ...state, readyCheck: event.data } : state;
     case 'ready_check.resolved':
       return state.readyCheck?.id === event.data.id ? { ...state, readyCheck: null } : state;
+    // The room list's events (room-list RLS-11, RLS-12) arrive only on a stream opened with `rooms=1`, which no screen opens
+    // yet: the list screen (room-list-screen) reads them. Until then they change nothing.
+    case 'rooms.snapshot':
+    case 'rooms.changed':
+      return state;
   }
 }

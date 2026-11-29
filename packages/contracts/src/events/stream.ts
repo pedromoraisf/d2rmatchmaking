@@ -3,7 +3,8 @@
 import { z } from 'zod';
 import { Assignment } from '../http/lobby.ts';
 import { Id, Member, RoomStage, Screen } from '../http/common.ts';
-import { QueueLeft, QueueTicketView } from '../http/queues.ts';
+import { QueueLeft, QueueTicketView, Region } from '../http/queues.ts';
+import { RoomChange, RoomRemoval, RoomRow } from '../http/rooms.ts';
 import { ReadyCheckMember, ReadyCheckResolved, ReadyCheckView } from '../http/ready-checks.ts';
 
 export const RoomAssignedEvent = z.object({
@@ -124,6 +125,39 @@ export const ReadyCheckResolvedEvent = z.object({
 });
 export type ReadyCheckResolvedEvent = z.infer<typeof ReadyCheckResolvedEvent>;
 
+// The list as it stands, the first event of a site stream opened with `rooms=1` (room-list RLS-11). `seq` is the sequence number
+// of the last change the rows already include: a client applies a `rooms.changed` only when its `seq` is higher (RLS-14).
+export const RoomsSnapshotEvent = z.object({
+  type: z.literal('rooms.snapshot'),
+  data: z.object({
+    region: Region,
+    seq: z.number().int().min(0),
+    rooms: z.array(RoomRow),
+  }),
+});
+export type RoomsSnapshotEvent = z.infer<typeof RoomsSnapshotEvent>;
+
+// Rooms that entered the list (whole rows), rooms already listed whose count or stage changed (id, members, stage) and rooms
+// that left it (id, reason), within one window of the region (RLS-12, RLS-13). A batch with all three empty is never sent.
+export const RoomsChangedEvent = z.object({
+  type: z.literal('rooms.changed'),
+  data: z.object({
+    seq: z.number().int().min(1),
+    added: z
+      .array(RoomRow)
+      .describe(
+        'An upsert by id: the client puts each row in place of the one it holds with that id, or adds it.',
+      ),
+    changed: z.array(RoomChange),
+    removed: z
+      .array(RoomRemoval)
+      .describe(
+        'A removal by id: an id the client does not hold is ignored (a snapshot may already lack it).',
+      ),
+  }),
+});
+export type RoomsChangedEvent = z.infer<typeof RoomsChangedEvent>;
+
 // The site stream carries room changes of its account, the presence of its agent, its characters, its queue ticket and
 // its ready check.
 export const SiteStreamEvent = z.discriminatedUnion('type', [
@@ -137,6 +171,8 @@ export const SiteStreamEvent = z.discriminatedUnion('type', [
   ReadyCheckStartedEvent,
   ReadyCheckUpdatedEvent,
   ReadyCheckResolvedEvent,
+  RoomsSnapshotEvent,
+  RoomsChangedEvent,
 ]);
 export type SiteStreamEvent = z.infer<typeof SiteStreamEvent>;
 

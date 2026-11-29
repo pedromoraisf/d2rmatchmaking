@@ -1,4 +1,5 @@
 import { err, ok, withSpan, type Result } from '../../../shared-kernel/index.ts';
+import { DEFAULT_REGION, type AccountRegion } from '../domain/account.ts';
 import type { AccountRepository } from './ports.ts';
 
 export interface GetMeDeps {
@@ -8,6 +9,7 @@ export interface GetMeDeps {
 export interface MeView {
   readonly accountId: string;
   readonly displayName: string;
+  readonly region: AccountRegion;
 }
 
 /** The signed-in account. An account that no longer exists is `unauthenticated`. */
@@ -18,6 +20,10 @@ export function createGetMe(deps: GetMeDeps) {
       if (account === null) {
         return err('unauthenticated');
       }
-      return ok({ accountId: account.id, displayName: account.displayName });
+      return ok({
+        accountId: account.id,
+        displayName: account.displayName,
+        region: account.region ?? DEFAULT_REGION,
+      });
     });
 }

@@ -485,8 +485,69 @@ describe('projectStreamEvent looks the agents up together (UPK-04)', () => {
       const deliveries = await pending;
 
       expect(
-        deliveries.map((delivery) => (delivery.stream === 'site' ? delivery.accountId : delivery.agentId)),
+        deliveries.map((delivery) =>
+          delivery.stream === 'site'
+            ? delivery.accountId
+            : delivery.stream === 'agent'
+              ? delivery.agentId
+              : 'rooms',
+        ),
       ).toEqual(['account-1', 'agent-1', 'account-2', 'agent-2']);
     },
   );
+});
+
+describe('projectStreamEvent: the room list (RLS-12, RLS-13, RLS-15)', () => {
+  const batch = {
+    region: 'europe' as const,
+    seq: 4,
+    added: [
+      {
+        id: 'room-1',
+        origin: 'platform' as const,
+        gameName: 'mmbaalh-12',
+        activity: 'baal' as const,
+        difficulty: 'hell' as const,
+        ladder: 'ladder' as const,
+        core: 'softcore' as const,
+        era: 'lod' as const,
+        stage: 'created' as const,
+        members: 3,
+        capacity: 8,
+      },
+    ],
+    changed: [{ id: 'room-2', members: 5, stage: 'active' as const }],
+    removed: [{ id: 'room-3', reason: 'full' as const }],
+  };
+
+  it('is one delivery for the region, not one per account', async () => {
+    const deliveries = await projectStreamEvent(
+      { type: 'RoomListingChanged', payload: batch },
+      {
+        currentAgentOf: () => Promise.reject(new Error('no lookup is needed')),
+      },
+    );
+
+    expect(deliveries).toEqual([
+      {
+        stream: 'rooms',
+        region: 'europe',
+        event: {
+          type: 'rooms.changed',
+          data: { seq: 4, added: batch.added, changed: batch.changed, removed: batch.removed },
+        },
+      },
+    ]);
+  });
+
+  it('does not carry the region inside the event body', async () => {
+    const [delivery] = await projectStreamEvent(
+      { type: 'RoomListingChanged', payload: batch },
+      {
+        currentAgentOf: () => Promise.resolve(null),
+      },
+    );
+
+    expect(Object.keys(delivery?.event.data ?? {}).sort()).toEqual(['added', 'changed', 'removed', 'seq']);
+  });
 });
