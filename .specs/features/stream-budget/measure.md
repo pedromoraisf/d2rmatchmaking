@@ -168,3 +168,24 @@ less than the spike modelled (0.19, not 0.11): the real journey's events carry m
 | `POST /v1/queue/tickets` without a body         | 18,400           | contract edit and a site change (the site reads the body)                |
 | SBG-02 lean stage change (T8b)                  | 2,000 to 4,000   | contracts turn; the spike put the compressed gain at 3K for the two cuts |
 | `rooms.changed` and the rest of the site events | under 1,000 each | not worth a change                                                       |
+
+## Run 46292723867 (`8d845354`: the cuts B and C) — 100 players, the final shape
+
+**125,108 bytes a player-hour** (target 125,000: 108 over), 60.0 matches, all checks green. The by-event rows are scaled to the wire
+by `streamWireRatio` 0.226 (the run before had about 0.19: the lean stage change removed the most compressible frames).
+
+| Where                       | Run 46288201529 (`82e9ea3b`) | Run 46292723867 (`8d845354`)                      |
+| --------------------------- | ---------------------------- | ------------------------------------------------- |
+| Total                       | 140,482                      | **125,108**                                       |
+| Site stream                 | 49,471                       | 47,281                                            |
+| `room.stage_changed` (site) | 24,853                       | 16,941                                            |
+| Agent stream                | 6,266                        | 7,723                                             |
+| "Other" (the HTTP answers)  | 84,743                       | 70,104                                            |
+| of which heads              | 63,503                       | 63,444                                            |
+| of which bodies             | 21,240                       | 6,660 (queue 3,840, agents 1,920, lobby-room 900) |
+
+Heads by group, a player-hour: agents 31,344, lobby-room 14,340, queue 10,800, ready-check 6,960. **The heads are 51 % of the
+total.** They are Node's own set and nothing the API adds: the heartbeat answers `204` with `Date`, `Connection: keep-alive` and
+`Keep-Alive: timeout=…` only (about 112 bytes, 124 with the presence reads), no route adds a `Cache-Control` to the agent's answers
+(only the pairing and the configuration routes do, and the agent makes them once). No header of an agent route is unread content
+to cut: what is left is the calls themselves.
