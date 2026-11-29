@@ -56,7 +56,7 @@ Rules:
       "Pair another PC" with the replace note, and the revoke control with its confirmation dialog (focus kept inside,
       Escape closes, focus returns); the old `PresencePanel` and `PairingSteps` tests migrated (PRF-06, PRF-07, PRF-08).
       Gate: Web gate
-- [ ] T6 — The language control (a native select of English and Portuguese (Brazil)) wired to `i18n.changeLanguage` and
+- [x] T6 — The language control (a native select of English and Portuguese (Brazil)) wired to `i18n.changeLanguage` and
       to `language-choice.ts`, `i18n.ts` reading the stored choice first, and the one line saying the agent follows the
       Windows display language. Component tests: switches at once, survives a reload, survives a `localStorage` that
       throws (PRF-09). Gate: Web gate

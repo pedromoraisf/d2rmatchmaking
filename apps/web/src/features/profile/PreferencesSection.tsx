@@ -4,6 +4,7 @@
 import { Panel } from '@d2rmm/design-system';
 import { useTranslation } from 'react-i18next';
 import { AGENT_HOTKEY } from '../../shared/agent-hotkey.ts';
+import { LanguageRow } from './LanguageRow.tsx';
 import { PreferenceRow } from './PreferenceRow.tsx';
 import styles from './profile.module.css';
 
@@ -16,6 +17,7 @@ export function PreferencesSection() {
       headingLevel={2}
     >
       <ul className={styles['rows']}>
+        <LanguageRow />
         <PreferenceRow
           label={t('profile.preferences.hotkey.label')}
           help={t('profile.preferences.hotkey.help', { hotkey: AGENT_HOTKEY })}

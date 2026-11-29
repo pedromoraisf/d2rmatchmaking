@@ -5,7 +5,8 @@ import { useId, type ReactNode } from 'react';
 import styles from './profile.module.css';
 
 export interface PreferenceRowProps {
-  label: ReactNode;
+  /** The row's label; left out when the control brings its own visible label (a `Select`). */
+  label?: ReactNode;
   help: ReactNode;
   /** Receives the id of the help line, for `aria-describedby`, and renders the control. */
   children: (helpId: string) => ReactNode;
@@ -16,7 +17,7 @@ export function PreferenceRow({ label, help, children }: PreferenceRowProps) {
   return (
     <li className={styles['row']}>
       <div className={styles['rowText']}>
-        <p className={styles['rowLabel']}>{label}</p>
+        {label === undefined ? null : <p className={styles['rowLabel']}>{label}</p>}
         <p id={helpId} className={styles['rowHelp']}>
           {help}
         </p>
