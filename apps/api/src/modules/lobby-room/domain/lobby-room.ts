@@ -376,12 +376,9 @@ export class LobbyRoom {
     now: Date,
     reserveAfter: GameName | null = null,
   ): Result<RoomChange, RoomRefusal> {
-    const refusal = this.#refusal(by, { host: true });
+    const refusal = this.nextRunRefusal(by);
     if (refusal !== null) {
       return err(refusal);
-    }
-    if (this.stage !== 'active') {
-      return err('wrong-stage');
     }
     const room = this.#with({
       stage: 'awaiting_host',
@@ -453,6 +450,18 @@ export class LobbyRoom {
       return err(refusal);
     }
     return ok(this.#stageChange({ stage: 'closed', awaitingSince: null }));
+  }
+
+  /**
+   * Why `by` cannot open the next run now, or null when they can: not a member, not the host, or the room is not `active`.
+   * The use case asks before it draws a number from the sequence, so a refused request spends none.
+   */
+  nextRunRefusal(by: string): RoomRefusal | null {
+    const refusal = this.#refusal(by, { host: true });
+    if (refusal !== null) {
+      return refusal;
+    }
+    return this.stage === 'active' ? null : 'wrong-stage';
   }
 
   /** Refuses an account that is no member, a non-host where the host is required, and a room that is over. */

@@ -500,6 +500,11 @@ export function createLobbyRoomUseCases(deps: LobbyRoomDeps) {
   /** The host opens the next run of an active room: a new name from the sequence, confirmations cleared (LBR-06). */
   function openNextRun(input: { readonly accountId: string; readonly roomId: string }) {
     return roomAction('lobby.open-next-run', input, async (room) => {
+      // A request the room refuses spends no number: the sequence is drawn from only once the host may start the run.
+      const refusal = room.nextRunRefusal(input.accountId);
+      if (refusal !== null) {
+        return err(refusal);
+      }
       // The run takes the name reserved when the room last opened a run (RSC-13); a room that holds none (opened before
       // the reservation existed) draws one as it always did. One more number is reserved for the run after it.
       const draw = async () => GameName.of(room.activity, room.difficulty, await deps.sequence.next());
@@ -511,6 +516,8 @@ export function createLobbyRoomUseCases(deps: LobbyRoomDeps) {
         }
         name = drawn.value;
       }
+      // The run after this one. `after` is not ok only for a difficulty with no name code; opening a room refuses such a
+      // difficulty, so this is defensive: a room that somehow holds one still starts its run and simply reserves nothing.
       const after = await draw();
       return room.openNextRun(input.accountId, name, deps.clock.now(), after.ok ? after.value : null);
     });

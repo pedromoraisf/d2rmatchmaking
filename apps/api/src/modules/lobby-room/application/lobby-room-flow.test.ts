@@ -529,6 +529,27 @@ describe('the next run name, reserved ahead (room-screens RSC-13, RSC-27)', () =
 
     expect(refused?.run).toBe(1);
     expect(refused?.nextGameName).toBe('mmbaalh-2');
+    // The room spent numbers 1 and 2 when it opened; a refused request spent none, so the next draw is 3.
+    expect(await world.sequence.next()).toBe(3);
+  });
+
+  it('spends no number on a request from an outsider or on a room that is not active', async () => {
+    const stranger = await active();
+    await stranger.useCases.openNextRun({ accountId: 'account-9', roomId: 'room-1' });
+    expect(await stranger.sequence.next()).toBe(3);
+
+    const waiting = await awaitingHost();
+    const result = await waiting.useCases.openNextRun({ accountId: 'account-1', roomId: 'room-1' });
+    expect(result).toMatchObject({ ok: false });
+    expect(await waiting.sequence.next()).toBe(3);
+  });
+
+  it('spends exactly one number on a run the host starts: the one reserved for the run after it', async () => {
+    const world = await active();
+
+    await world.useCases.openNextRun({ accountId: 'account-1', roomId: 'room-1' });
+
+    expect(await world.sequence.next()).toBe(4);
   });
 
   it('holds no reservation once the host closes the room', async () => {

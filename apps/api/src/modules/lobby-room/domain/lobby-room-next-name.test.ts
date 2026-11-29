@@ -148,3 +148,17 @@ describe('LobbyRoom.nextGameName (RSC-13, RSC-27)', () => {
     expect(without.ok && without.value.nextGameName).toBeNull();
   });
 });
+
+describe('LobbyRoom.nextRunRefusal (RSC-13)', () => {
+  it('says why a request cannot start the next run, and is null for the host of an active room', () => {
+    expect(active(13).nextRunRefusal('account-1')).toBeNull();
+    expect(active(13).nextRunRefusal('account-2')).toBe('not-host');
+    expect(active(13).nextRunRefusal('account-9')).toBe('not-member');
+    expect(opened(13).nextRunRefusal('account-1')).toBe('wrong-stage');
+  });
+
+  it('refuses the host of a room that is over', () => {
+    const closed = active(13).close('account-1');
+    expect(closed.ok && closed.value.room.nextRunRefusal('account-1')).toBe('wrong-stage');
+  });
+});

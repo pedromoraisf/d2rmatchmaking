@@ -1,5 +1,6 @@
-// The room as the screens show it (the site's view of `RoomView`, plus what the stream's events keep current). The fields
-// the contract does not carry yet (RSC-27) are optional until the site maps them.
+// The room as the screens show it (the site's view of `RoomView`, plus what the stream's events keep current). `activity` and
+// `difficulty` stay optional and a run's `openedAt` stays optional because an event announces a room or a run before the
+// site has read it in full; every other field is always set (a room announced by an event carries placeholders until the read).
 import type { CharacterClass, RoomView } from '@d2rmm/contracts';
 
 export type Stage = RoomView['stage'];
