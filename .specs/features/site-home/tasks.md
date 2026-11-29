@@ -34,7 +34,7 @@ waits for English text. The scenarios of `site-shell`, `identity-bnet`, `agent-r
 - [x] T14 — Steps for `@SHM-08` … `@SHM-14` (the pairing steps in order in English and in Portuguese through "opens the site in Portuguese", "the pairing steps are gone", the landing absent for a signed-in player, the capitals check, the Tab walk of a visitor with the skip link first and "See how it works" moving the focus, the viewport steps for the landing and the policy page, the shell of the policy page) — gate: `DOCKER_CONFIG=<empty> pnpm exec turbo run test:acceptance -- --grep "@SHM-(08|09|1[0-4])" --trace off`
 - [x] T15 — After the last edit to a step file, generate the whole suite and run the feature's scenarios again before the commit (lessons, 2026-11-28), and lint the steps — gate: `DOCKER_CONFIG=<empty> pnpm --filter @d2rmm/acceptance exec bddgen && pnpm lint && pnpm --filter @d2rmm/acceptance typecheck`
 - [x] T16 — The existing scenarios that read the page stay green, unedited: `site-shell`, `identity-bnet`, `agent-release`, `agent-skeleton`, `api-web-skeleton` and the design system's — gate: `DOCKER_CONFIG=<empty> pnpm exec turbo run test:acceptance -- --grep "@SHL-|@IDB-|@AGR-|@AGS-30|@AWS-(04|16|17|29|37|38)|@DSY-" --trace off`
-- [ ] T17 — The last gate: everything CI runs locally, then the feature's scenarios on the real suite — gate: `pnpm check && DOCKER_CONFIG=<empty> pnpm exec turbo run test:acceptance -- --grep "@SHM-" --trace off`
+- [x] T17 — The last gate: everything CI runs locally, then the feature's scenarios on the real suite — gate: `pnpm check && DOCKER_CONFIG=<empty> pnpm exec turbo run test:acceptance -- --grep "@SHM-" --trace off`
 
 The whole acceptance suite (about 6 minutes) and the load test run in CI, not here.
 
