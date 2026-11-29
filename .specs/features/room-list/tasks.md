@@ -61,18 +61,17 @@ no step, so the acceptance gate of T10 needs the screen's scenarios out of this 
       fake clock, a test control that seeds rooms and moves their members, the stream read as a client); scenarios not
       edited — gate:
       `PATH=/opt/node26/bin:$PATH pnpm exec turbo run test:acceptance -- --grep @RLS-`
-- [ ] T11 — Load journey: every site VU opens its stream with `rooms=1`; test control `POST /__test/rooms/seed` (10 open
+- [x] T11 — Load journey: every site VU opens its stream with `rooms=1`; test control `POST /__test/rooms/seed` (10 open
       rooms, 6 changes per room-hour, `local.ts` only); the step summary reports `rooms.snapshot` and `rooms.changed` bytes
       by event type and the list's bytes per player-hour; `full-summary.check.mjs` checks the 15,000 ceiling (RLS-18);
       the PR states bytes per player-hour before and after — gate:
       `DOCKER_CONFIG=<empty-config-dir> PATH=/opt/node26/bin:$PATH pnpm test:load:smoke && PATH=/opt/node26/bin:$PATH pnpm test:load && node --test scripts/load/check/full-summary.check.mjs`
-      **Not ticked: the load run itself did not run here.** Done and green: the journey opens every site stream with `rooms=1`,
-      the run keeps ten listed rooms and changes one every 90 seconds (`lib/listed-rooms.mjs`, driven by the orchestrator through `psql`
-      and the outbox, because the load API has no acceptance controls), the two list events are counted by name, and the full-run
-      check holds the 15,000 ceiling; `pnpm test:harness` passes (787). `pnpm test:load:smoke` stops at the image build in this
-      cloud session: `RUN npm install -g corepack@0.36.0` inside `docker build` fails with `SELF_SIGNED_CERT_IN_CHAIN` (the
-      session's egress proxy re-signs TLS and the build container does not trust it). The run belongs to CI or the nightly; the
-      before and after bytes per player-hour go in the PR from there.
+      **Run:** nightly `suites: load` on `31fb85ee`, <https://github.com/pedromoraisf/d2rmatchmaking/actions/runs/46275434590>: the load job passed all 10
+      checks, RLS-18 included, and `rooms.changed` is above 0 in every step from 25 to 400 players. Bytes per player-hour:
+      **416,567 before** the feature (the end of F2) and **418,755 after**; the list adds about 2,200 of them, and the cuts to
+      125,000 belong to `stream-budget`. The first three runs failed this gate (the listed rooms expired after the first step; the
+      snapshot falls outside the measuring window and is modelled, see `design.md § Load journey`); the causes and fixes are in
+      the commits `347be236`, `49b77079` and `88effd42`.
 
 - [x] T12 — Split the screen off (done before T10): `.specs/features/room-list-screen/` holds the `RLU-` requirements,
       their sources, decisions D-06 and D-07, the design notes, `tasks.md` (T1–T7, the old T13–T19) and the scenarios as
