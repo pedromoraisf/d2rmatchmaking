@@ -84,7 +84,7 @@ function paladinOf(name: string): QueueCharacter {
   return { ...SORCERESS, name: `${name}Pala`, class: 'paladin', level: 82 };
 }
 
-async function ensurePlayer(world: World, name: string): Promise<void> {
+export async function ensurePlayer(world: World, name: string): Promise<void> {
   const state = stateOf(world);
   if (state.ready.has(name)) {
     return;
@@ -104,6 +104,11 @@ async function characterIdOf(world: World, name: string, characterName: string):
     throw new Error(`${name} has no character named "${characterName}"`);
   }
   return found.id;
+}
+
+/** The name of the character a player's requests name (a step that swapped it), or undefined for the player's own default. */
+export function chosenCharacterOf(world: World, name: string): string | undefined {
+  return stateOf(world).characterOf.get(name);
 }
 
 /** The character a request of the player names. */
@@ -159,7 +164,7 @@ function tagsOf(words: string | undefined): string[] {
 }
 
 /** Creates a room as the player (`POST /v1/rooms`) and keeps the answer and, when it opened, the room. */
-async function createAs(
+export async function createAs(
   world: World,
   name: string | undefined,
   activity: string,
@@ -213,7 +218,7 @@ async function leaveAs(world: World, name: string, roomId: string): Promise<void
   expect(answer.status, `${name} leaves the room`).toBeLessThan(300);
 }
 
-function thatRoom(world: World): string {
+export function thatRoom(world: World): string {
   const roomId = stateOf(world).that;
   if (roomId === undefined) {
     throw new Error('no room was opened, seeded or joined in this scenario');
