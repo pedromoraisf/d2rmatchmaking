@@ -19,7 +19,7 @@ use crate::fullscreen_fixture::{box_of, sidecar_lines};
 use crate::repo_root;
 
 /// The screens `draw-fixture screens` writes, by file stem. The sidecars are committed next to them.
-pub const SCREEN_FIXTURES: [&str; 11] = [
+pub const SCREEN_FIXTURES: [&str; 13] = [
     "in-game-window",
     "in-game-fullscreen",
     "in-game-mana-only",
@@ -31,6 +31,8 @@ pub const SCREEN_FIXTURES: [&str; 11] = [
     "select-with-hud-text",
     "in-game-window-with-title-bar",
     "in-game-wrong-size-frame",
+    "select-pt-br-window",
+    "select-pt-br-fullscreen",
 ];
 
 /// The directory of the screen fixtures, relative to the repository root.

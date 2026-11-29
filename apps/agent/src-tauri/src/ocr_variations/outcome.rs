@@ -22,9 +22,9 @@ use d2rmm_agent_domain::presence::Screen;
 use d2rmm_agent_domain::vision::TextLine;
 
 use crate::ocr_check::{
-    Card, ChatClass, ChatExpectation, ChatReading, MAINTAINER_CARDS, PARTY_ROOM_NAME,
+    Card, ChatClass, ChatExpectation, ChatReading, PARTY_ROOM_NAME, SelectExpectation,
     automap_expectation, chat_expectation, is_generated_game_name, party_expectation, read_automap,
-    read_chat,
+    read_chat, select_expectation,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -453,6 +453,16 @@ pub fn field_variant_classes(reads: &[&str], expected_name: &str) -> Vec<&'stati
         .collect()
 }
 
+/// The verdict of a selection print's reading against what its file name expects: the cards, and for a popup print the
+/// difficulties too (pt-br-select-screen PBS-05).
+pub fn classify_select_print(expected: &SelectExpectation, reading: &FrameReading) -> Verdict {
+    if expected.popup {
+        classify_popup(reading, expected.cards)
+    } else {
+        classify_select(reading, expected.cards)
+    }
+}
+
 /// `classify_image`, and for a Party frame the class of each OCR variant's reading of the field (`None` for other screens).
 pub fn classify_image_detailed(
     name: &str,
@@ -476,17 +486,11 @@ pub fn classify_image_detailed(
     if let Some(expected) = chat_expectation(name) {
         return (classify_chat(&read_chat(reader, image), expected), None);
     }
-    match name {
-        "maintainer-select-screen.png" => (
-            classify_select(&screens.read(image), &MAINTAINER_CARDS),
-            None,
-        ),
-        "maintainer-select-difficulty.png" => (
-            classify_popup(&screens.read(image), &MAINTAINER_CARDS),
-            None,
-        ),
-        _ => (verdict(Outcome::Refused, "unknown-screenshot"), None),
+    // The selection prints of both clients: the cards each file expects (pt-br-select-screen PBS-05).
+    if let Some(expected) = select_expectation(name) {
+        return (classify_select_print(&expected, &screens.read(image)), None);
     }
+    (verdict(Outcome::Refused, "unknown-screenshot"), None)
 }
 
 fn classify_party_image(
@@ -750,6 +754,28 @@ mod tests {
         assert_eq!(
             check(&["DUEL NK LOCKS"]),
             verdict(Outcome::Wrong, "matched-read-for-masked")
+        );
+    }
+
+    #[test]
+    fn a_brazilian_selection_print_is_classified_against_its_own_expectation() {
+        let pt = select_expectation("maintainer-select-pt-screen.png").expect("known");
+        let select = |read| reading(Screen::CharacterSelect, read);
+        assert_eq!(
+            classify_select_print(&pt, &select(expected_cards())),
+            verdict(Outcome::Correct, "cards-as-expected")
+        );
+        assert_eq!(
+            classify_select_print(&pt, &reading(Screen::Unknown, vec![])),
+            verdict(Outcome::Refused, "not-the-select-screen")
+        );
+        assert_eq!(
+            classify_select_print(&pt, &select(expected_cards()[..1].to_vec())).reason,
+            "cards-refused-1of2-slots0"
+        );
+        let english = select_expectation("maintainer-select-difficulty.png").expect("known");
+        assert!(
+            classify_select_print(&english, &select(expected_cards())).outcome != Outcome::Wrong
         );
     }
 
@@ -1024,6 +1050,8 @@ mod tests {
             "maintainer-party-masked.png",
             "maintainer-select-screen.png",
             "maintainer-select-difficulty.png",
+            "maintainer-select-pt-screen.png",
+            "maintainer-select-pt-difficulty.png",
             "maintainer-automap-en-mmbaalh-19.png",
             "maintainer-chat-pt-joined-open-1.png",
             "something-else.png",

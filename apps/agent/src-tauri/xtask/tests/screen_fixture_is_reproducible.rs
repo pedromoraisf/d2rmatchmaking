@@ -41,6 +41,8 @@ fn the_fixtures_cover_every_mode_of_the_scenarios() {
             "select-with-hud-text",
             "in-game-window-with-title-bar",
             "in-game-wrong-size-frame",
+            "select-pt-br-window",
+            "select-pt-br-fullscreen",
         ]
     );
 }
@@ -88,9 +90,26 @@ fn every_frame_is_1920_wide_and_the_heights_are_those_of_the_modes() {
     assert_eq!(
         heights,
         [
-            1056, 1080, 1056, 1080, 1056, 1080, 1080, 1920, 1080, 1111, 1056
+            1056, 1080, 1056, 1080, 1056, 1080, 1080, 1920, 1080, 1111, 1056, 1056, 1080
         ]
     );
     let gold = screen_sidecar("select-with-hud-text").expect("sidecar");
     assert!(box_of(&gold["gold"]).is_ok());
+}
+
+/// The agent drops a frame whose sampled pixels are uniform as a blank capture (`frame_content::summarize`, one pixel in 31).
+/// A drawn selection screen too sparse to be sampled would read as `Unknown` in the headless agent for a reason that has nothing
+/// to do with the words (pt-br-select-screen).
+#[test]
+fn the_drawn_pt_br_selection_screens_are_not_blank_to_the_agent() {
+    for file in ["select-pt-br-window", "select-pt-br-fullscreen"] {
+        let png = render_screen_png(file).expect("the screen fixture renders");
+        let mut decoder = png::Decoder::new(std::io::Cursor::new(png))
+            .read_info()
+            .expect("a PNG");
+        let mut pixels = vec![0; decoder.output_buffer_size().expect("a size")];
+        decoder.next_frame(&mut pixels).expect("a frame");
+        let content = d2rmm_agent_domain::frame_content::summarize(&pixels);
+        assert!(!content.blank, "{file} is blank to the agent's sampler");
+    }
 }
