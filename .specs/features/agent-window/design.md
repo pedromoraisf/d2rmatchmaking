@@ -32,9 +32,17 @@ workflow ──D2RMM_CHANNEL──▶ pnpm --filter @d2rmm/agent build   (vite: 
 
 - `src/channel.rs` gets one pure function, `shows_diagnostics(channel) -> bool` (preview and staging only), unit-tested
   for the three channels.
-- The app crate sends the window `AgentView` through one function, `view_for_window(view, channel)`, which sets
-  `diagnostics` and `capture` to `None` in production. So a production window never receives what the panel would show,
-  even if its bundle were wrong. It is pure and unit-tested with the three channels; the view type and the core do not
+- "Compiled out" on the Rust side is a Cargo feature of the app crate, `diagnostics-panel` (off by default). With it
+  off, `view_for_window(view)` sets `diagnostics` and `capture` to `None` (`#[cfg(not(feature = "diagnostics-panel"))]`)
+  and with it on it passes the view through, so a production binary has no code that sends the panel's data to the
+  window, even if its bundle were wrong. `stage-build.yml` passes `--features diagnostics-panel` after the `--` of
+  `tauri build` for `preview` and `staging` only; `release-agent.yml` never does. The window's own commands for the
+  "send diagnostics" choice (ADR 037, `get_diagnostics`/`set_diagnostics`) are not the panel and stay in every build.
+- Two switches could drift (the bundle's `D2RMM_CHANNEL`, the binary's feature). `shows_diagnostics(channel)` is one
+  pure function in `src/channel.rs` (preview and staging only), and the `--self-check` line gains a `diagnostics`
+  check that fails when the feature and the channel disagree, so the smoke start of every installer catches it. A
+  harness test also reads the two workflows and fails when one passes the channel without the feature or the reverse.
+  The view type and the core do not
   change (rule 14 is untouched: `core/src/view.rs` is not a reading module, and nothing under
   `scripts/agent/reading-modules.json` changes).
 - The tray menu model and the target table (`site-links`) sit beside it, also pure.
@@ -55,3 +63,18 @@ workflow ──D2RMM_CHANNEL──▶ pnpm --filter @d2rmm/agent build   (vite: 
 
 The Windows build's `--self-check` already prints the channel; the maintainer's look at the preview installer is the
 last proof (brief).
+
+## How the agent's stories join the published Storybook (proposal, after #227 merges; a Batch 3 task that waits for the orchestrator)
+
+- **Option 1 (recommended): a second glob in `packages/design-system/.storybook/main.ts`**:
+  `'../../../apps/agent/src/**/*.stories.@(ts|tsx)'`. A glob is a path, not an import, so the dependency-cruiser rule
+  `design-system-is-leaf` (the system imports no app) is not touched; to be checked on the real rule when #227 lands.
+  The stories import only the agent's props-only views and fixtures (never `@tauri-apps/api`), and Storybook needs
+  `storybook` and `@storybook/react-vite` as devDependencies of `@d2rmm/agent` at the system's version. Open points to
+  check then: `check-stories` (it reads `packages/design-system` components, so agent stories are outside it, which is
+  right), the visual-baseline flow (baselines live under `packages/design-system/visual/__screenshots__/`, the one
+  place `scripts/check-images.mjs` allows; the agent's stories would write there too, named by story id), and the
+  published `/design-system/` folder (it would then show the agent's states, which are drawn UI and no Blizzard asset).
+- **Option 2: the agent's own small Storybook config** (`apps/agent/.storybook/main.ts`) reusing the system's preset and
+  the same addons, with its own static build and no publication. Cost: a second Storybook CI job and no shared index.
+- Until then, the stories exist as files, and the same fixtures run as the Vitest state gallery in both languages.

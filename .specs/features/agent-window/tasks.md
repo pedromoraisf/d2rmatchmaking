@@ -9,7 +9,7 @@ Placement:
   `windowState.ts`, `site-links`, fixtures, stories) and `apps/agent/src/diagnostics/` (the panel and its own locale
   files). `App.tsx` stays the only file that imports `@tauri-apps/api`; every view takes props, so a story renders it.
 - The Rust parts sit in the app crate (`apps/agent/src-tauri/src/`): `site_links.rs`, `tray.rs`, `channel.rs` (one
-  function), `app.rs` (commands, `view_for_window`), `config.rs` (`D2RMM_SITE_BASE`). Nothing in the core, domain or
+  function), `app.rs` (commands, `view_for_window`), `channels.json` (`siteBase`). Nothing in the core, domain or
   adapters crates changes, and no module of `scripts/agent/reading-modules.json`.
 - Strings: `apps/agent/src/shared/locales/{en,pt-BR}.json` (`window.*`) and `diagnostics.{en,pt-BR}.json` for the panel.
 - The mascot vectors are copied from `docs/brand/logo/svg/` (primary, wink, rage) to `apps/agent/src/window/assets/`.
@@ -53,14 +53,16 @@ same fixtures in both languages as the state gallery.
 
 ## Batch 2 — wiring, the Rust side, the tray and the build-channel switch
 
-- [ ] T8 — Site links: `D2RMM_SITE_BASE` in `config.rs` (a build without it fails like one without the API base), the
-      closed target list and URL builder (`site_links.rs`), the `open_site` command taking a target name, opened
-      through `tauri-plugin-opener` from Rust only, and a capability that grants the window `allow-open-site` and
-      nothing else. Unit tests of every target and of an unknown name. Gate:
-      `cargo nextest run --manifest-path apps/agent/src-tauri/Cargo.toml -p d2rmm-agent --lib && cargo deny --manifest-path apps/agent/src-tauri/Cargo.toml --locked check && cargo clippy --manifest-path apps/agent/src-tauri/Cargo.toml -p d2rmm-agent --all-targets -- -D warnings && node --test scripts/test/agent-source-rules.test.mjs`
-- [ ] T9 — `tauri.conf.json` window 320 × 440, not resizable, with the test that pins it (AGW-01); `shows_diagnostics`
-      and `view_for_window`, which drops `diagnostics` and `capture` in production, for the three channels
-      (AGW-14, Rust half). Gate: `cargo nextest run --manifest-path apps/agent/src-tauri/Cargo.toml -p d2rmm-agent --lib && node --test scripts/test/agent-source-rules.test.mjs`
+- [ ] T8 — Site links: `siteBase` per channel in `channels.json` (and the field in `agent-channel.mjs`'s check and the
+      channel tests), the closed target list and URL builder (`site_links.rs`, one table of name → path, every path `/`
+      until the owning feature adds its route), the `open_site` command taking a target name, opened through
+      `tauri-plugin-opener` from Rust only, and a capability that grants the window `allow-open-site` and none of the
+      plugin's permissions. Unit tests of every target, of an unknown name (opens nothing) and of the three channels'
+      bases. Gate:
+      `cargo nextest run --manifest-path apps/agent/src-tauri/Cargo.toml -p d2rmm-agent --lib && cargo deny --manifest-path apps/agent/src-tauri/Cargo.toml --locked check && cargo clippy --manifest-path apps/agent/src-tauri/Cargo.toml -p d2rmm-agent --all-targets -- -D warnings && node --test scripts/test/agent-source-rules.test.mjs scripts/test/delivery-workflows.test.mjs`
+- [ ] T9 — `tauri.conf.json` window 320 × 440, not resizable, with the test that pins it (AGW-01); `shows_diagnostics` for the
+      three channels, the `diagnostics-panel` Cargo feature, `view_for_window` (drops `diagnostics` and `capture`
+      without the feature) and the `--self-check` `diagnostics` check (AGW-14, Rust half). Gate: `cargo nextest run --manifest-path apps/agent/src-tauri/Cargo.toml -p d2rmm-agent --lib && node --test scripts/test/agent-source-rules.test.mjs`
 - [ ] T10 — The tray: the menu model (items and order, pure), the `tray-icon` feature of `tauri`, the tray built in the
       Windows shell, close hides the window, "Open window", "Agent options…" (emits an event the window listens to) and
       "Quit" (AGW-11). Gate: `cargo nextest run --manifest-path apps/agent/src-tauri/Cargo.toml -p d2rmm-agent --lib && cargo deny --manifest-path apps/agent/src-tauri/Cargo.toml --locked check && cargo clippy --manifest-path apps/agent/src-tauri/Cargo.toml -p d2rmm-agent --all-targets -- -D warnings`
@@ -81,10 +83,13 @@ same fixtures in both languages as the state gallery.
 
 ## Batch 3 — delivery, cleanup, acceptance and the final gate
 
-- [ ] T15 — The workflows pass `D2RMM_CHANNEL` to the step that builds the window and `D2RMM_SITE_BASE` to the Tauri
-      build, in `stage-build.yml`, `ci.yml`'s agent build and `release-agent.yml` (production passes neither channel
-      nor a staging site). **Needs the maintainer's word for the variables and for touching the frozen `ci.yml`
-      (spec Decisions, 5 and 8); the worker stops here and asks.** Gate:
+The Storybook join (`design.md`, last section) is a task of its own that waits for the orchestrator's word and for #227;
+it is added here when it is cleared.
+
+- [ ] T15 — `stage-build.yml` passes `D2RMM_CHANNEL` to the step that builds the window and `--features
+diagnostics-panel` to `tauri build` for preview and staging; `release-agent.yml` passes neither (production).
+      `ci.yml`, `nightly.yml` and `ocr-real.yml` are not edited. Workflow tests updated, including the consistency
+      test of design.md. Gate:
       `node --test scripts/test/delivery-workflows.test.mjs scripts/test/release-workflows.test.mjs scripts/test/telemetry-flags.test.mjs`
 - [ ] T16 — Remove the views and locale keys nothing uses any more, add the source rule that no component of the window
       holds literal text, and the keyboard and contrast tests of every state (AGW-15, AGW-16). Gate: agent unit gate and

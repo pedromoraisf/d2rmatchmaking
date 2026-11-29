@@ -77,15 +77,13 @@ ADR 010).
   SHALL capture and read nothing until consent is stored (CHR-01 stays as it is). Withdrawing is AGW-12.
 - **AGW-10** — The footer SHALL show Settings and Terms as links that open the site, and the agent's version. Every link
   of the window SHALL open the system browser through **one** Rust command that takes a **target name** from a closed
-  list (pair, rooms, ready check, room, settings, terms, help) and builds the URL itself from the build's site base
-  and a fixed path; the window SHALL never pass a URL, and navigation inside the window SHALL stay limited to the
-  bundled app (AGS-04). A build with no site base SHALL fail like a build with no API base (`config.rs`).
+  list (pair, rooms, ready check, room, settings, terms, help) and builds the URL itself from the build channel's site base (`channels.json`, a committed constant per channel) and a fixed path; the window SHALL never pass a URL, and navigation inside the window SHALL stay limited to the
+  bundled app (AGS-04). The target table SHALL map a name to a path; a target whose route the site does not have yet SHALL open the site's home. Opening a link SHALL be the player's click in the window, never something the server or the window's own state triggers (rule 5); the ready-check state shows a link, it does not open the browser by itself. An unknown name SHALL open nothing.
 - **AGW-11** — The agent SHALL have a **tray icon with a menu**: "Open window", "Agent options…" (AGW-12) and "Quit".
   Closing the window SHALL hide it to the tray and keep the agent running (presence and the hotkey depend on it);
   "Quit" ends the agent. Left-click on the icon SHALL show the window. The menu's items and their order SHALL come from
   one pure function, unit-tested.
-- **AGW-12** — "Agent options…" SHALL show a local screen of the same window ("On this PC") with three rows that the lean
-  window gives up and that the site cannot hold, because they are this PC's: **Capture terms** (the state, a link to
+- **AGW-12** — "Agent options…" SHALL show a local screen of the same window ("On this PC") with three rows that are this PC's and that the site cannot hold without commanding the agent (rule 5), so account settings (the profile) open on the site and these three stay local: **Capture terms** (the state, a link to
   the full text, and "Withdraw consent" or "Allow capture"), **Accept hotkey** (the field of today's `HotkeysView`
   with its refusal codes, AST-01) and **Send diagnostics** (the switch and the notice of what the tier carries). The
   "send diagnostics" choice of ADR 037 SHALL be unchanged in default (on), persistence, scope (OBT-15, OBT-17) and
@@ -96,7 +94,7 @@ ADR 010).
   SHALL show counts and codes only, never a name, a text read from the game or a pixel (NFR-04), exactly the data of
   today's `DiagnosticsView`. It SHALL scroll inside its own box so the 320 × 440 window never grows or scrolls.
 - **AGW-14** — The panel SHALL be **absent from the production build**: not hidden, not off by a setting, not compiled
-  into the window bundle, and not sent to the window by the app. The channel SHALL come from `D2RMM_CHANNEL`, the one
+  into the window bundle, and not sent to the window by the app, whose diagnostics data path is compiled out of the production binary (a Cargo feature, `design.md`). The channel SHALL come from `D2RMM_CHANNEL`, the one
   switch the delivery platform already sets (ADR 033), read at build time by the window's bundler and by the app
   crate; a build without it is production; an unknown value fails the build. No runtime setting, query string,
   storage key or keyboard shortcut SHALL show it. A source-rule test SHALL build the window for each channel and prove
@@ -201,20 +199,30 @@ Each is also a row in `.specs/phases/F3/decisions.md → To confirm` once the fe
 4. **Native window frame, no custom title bar.** The canvas draws Minimize and "Close to tray" buttons. A custom bar
    needs window-drag and window-control permissions in `capabilities/` that the window does not have. The native frame
    minimises; closing it hides to the tray (AGW-11). Reversal: add the permissions and a `TitleBar`.
-5. **`D2RMM_SITE_BASE`** is a new build-time variable, read in `config.rs` like `D2RMM_API_BASE`, set per channel by the
-   delivery workflows (AGW-10). Site paths are one table (`site-links`), checked against the routes the other F3
-   features ship; a route that does not exist yet opens the site's home. This needs a variable per workflow
-   (`ci.yml`, `stage-build.yml`, `release-agent.yml`), which the maintainer owns (AGENTS.md rule 7: "secrets and
-   variables"). Reversal: derive the site from the API host (not possible: Render versus Pages).
-6. **A new Rust dependency to open the browser**: `tauri-plugin-opener`, used only from Rust with the closed target
-   list, with no capability granted to the window. If `cargo deny` or the security review refuses it, the fallback is
-   `ShellExecuteW` through the `windows` crate with the `Win32_UI_Shell` feature added to the allow-list of
-   `agent-source-rules`. Either way the task that adds it runs `cargo deny --locked check`.
+5. **The site's address is a committed constant per channel, not a variable.** `channels.json` (the one table of
+   ADR 033, read by `channel.rs` and `scripts/delivery/agent-channel.mjs`) gains `siteBase`: production
+   `https://d2rmatchmaking.pages.dev`, staging `https://staging.d2rmatchmaking.pages.dev`, preview
+   `https://phase-preview.d2rmatchmaking.pages.dev` (the fixed phase alias, DLP-08). Those three are already written in
+   `delivery.md`, `render.yaml` and the OAuth redirect list. No workflow, variable or contract changes. Cost: a preview
+   installer opens the phase preview site, not the site of its own pull request; and a custom domain for production is
+   a one-line change. (Found by looking at what the pairing answer, the remote config and the delivery scripts carry:
+   none carries the origin, and a contract change is not available.)
+   **Routes today.** The site is one page at `/` (and `/code-signing`); `rooms`, `ready check`, `room`, `settings`,
+   `pair` and `terms` have no route yet, so every target opens `/` until the owning feature merges and completes the
+   table: `room-list-screen` (rooms), the ready-check screen (ready check), `room-screens` (room), `profile` (settings,
+   pair). No terms or help page is invented here; `terms` and `help` open `/`.
+6. **A new Rust dependency to open the browser**: `tauri-plugin-opener`, called from Rust only with the closed target
+   list. The plugin's own JS permissions stay ungranted; the window is granted only the app's `allow-open-site`
+   command, which takes a name. No `ShellExecuteW` (new `unsafe`). The task that adds it runs
+   `cargo deny --manifest-path apps/agent/src-tauri/Cargo.toml --locked check`, and a test proves an unknown name opens
+   nothing.
 7. **The tray needs the `tray-icon` feature of the `tauri` crate** (one feature of a crate already used, no new crate).
 8. **Where the channel is read**: `D2RMM_CHANNEL`, unset means production. The window's bundler reads it from the
-   environment of `pnpm --filter @d2rmm/agent build`, so the three workflows that build the window (`stage-build.yml`,
-   `ci.yml`'s agent build for the preview installer, `release-agent.yml`) pass it to that step. Local `vite build`
-   and `vite dev` with no variable are production: a developer who wants the panel sets `D2RMM_CHANNEL=preview`.
+   environment of `pnpm --filter @d2rmm/agent build`, so `stage-build.yml` and `release-agent.yml` pass it to that step
+   (production passes nothing). `ci.yml`, `nightly.yml` and `ocr-real.yml` are frozen and untouched: with the variable
+   unset their window builds are production-shaped, the safe default. Local `vite build` and `vite dev` with no
+   variable are production: a developer who wants the panel sets `D2RMM_CHANNEL=preview`. The Rust side has its own
+   switch, a Cargo feature (`design.md`), so the production binary has no diagnostics data path either.
 9. **Stories live beside the components** in `apps/agent/src/window/` and need Storybook to find them: one extra glob
    in `packages/design-system/.storybook/main.ts` and `storybook` + `@storybook/react-vite` as devDependencies of the
    agent at the design system's version. The design-system part 2 worker holds that file, so this feature adds the
