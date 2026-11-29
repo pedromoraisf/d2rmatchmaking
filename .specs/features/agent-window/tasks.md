@@ -38,11 +38,11 @@ Rules:
       and state 1, "pair this PC": the code in two groups, minutes left, "Get a new code" when paused or rate
       limited. Component tests in both languages and a story (AGW-01, AGW-03, AGW-16). Gate:
       `pnpm --filter @d2rmm/agent exec vitest run && pnpm --filter @d2rmm/agent typecheck && pnpm --filter @d2rmm/agent lint && node scripts/design/check-tokens.mjs`
-- [ ] T4 — States 2 and 3, connected and ready check: the hotkey of the view in the line, no countdown, no Accept.
+- [x] T4 — States 2 and 3, connected and ready check: the hotkey of the view in the line, no countdown, no Accept.
       Component tests and stories (AGW-04, AGW-05). Gate: same as T3
-- [ ] T5 — States 4 and 5, joining and presence confirmed: the game name in the display type, the reveal hint, the
+- [x] T5 — States 4 and 5, joining and presence confirmed: the game name in the display type, the reveal hint, the
       "another game" line, the confirmed line. Component tests and stories (AGW-06, AGW-07). Gate: same as T3
-- [ ] T6 — State 6, needs attention: one test and one story per cause (offline, update, hotkey refused, pairing
+- [x] T6 — State 6, needs attention: one test and one story per cause (offline, update, hotkey refused, pairing
       failed, no frame), dimmed mascot, status text beside the colour (AGW-08, NFR-13). Gate: same as T3
 - [ ] T7 — The first-run capture terms and the full-text screen (back control, scrolling in its own box, "I agree" /
       "Withdraw consent" by the consent given), as props-only views with tests and stories (AGW-09). Gate: same as T3

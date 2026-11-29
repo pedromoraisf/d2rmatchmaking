@@ -162,7 +162,8 @@
       "updateRequired": "This version is too old. Install the latest agent.",
       "updateFailed": "The update did not finish. The agent will try again.",
       "pairingFailed": "The pairing could not be saved on this PC. Get a new code.",
-      "noFrame": "The game is running, but the agent gets no picture of its window."
+      "noFrame": "The game is running, but the agent gets no picture of its window.",
+      "hotkeyRefused": "The accept hotkey ({{key}}) could not be registered: another program may be using it. Choose another in Agent options, from the tray menu. (reason: {{reason}})"
     },
     "cta": {
       "pair": "Pair on the site",

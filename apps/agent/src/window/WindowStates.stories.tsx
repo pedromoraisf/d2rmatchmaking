@@ -1,8 +1,17 @@
 // One story per state of the lean window, in English and pt-BR (AGW-01…AGW-09, AGW-16). The default export names the
 // group; each named export is a story.
-import { FIXTURE_VERSION, PAIR_VIEW } from './fixtures.ts';
-import type { PairingState } from '../shared/labels.ts';
+import type { PairingState, RoomState } from '../shared/labels.ts';
+import {
+  ATTENTION_VIEWS,
+  CONFIRMED_VIEW,
+  ELSEWHERE_VIEW,
+  FIXTURE_HOTKEY,
+  FIXTURE_VERSION,
+  JOINING_VIEW,
+  PAIR_VIEW,
+} from './fixtures.ts';
 import { PairView } from './PairView.tsx';
+import { AttentionView, ConfirmedView, ConnectedView, JoiningView, ReadyCheckView } from './StateViews.tsx';
 import { inBothLanguages, noop } from './storyKit.ts';
 
 const PAUSED: PairingState = 'paused';
@@ -25,3 +34,77 @@ export const Pair = pair.en;
 export const PairPtBR = pair.ptBR;
 export const PairPaused = paused.en;
 export const PairPausedPtBR = paused.ptBR;
+
+const connected = inBothLanguages((translate) => (
+  <ConnectedView version={FIXTURE_VERSION} translate={translate} onOpen={noop} />
+));
+export const Connected = connected.en;
+export const ConnectedPtBR = connected.ptBR;
+
+const readyCheck = inBothLanguages((translate) => (
+  <ReadyCheckView hotkey={FIXTURE_HOTKEY} version={FIXTURE_VERSION} translate={translate} onOpen={noop} />
+));
+export const ReadyCheck = readyCheck.en;
+export const ReadyCheckPtBR = readyCheck.ptBR;
+
+const joining = inBothLanguages((translate) => (
+  <JoiningView
+    room={JOINING_VIEW.room as RoomState}
+    version={FIXTURE_VERSION}
+    translate={translate}
+    onOpen={noop}
+  />
+));
+const elsewhere = inBothLanguages((translate) => (
+  <JoiningView
+    room={ELSEWHERE_VIEW.room as RoomState}
+    version={FIXTURE_VERSION}
+    translate={translate}
+    onOpen={noop}
+  />
+));
+export const Joining = joining.en;
+export const JoiningPtBR = joining.ptBR;
+export const JoiningElsewhere = elsewhere.en;
+export const JoiningElsewherePtBR = elsewhere.ptBR;
+
+const confirmed = inBothLanguages((translate) => (
+  <ConfirmedView
+    room={CONFIRMED_VIEW.room as RoomState}
+    version={FIXTURE_VERSION}
+    translate={translate}
+    onOpen={noop}
+  />
+));
+export const Confirmed = confirmed.en;
+export const ConfirmedPtBR = confirmed.ptBR;
+
+const attention = (cause: keyof typeof ATTENTION_VIEWS) =>
+  inBothLanguages((translate) => (
+    <AttentionView
+      cause={cause}
+      view={ATTENTION_VIEWS[cause]}
+      version={FIXTURE_VERSION}
+      translate={translate}
+      onOpen={noop}
+      onNewCode={noop}
+    />
+  ));
+const offline = attention('offline');
+const updateRequired = attention('updateRequired');
+const updateFailed = attention('updateFailed');
+const pairingFailed = attention('pairingFailed');
+const hotkeyRefused = attention('hotkeyRefused');
+const noFrame = attention('noFrame');
+export const AttentionOffline = offline.en;
+export const AttentionOfflinePtBR = offline.ptBR;
+export const AttentionUpdateRequired = updateRequired.en;
+export const AttentionUpdateRequiredPtBR = updateRequired.ptBR;
+export const AttentionUpdateFailed = updateFailed.en;
+export const AttentionUpdateFailedPtBR = updateFailed.ptBR;
+export const AttentionPairingFailed = pairingFailed.en;
+export const AttentionPairingFailedPtBR = pairingFailed.ptBR;
+export const AttentionHotkeyRefused = hotkeyRefused.en;
+export const AttentionHotkeyRefusedPtBR = hotkeyRefused.ptBR;
+export const AttentionNoFrame = noFrame.en;
+export const AttentionNoFramePtBR = noFrame.ptBR;

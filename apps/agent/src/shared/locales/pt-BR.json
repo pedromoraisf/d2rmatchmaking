@@ -162,7 +162,8 @@
       "updateRequired": "Esta versão é antiga demais. Instale o agente mais recente.",
       "updateFailed": "A atualização não terminou. O agente vai tentar de novo.",
       "pairingFailed": "Não foi possível salvar o pareamento neste PC. Peça um novo código.",
-      "noFrame": "O jogo está aberto, mas o agente não recebe imagem da janela dele."
+      "noFrame": "O jogo está aberto, mas o agente não recebe imagem da janela dele.",
+      "hotkeyRefused": "O atalho de aceitar ({{key}}) não pôde ser registrado: outro programa pode estar usando. Escolha outro em Opções do agente, no menu da bandeja. (motivo: {{reason}})"
     },
     "cta": {
       "pair": "Parear no site",
