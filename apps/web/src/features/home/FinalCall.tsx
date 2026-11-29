@@ -1,6 +1,6 @@
 // The closing call (SHM-05, SHM-07): sign in, or get the agent first. The sign-in call is shown only when the API offers it.
 import { useTranslation } from 'react-i18next';
-import { Cta } from './Cta.tsx';
+import { Cta } from '../../shared/cta/Cta.tsx';
 import { DOWNLOAD_HREF, GHOST } from './anchors.ts';
 import styles from './Home.module.css';
 

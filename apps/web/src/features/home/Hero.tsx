@@ -1,6 +1,6 @@
 // The landing's first screen (SHM-01, SHM-02): the headline, the line under it and the calls, over the hero scene.
 import { useTranslation } from 'react-i18next';
-import { Cta } from './Cta.tsx';
+import { Cta } from '../../shared/cta/Cta.tsx';
 import { HeroScene } from './HeroScene.tsx';
 import { GHOST, HOW_HREF } from './anchors.ts';
 import styles from './Hero.module.css';

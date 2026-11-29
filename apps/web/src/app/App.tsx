@@ -13,8 +13,9 @@ import { useTranslation } from 'react-i18next';
 import { AgentPill } from '../features/agents/AgentPill.tsx';
 import { PairingForm } from '../features/agents/PairingForm.tsx';
 import { PresencePanel } from '../features/agents/PresencePanel.tsx';
+import { HomePage } from '../features/home/HomePage.tsx';
 import { CharacterList } from '../features/identity/CharacterList.tsx';
-import { SignInPanel } from '../features/identity/SignInPanel.tsx';
+import { BNET_LOGIN_PATH, SignInPanel } from '../features/identity/SignInPanel.tsx';
 import { type RoomShown, RoomPanel } from '../features/lobby-room/RoomPanel.tsx';
 import { QueuePanel } from '../features/matchmaking/QueuePanel.tsx';
 import { ReadyCheckOverlay } from '../features/matchmaking/ReadyCheckOverlay.tsx';
@@ -24,9 +25,10 @@ import { type ApiClient, createApiClient } from '../shared/api-client.ts';
 import { setSiteJourney, tracingFetcher } from '../shared/telemetry.ts';
 import { currentTier, subscribeTier } from '../shared/telemetry-tier.ts';
 import { openSiteStream, type StreamOpener } from '../shared/stream.ts';
-import { Layout } from './Layout.tsx';
+import { AGENT_DOWNLOAD_URL, Layout } from './Layout.tsx';
 import { readWhenAwake, type WakeOptions } from './wake-retry.ts';
 import { clearSignInFailure, signInFailedIn } from './sign-in-failure.ts';
+import { CODE_SIGNING_PATH, REPOSITORY_URL } from './signing-policy.ts';
 import { applyStreamEvent, shownRoom, type SiteNotice } from './site-state.ts';
 
 export interface AppProps {
@@ -339,31 +341,47 @@ export function App({
   // account. Characters, queues and rooms are the main column.
   const showPresence = session !== null && agent?.status === 'paired';
   const showPairing = session !== null && (agent?.status === 'none' || pairedNotice);
+  const account = (
+    <SignInPanel
+      client={client}
+      staging={boot.config.stagingEndpoints}
+      bnetSignIn={boot.config.bnetSignIn}
+      bnetFailed={signInFailed}
+      session={session}
+      onSignedIn={(next) => {
+        setBoot((current) => (current.status === 'ready' ? { ...current, session: next } : current));
+        void refreshSite();
+      }}
+      onSignedOut={() => {
+        // Signed out: nothing of the player's stays on screen, and the stream closes with the signed-in state.
+        setBoot((current) =>
+          current.status === 'ready'
+            ? { ...current, session: null, agent: null, room: null, pairedNotice: false }
+            : current,
+        );
+      }}
+    />
+  );
+  // A visitor who is not signed in gets the landing page (SHM-09); the sign-in controls stay in the header (SHM-05).
+  if (session === null) {
+    return (
+      <Layout landing installerSigned={installerSigned} account={account}>
+        <HomePage
+          bnetSignIn={boot.config.bnetSignIn}
+          bnetLoginPath={BNET_LOGIN_PATH}
+          downloadUrl={AGENT_DOWNLOAD_URL}
+          policyPath={CODE_SIGNING_PATH}
+          sourceUrl={REPOSITORY_URL}
+          installerSigned={installerSigned}
+        />
+      </Layout>
+    );
+  }
   return (
     <Layout
       installerSigned={installerSigned}
-      agent={session !== null ? <AgentPill agent={agent} /> : null}
-      account={
-        <SignInPanel
-          client={client}
-          staging={boot.config.stagingEndpoints}
-          bnetSignIn={boot.config.bnetSignIn}
-          bnetFailed={signInFailed}
-          session={session}
-          onSignedIn={(next) => {
-            setBoot((current) => (current.status === 'ready' ? { ...current, session: next } : current));
-            void refreshSite();
-          }}
-          onSignedOut={() => {
-            // Signed out: nothing of the player's stays on screen, and the stream closes with the signed-in state.
-            setBoot((current) =>
-              current.status === 'ready'
-                ? { ...current, session: null, agent: null, room: null, pairedNotice: false }
-                : current,
-            );
-          }}
-        />
-      }
+      agent={<AgentPill agent={agent} />}
+      account={account}
       status={
         showPresence || showPairing ? (
           <>

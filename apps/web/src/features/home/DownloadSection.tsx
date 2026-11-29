@@ -2,7 +2,7 @@
 // is not code-signed (AGR-09), the signing policy and the source.
 import { Panel } from '@d2rmm/design-system';
 import { useTranslation } from 'react-i18next';
-import { Cta } from './Cta.tsx';
+import { Cta } from '../../shared/cta/Cta.tsx';
 import { DOWNLOAD_ID, DOWNLOAD_LABEL_ID } from './anchors.ts';
 import styles from './Home.module.css';
 
