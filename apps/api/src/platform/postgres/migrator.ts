@@ -12,7 +12,7 @@ import * as matchmakingPenalties from '../../../migrations/0009_matchmaking_pena
 import * as lobbyRoomStages from '../../../migrations/0010_lobby_room_stages.ts';
 import * as lobbyMemberElsewhere from '../../../migrations/0011_lobby_member_elsewhere.ts';
 import * as roomListing from '../../../migrations/0012_room_listing.ts';
-import * as openRooms from '../../../migrations/0013_open_rooms.ts';
+import * as openRooms from '../../../migrations/0014_open_rooms.ts';
 
 /**
  * Every migration of the API, by name. Kysely applies them in name order. The list lives here, not in `main/`, so the
@@ -31,7 +31,7 @@ const MIGRATIONS: Readonly<Record<string, Migration>> = {
   '0010_lobby_room_stages': lobbyRoomStages,
   '0011_lobby_member_elsewhere': lobbyMemberElsewhere,
   '0012_room_listing': roomListing,
-  '0013_open_rooms': openRooms,
+  '0014_open_rooms': openRooms,
 };
 
 const provider: MigrationProvider = {

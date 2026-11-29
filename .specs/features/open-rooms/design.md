@@ -40,7 +40,7 @@ orchestrator says it is this feature's turn.
 
 ## Data
 
-New migration `0013_open_rooms.ts` (committed migrations are never edited; the number is the next free one at merge):
+New migration `0014_open_rooms.ts` (committed migrations are never edited; room-screens took 0013; the number is the next free one at merge):
 
 - `lobby.rooms`: `tags text[] not null default '{}'` with a check that every element is in the set and the array has at most 3;
   `source text not null default 'match'` with a check in (`match`, `list`).
