@@ -18,7 +18,7 @@ batches are ordered by what does not need #234 first.
       still missing (QMT-01, QMT-02), the entry reasons reused from `entry-reason.ts`, the minimum-level floor; unit tests on every
       mode, every open filter, each missing answer and the floor boundary — gate:
       `PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/web exec vitest run src/features/quick-match`
-- [ ] T2 — `QuickMatchDialog`: the short step with the read-only values, the questions per mode, "Search" disabled with the reason,
+- [x] T2 — `QuickMatchDialog`: the short step with the read-only values, the questions per mode, "Search" disabled with the reason,
       the refusal message per code (QMT-02, QMT-03), focus trap and Escape; i18n en and pt-BR with key parity; component tests
       including keyboard use — gate:
       `PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/web exec vitest run src/features/quick-match && PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/web lint`

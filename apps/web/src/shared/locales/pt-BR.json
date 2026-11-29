@@ -484,5 +484,13 @@
       "signIn": "Entre para começar",
       "getAgent": "Pegar o agente"
     }
+  },
+  "quickMatch": {
+    "title": "Partida rápida",
+    "character": "Personagem",
+    "pvp": "PvP",
+    "cancel": "Cancelar",
+    "search": "Buscar",
+    "minLevelHint": "De {{floor}} a {{max}} nesta dificuldade."
   }
 }

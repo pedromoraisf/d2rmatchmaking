@@ -484,5 +484,13 @@
       "signIn": "Sign in to start",
       "getAgent": "Get the agent"
     }
+  },
+  "quickMatch": {
+    "title": "Quick match",
+    "character": "Character",
+    "pvp": "PvP",
+    "cancel": "Cancel",
+    "search": "Search",
+    "minLevelHint": "From {{floor}} to {{max}} for this difficulty."
   }
 }
