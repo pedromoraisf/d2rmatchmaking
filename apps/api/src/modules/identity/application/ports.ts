@@ -1,4 +1,4 @@
-import type { Account, BattleNetAccount } from '../domain/account.ts';
+import type { Account, AccountRegion, BattleNetAccount } from '../domain/account.ts';
 import type { Result } from '../../../shared-kernel/index.ts';
 
 /** Which table a secret belongs to: a value hashed for one domain never matches another (design.md § Identity). */
@@ -14,6 +14,8 @@ export interface AccountRepository {
   insertBattleNetAccount(account: BattleNetAccount): Promise<void>;
   /** Stores a changed BattleTag and display name of the same account (IDB-03). */
   updateBattletag(accountId: string, battletag: string, displayName: string): Promise<void>;
+  /** Stores the account's region (PRF-11). False when the account does not exist. */
+  updateRegion(accountId: string, region: AccountRegion): Promise<boolean>;
 }
 
 export interface SessionRecord {

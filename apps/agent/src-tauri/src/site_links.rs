@@ -2,17 +2,18 @@
 //! turns it into an address from the build channel's site base and a fixed path, so the window never holds or sends a URL
 //! and an unknown name opens nothing.
 //!
-//! The site is one page at `/` today (and `/code-signing`), so every target opens the home page until the feature that
-//! owns the route adds it here: `room-list-screen` (rooms), the ready-check screen (ready check), `room-screens` (room),
-//! `profile` (settings, pair). No terms or help page exists, so both open the home page too.
+//! The site is one page at `/` today (and `/code-signing`, `/profile`), so a target opens the home page until the feature
+//! that owns the route adds it here: `room-list-screen` (rooms), the ready-check screen (ready check), `room-screens`
+//! (room). `profile` owns settings and pair (PRF-01, AGW-10): the profile holds the pairing steps and the account's
+//! settings. No terms or help page exists, so both open the home page too.
 
 /// The closed list of targets, in the names the window uses (`apps/agent/src/window/siteTargets.ts`).
 const TARGETS: [(&str, &str); 7] = [
-    ("pair", "/"),
+    ("pair", "/profile"),
     ("rooms", "/"),
     ("readyCheck", "/"),
     ("room", "/"),
-    ("settings", "/"),
+    ("settings", "/profile"),
     ("terms", "/"),
     ("help", "/"),
 ];
@@ -115,7 +116,18 @@ mod tests {
     fn each_channel_opens_its_own_site() {
         for channel in Channel::ALL {
             let base = channel.config().site_base;
-            assert_eq!(site_url(&base, "pair"), Some(format!("{base}/")));
+            assert_eq!(site_url(&base, "pair"), Some(format!("{base}/profile")));
+        }
+    }
+
+    #[test]
+    fn settings_and_pair_open_the_profile_and_the_rest_the_home_page() {
+        for name in target_names() {
+            let expected = match name {
+                "settings" | "pair" => format!("{BASE}/profile"),
+                _ => format!("{BASE}/"),
+            };
+            assert_eq!(site_url(BASE, name), Some(expected), "{name}");
         }
     }
 

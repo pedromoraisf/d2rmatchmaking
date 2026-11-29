@@ -375,6 +375,80 @@ describe('POST /v1/auth/logout', () => {
   });
 });
 
+describe('PUT /v1/me/region (PRF-11)', () => {
+  const json = { 'content-type': 'application/json' };
+  const put = (fixture: Fixture, headers: Record<string, string>, payload: unknown) =>
+    fixture.app.inject({ method: 'PUT', url: '/v1/me/region', headers, payload: payload as object });
+  const regionOf = async (fixture: Fixture, session: string) =>
+    (await fixture.app.inject({ method: 'GET', url: '/v1/me', headers: { cookie: session } })).json().region;
+
+  it('stores the region, answers 204, and /v1/me answers it from then on', async () => {
+    const fixture = await setup();
+    const session = await signInAs(fixture, 'sub-alice', 'Alice#1234');
+    expect(await regionOf(fixture, session)).toBe('americas');
+
+    const response = await put(fixture, { origin: SITE, cookie: session, ...json }, { region: 'europe' });
+
+    expect(response.statusCode).toBe(204);
+    expect(await regionOf(fixture, session)).toBe('europe');
+  });
+
+  it.each([{ region: 'mars' }, { region: 'Europe' }, {}, { region: 'asia', extra: true }])(
+    'answers 400 for %j and changes nothing',
+    async (body) => {
+      const fixture = await setup();
+      const session = await signInAs(fixture, 'sub-alice', 'Alice#1234');
+
+      const response = await put(fixture, { origin: SITE, cookie: session, ...json }, body);
+
+      expect(response.statusCode).toBe(400);
+      expect(await regionOf(fixture, session)).toBe('americas');
+    },
+  );
+
+  it('answers 401 without a session', async () => {
+    const fixture = await setup();
+    const response = await put(fixture, { origin: SITE, ...json }, { region: 'europe' });
+    expect(response.statusCode).toBe(401);
+  });
+
+  it('answers 403 from another origin and changes nothing', async () => {
+    const fixture = await setup();
+    const session = await signInAs(fixture, 'sub-alice', 'Alice#1234');
+
+    const response = await put(
+      fixture,
+      { origin: 'https://evil.example', cookie: session, ...json },
+      { region: 'europe' },
+    );
+
+    expect(response.statusCode).toBe(403);
+    expect(await regionOf(fixture, session)).toBe('americas');
+  });
+
+  it("changes only the caller's account", async () => {
+    const fixture = await setup();
+    const alice = await signInAs(fixture, 'sub-alice', 'Alice#1234');
+    const bob = await signInAs(fixture, 'sub-bob', 'Bob#5678');
+
+    await put(fixture, { origin: SITE, cookie: alice, ...json }, { region: 'asia' });
+
+    expect(await regionOf(fixture, alice)).toBe('asia');
+    expect(await regionOf(fixture, bob)).toBe('americas');
+  });
+
+  it('records a span with the region and nothing of the player (PRF-15)', async () => {
+    const fixture = await setup();
+    const session = await signInAs(fixture, 'sub-alice', 'Alice#1234');
+    exporter.reset();
+
+    await put(fixture, { origin: SITE, cookie: session, ...json }, { region: 'europe' });
+
+    const span = exporter.getFinishedSpans().find((candidate) => candidate.name === 'identity.set-region');
+    expect(span?.attributes).toStrictEqual({ region: 'europe' });
+  });
+});
+
 describe('identity spans (IDB-12)', () => {
   const SECRET_LIKE = ['auth-code-sub-alice', 'Alice#1234', 'sub-alice', 'pkce', 'd2rmm_s_'];
 
