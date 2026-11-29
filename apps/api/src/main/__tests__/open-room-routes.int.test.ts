@@ -404,6 +404,68 @@ describe('POST /v1/rooms (OPR-01 … OPR-05)', () => {
   });
 });
 
+describe('a room and a ticket of one account (INV-04, review of #233)', () => {
+  const duelJoin = (who: Player) =>
+    built.app.inject({
+      method: 'POST',
+      url: '/v1/queue/tickets',
+      headers: { cookie: who.cookie, origin: SITE_ORIGIN, 'content-type': 'application/json' },
+      payload: {
+        mode: 'pvp',
+        characterId: who.characterId,
+        difficulty: 'hell',
+        region: 'americas',
+        format: 'duel',
+        rules: 'gm',
+      },
+    });
+
+  it.each(['create first', 'queue first'] as const)(
+    'a queue join racing a creation never leaves the account in the queue and in a room (%s)',
+    async (order) => {
+      const ana = await player();
+      const started = order === 'create first' ? [create(ana), duelJoin(ana)] : [duelJoin(ana), create(ana)];
+
+      const answers = await Promise.all(started);
+
+      expect(answers.some((answer) => answer.statusCode === 201)).toBe(true);
+      const inRoom = await built.app.inject({
+        method: 'GET',
+        url: '/v1/me/room',
+        headers: { cookie: ana.cookie },
+      });
+      expect(inRoom.statusCode).toBe(200);
+      expect(await built.stores.queue.byAccount(ana.accountId), 'no ticket beside the room').toBeUndefined();
+    },
+  );
+
+  it.each(['join first', 'queue first'] as const)(
+    'a queue join racing a room join never leaves the account in the queue and in a room (%s)',
+    async (order) => {
+      const host = await player();
+      const roomId = bodyOf<{ roomId: string }>(await create(host)).roomId;
+      const bruno = await player();
+      const started =
+        order === 'join first'
+          ? [join(bruno, roomId), duelJoin(bruno)]
+          : [duelJoin(bruno), join(bruno, roomId)];
+
+      await Promise.all(started);
+
+      const inRoom = await built.app.inject({
+        method: 'GET',
+        url: '/v1/me/room',
+        headers: { cookie: bruno.cookie },
+      });
+      expect(inRoom.statusCode).toBe(200);
+      expect(
+        await built.stores.queue.byAccount(bruno.accountId),
+        'no ticket beside the room',
+      ).toBeUndefined();
+    },
+  );
+});
+
 describe('POST /v1/rooms/{id}/join (OPR-06 … OPR-09)', () => {
   it('puts the player in the room as a member and shows the room as theirs', async () => {
     const ana = await player();

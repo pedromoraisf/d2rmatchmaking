@@ -626,3 +626,104 @@ describe('spans and counters (OPR-14, rule 10)', () => {
     }
   });
 });
+
+describe('the ticket, the limit and the ready check around the insert (INV-04, architecture and security review of #233)', () => {
+  it('a creation whose insert fails leaves the ticket where it was and counts nothing', async () => {
+    const t = setup();
+    t.queue.waiting.add('ana');
+    t.rooms.insert = () => Promise.reject(new Error('the database is down'));
+
+    await expect(t.create()).rejects.toThrow('the database is down');
+
+    expect(t.queue.waiting.has('ana')).toBe(true);
+    expect(t.queue.left).toEqual([]);
+    expect(await t.limits.timestamps('ana')).toEqual([]);
+  });
+
+  it('a join whose save fails leaves the ticket where it was', async () => {
+    const t = setup();
+    await t.seed({ present: 2 });
+    t.queue.waiting.add('ana');
+    t.rooms.save = () => Promise.reject(new Error('the database is down'));
+
+    await expect(t.join('ana', 'seeded')).rejects.toThrow('the database is down');
+
+    expect(t.queue.waiting.has('ana')).toBe(true);
+    expect(t.queue.left).toEqual([]);
+  });
+
+  it('a ready check that formed after the entry checks refuses the creation and opens no room', async () => {
+    const t = setup();
+    t.queue.checking.add('ana');
+
+    expect(await t.create()).toEqual({ ok: false, error: 'in-ready-check' });
+
+    expect(await t.rooms.findOpen()).toEqual([]);
+    expect(await t.limits.timestamps('ana')).toEqual([]);
+  });
+
+  it('a ready check that formed after the entry checks refuses the join and adds no member', async () => {
+    const t = setup();
+    await t.seed({ present: 2 });
+    t.queue.checking.add('ana');
+
+    expect(await t.join('ana', 'seeded')).toEqual({ ok: false, error: 'in-ready-check' });
+
+    expect((await t.rooms.findById('seeded'))?.members).toHaveLength(2);
+  });
+
+  it('removes the ticket and counts the creation only after the room is stored', async () => {
+    const t = setup();
+    t.queue.waiting.add('ana');
+    const order: string[] = [];
+    const insert = t.rooms.insert.bind(t.rooms);
+    t.rooms.insert = async (tx, room) => {
+      order.push(
+        `insert, ticket ${t.queue.waiting.has('ana') ? 'waiting' : 'gone'}, counted ${(await t.limits.timestamps('ana')).length}`,
+      );
+      await insert(tx, room);
+    };
+
+    valueOf(await t.create());
+
+    expect(order).toEqual(['insert, ticket waiting, counted 0']);
+    expect(t.queue.waiting.has('ana')).toBe(false);
+    expect(await t.limits.timestamps('ana')).toHaveLength(1);
+  });
+
+  it.each(['create first', 'join first'] as const)(
+    'a queue join racing a creation ends with the account in a room or in the queue, never both (%s)',
+    async (order) => {
+      const t = setup();
+      const hasOpenRoom = async () => (await t.rooms.findNewestByAccount('ana')) !== null;
+      const started =
+        order === 'create first'
+          ? [t.create(), t.queue.joinQueue('ana', hasOpenRoom)]
+          : [t.queue.joinQueue('ana', hasOpenRoom), t.create()];
+
+      await Promise.all(started);
+
+      const inRoom = (await t.rooms.findNewestByAccount('ana')) !== null;
+      expect(inRoom, 'the creation always wins or follows the join').toBe(true);
+      expect(t.queue.waiting.has('ana'), 'the ticket cannot outlive the room').toBe(false);
+    },
+  );
+
+  it.each(['join first', 'queue first'] as const)(
+    'a queue join racing a room join ends with the account in the room and not in the queue (%s)',
+    async (order) => {
+      const t = setup();
+      await t.seed({ present: 2 });
+      const hasOpenRoom = async () => (await t.rooms.findNewestByAccount('ana')) !== null;
+      const started =
+        order === 'join first'
+          ? [t.join('ana', 'seeded'), t.queue.joinQueue('ana', hasOpenRoom)]
+          : [t.queue.joinQueue('ana', hasOpenRoom), t.join('ana', 'seeded')];
+
+      await Promise.all(started);
+
+      expect(await t.rooms.findNewestByAccount('ana')).not.toBeNull();
+      expect(t.queue.waiting.has('ana')).toBe(false);
+    },
+  );
+});

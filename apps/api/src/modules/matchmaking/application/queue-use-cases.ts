@@ -95,8 +95,23 @@ export function createQueueUseCases(deps: QueueUseCaseDeps) {
     leaveQueue: (input: { readonly accountId: string; readonly ticketId: string }) =>
       lock.run(() => leave(input)),
 
-    /** Removes the account's ticket because it created or joined a room (open-rooms OPR-04); a no-op without a ticket. */
-    leaveQueueOf: (input: { readonly accountId: string }): Promise<void> => lock.run(() => leaveOf(input)),
+    /**
+     * Runs `work` under the queue's lock, the one a join, a leave, the matcher and the answers of a ready check run under, with
+     * the two things Lobby Room needs of the queue while it holds it: removing an account's ticket and asking whether the account
+     * is in an open ready check (open-rooms INV-04). `work` must not call another method of this object: the lock is not re-entrant.
+     */
+    exclusively: <T>(
+      work: (queue: {
+        readonly leaveQueueOf: (accountId: string) => Promise<void>;
+        readonly inReadyCheck: (accountId: string) => Promise<boolean>;
+      }) => Promise<T>,
+    ): Promise<T> =>
+      lock.run(() =>
+        work({
+          leaveQueueOf: (accountId) => leaveOf({ accountId }),
+          inReadyCheck: async (accountId) => (await readyChecks.openFor(accountId)) !== null,
+        }),
+      ),
 
     dropTicket: (input: { readonly accountId: string; readonly reason: DropReason }): Promise<void> =>
       lock.run(() => drop(input)),

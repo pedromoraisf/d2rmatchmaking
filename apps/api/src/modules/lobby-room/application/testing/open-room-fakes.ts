@@ -5,6 +5,7 @@ import type {
   AccountRegions,
   CharacterEligibility,
   QueueExit,
+  QueueTools,
   RoomCreationLimits,
   RoomEntryChecks,
 } from '../ports.ts';
@@ -39,13 +40,40 @@ export class FakeEntryChecks implements RoomEntryChecks {
   }
 }
 
-/** The accounts with a waiting ticket, and the accounts whose ticket was removed. */
+/**
+ * The accounts with a waiting ticket, and the accounts whose ticket was removed. `exclusive` runs one piece of work at a time,
+ * as Matchmaking's lock does; `checking` holds the accounts whose ready check formed since the entry checks (it shows only inside
+ * the lock).
+ */
 export class FakeQueueExit implements QueueExit {
   readonly waiting = new Set<string>();
   readonly left: string[] = [];
-  async leaveQueueOf(accountId: string): Promise<void> {
-    this.left.push(accountId);
-    this.waiting.delete(accountId);
+  readonly checking = new Set<string>();
+  #tail: Promise<unknown> = Promise.resolve();
+
+  exclusive<T>(work: (queue: QueueTools) => Promise<T>): Promise<T> {
+    const run = this.#tail.then(() =>
+      work({
+        leaveQueueOf: async (accountId) => {
+          this.left.push(accountId);
+          this.waiting.delete(accountId);
+        },
+        inReadyCheck: async (accountId) => this.checking.has(accountId),
+      }),
+    );
+    this.#tail = run.catch(() => undefined);
+    return run;
+  }
+
+  /** A queue join of Matchmaking, which runs under the same lock and refuses an account that has a room (QUE-06). */
+  joinQueue(accountId: string, hasOpenRoom: () => Promise<boolean>): Promise<'queued' | 'in-room'> {
+    return this.exclusive(async () => {
+      if (await hasOpenRoom()) {
+        return 'in-room' as const;
+      }
+      this.waiting.add(accountId);
+      return 'queued' as const;
+    });
   }
 }
 

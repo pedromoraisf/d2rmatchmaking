@@ -131,10 +131,21 @@ export interface RoomEntryChecks {
   inReadyCheck(accountId: string): Promise<boolean>;
 }
 
-/** What creating or joining a room does to a quick-match ticket (INV-04 as revised). Implemented in `main/` over Matchmaking. */
-export interface QueueExit {
+/** What Lobby Room may ask of the queue while it holds Matchmaking's lock (open-rooms OPR-04, INV-04). */
+export interface QueueTools {
   /** Removes the account's waiting ticket, if it has one; a no-op otherwise. */
   leaveQueueOf(accountId: string): Promise<void>;
+  /** Whether the account is a member of an open ready check. */
+  inReadyCheck(accountId: string): Promise<boolean>;
+}
+
+/**
+ * What creating or joining a room does to a quick-match ticket (INV-04 as revised). The work runs under Matchmaking's own lock,
+ * the one a queue join and the matcher run under, so a room and a ticket or a ready check of one account never exist together.
+ * Implemented in `main/` over Matchmaking.
+ */
+export interface QueueExit {
+  exclusive<T>(work: (queue: QueueTools) => Promise<T>): Promise<T>;
 }
 
 /** The instants an account created a room, for the creation limit (OPR-04). In memory, ADR 006. */

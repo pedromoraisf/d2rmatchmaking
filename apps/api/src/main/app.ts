@@ -500,7 +500,7 @@ export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
       },
       inReadyCheck: async (accountId) => (await queue.openReadyCheckOf({ accountId })) !== null,
     },
-    queue: { leaveQueueOf: (accountId) => queue.leaveQueueOf({ accountId }) },
+    queue: { exclusive: (work) => queue.exclusively(work) },
     limits: roomCreations,
     roomMetrics,
     lock: roomLock,

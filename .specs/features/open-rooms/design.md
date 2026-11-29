@@ -81,15 +81,29 @@ New migration `0014_open_rooms.ts` (committed migrations are never edited; room-
 2. `RoomEntryChecks.check(accountId, characterId, {mode, difficulty, activity})`: linked, agent online, site stream open
    (INV-03), then the character (`not-your-character`), declared ladder and era, `checkEntry` (INV-02);
 3. one room or check: `hasOpenRoom` (already used by the queue) → `already-in-room`; the open ready check → `in-ready-check`;
-4. `QueueExit.leaveQueueOf(accountId)` (idempotent, a no-op without a ticket), then the game name number (`GameNameSequence`),
-   `LobbyRoom.open`, insert + outbox in one transaction.
+4. the game name numbers (`GameNameSequence`: this run's and the next run's), `LobbyRoom.open`, then under `QueueExit.exclusive`: the
+   ready-check check again, insert + outbox in one transaction, the ticket removed (idempotent, a no-op without one) and the
+   creation counted.
 
 `joinRoom({accountId, roomId, characterId})` does the same checks 2 and 3 (reusing one function), then under `locked(roomId)`:
 reads the room, answers `room-not-found` when it is missing or of another region (D-07), runs `fitOf` over the room's facts and
 the character (`not-fit` with every reason), calls `room.join`, and persists (`save` + the new member row + outbox) in one
-transaction; `QueueExit.leaveQueueOf` runs after every check passed and before the persist. The per-room `keyed-lock`
+transaction, under `QueueExit.exclusive` as above: the ticket is removed only after the member is stored. The per-room `keyed-lock`
 already serialises every change of a room, so two joins for the last slot are ordered and the second sees the room full
 (OPR-08). The checks that read other modules run before the lock so the lock is short.
+
+**Under Matchmaking's lock (review of #233).** The last step of both use cases runs inside `QueueExit.exclusive`, which takes the
+lock a queue join, the matcher and the answers of a ready check run under: it asks again whether the account is in an open ready
+check, stores the room or the member, and only then removes the ticket and, for a creation, counts it. So no queue join or ready
+check of the account lands between the checks and the room (INV-04), and a failed insert changes neither the ticket nor the limit.
+The lock order is account, room, Matchmaking; Matchmaking's work never takes either of the others.
+
+**The creation limit lives in memory and resets when the process restarts** (ADR 006, Twelve-Factor VI): a restart forgives at most
+five rooms per account, and INV-04 still caps open rooms at one.
+
+**A join sends `room.assigned` to every member's agent**, not only to the joiner's: the agent keys an assignment on its room and run,
+so a repeat changes nothing (checked in `PartyProgress::follow` and `RoomAssignment::receive`). A joiner-only copy would need the
+projection to read the member list differently and saves no state.
 
 Where the order matters: the ticket is removed only after every refusal is behind us (a refused join never costs the ticket,
 the scenario "A refused join leaves the quick-match ticket alone"); a failure of the persist after the cancel returns the
@@ -97,9 +111,9 @@ account to no ticket and no room, which is a safe state (they press Quick match 
 
 ## Cross-module
 
-- **Matchmaking → public `leaveQueueOf(accountId)`** (one line in its `index.ts`; the use case `leave-queue.ts` already exists for
-  the site's Leave button and is reused). Lobby Room receives it through a port `QueueExit` wired in `main/`; it never imports
-  Matchmaking. The reverse direction already exists (`RoomsPort.hasOpenRoom`).
+- **Matchmaking → `exclusively(work)`** on its use cases: runs `work` under the queue's lock with `leaveQueueOf(accountId)` (the
+  `leave-queue.ts` code that tells the site the player left) and `inReadyCheck(accountId)`. Lobby Room receives it through a port
+  `QueueExit` wired in `main/`; it never imports Matchmaking. The reverse direction already exists (`RoomsPort.hasOpenRoom`).
 - **Identity** supplies the character and its declared ladder and era through the existing `CharacterEligibility`
   (`room-list`); **Agents** the presence; the **stream hub** whether a site stream is open: the same three ports the queue
   uses, now behind `RoomEntryChecks` so the queue and the rooms cannot disagree (the queue's own use is not changed here).

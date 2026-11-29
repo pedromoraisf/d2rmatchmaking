@@ -204,17 +204,26 @@ export function createOpenRoomUseCases(deps: OpenRoomDeps): OpenRoomUseCases {
         return err(opened.error);
       }
       const { room, events } = opened.value;
-      await deps.queue.leaveQueueOf(request.accountId);
-      await deps.limits.record(request.accountId, now);
       const traceparent = activeTraceparent();
-      await deps.uow.run(async (tx) => {
-        await deps.rooms.insert(tx, room);
-        await deps.outbox.append(tx, events);
-        if (traceparent !== null) {
-          await deps.traceContexts.record(tx, room.id, traceparent);
-        }
-      });
-      return ok({ roomId: room.id });
+      // Under Matchmaking's lock, so no queue join and no ready check of this account lands between the checks and the room
+      // (INV-04). The ticket goes and the creation is counted only once the room is stored: a failed insert changes neither.
+      return deps.queue.exclusive(
+        async (queue): Promise<Result<{ readonly roomId: string }, CreateRoomError>> => {
+          if (await queue.inReadyCheck(request.accountId)) {
+            return err('in-ready-check');
+          }
+          await deps.uow.run(async (tx) => {
+            await deps.rooms.insert(tx, room);
+            await deps.outbox.append(tx, events);
+            if (traceparent !== null) {
+              await deps.traceContexts.record(tx, room.id, traceparent);
+            }
+          });
+          await queue.leaveQueueOf(request.accountId);
+          await deps.limits.record(request.accountId, now);
+          return ok({ roomId: room.id });
+        },
+      );
     });
   }
 
@@ -283,13 +292,21 @@ export function createOpenRoomUseCases(deps: OpenRoomDeps): OpenRoomUseCases {
         if (!fit.ok) {
           return err({ error: 'not-fit', reasons: fit.reasons });
         }
-        await deps.queue.leaveQueueOf(request.accountId);
-        await deps.uow.run(async (tx) => {
-          await deps.rooms.save(tx, joined.value.room);
-          await deps.outbox.append(tx, joined.value.events);
-        });
-        annotateActiveSpan({ [D2R_ROOM_MEMBERS]: joined.value.room.members.length });
-        return ok({ roomId: room.id });
+        // As in `createRoom`: under Matchmaking's lock, the ticket removed only after the member is stored (INV-04).
+        return deps.queue.exclusive(
+          async (queue): Promise<Result<{ readonly roomId: string }, JoinRoomError>> => {
+            if (await queue.inReadyCheck(request.accountId)) {
+              return err('in-ready-check');
+            }
+            await deps.uow.run(async (tx) => {
+              await deps.rooms.save(tx, joined.value.room);
+              await deps.outbox.append(tx, joined.value.events);
+            });
+            await queue.leaveQueueOf(request.accountId);
+            annotateActiveSpan({ [D2R_ROOM_MEMBERS]: joined.value.room.members.length });
+            return ok({ roomId: room.id });
+          },
+        );
       });
     });
   }
