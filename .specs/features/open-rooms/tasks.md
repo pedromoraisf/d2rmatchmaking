@@ -56,7 +56,7 @@ Commit per task, scope = module (`feat(lobby-room): …`). The first task of a s
       again; tests (stream-hub integration: joiner's agent receives the assignment and no command, the others' agents unchanged;
       projector unit tests on a fake clock: join, full, leave-reopens, host-leaves) — gate:
       `DOCKER_CONFIG=<empty-config-dir> PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/api exec vitest run -c vitest.integration.config.ts src/platform src/modules/lobby-room && PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/api exec vitest run src/modules/lobby-room`
-- [ ] T8 — Telemetry: spans `lobby.create-room` and `lobby.join-room`, counters `d2r.rooms.opened` and `d2r.rooms.join_refused`
+- [x] T8 — Telemetry: spans `lobby.create-room` and `lobby.join-room`, counters `d2r.rooms.opened` and `d2r.rooms.join_refused`
       (AD-087 list and the dashboard panel); tests with an in-memory exporter and `reader.collect()`, no name or id of a person
       in any attribute — gate:
       `PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/api exec vitest run src && PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/telemetry exec vitest run`

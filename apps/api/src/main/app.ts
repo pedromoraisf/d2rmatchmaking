@@ -341,6 +341,7 @@ export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
   const siteClosedAt = new Map<string, Date>();
   // The Lobby Room opens one room per `MatchFormed` it consumes (AWS-19, idempotent by match id).
   const roomLock = createKeyedLock();
+  const roomMetrics = new OtelRoomMetrics(metrics.getMeter(APP_METER_NAME));
   const lobby = createLobbyRoomUseCases({
     lock: roomLock,
     spanDetail,
@@ -352,7 +353,7 @@ export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
     uow,
     outbox,
     clock,
-    roomMetrics: new OtelRoomMetrics(metrics.getMeter(APP_METER_NAME)),
+    roomMetrics,
     traceContexts: new PostgresRoomTraceContexts(db as unknown as Kysely<LobbyDatabase>),
     connectivity: {
       agentOfflineSince: agents.agentOfflineSinceOf,
@@ -501,6 +502,7 @@ export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
     },
     queue: { leaveQueueOf: (accountId) => queue.leaveQueueOf({ accountId }) },
     limits: roomCreations,
+    roomMetrics,
     lock: roomLock,
   });
   // A player's agent going offline or being revoked takes the ticket out of the queue (QUE-14).

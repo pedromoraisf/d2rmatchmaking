@@ -242,6 +242,7 @@ export function createLobbyRoomUseCases(deps: LobbyRoomDeps) {
             await deps.traceContexts.record(tx, room.id, traceparent);
           }
         });
+        deps.roomMetrics.opened('match');
         return ok('created');
       },
     );

@@ -83,6 +83,10 @@ export interface RoomMetrics {
   finalStage(stage: 'closed' | 'expired', difficulty: GameDifficulty, mode: 'pvp' | 'leveling'): void;
   /** The seconds a room took from opening to its first `active` (`d2r.room.time_to_active`). */
   timeToActive(difficulty: GameDifficulty, mode: 'pvp' | 'leveling', seconds: number): void;
+  /** A room opened, from a match or from the room list (`d2r.rooms.opened`, open-rooms OPR-14). */
+  opened(source: 'match' | 'list'): void;
+  /** A join was refused for this reason (`d2r.rooms.join_refused`, open-rooms OPR-14). */
+  joinRefused(reason: string): void;
 }
 
 /** The rooms the list shows, read in one statement (room-list design.md § Data). Implemented over Postgres. */

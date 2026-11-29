@@ -1,5 +1,12 @@
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { context, trace } from '@opentelemetry/api';
+import { AsyncLocalStorageContextManager } from '@opentelemetry/context-async-hooks';
+import {
+  BasicTracerProvider,
+  InMemorySpanExporter,
+  SimpleSpanProcessor,
+} from '@opentelemetry/sdk-trace-base';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock, SequentialIdGenerator, type MatchMember } from '../../../shared-kernel/index.ts';
 import { GameName } from '../domain/game-name.ts';
 import { LobbyRoom } from '../domain/lobby-room.ts';
@@ -24,9 +31,32 @@ import {
   valueOf,
   type Region,
 } from './testing/open-room-fakes.ts';
+import { FakeRoomMetrics } from './testing/fake-room-metrics.ts';
 import { RecordingOutbox } from './testing/recording-outbox.ts';
 
 const NOW = new Date('2026-11-29T10:00:00.000Z');
+
+const exporter = new InMemorySpanExporter();
+
+beforeAll(() => {
+  context.setGlobalContextManager(new AsyncLocalStorageContextManager().enable());
+  trace.setGlobalTracerProvider(
+    new BasicTracerProvider({ spanProcessors: [new SimpleSpanProcessor(exporter)] }),
+  );
+});
+
+afterAll(() => {
+  context.disable();
+  trace.disable();
+});
+
+beforeEach(() => {
+  exporter.reset();
+});
+
+function span(name: string) {
+  return exporter.getFinishedSpans().find((candidate) => candidate.name === name);
+}
 
 const fixture = JSON.parse(
   readFileSync(
@@ -56,6 +86,7 @@ function setup() {
   const queue = new FakeQueueExit();
   const limits = new InMemoryRoomCreationLimits();
   const traceContexts = new InMemoryRoomTraceContexts();
+  const roomMetrics = new FakeRoomMetrics();
   const useCases = createOpenRoomUseCases({
     rooms,
     sequence: new InMemoryGameNameSequence(),
@@ -70,6 +101,7 @@ function setup() {
     entry,
     queue,
     limits,
+    roomMetrics,
     lock: createKeyedLock(),
   });
   /** A player: in a region, with one character `<account>-c`. */
@@ -152,6 +184,7 @@ function setup() {
     queue,
     limits,
     traceContexts,
+    roomMetrics,
     clock,
     player,
     create,
@@ -341,10 +374,15 @@ describe('createRoom (OPR-01 … OPR-04)', () => {
     expect(await t.rooms.findOpen()).toHaveLength(1);
   });
 
-  it('records the trace of the request that opened the room only when one is active', async () => {
+  it('records the trace of the creation span with the room, as a match records its own (RTL-01)', async () => {
     const t = setup();
     const { roomId } = valueOf(await t.create());
-    expect(await t.traceContexts.find(roomId)).toBeNull();
+
+    const created = span('lobby.create-room')?.spanContext();
+    if (created === undefined) throw new Error('no span');
+    expect(await t.traceContexts.find(roomId)).toBe(
+      `00-${created.traceId}-${created.spanId}-${created.traceFlags.toString(16).padStart(2, '0')}`,
+    );
   });
 });
 
@@ -513,5 +551,76 @@ describe('joinRoom (OPR-06 … OPR-08)', () => {
     valueOf(await t.join('bruno', roomId));
     const room = await t.rooms.findById(roomId);
     expect(room?.members.map((member) => member.joinOrder)).toEqual([1, 2]);
+  });
+});
+
+describe('spans and counters (OPR-14, rule 10)', () => {
+  it('a creation has a span with the activity, difficulty, mode, outcome and one member, and counts a room opened from the list', async () => {
+    const t = setup();
+    valueOf(await t.create({ activity: 'duel2v2', difficulty: 'nightmare', tags: ['chill'] }));
+
+    expect(span('lobby.create-room')?.attributes).toEqual({
+      'd2r.room.activity': 'duel2v2',
+      'd2r.difficulty': 'nightmare',
+      'd2r.queue.mode': 'pvp',
+      'd2r.room.outcome': 'created',
+      'd2r.room.members': 1,
+    });
+    expect(t.roomMetrics.openings).toEqual(['list']);
+  });
+
+  it('a refused creation says why and counts no room', async () => {
+    const t = setup();
+    t.entry.refusals.set('ana', 'agent-offline');
+    await t.create();
+
+    expect(span('lobby.create-room')?.attributes).toMatchObject({ 'd2r.room.outcome': 'agent-offline' });
+    expect(span('lobby.create-room')?.attributes['d2r.room.members']).toBeUndefined();
+    expect(t.roomMetrics.openings).toEqual([]);
+    expect(t.roomMetrics.refusals).toEqual([]);
+  });
+
+  it('a join has a span with the room\u2019s facts, the member count and its outcome', async () => {
+    const t = setup();
+    const { roomId } = valueOf(await t.create());
+    exporter.reset();
+    valueOf(await t.join('bruno', roomId));
+
+    expect(span('lobby.join-room')?.attributes).toEqual({
+      'd2r.room.activity': 'baal',
+      'd2r.difficulty': 'hell',
+      'd2r.queue.mode': 'leveling',
+      'd2r.room.members': 2,
+      'd2r.room.outcome': 'joined',
+    });
+    expect(t.roomMetrics.refusals).toEqual([]);
+  });
+
+  it('counts each refused join by its reason, the fit refusal as not-fit', async () => {
+    const t = setup();
+    await t.seed({ id: 'full', present: 8 });
+    await t.seed({ id: 'other-ladder', present: 2, ladder: 'sc-nonladder' });
+    await t.join('ana', 'full');
+    await t.join('ana', 'other-ladder');
+    await t.join('ana', 'missing');
+
+    expect(t.roomMetrics.refusals).toEqual(['room-full', 'not-fit', 'room-not-found']);
+    expect(exporter.getFinishedSpans().map((finished) => finished.attributes['d2r.room.outcome'])).toEqual([
+      'room-full',
+      'not-fit',
+      'room-not-found',
+    ]);
+  });
+
+  it('no span says an account, a character, a room id or a game name', async () => {
+    const t = setup();
+    const { roomId } = valueOf(await t.create({ tags: ['teleporter'] }));
+    await t.join('bruno', roomId);
+    await t.join('carla', 'missing');
+
+    const text = JSON.stringify(exporter.getFinishedSpans().map((finished) => finished.attributes));
+    for (const secret of ['ana', 'bruno', 'carla', 'ana-c', roomId, 'mmbaalh', 'teleporter']) {
+      expect(text).not.toContain(secret);
+    }
   });
 });

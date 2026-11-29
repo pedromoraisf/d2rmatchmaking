@@ -1,4 +1,12 @@
 import {
+  D2R_DIFFICULTY,
+  D2R_QUEUE_MODE,
+  D2R_ROOM_ACTIVITY,
+  D2R_ROOM_MEMBERS,
+  D2R_ROOM_OUTCOME,
+} from '@d2rmm/telemetry';
+import {
+  annotateActiveSpan,
   err,
   ok,
   activeTraceparent,
@@ -23,6 +31,7 @@ import type {
   LobbyRoomRepository,
   QueueExit,
   RoomCreationLimits,
+  RoomMetrics,
   RoomEntryChecks,
   RoomTraceContexts,
 } from './ports.ts';
@@ -42,6 +51,8 @@ export interface OpenRoomDeps {
   readonly entry: RoomEntryChecks;
   readonly queue: QueueExit;
   readonly limits: RoomCreationLimits;
+  /** Counts the rooms opened from the list and the joins refused (OPR-14). */
+  readonly roomMetrics: RoomMetrics;
   /** The lock the other room use cases hold, so a join and an observation of one room never interleave. */
   readonly lock: KeyedLock;
 }
@@ -85,6 +96,11 @@ export type JoinRoomError =
   | Exclude<JoinRefusal, 'already-member'>
   | { readonly error: 'not-fit'; readonly reasons: readonly FitReason[] };
 
+/** The bounded name a refusal goes by in a span and a counter: the reason, never an id. */
+function refusalName(error: CreateRoomError | JoinRoomError): string {
+  return typeof error === 'string' ? error : error.error;
+}
+
 export interface OpenRoomUseCases {
   /** Opens a room from the list with the player as its host (OPR-01). The room is the one `getCurrentRoom` then returns. */
   createRoom(request: CreateRoomRequest): Promise<Result<{ readonly roomId: string }, CreateRoomError>>;
@@ -119,138 +135,171 @@ export function createOpenRoomUseCases(deps: OpenRoomDeps): OpenRoomUseCases {
     return (await deps.entry.inReadyCheck(accountId)) ? 'in-ready-check' : null;
   }
 
+  function attemptCreate(
+    request: CreateRoomRequest,
+  ): Promise<Result<{ readonly roomId: string }, CreateRoomError>> {
+    return locked(`account:${request.accountId}`, async () => {
+      const tags = parseTags(request.tags);
+      if (!tags.ok) {
+        return err('invalid-tags');
+      }
+      const now = deps.clock.now();
+      const region = await deps.regions.regionOf(request.accountId);
+      if (region === null) {
+        return err('unauthenticated');
+      }
+      if (isRoomCreationLimited(await deps.limits.timestamps(request.accountId), now)) {
+        return err('too-many-rooms');
+      }
+      const refusal = await deps.entry.accountRefusal(request.accountId);
+      if (refusal !== null) {
+        return err(refusal);
+      }
+      const character = await deps.characters.characterOf(request.accountId, request.characterId);
+      if (character === null) {
+        return err('not-your-character');
+      }
+      if (character.ladder === null || character.era === null) {
+        return err('undeclared-character');
+      }
+      // The room takes its ladder, core and era from this character, so only the entry rule can refuse it.
+      const fit = fitOf(
+        {
+          mode: modeOfActivity(request.activity),
+          difficulty: request.difficulty,
+          ladder: character.ladder,
+          core: character.hardcore ? 'hardcore' : 'softcore',
+          era: character.era,
+        },
+        character,
+        deps.floors,
+      );
+      if (!fit.ok) {
+        return err(fit.reasons.includes('difficulty-locked') ? 'difficulty-locked' : 'below-floor');
+      }
+      const busy = await occupied(request.accountId);
+      if (busy !== null) {
+        return err(busy);
+      }
+      const n = await deps.sequence.next();
+      const opened = LobbyRoom.open(
+        {
+          hostAccountId: request.accountId,
+          hostCharacterId: request.characterId,
+          activity: request.activity,
+          difficulty: request.difficulty,
+          tags: tags.value,
+          region,
+          ladder: `${character.hardcore ? 'hc' : 'sc'}-${character.ladder === 'ladder' ? 'ladder' : 'nonladder'}`,
+          era: character.era,
+        },
+        n,
+        deps.ids,
+        now,
+      );
+      if (!opened.ok) {
+        return err(opened.error);
+      }
+      const { room, events } = opened.value;
+      await deps.queue.leaveQueueOf(request.accountId);
+      await deps.limits.record(request.accountId, now);
+      const traceparent = activeTraceparent();
+      await deps.uow.run(async (tx) => {
+        await deps.rooms.insert(tx, room);
+        await deps.outbox.append(tx, events);
+        if (traceparent !== null) {
+          await deps.traceContexts.record(tx, room.id, traceparent);
+        }
+      });
+      return ok({ roomId: room.id });
+    });
+  }
+
   function createRoom(request: CreateRoomRequest) {
     return withSpan(
       'lobby.create-room',
-      {},
-      (): Promise<Result<{ readonly roomId: string }, CreateRoomError>> =>
-        locked(`account:${request.accountId}`, async () => {
-          const tags = parseTags(request.tags);
-          if (!tags.ok) {
-            return err('invalid-tags');
-          }
-          const now = deps.clock.now();
-          const region = await deps.regions.regionOf(request.accountId);
-          if (region === null) {
-            return err('unauthenticated');
-          }
-          if (isRoomCreationLimited(await deps.limits.timestamps(request.accountId), now)) {
-            return err('too-many-rooms');
-          }
-          const refusal = await deps.entry.accountRefusal(request.accountId);
-          if (refusal !== null) {
-            return err(refusal);
-          }
-          const character = await deps.characters.characterOf(request.accountId, request.characterId);
-          if (character === null) {
-            return err('not-your-character');
-          }
-          if (character.ladder === null || character.era === null) {
-            return err('undeclared-character');
-          }
-          // The room takes its ladder, core and era from this character, so only the entry rule can refuse it.
-          const fit = fitOf(
-            {
-              mode: modeOfActivity(request.activity),
-              difficulty: request.difficulty,
-              ladder: character.ladder,
-              core: character.hardcore ? 'hardcore' : 'softcore',
-              era: character.era,
-            },
-            character,
-            deps.floors,
-          );
-          if (!fit.ok) {
-            return err(fit.reasons.includes('difficulty-locked') ? 'difficulty-locked' : 'below-floor');
-          }
-          const busy = await occupied(request.accountId);
-          if (busy !== null) {
-            return err(busy);
-          }
-          const n = await deps.sequence.next();
-          const opened = LobbyRoom.open(
-            {
-              hostAccountId: request.accountId,
-              hostCharacterId: request.characterId,
-              activity: request.activity,
-              difficulty: request.difficulty,
-              tags: tags.value,
-              region,
-              ladder: `${character.hardcore ? 'hc' : 'sc'}-${character.ladder === 'ladder' ? 'ladder' : 'nonladder'}`,
-              era: character.era,
-            },
-            n,
-            deps.ids,
-            now,
-          );
-          if (!opened.ok) {
-            return err(opened.error);
-          }
-          const { room, events } = opened.value;
-          await deps.queue.leaveQueueOf(request.accountId);
-          await deps.limits.record(request.accountId, now);
-          const traceparent = activeTraceparent();
-          await deps.uow.run(async (tx) => {
-            await deps.rooms.insert(tx, room);
-            await deps.outbox.append(tx, events);
-            if (traceparent !== null) {
-              await deps.traceContexts.record(tx, room.id, traceparent);
-            }
-          });
-          return ok({ roomId: room.id });
-        }),
+      {
+        [D2R_ROOM_ACTIVITY]: request.activity,
+        [D2R_DIFFICULTY]: request.difficulty,
+        [D2R_QUEUE_MODE]: modeOfActivity(request.activity),
+      },
+      async () => {
+        const answer = await attemptCreate(request);
+        annotateActiveSpan({
+          [D2R_ROOM_OUTCOME]: answer.ok ? 'created' : refusalName(answer.error),
+          ...(answer.ok ? { [D2R_ROOM_MEMBERS]: 1 } : {}),
+        });
+        if (answer.ok) {
+          deps.roomMetrics.opened('list');
+        }
+        return answer;
+      },
     );
   }
 
-  function joinRoom(request: JoinRoomRequest) {
-    return withSpan('lobby.join-room', {}, (): Promise<Result<{ readonly roomId: string }, JoinRoomError>> =>
-      locked(`account:${request.accountId}`, async () => {
-        const region = await deps.regions.regionOf(request.accountId);
-        if (region === null) {
-          return err('unauthenticated');
+  function attemptJoin(
+    request: JoinRoomRequest,
+  ): Promise<Result<{ readonly roomId: string }, JoinRoomError>> {
+    return locked(`account:${request.accountId}`, async () => {
+      const region = await deps.regions.regionOf(request.accountId);
+      if (region === null) {
+        return err('unauthenticated');
+      }
+      const refusal = await deps.entry.accountRefusal(request.accountId);
+      if (refusal !== null) {
+        return err(refusal);
+      }
+      const character = await deps.characters.characterOf(request.accountId, request.characterId);
+      if (character === null) {
+        return err('not-your-character');
+      }
+      const busy = await occupied(request.accountId);
+      if (busy !== null) {
+        return err(busy);
+      }
+      return locked(request.roomId, async (): Promise<Result<{ readonly roomId: string }, JoinRoomError>> => {
+        const room = await deps.rooms.findById(request.roomId);
+        // A room of another region is as unknown as any id (D-07), and so is one that was never listed.
+        if (room === null || room.listing === null || room.listing.region !== region) {
+          return err('room-not-found');
         }
-        const refusal = await deps.entry.accountRefusal(request.accountId);
-        if (refusal !== null) {
-          return err(refusal);
+        annotateActiveSpan({
+          [D2R_ROOM_ACTIVITY]: room.activity,
+          [D2R_DIFFICULTY]: room.difficulty,
+          [D2R_QUEUE_MODE]: room.mode,
+        });
+        const joined = room.join(request.accountId, request.characterId);
+        if (!joined.ok) {
+          return err(joined.error === 'already-member' ? 'already-in-room' : joined.error);
         }
-        const character = await deps.characters.characterOf(request.accountId, request.characterId);
-        if (character === null) {
-          return err('not-your-character');
-        }
-        const busy = await occupied(request.accountId);
-        if (busy !== null) {
-          return err(busy);
-        }
-        return locked(
-          request.roomId,
-          async (): Promise<Result<{ readonly roomId: string }, JoinRoomError>> => {
-            const room = await deps.rooms.findById(request.roomId);
-            // A room of another region is as unknown as any id (D-07), and so is one that was never listed.
-            if (room === null || room.listing === null || room.listing.region !== region) {
-              return err('room-not-found');
-            }
-            const joined = room.join(request.accountId, request.characterId);
-            if (!joined.ok) {
-              return err(joined.error === 'already-member' ? 'already-in-room' : joined.error);
-            }
-            const fit = fitOf(
-              fitRoomOf({ mode: room.mode, difficulty: room.difficulty, listing: room.listing }),
-              character,
-              deps.floors,
-            );
-            if (!fit.ok) {
-              return err({ error: 'not-fit', reasons: fit.reasons });
-            }
-            await deps.queue.leaveQueueOf(request.accountId);
-            await deps.uow.run(async (tx) => {
-              await deps.rooms.save(tx, joined.value.room);
-              await deps.outbox.append(tx, joined.value.events);
-            });
-            return ok({ roomId: room.id });
-          },
+        const fit = fitOf(
+          fitRoomOf({ mode: room.mode, difficulty: room.difficulty, listing: room.listing }),
+          character,
+          deps.floors,
         );
-      }),
-    );
+        if (!fit.ok) {
+          return err({ error: 'not-fit', reasons: fit.reasons });
+        }
+        await deps.queue.leaveQueueOf(request.accountId);
+        await deps.uow.run(async (tx) => {
+          await deps.rooms.save(tx, joined.value.room);
+          await deps.outbox.append(tx, joined.value.events);
+        });
+        annotateActiveSpan({ [D2R_ROOM_MEMBERS]: joined.value.room.members.length });
+        return ok({ roomId: room.id });
+      });
+    });
+  }
+
+  function joinRoom(request: JoinRoomRequest) {
+    return withSpan('lobby.join-room', {}, async () => {
+      const answer = await attemptJoin(request);
+      annotateActiveSpan({ [D2R_ROOM_OUTCOME]: answer.ok ? 'joined' : refusalName(answer.error) });
+      if (!answer.ok) {
+        deps.roomMetrics.joinRefused(refusalName(answer.error));
+      }
+      return answer;
+    });
   }
 
   return { createRoom, joinRoom };
