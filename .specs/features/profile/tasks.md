@@ -37,7 +37,7 @@ Rules:
       states, revoke dialog, pairing note, language, hotkey, region labels, errors), `locales.test.ts` still green
       (same keys, none empty) and a test that no `profile.*` value is typed in capitals (PRF-13). Gate:
       `pnpm --filter @d2rmm/web exec vitest run src/shared/locales && pnpm --filter @d2rmm/web typecheck`
-- [ ] T2 — Pure functions with their unit tests: `characterState(character)` (`ready` or `undeclared`, with the one
+- [x] T2 — Pure functions with their unit tests: `characterState(character)` (`ready` or `undeclared`, with the one
       translation key both the profile card and, later, the room list use; `entry-reason.ts` keeps its API),
       `agentSectionShown(agentView)` (none, offline, online with the game closed, online with the screen) and
       `language-choice.ts` (read and write the stored language inside try/catch; a browser that throws still returns the
