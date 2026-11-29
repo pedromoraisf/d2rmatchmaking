@@ -101,7 +101,7 @@ diagnostics-panel` to `tauri build` for preview and staging; `release-agent.yml`
 - [x] T18 — Docs: the agent README (window, tray, channels and the panel), `docs/engineering/delivery.md` (the channel
       reaches the window bundle, the site base), `docs/engineering/telemetry.md` untouched; `pnpm specs:check` green.
       Gate: `pnpm specs:check && pnpm exec prettier --check .specs/features/agent-window apps/agent/README.md docs/engineering/delivery.md`
-- [ ] T19 — Final gate and the AGW-17 proof: the reading modules and `packages/contracts` are identical to
+- [x] T19 — Final gate and the AGW-17 proof: the reading modules and `packages/contracts` are identical to
       `origin/phase/F3`, then everything CI runs on the agent. Gate:
       `pnpm check && cargo nextest run --manifest-path apps/agent/src-tauri/Cargo.toml --workspace && cargo clippy --manifest-path apps/agent/src-tauri/Cargo.toml --workspace --all-targets -- -D warnings && cargo deny --manifest-path apps/agent/src-tauri/Cargo.toml --locked check && git diff --exit-code origin/phase/F3 -- packages/contracts apps/agent/src-tauri/domain/src/anchors.rs apps/agent/src-tauri/domain/src/character_screen.rs apps/agent/src-tauri/domain/src/characters.rs apps/agent/src-tauri/domain/src/layout.rs apps/agent/src-tauri/domain/src/game_name_match.rs apps/agent/src-tauri/domain/src/language.rs apps/agent/src-tauri/domain/src/vocabulary.rs apps/agent/src-tauri/domain/src/vision.rs apps/agent/src-tauri/domain/src/name_diff.rs apps/agent/src-tauri/domain/src/hud_track.rs apps/agent/src-tauri/domain/src/remote_config.rs apps/agent/src-tauri/domain/src/chat.rs apps/agent/src-tauri/core/src/party.rs apps/agent/src-tauri/core/src/screen_reader.rs apps/agent/src-tauri/core/src/automap_name.rs apps/agent/src-tauri/core/src/chat_step.rs`
 
@@ -110,3 +110,9 @@ Gates run once before writing (cloud session, 2026-11-29): agent unit gate, `che
 and `d2rmm-agent` (210), `cargo deny … check`, `cargo clippy --workspace --all-targets -D warnings`, the `git diff`
 pathspec (exit 0 on a clean branch) and the acceptance command for `@AGW-17`/`@AGW-18` (2 passed). Not run, because the
 files they name do not exist yet: `agent-window-channel.test.mjs`, the workflow tests after T15 and `pnpm check` (long).
+
+- [x] T20 — The Storybook join (design.md, last section; after #227): a second glob in `packages/design-system/.storybook/main.ts`
+      lists the window's stories (36, in English and pt-BR), `test:stories` runs them with axe (131 pass), and the two
+      terms screens gained a heading order and a keyboard-reachable scroll box that axe asked for. Visual baselines for
+      the new stories come from CI's `visual-actual` artifact, never from this container. Gate:
+      `pnpm --filter @d2rmm/design-system storybook:build && pnpm --filter @d2rmm/design-system test:stories && pnpm arch`

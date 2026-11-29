@@ -30,13 +30,13 @@ function TermsLists({ translate }: { translate: Translate }) {
   ];
   return (
     <>
-      <h3 className={frameStyles['groupHeading']}>{readsHeading}</h3>
+      <h2 className={frameStyles['groupHeading']}>{readsHeading}</h2>
       <ul className={frameStyles['list']}>
         {reads.map((item) => (
           <li key={item}>{item}</li>
         ))}
       </ul>
-      <h3 className={frameStyles['groupHeading']}>{neverHeading}</h3>
+      <h2 className={frameStyles['groupHeading']}>{neverHeading}</h2>
       <ul className={frameStyles['list']}>
         {never.map((item) => (
           <li key={item}>{item}</li>
@@ -59,7 +59,8 @@ export function TermsView({ translate, failed, onAgree, onReadFull }: TermsProps
           <p className={frameStyles['kicker']}>{kicker}</p>
           <h1 className={frameStyles['title']}>{title}</h1>
         </header>
-        <div className={frameStyles['scroll']}>
+        {/* A box that scrolls is reachable by keyboard, so a player without a mouse can read to the end (NFR-13). */}
+        <div className={frameStyles['scroll']} tabIndex={0} role="region" aria-label={title}>
           <TermsLists translate={translate} />
         </div>
         {notSaved === null ? null : (
@@ -107,7 +108,7 @@ export function FullTermsView({ translate, consent, failed, onBack, onAgree, onW
           </Button>
           <h1 className={frameStyles['title']}>{title}</h1>
         </header>
-        <Panel className={frameStyles['scroll']}>
+        <Panel className={frameStyles['scroll']} tabIndex={0} aria-label={title}>
           <TermsLists translate={translate} />
           {paragraphs.map((paragraph) => (
             <p key={paragraph} className={frameStyles['paragraph']}>

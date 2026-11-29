@@ -61,7 +61,7 @@ export function DiagnosticsPanel({
       >
         {toggle}
       </Button>
-      <ul id={listId} className={styles['list']} hidden={!open}>
+      <ul id={listId} className={styles['list']} hidden={!open} tabIndex={0}>
         {labels.map((label, index) => (
           <li key={`${label.key}-${index}`}>{translateLabel(translate, label)}</li>
         ))}

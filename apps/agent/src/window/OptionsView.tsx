@@ -44,7 +44,12 @@ export function OptionsView(props: OptionsViewProps) {
           <p className={frameStyles['kicker']}>{kicker}</p>
           <h1 className={frameStyles['title']}>{title}</h1>
         </header>
-        <div className={`${frameStyles['scroll']} ${optionStyles['stack']}`}>
+        <div
+          className={`${frameStyles['scroll']} ${optionStyles['stack']}`}
+          tabIndex={0}
+          role="region"
+          aria-label={title}
+        >
           <Panel>
             <ConsentView
               consent={props.consent}
