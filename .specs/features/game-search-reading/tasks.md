@@ -66,7 +66,7 @@ steps). No task before T10 runs an acceptance gate, and the orchestrator opens t
       the selected row by pixel sample, the dialog read only while its marker is on screen, the fallback pack as
       `ScreenReader` does; unit tests on every drawn fixture with the sidecar reader — gate:
       `cd apps/agent/src-tauri && cargo nextest run -p d2rmm-agent-core --lib`
-- [ ] T6 — **[R14]** The OCR budget: tests that count `TextReader` calls for every row of `design.md`'s table (known screens
+- [x] T6 — **[R14]** The OCR budget: tests that count `TextReader` calls for every row of `design.md`'s table (known screens
       unchanged at `N`, a search look `M + 1`, a resting look `M`, steady game-search `M + 2` and `M + 3`, an unsupported
       size 0), and a test that a frame the existing reader claims is never offered to the new reader — gate:
       `cd apps/agent/src-tauri && cargo nextest run -p d2rmm-agent-core --lib`

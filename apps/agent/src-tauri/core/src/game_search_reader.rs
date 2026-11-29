@@ -101,8 +101,8 @@ impl GameSearchReader {
     /// The header marker's place and language: the tracked box first, the band when it moved, the band alone on a search look.
     fn find_marker(&self, frame: &Rgba, look: usize) -> Option<(Region, usize)> {
         let size = (frame.width, frame.height);
-        let tracked = (*self.tracked.lock().unwrap_or_else(PoisonError::into_inner))
-            .filter(|tracked| tracked.size == size);
+        let remembered = *self.tracked.lock().unwrap_or_else(PoisonError::into_inner);
+        let tracked = remembered.filter(|tracked| tracked.size == size);
         let mut found = None;
         if let Some(tracked) = tracked {
             let area = padded(
@@ -113,9 +113,12 @@ impl GameSearchReader {
             );
             found = self.search(frame, area, tracked.language);
         }
-        if found.is_none() && (tracked.is_some() || look.is_multiple_of(SEARCH_EVERY)) {
+        // A marker that was held (in any client size) is looked for in the band at once when the tracked box misses; one that
+        // was never found is searched on every second look only (NFR-02).
+        if found.is_none() && (remembered.is_some() || look.is_multiple_of(SEARCH_EVERY)) {
             let band = game_search_region(GameSearchRegion::HeaderBand, frame.width, frame.height)?;
-            found = self.search(frame, band, tracked.map_or(0, |tracked| tracked.language));
+            let language = remembered.map_or(0, |tracked| tracked.language);
+            found = self.search(frame, band, language);
         }
         let mut held = self.tracked.lock().unwrap_or_else(PoisonError::into_inner);
         *held = found.map(|(area, language)| Tracked {
@@ -398,5 +401,156 @@ mod tests {
         let english = Arc::new(SidecarText::of(WINDOW));
         let other = GameSearchReader::new(Arc::clone(&english) as Arc<_>);
         assert!(other.read(&english.frame()).is_some());
+    }
+
+    // --- The OCR budget (GSR-09, NFR-02): the calls a look makes, pinned. A rise in any of them fails; raising a ceiling is a
+    // decision in the phase's decisions.md, never an edit of these numbers. ---
+
+    use crate::ports::FrameReader;
+    use crate::screen_reader::ScreenReader;
+    use d2rmm_agent_domain::language::LanguagePack;
+    use d2rmm_agent_domain::presence::Screen;
+
+    const BOTTOM_TEXT_ONLY: &str =
+        include_str!("../../../fixtures/screens/bottom-text-only.png.json");
+
+    /// The calls each of `looks` looks asked of the reader.
+    fn calls_per_look(json: &str, looks: usize) -> Vec<usize> {
+        let text = Arc::new(SidecarText::of(json));
+        let frame = text.frame();
+        let reader = GameSearchReader::new(Arc::clone(&text) as Arc<_>);
+        (0..looks)
+            .map(|_| {
+                reader.read(&frame);
+                text.take()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_frame_no_marker_places_costs_one_read_on_a_search_look_and_none_on_a_resting_one() {
+        assert_eq!(calls_per_look(BOTTOM_TEXT_ONLY, 6), [1, 0, 1, 0, 1, 0]);
+        assert_eq!(calls_per_look(ONLY_WORDS, 4), [1, 0, 1, 0]);
+    }
+
+    #[test]
+    fn on_top_of_the_existing_reader_an_unplaced_frame_costs_one_more_call_every_second_look() {
+        // The existing reader's own counts (reading_pins.rs): 7 on a search look, 5 on a resting one.
+        let text = Arc::new(SidecarText::of(BOTTOM_TEXT_ONLY));
+        let frame = text.frame();
+        let screens = ScreenReader::new(
+            Arc::clone(&text) as Arc<_>,
+            Arc::new(LanguagePack::english()),
+        );
+        let game_search = GameSearchReader::new(Arc::clone(&text) as Arc<_>);
+        let totals: Vec<usize> = (0..6)
+            .map(|_| {
+                assert_eq!(screens.read(&frame).screen, Screen::Unknown);
+                game_search.read(&frame);
+                text.take()
+            })
+            .collect();
+        assert_eq!(totals, [8, 5, 8, 5, 8, 5]);
+    }
+
+    #[test]
+    fn a_steady_look_at_the_list_costs_the_tracked_marker_and_the_list() {
+        // The first look searches the band; every later one reads the tracked box.
+        assert_eq!(calls_per_look(LIST, 5), [2, 2, 2, 2, 2]);
+    }
+
+    #[test]
+    fn a_steady_look_with_a_selected_game_adds_the_details_panel() {
+        assert_eq!(calls_per_look(SELECTED, 5), [3, 3, 3, 3, 3]);
+    }
+
+    #[test]
+    fn an_ambiguous_selection_does_not_pay_for_details() {
+        assert_eq!(calls_per_look(AMBIGUOUS, 3), [2, 2, 2]);
+    }
+
+    #[test]
+    fn a_look_with_the_dialog_adds_the_dialog_and_not_the_details() {
+        for json in [MISSING, FULL, OTHER, PT_FULL, BLURRED] {
+            assert_eq!(calls_per_look(json, 4), [3, 3, 3, 3]);
+        }
+    }
+
+    #[test]
+    fn an_unsupported_size_costs_no_call() {
+        assert_eq!(calls_per_look(UNSUPPORTED, 4), [0, 0, 0, 0]);
+    }
+
+    /// A reader whose screen can be switched between looks.
+    struct Switch(Mutex<Arc<SidecarText>>);
+
+    impl Switch {
+        fn show(&self, screen: &Arc<SidecarText>) {
+            *self.0.lock().expect("the screen") = Arc::clone(screen);
+        }
+
+        fn now(&self) -> Arc<SidecarText> {
+            Arc::clone(&self.0.lock().expect("the screen"))
+        }
+    }
+
+    impl TextReader for Switch {
+        fn read(
+            &self,
+            image: &Rgba,
+            region: Region,
+        ) -> Result<d2rmm_agent_domain::vision::ReadText, crate::ports::ReadError> {
+            self.now().read(image, region)
+        }
+
+        fn read_lines(&self, image: &Rgba, region: Region) -> Vec<TextLine> {
+            self.now().read_lines(image, region)
+        }
+    }
+
+    #[test]
+    fn a_marker_that_vanishes_is_looked_for_once_in_the_band_and_then_the_search_rests() {
+        let list = Arc::new(SidecarText::of(LIST));
+        let elsewhere = Arc::new(SidecarText::of(BOTTOM_TEXT_ONLY));
+        let switch = Arc::new(Switch(Mutex::new(Arc::clone(&list))));
+        let reader = GameSearchReader::new(Arc::clone(&switch) as Arc<_>);
+        let frame = list.frame();
+        let mut per_look = Vec::new();
+        for look in 0..6 {
+            if look == 2 {
+                switch.show(&elsewhere);
+            }
+            let read = reader.read(&frame);
+            per_look.push((read.is_some(), list.take() + elsewhere.take()));
+        }
+        // Found (band + list), tracked (box + list), then the box and the band both miss, then rest, search, rest.
+        assert_eq!(
+            per_look,
+            [
+                (true, 2),
+                (true, 2),
+                (false, 2),
+                (false, 0),
+                (false, 1),
+                (false, 0)
+            ]
+        );
+    }
+
+    #[test]
+    fn a_marker_in_a_client_of_another_size_is_searched_in_the_band_at_once() {
+        let window = Arc::new(SidecarText::of(WINDOW));
+        let fullscreen = Arc::new(SidecarText::of(FULLSCREEN));
+        let switch = Arc::new(Switch(Mutex::new(Arc::clone(&window))));
+        let reader = GameSearchReader::new(Arc::clone(&switch) as Arc<_>);
+        assert!(reader.read(&window.frame()).is_some());
+        window.take();
+        switch.show(&fullscreen);
+        assert!(reader.read(&fullscreen.frame()).is_some());
+        assert_eq!(
+            fullscreen.take(),
+            2,
+            "the band and the list: the tracked box is for the old size"
+        );
     }
 }
