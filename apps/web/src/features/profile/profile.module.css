@@ -43,7 +43,9 @@
 
 .alert {
   margin: var(--space-2) 0 0;
-  color: var(--color-status-error);
+  padding-left: var(--space-3);
+  border-left: var(--border-width-strong) solid var(--color-status-error);
+  color: var(--color-text);
   font-size: var(--text-sm);
 }
 
@@ -147,7 +149,7 @@
   place-items: center;
   width: 2.5rem;
   height: 2.5rem;
-  border: var(--border-width) solid var(--color-bronze);
+  border: var(--border-width) solid var(--color-bronze-bright);
   border-radius: var(--radius-full);
   color: var(--color-text-accent);
   font-family: var(--font-numeric);

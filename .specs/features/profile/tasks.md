@@ -60,7 +60,7 @@ Rules:
       to `language-choice.ts`, `i18n.ts` reading the stored choice first, and the one line saying the agent follows the
       Windows display language. Component tests: switches at once, survives a reload, survives a `localStorage` that
       throws (PRF-09). Gate: Web gate
-- [ ] T7 — The profile's styles from tokens only (`profile.module.css`), the 390 px and 360 px layout with no sideways
+- [x] T7 — The profile's styles from tokens only (`profile.module.css`), the 390 px and 360 px layout with no sideways
       scroll, the contrast test over the page's token pairs, the keyboard order test, and the agent's "Settings" link
       pointing to `/profile` (`site_links.rs` table, its tests updated; `settings` and `terms` keep their own rows)
       (PRF-14, AGW-10). Gate: Web gate, then
