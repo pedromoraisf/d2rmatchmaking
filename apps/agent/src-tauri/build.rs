@@ -1,4 +1,4 @@
-// Generates the permissions of the app's commands (allow-get-new-code, allow-get-consent, allow-set-consent, allow-set-hotkey, allow-get-diagnostics, allow-set-diagnostics, allow-open-site) and the capability schema checks (AGS-01, AGS-04).
+// Generates the permissions of the app's commands (allow-get-new-code, allow-get-consent, allow-set-consent, allow-set-hotkey, allow-get-diagnostics, allow-set-diagnostics, allow-open-site, allow-set-tray-menu) and the capability schema checks (AGS-01, AGS-04).
 // Every command registered in `generate_handler!` must be listed here and allowed in capabilities/main.json.
 //
 // The API base (`D2RMM_API_BASE`) is read with `option_env!` in config.rs. A build without it compiles but cannot start, and
@@ -16,6 +16,7 @@ fn main() {
             "get_diagnostics",
             "set_diagnostics",
             "open_site",
+            "set_tray_menu",
         ]),
     ))
     .expect("failed to run tauri-build");

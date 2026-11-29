@@ -18,3 +18,4 @@ pub mod ocr_variations;
 #[cfg(any(windows, test))]
 pub mod self_check;
 pub mod site_links;
+pub mod tray;

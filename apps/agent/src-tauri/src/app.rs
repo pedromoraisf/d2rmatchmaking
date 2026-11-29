@@ -339,6 +339,7 @@ mod shell {
     use crate::channel::Channel;
     use crate::config;
     use crate::fixture_read;
+    use crate::tray::{TrayLabels, ensure_tray, on_window_event};
     use d2rmm_agent_adapters::http;
 
     /// The OS hotkey of a combination the player chose (RDY-07, AST-01), or `None` when it does not map to a key.
@@ -461,6 +462,16 @@ mod shell {
                 handle_open_site(&channel.config().site_base, &target, &BrowserOpener(&app))
             }
             Err(_) => false,
+        }
+    }
+
+    /// The window sends the three texts of the tray menu once, translated; the tray is built from them (AGW-11). Anything
+    /// that does not clean to a name builds nothing.
+    #[tauri::command]
+    fn set_tray_menu(app: AppHandle, open_window: String, options: String, quit: String) -> bool {
+        match TrayLabels::new(&open_window, &options, &quit) {
+            Some(labels) => ensure_tray(&app, &labels).is_ok(),
+            None => false,
         }
     }
 
@@ -687,8 +698,10 @@ mod shell {
                 set_hotkey,
                 get_diagnostics,
                 set_diagnostics,
-                open_site
+                open_site,
+                set_tray_menu
             ])
+            .on_window_event(|window, event| on_window_event(window, event))
             .setup(move |app| {
                 let app_handle = app.handle().clone();
                 let window_sink = Arc::new(WindowSink {

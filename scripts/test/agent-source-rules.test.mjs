@@ -901,7 +901,7 @@ test('tauri.conf.json keeps the hardened shell', () => {
   );
 });
 
-test('the window gets exactly listen, unlisten, get_new_code, get_consent, set_consent, set_hotkey, get_diagnostics, set_diagnostics and open_site', () => {
+test('the window gets exactly listen, unlisten, get_new_code, get_consent, set_consent, set_hotkey, get_diagnostics, set_diagnostics, open_site and set_tray_menu', () => {
   const capability = readJson(`${agentTauri}/capabilities/main.json`);
   assert.deepEqual(capability.windows, ['main']);
   assert.deepEqual(
@@ -918,6 +918,9 @@ test('the window gets exactly listen, unlisten, get_new_code, get_consent, set_c
       'allow-set-diagnostics',
       // The window saves the player's accept-hotkey choice (AST-01); the command sends nothing to the game.
       'allow-set-hotkey',
+      // The three translated texts of the tray menu (AGW-11): the items and what they do are fixed in Rust; a text is
+      // cleaned and capped there, and the window gets no tray, menu or window-control permission of its own.
+      'allow-set-tray-menu',
       'core:event:allow-listen',
       'core:event:allow-unlisten',
     ],
