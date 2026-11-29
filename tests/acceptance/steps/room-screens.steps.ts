@@ -363,6 +363,8 @@ Then('Bob is shown as in game', async ({ world }) => {
 });
 
 Given("Bob's agent sees Bob in another game", async ({ world }) => {
+  // The server records "elsewhere" only for a member the agent has confirmed (ARL-10): Bob's agent sees the room's game first.
+  await agentSees(world, 'Bob');
   const room = await roomViewOf(world, 'Bob');
   await world.observe(world.currentAgentOf('Bob'), room.roomId, {
     type: 'OTHER_GAME_SEEN',
