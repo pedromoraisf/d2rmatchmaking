@@ -31,6 +31,7 @@ pub mod remote_config;
 pub mod resolution_status;
 pub mod room_assignment;
 pub mod timings;
+pub mod ui_scale;
 pub mod vision;
 pub mod vocabulary;
 

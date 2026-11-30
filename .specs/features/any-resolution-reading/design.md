@@ -188,21 +188,27 @@ reading module: `ocr-check` prints, for each real selection print, the raw lines
 the gap between neighbours; counts and geometry, no text). Its output in the next `ocr-real` run gives the reference line
 height; until then the draft uses the card geometry above.
 
-**The measured scale (`domain/src/ui_scale.rs`, new, a reading module).**
+**What the card-column measurement said** (`ocr-real` of head `4a60eb08`, job 141920810074; four real selection prints, six OCR
+variants each, 123 lines): the heights of the lines are 11 to 15 px, the pooled median per print 13, 13, 13.5 and 13; the
+median of one variant alone is 13 to 15 (15/13 is 15%, the edge ORQ021 saw). The pitch between the names of consecutive cards
+is **90 px in every variant of every print, at 1033 and at 1045 high**, and the name-to-level distance 22 px (23 in the
+1045 prints, and in the full-screen 1080 comments). The UI is therefore not `height / 1033`: at 1045 its pitch is the 1033
+one, at 1080 it is 92 (anchors.rs), against 91 and 94 from the guess.
 
-1. _Reference line height_ `H0`: the median height of the card-column lines on the real selection prints at 1033 (to be
-   printed by the measurement above; the card boxes give 18 as the layout's, which is a box, not a glyph height).
-2. _From line heights:_ `scale_h = median(found line heights) / H0`, over at least 3 lines, taken in the card column
-   (or the Party panel lines with their own reference).
-3. _From the card pitch:_ when two cards are found, `scale_p = (name2.y - name1.y) / 90`. The pitch is integer exact to about
-   one pixel in 90 (about 1%), against a spread of single lines of one print (6 to 17 px, the middle half 9 to 11 around a
-   median of 11, from the Party print above), so the pitch is the sharper of the two.
-4. _Agreement:_ the two disagree when `|scale_h / scale_p - 1| > TOLERANCE`. **Proposed `TOLERANCE` = 15%**: above the
-   about 10% of the middle half of single lines around their median (measured on that print), and below the 20% that lies
-   between a 900 and a 1080 high client, so a frame whose lines do not fit the pitch (another screen, a text in another size)
-   is refused instead of read at a wrong scale. To be pinned by T19 on the drawn matrix (every menu size must pass with no
-   loss) and on shifted layouts (a 10% shift must pass, a 25% one must be refused); a value measured there replaces it.
-5. _Refusal:_ fewer than 3 lines and fewer than 2 cards, or a disagreement: `None`, the reading says unknown (ARR-10).
+**Decision: distances, not heights.** `H0 = 13` (pooled median) is recorded, but the height of the lines is not a measure: a
+pixel is 8% of it, the engine's variants disagree by up to 15%, and the drawn fixtures put boxes (18 px) where the engine
+returns glyph heights (13 px). The measure is two distances of the cards found, in `domain/src/ui_scale.rs` (a reading module):
+
+1. _Pitch_ (primary): the distance from the middle of one card's name line to the next card's, over 90. One pixel is 1.1%.
+2. _Name to level_ (cross-check; the measure alone with one card): the distance from the middle of the name line to the middle
+   of the level line, over 22. One pixel is 4.5%.
+3. _Agreement:_ the two estimates differ by more than `TOLERANCE` = **12%** of the pitch's: refused. On the real prints they
+   differ by 0% to 4.5%; 12% is that plus the resolution of the shorter distance with a margin, and under the 25% shifted
+   layouts the tests must refuse. T19 pins it: 10% passes, 25% is refused, on shifted layouts, and the drawn matrix measures
+   the guess within 3% at the 16 sizes.
+4. _Bound:_ a measure more than 25% from the guess `height / 1033` is refused (the search areas were sized with the guess).
+5. _Refusal:_ no card, a disagreement or a measure out of the bound: `None`, the frame keeps the guess for what depends on a
+   label (ARR-10); the reading itself is unchanged.
 
 **Where it is used.** `anchors.rs` (the gold band above a name, the title band, the field under a label, `line_pad`),
 `layout.rs` (label-relative boxes) and `screen_reader.rs` take `scale = measured.unwrap_or(height / 1033)` for what depends
