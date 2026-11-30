@@ -1,7 +1,9 @@
 # ADR 042 — The agent reads the game at every resolution the game offers
 
-**Status**: Proposed
-**Date**: 2026-11-30
+**Status**: Accepted
+**Date**: 2026-11-30 (accepted 2026-11-30: asked to accept this ADR, to add one real print per resolution and to approve
+the brief revision, the maintainer answered "Não quero adicionar mais nenhum print. Você já tem todo o insumo possível
+para resolver o problema. Aprova o resto."; item 4 was rewritten to ask for no print, as he decided)
 **Deciders**: maintainer
 **Supersedes**: none (extends ADR 010 and ADR 037 without changing them; see Consequences for NFR-03)
 
@@ -57,9 +59,9 @@ encrypted zips.
      believe, not against the game.
    - `ocr-variations` reports correct, refused and wrong per height of its `scale` family, and the ratchet holds a
      floor of correct and a ceiling of wrong for each height at or under 1080, not only the totals.
-   - The proof against the game is one real print of the selection screen and of the in-game screen per resolution, in
-     the encrypted zip, once, plus the field data of item 5. A resolution without either is listed as "not proved" in
-     the phase review; it is never called supported.
+   - No new real print is asked of the maintainer. The proof against the game is the field data of item 5: for each
+     resolution and mode, the share of frames recognised and refused, read from Grafana. A resolution with no field
+     data yet is listed as "not proved" in the phase review; it is never called supported.
 5. **Reading telemetry: everything that is not a person or a pixel, in both tiers.** Every `agent.vision.*` span says
    what the agent saw and why it decided, so an agent can diagnose a reading from Grafana alone:
    - the frame: width, height, the window's outer size, window mode, capture method and outcome, mean brightness;
@@ -83,10 +85,9 @@ encrypted zips.
   Rejected as the whole answer: it fixes the letter size (item 2 does that for less) but not the layout, because the
   game does not draw a 16:10 client as a stretched 16:9 one.
 - **Ask the maintainer for prints of every screen at every resolution, mode and language.** It proves the most and is
-  what he asked not to do: 8 × 3 × 2 × every screen, again at each game patch. Item 4 asks for one screen pair per
-  resolution, once; item 5 makes every installed agent a measurement.
-- **Only drawn fixtures as the proof.** No print at all. Rejected: a fixture repeats our belief about the layout, and
-  the 1440×900 print already contradicts the belief.
+  what he asked not to do: 8 × 3 × 2 × every screen, again at each game patch. Item 4 asks for none; item 5 makes every installed agent a measurement.
+- **Only drawn fixtures as the proof.** No print at all. Rejected as the only proof: a fixture repeats our belief about the layout, and
+  the 1440×900 print already contradicts the belief. The field data of item 5 is what checks the belief.
 - **Send the raw OCR text of every line in production.** It would make every reading explainable. Rejected here: the
   Party panel and the chat show names of people who agreed to nothing (ADR 037, LGPD), and the capture terms cover the
   player who installed the agent, not them. The shape and nearest-word tags of item 5 carry the diagnosis without the
