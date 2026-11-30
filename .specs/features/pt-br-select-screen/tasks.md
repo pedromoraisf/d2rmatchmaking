@@ -137,6 +137,11 @@ the maintainer has confirmed the cards each shows (spec, Decision 3).
 - [x] T13a — **[R14]** pins before the round-glyph rule: a card's name settles by majority whatever glyph the dissenting variants misread (the `o@6` class
       of the real prints: the last `o` of a name read as `g`, `b`, `e` or `q`); two differing variants do not settle. Pass on the unchanged code. —
       gate: `cargo nextest run -p d2rmm-agent-domain --lib character_screen`
+- [x] T13b — **[R14]** the round-glyph rule (`character_screen.rs`, `name_or_reason`): a name a variant reads differently by exactly one round glyph
+      (`o`, `0`, `e`, `g`, `b`, `q`) for another is refused as `name-disagree` instead of settling by majority; any other dissent settles as before.
+      Aim: the 19 extra wrong of the two pt-BR prints (and the 45 older ones of this class) become refusals. Acceptance (orchestrator): `ocr-real`
+      19 old PASS; `ocr-variations` wrong at most 45 and correct at least 5727, with the table per print before and after. T13a's pins flip. —
+      gate: `cargo nextest run -p d2rmm-agent-domain -p d2rmm-agent-core --lib`, CI
 - [ ] T11 — **Waiting**: T10. **[R14]** The fix, in a separate commit: the words of `resources/lang/pt-BR.json` the prints show
       (level word, the observed classes and titles, popup and tab words), pinned by `language_pack.rs`'s test of the shipped
       file; and, only if Q1 says so, the list marker's tolerance (the same rule the HUD marker has, `begins_with`) or a

@@ -426,6 +426,16 @@ fn read_card(
 fn name_or_reason(readings: Option<&[String]>) -> Result<String, RejectReason> {
     let readings = readings.ok_or(RejectReason::NameUnread)?;
     if let Some(name) = read_name_readings(readings) {
+        // The round glyph `o` of the game's small caps reads as `e`, `g`, `b` or `q` in some variants (`ocr-variations`, 64 wrong, all
+        // of this one class): when a variant differs from the settled name only by one of these round glyphs for another, the
+        // majority cannot tell which spelling the screen shows, so the card is refused rather than settled.
+        let rival = readings
+            .iter()
+            .filter_map(|read| read_name_line(read))
+            .any(|read| differs_by_one_round_glyph(&read, &name));
+        if rival {
+            return Err(RejectReason::NameDisagree);
+        }
         return Ok(name);
     }
     if readings.iter().any(|read| read_name_line(read).is_some()) {
@@ -530,6 +540,26 @@ fn read_name_readings(readings: &[String]) -> Option<String> {
         .into_iter()
         .flatten()
         .find(|name| name.to_uppercase() == settled)
+}
+
+/// The glyphs of the game's small caps that the engine reads for one another: the round `o` and its misreads.
+const ROUND_GLYPHS: [char; 6] = ['O', '0', 'E', 'G', 'B', 'Q'];
+
+/// Whether two names (compared in upper case) are as long as each other and differ in exactly one place, where both have a round
+/// glyph (`vukaDao` and `vukaDag`).
+fn differs_by_one_round_glyph(a: &str, b: &str) -> bool {
+    let (a, b): (Vec<char>, Vec<char>) = (
+        a.to_uppercase().chars().collect(),
+        b.to_uppercase().chars().collect(),
+    );
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut differing = a.iter().zip(&b).filter(|(left, right)| left != right);
+    match (differing.next(), differing.next()) {
+        (Some((left, right)), None) => ROUND_GLYPHS.contains(left) && ROUND_GLYPHS.contains(right),
+        _ => false,
+    }
 }
 
 /// One reading of a name line: the words joined (a name has no space, so a space is a gap the engine left between glyphs),
@@ -977,15 +1007,30 @@ mod tests {
     // pt-br-select-screen T13a (rule 14): how a card's name settles before the round-glyph rule. The `o@6` class of the real prints
     // (`ocr-variations`, 64 wrong): the last glyph `o` of "vukaDao" read as `g`, `b`, `e` or `q` by some variants.
     #[test]
-    fn a_name_settles_by_majority_whatever_glyph_the_dissenting_variants_misread() {
+    fn a_name_a_variant_misreads_by_a_round_glyph_is_refused_and_any_other_difference_settles_by_majority()
+     {
+        // T13a pinned these settling by majority; T13b (rule 14): a dissent by one round glyph for another refuses the card.
+        for names in [
+            ["vukaDao", "vukaDao", "vukaDag"],
+            ["vukaDao", "vukaDao", "vukaDab"],
+            ["vukaDao", "vukaDao", "vukaDae"],
+            ["vukaDao", "vukaDao", "vukaDaq"],
+            ["vukaDag", "vukaDag", "vukaDao"],
+            ["VUKADAO", "vukaDao", "vukaDae"],
+        ] {
+            assert_eq!(
+                card_named(&names).unwrap_err(),
+                RejectReason::NameDisagree,
+                "{names:?}"
+            );
+        }
         for (names, settled) in [
-            (["vukaDao", "vukaDao", "vukaDag"], "vukaDao"),
-            (["vukaDao", "vukaDao", "vukaDab"], "vukaDao"),
-            (["vukaDao", "vukaDao", "vukaDae"], "vukaDao"),
-            (["vukaDao", "vukaDao", "vukaDaq"], "vukaDao"),
             (["vukaDao", "vukaDao", "vukaDaz"], "vukaDao"),
-            (["vukaDag", "vukaDag", "vukaDao"], "vukaDag"),
             (["vukaDao", "vukaDao", "vukaDao"], "vukaDao"),
+            (["vukaDao", "vukaDao", "VUKADAO"], "vukaDao"),
+            (["vukaDao", "vukaDao", ""], "vukaDao"),
+            (["vukaDao", "vukaDao", "v ukaDao"], "vukaDao"),
+            (["vukVuka", "vukVuka", "vukVuko"], "vukVuka"),
         ] {
             assert_eq!(
                 card_named(&names).expect("settles").name(),
@@ -993,6 +1038,21 @@ mod tests {
                 "{names:?}"
             );
         }
+    }
+
+    #[test]
+    fn the_round_glyph_rule_needs_one_place_and_two_round_glyphs() {
+        use super::differs_by_one_round_glyph as differs;
+        assert!(differs("vukaDao", "vukaDag"));
+        assert!(differs("VUKADAO", "vukaDa0"));
+        assert!(differs("Bob", "Beb"));
+        assert!(!differs("Bob", "BoB"), "case only: the same name");
+        assert!(!differs("vukaDao", "vukaDao"), "the same name");
+        assert!(!differs("vukaDao", "vukaDaz"), "z is not a round glyph");
+        assert!(!differs("vukaDao", "vukaDgg"), "two places");
+        assert!(!differs("vukaDao", "vukaDa"), "another length");
+        assert!(!differs("vukVuka", "vukVuko"), "a is not a round glyph");
+        assert!(!differs("", ""));
     }
 
     #[test]
