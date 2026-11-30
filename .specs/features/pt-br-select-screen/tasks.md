@@ -111,6 +111,10 @@ the maintainer has confirmed the cards each shows (spec, Decision 3).
       unchanged code, with values measured on the prints or on drawn fixtures; never a change to a non-test line to kill a
       mutant. — gate:
       `cargo nextest run -p d2rmm-agent-domain --lib` and `cargo nextest run -p d2rmm-agent-core --lib`
+- [x] T11a — **[R14]** the list marker: `character_screen.rs` and `anchors.rs` accept the whole two-word label within the vocabulary
+      distance (`is_near_word`), so the engine's "CRIAR Neve" for the button is the marker; "CRIAR" or "Neve" alone is not. The T10 pins
+      are flipped in the same commit; 945 domain and core tests pass, the English ones unchanged. Real-print proof: CI `ocr-real` and
+      `ocr-variations` (counts in the PR). — gate: `cargo nextest run -p d2rmm-agent-domain -p d2rmm-agent-core --lib`
 - [ ] T11 — **Waiting**: T10. **[R14]** The fix, in a separate commit: the words of `resources/lang/pt-BR.json` the prints show
       (level word, the observed classes and titles, popup and tab words), pinned by `language_pack.rs`'s test of the shipped
       file; and, only if Q1 says so, the list marker's tolerance (the same rule the HUD marker has, `begins_with`) or a

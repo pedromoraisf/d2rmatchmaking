@@ -242,8 +242,10 @@ where
     if in_game {
         return Reading::without_cards(Screen::InGame);
     }
+    // The marker is the whole two-word label, found as the word itself or within the vocabulary distance of it: the en-US engine reads
+    // the pt-BR button "Criar Novo" as "CRIAR Neve" (pt-br-select-screen, `ocr-real` 2026-11-30). One of its two words alone is not it.
     let list = any_reading(&text(ScreenRegion::CreateNew), |read| {
-        pack.is_word(read, CREATE_NEW) || pack.is_squashed_word(read, CREATE_NEW)
+        pack.is_word(read, CREATE_NEW) || pack.is_near_word(read, CREATE_NEW)
     });
     // The automap's "Difficulty:" line, searched for by its word in the top-right area when the fixed box above missed (the
     // same window and full-screen drift as the HUD); before the HUD, because an open automap shows the HUD too. The
@@ -918,19 +920,34 @@ mod tests {
     }
 
     #[test]
-    fn the_pt_br_list_is_recognised_by_its_marker_word_and_not_by_the_real_misread_before_the_change()
-     {
-        // Pin (rule 14, pt-br-select-screen T10): the maintainer's print reads the button "Criar Novo" as "CRIAR Neve" (ocr-real,
-        // 2026-11-30, 7 of 8 variants) and as "CRIAR" (the eighth); today neither is the marker, so the list reads Unknown.
+    fn the_pt_br_list_is_recognised_by_its_marker_word_and_by_the_real_misread_of_it() {
+        // T10 pinned the unchanged code: the print's real misread "CRIAR Neve" (ocr-real, 2026-11-30, 7 of 8 variants) read
+        // Unknown. T11 (rule 14): the whole label within the vocabulary distance counts; one of its two words alone does not.
         let pack = brazilian_screens();
-        for marker in ["Criar novo", "CRIAR NOVO", "Criar Novo"] {
+        for marker in [
+            "Criar novo",
+            "CRIAR NOVO",
+            "Criar Novo",
+            "CRIAR Neve",
+            "CRIAR NEVE",
+            "criarnovo",
+        ] {
             assert_eq!(
                 read_pt(&pack, &list_with_marker(marker), &[0]).screen,
                 Screen::CharacterSelect,
                 "{marker}"
             );
         }
-        for marker in ["CRIAR Neve", "CRIAR", "Neve", ""] {
+        for marker in [
+            "CRIAR",
+            "Neve",
+            "Novo",
+            "Criar",
+            "",
+            "Jogar",
+            "Sair de Diablo II",
+            "Opcoes",
+        ] {
             assert_eq!(
                 read_pt(&pack, &list_with_marker(marker), &[0]).screen,
                 Screen::Unknown,

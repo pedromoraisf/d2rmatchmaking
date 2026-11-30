@@ -282,7 +282,7 @@ pub fn find_create_new(pack: &LanguagePack, lines: &[TextLine]) -> Option<Region
     top_down(lines)
         .into_iter()
         .find(|line| {
-            pack.is_word(&line.text, CREATE_NEW) || pack.is_squashed_word(&line.text, CREATE_NEW)
+            pack.is_word(&line.text, CREATE_NEW) || pack.is_near_word(&line.text, CREATE_NEW)
         })
         .map(|line| line.region)
 }
@@ -1690,16 +1690,24 @@ mod create_new_tests {
     }
 
     #[test]
-    fn the_real_misread_of_the_button_is_not_found_before_the_change() {
-        // The pin of the field bug: 7 of the 8 variants of the real print read "CRIAR Neve", the eighth "CRIAR".
-        for text in ["CRIAR Neve", "CRIAR", "CRIAR NEVE", "Neve", "Criar", ""] {
+    fn the_real_misread_of_the_button_is_found_and_one_word_of_it_is_not() {
+        // T10 pinned "CRIAR Neve" as not found; T11 (rule 14): the whole label within the vocabulary distance is the marker.
+        for text in ["CRIAR Neve", "CRIAR NEVE", "Criar Neve"] {
+            assert!(
+                find_create_new(&brazilian(), &[line(text)]).is_some(),
+                "{text}"
+            );
+        }
+        for text in ["CRIAR", "Neve", "Criar", "Novo", ""] {
             assert!(
                 find_create_new(&brazilian(), &[line(text)]).is_none(),
                 "{text:?}"
             );
         }
-        let variants = vec![vec![line("CRIAR Neve")], vec![line("CRIAR")]];
-        assert!(find_create_new_in_variants(&brazilian(), &variants).is_none());
+        let variants = vec![vec![line("CRIAR")], vec![line("CRIAR Neve")]];
+        assert!(find_create_new_in_variants(&brazilian(), &variants).is_some());
+        let only_one_word = vec![vec![line("CRIAR")], vec![line("Neve")]];
+        assert!(find_create_new_in_variants(&brazilian(), &only_one_word).is_none());
     }
 
     #[test]
