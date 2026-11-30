@@ -34,6 +34,6 @@ Conventional Commit per task, scope = `web`.
       (muted and accent text on the panel and the raised surface, the control border) is in the `foundations`, `dialog` and `table`
       contrast manifests (design-system tests green). The 390 px proof of the new screens is `@OPW-06` in T6; the `@NFR-13` run of
       the existing scenarios is green (33 passed).
-- [ ] T6 — Acceptance steps for every `@OPW-` scenario; rename `acceptance.draft.feature` to `acceptance.feature` (replacing the stub)
+- [x] T6 — Acceptance steps for every `@OPW-` scenario; rename `acceptance.draft.feature` to `acceptance.feature` (replacing the stub)
       and add the `## Requirement Traceability` section to `spec.md` (renaming "Requirements to prove"); scenarios not edited — gate:
       `PATH=/opt/node26/bin:$PATH pnpm exec turbo run test:acceptance -- --grep @OPW- --trace off && PATH=/opt/node26/bin:$PATH pnpm acceptance:check`

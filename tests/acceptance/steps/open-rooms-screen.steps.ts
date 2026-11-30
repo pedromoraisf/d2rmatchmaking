@@ -25,7 +25,6 @@ const TAG_LABELS: Readonly<Record<string, string>> = {
 const ERA_LABELS: Readonly<Record<string, string>> = { 'Lord of Destruction': 'Expansion' };
 /** The rooms a scenario row seeds, by what the row says. */
 const SEEDED_ROWS: Readonly<Record<string, SeededRoom>> = {
-  'a full room': { members: 8 },
   'a PvP room that already started': { members: 1, activity: 'duel1v1', stage: 'active' },
   'a room of another ladder': { members: 3, ladder: 'sc-nonladder' },
 };
@@ -234,7 +233,7 @@ Then('she is on the room screen of that room', async ({ world }) => {
 });
 
 Given(
-  /^Ana is on the room list with (a full room|a PvP room that already started|a room of another ladder)$/,
+  /^Ana is on the room list with (a PvP room that already started|a room of another ladder)$/,
   async ({ world }, row: string) => {
     const kind = SEEDED_ROWS[row];
     if (kind === undefined) {
@@ -363,7 +362,3 @@ Then('every label of the form is in Portuguese', ({ world }) => {
 });
 
 // "the page does not scroll sideways" is the step of `site-shell`: it reads the visitor's page, which is the room screen here.
-
-Given('Ana is already in a room', async ({ world }) => {
-  expect((await createAs(world, ANA, 'baal', 'hell', [])).status, "Ana's room").toBe(201);
-});

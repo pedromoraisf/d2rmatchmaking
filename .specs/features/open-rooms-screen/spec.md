@@ -67,10 +67,10 @@ in the PR with a screenshot.
 | OPW-05 | RLU-05                                                                                  |
 | OPW-06 | NFR-12, NFR-13; AGENTS rule 9                                                           |
 
-## Requirements to prove
+## Requirement Traceability
 
-The `## Requirement Traceability` table, and the `acceptance.feature` it needs, arrive with the steps in this feature's last task.
-Until then the scenarios are in `acceptance.draft.feature` and `acceptance.feature` is a stub (lessons). The proof planned:
+Every requirement has a tagged scenario in `acceptance.feature`; the unit and component tests below it prove the rules a scenario
+cannot reach.
 
 | Requirement ID | Story                   | Proof                                                           |
 | -------------- | ----------------------- | --------------------------------------------------------------- |
@@ -80,6 +80,16 @@ Until then the scenarios are in `acceptance.draft.feature` and `acceptance.featu
 | OPW-04         | Tags on a row           | component test + acceptance `@OPW-04`                           |
 | OPW-05         | Empty-state calls       | component test + acceptance `@OPW-05`                           |
 | OPW-06         | Language, keyboard, 390 | i18n key parity + viewport check + acceptance `@OPW-06 @NFR-13` |
+
+### Two rows the scenarios do not carry (2026-11-30)
+
+The draft had two outline rows that no player can reach on the site. The maintainer approved taking them out ("pode alterar o teste
+então", relayed by the orchestrator on 2026-11-30), and the rule each one tests is proved where it can be seen:
+
+| Row removed                                  | Why it cannot be reached                                                                                                                                       | Where the rule is proved                                                                                    |
+| -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| OPW-02 "Ana is already in a room" → disabled | The list is shown only while the player has no room (room-list D-09), so the form never opens with the account in a room.                                      | `createBlock` and the dialog's component tests; `@OPR-04` on the API (`already-in-room`).                   |
+| OPW-03 "a full room" → Join "Full"           | A full room leaves the list (OPR-05, RLS-13): the stream removes it, so no row is ever shown full. A room that fills just before a click is the next scenario. | `joinBlockKeys` and `RoomRow` component tests; the scenario "A join refused after the click" (`room-full`). |
 
 ## Decisions (conservative defaults; ★ = the maintainer should see it)
 
