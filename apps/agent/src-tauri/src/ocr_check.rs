@@ -24,8 +24,8 @@ use d2rmm_agent_domain::presence::Screen;
 use d2rmm_agent_domain::vision::{Region, TextLine};
 
 use crate::game_search_check::{
-    check_game_search, count_lines, dialog_lines, expectations, game_search_print, layout_lines,
-    row_lights,
+    bright_rows, check_game_search, count_lines, dialog_lines, expectations, game_search_print,
+    layout_lines, row_lights,
 };
 
 /// The five screenshots the check reads, in the order it prints them: three Party frames, then the selection screen and its
@@ -1363,6 +1363,12 @@ pub fn check_folder(
                                 };
                                 for row in rows {
                                     println!("{row}");
+                                }
+                                if part == GameSearchRegion::ListColumn && number == 0 {
+                                    // The pixel rows of the list far lighter than the rest: the frame of the selected row.
+                                    for row in bright_rows(&image.pixels, image.width, image.height, area) {
+                                        println!("{row}");
+                                    }
                                 }
                                 if part == GameSearchRegion::ListColumn && number == 3 {
                                     // How light each row of one variant is, to find the mark of the selected row.

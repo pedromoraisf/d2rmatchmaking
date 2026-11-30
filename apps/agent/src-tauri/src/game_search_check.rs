@@ -514,6 +514,64 @@ pub fn row_lights(
         .collect()
 }
 
+/// The pixel rows of the list that are much lighter than the rest, as runs: `gs bright y=.. h=.. luma=..` for each run of rows whose
+/// mean luminance across the list is above `BRIGHT_FACTOR` times the median and above 60, and a line with the median. A selected
+/// row's frame is a pair of such runs (its top and its bottom); numbers only.
+pub fn bright_rows(pixels: &[u8], width: u32, height: u32, list: Region) -> Vec<String> {
+    let rows: Vec<(u32, u32)> = (list.y..list.bottom().min(height))
+        .filter_map(|y| {
+            mean_luma(
+                pixels,
+                width,
+                height,
+                Region {
+                    x: list.x,
+                    y,
+                    width: list.width,
+                    height: 1,
+                },
+            )
+            .map(|luma| (y, luma))
+        })
+        .collect();
+    if rows.is_empty() {
+        return Vec::new();
+    }
+    let mut sorted: Vec<u32> = rows.iter().map(|(_, luma)| *luma).collect();
+    sorted.sort_unstable();
+    let median = sorted[sorted.len() / 2];
+    let mut out = vec![format!("  gs profile median={median} rows={}", rows.len())];
+    // Two levels: `bright` (far above the median) and `lift` (a mild rise, where a thin frame of low contrast would show).
+    for (tag, floor, factor_tenths) in [
+        ("bright", 60_u32, BRIGHT_FACTOR * 10),
+        ("lift", 48_u32, 14_u32),
+    ] {
+        let above = |luma: u32| luma > floor && luma * 10 > median * factor_tenths;
+        let mut at = 0;
+        while at < rows.len() {
+            if above(rows[at].1) {
+                let start = at;
+                let mut peak = rows[at].1;
+                while at < rows.len() && above(rows[at].1) {
+                    peak = peak.max(rows[at].1);
+                    at += 1;
+                }
+                out.push(format!(
+                    "  gs {tag} y={} h={} luma={peak}",
+                    rows[start].0,
+                    at - start
+                ));
+            } else {
+                at += 1;
+            }
+        }
+    }
+    out
+}
+
+/// How many times the median luminance a pixel row of the list must reach to be a frame.
+const BRIGHT_FACTOR: u32 = 2;
+
 /// How many rows read differ from the row expected at their place: a name or a count that is not the expected one.
 pub fn wrong_rows(reading: &GameSearchReading, expected: &Expected) -> usize {
     reading
@@ -812,6 +870,44 @@ mod tests {
         };
         let out = count_lines(&[line]);
         assert_eq!(out, ["  gs x=1 y=2 w=3 h=4 len=5 digits=_ 5 _"]);
+    }
+
+    #[test]
+    fn the_bright_rows_of_a_list_are_the_runs_far_above_its_median() {
+        let (width, height) = (30_u32, 40_u32);
+        let mut pixels = vec![40_u8; (width * height * 4) as usize];
+        let mut paint = |y: u32, value: u8| {
+            for x in 0..width {
+                let at = ((y * width + x) * 4) as usize;
+                pixels[at..at + 3].copy_from_slice(&[value, value, value]);
+            }
+        };
+        paint(10, 160);
+        paint(11, 150);
+        paint(25, 200);
+        let list = Region {
+            x: 0,
+            y: 0,
+            width,
+            height,
+        };
+        let out = bright_rows(&pixels, width, height, list);
+        assert_eq!(
+            out,
+            [
+                "  gs profile median=40 rows=40",
+                "  gs bright y=10 h=2 luma=160",
+                "  gs bright y=25 h=1 luma=200",
+                "  gs lift y=10 h=2 luma=160",
+                "  gs lift y=25 h=1 luma=200",
+            ]
+        );
+        let flat = vec![40_u8; (width * height * 4) as usize];
+        assert_eq!(
+            bright_rows(&flat, width, height, list).len(),
+            1,
+            "no bright run"
+        );
     }
 
     #[test]
