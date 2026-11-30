@@ -183,16 +183,17 @@ pub fn base_scale(frame_height: u32) -> u32 {
 /// nearest and bilinear. A shorter frame asks `SMALL_FRAME_VARIANT_COUNT` (see `variant_plan`).
 pub const VARIANT_COUNT: usize = 6;
 
-/// How many enlargements the reader asks on a frame under 1033 px: `base` and `base + 1`, each nearest and bilinear. The
-/// letters of a small frame need a larger factor, which makes each enlarged bitmap larger: with all six variants the engine
-/// reads about as many pixels as on a 1080 frame, twice what it read before ARR-01, and `ocr-variations` went over its
-/// 20-minute budget per print (CI of `7568ea0f`: `maintainer-select-difficulty.png` 21.9 min against 11 min). Four variants
-/// read about as many pixels as before, at the larger letter size.
-pub const SMALL_FRAME_VARIANT_COUNT: usize = 4;
+/// How many enlargements the reader asks on a frame under 1033 px: `base` and `base + 1`, each nearest and bilinear, and
+/// `base + 2` nearest. The letters of a small frame need a larger factor, which makes each enlarged bitmap larger: with all six
+/// variants the engine read about twice the pixels it read before ARR-01 and `ocr-variations` went over its 20-minute budget per
+/// print (CI of `7568ea0f`: `maintainer-select-difficulty.png` 21.9 min against 11 min). Four variants (without `base + 2`)
+/// fitted the budget (slowest print 16.3 min) but lost 55 correct variations (5672 against 5727, CI of `40182251`): the
+/// `base + 2` factor is the small frame's 5x of the 1080 client. The nearest one comes back, the bilinear one stays out.
+pub const SMALL_FRAME_VARIANT_COUNT: usize = 5;
 
 /// The enlargements the reader asks of a region of a frame `frame_height` px high, in order: `base` nearest, `base`
-/// bilinear, then `base + 1` of both filters and, on a frame of 1033 px or more, `base + 2` of both (ARR-01). For 1033 to
-/// 1080 px this is 3x, 4x and 5x, today's list.
+/// bilinear, then `base + 1` of both filters and `base + 2` nearest and, on a frame of 1033 px or more, `base + 2` bilinear
+/// too (ARR-01). For 1033 to 1080 px this is 3x, 4x and 5x of both filters, today's list.
 pub fn variant_plan(frame_height: u32) -> Vec<(u32, Upscale)> {
     let base = base_scale(frame_height);
     let mut plan = vec![
@@ -200,9 +201,9 @@ pub fn variant_plan(frame_height: u32) -> Vec<(u32, Upscale)> {
         (base, Upscale::Bilinear),
         (base + 1, Upscale::Nearest),
         (base + 1, Upscale::Bilinear),
+        (base + 2, Upscale::Nearest),
     ];
     if frame_height == 0 || frame_height >= REFERENCE_HEIGHT {
-        plan.push((base + 2, Upscale::Nearest));
         plan.push((base + 2, Upscale::Bilinear));
     }
     plan
@@ -306,7 +307,7 @@ mod tests {
     }
 
     #[test]
-    fn a_frame_under_1033_asks_four_variants_at_the_larger_letter_size() {
+    fn a_frame_under_1033_asks_five_variants_at_the_larger_letter_size() {
         assert_eq!(
             variant_plan(720),
             [
@@ -314,6 +315,7 @@ mod tests {
                 (5, Upscale::Bilinear),
                 (6, Upscale::Nearest),
                 (6, Upscale::Bilinear),
+                (7, Upscale::Nearest),
             ]
         );
         for height in [720, 768, 800, 900, 990, 1032] {
@@ -337,9 +339,18 @@ mod tests {
                 .sum::<f64>()
         };
         let at_1080 = cost(1080);
-        for height in [720, 768, 800, 900, 990, 1032] {
+        // The menu heights of the `ocr-variations` scale family stay well under it; the heights just under 1033 px, whose
+        // factor is 4, come to about the same.
+        for height in [720, 768, 864, 900] {
             assert!(
-                cost(height) <= at_1080 * 0.8,
+                cost(height) <= at_1080 * 0.9,
+                "{height}: {:.2} of the 1080 cost",
+                cost(height) / at_1080
+            );
+        }
+        for height in [800, 990, 1032] {
+            assert!(
+                cost(height) <= at_1080 * 1.1,
                 "{height}: {:.2} of the 1080 cost",
                 cost(height) / at_1080
             );
