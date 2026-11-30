@@ -463,12 +463,28 @@ pub fn find_marker(words: &GameSearchWords, variants: &[Vec<TextLine>]) -> Optio
         let tab = lines.iter().find(|line| {
             carries(&line.text, words.tab) && !carries(&line.text, words.players_heading)
         })?;
-        let heading = lines
+        let heading_edits = threshold(header_form(words.players_heading).chars().count());
+        let near: Vec<&TextLine> = lines
             .iter()
             .filter(|line| {
-                carries(&line.text, words.players_heading) && !carries(&line.text, words.tab)
+                !carries(&line.text, words.tab)
+                    && carries_within(
+                        &line.text,
+                        words.players_heading,
+                        heading_edits + 1,
+                        HEADER_JUNK,
+                    )
             })
-            .min_by_key(|line| line.region.y)?;
+            .collect();
+        // One line within the word's threshold is the heading; a line one edit further is only one of two that agree: the list's
+        // heading and the right-hand panel's tab both read the word, and on a print the small-caps font garbles them alike.
+        let sure = near
+            .iter()
+            .any(|line| carries(&line.text, words.players_heading));
+        if !sure && near.len() < 2 {
+            return None;
+        }
+        let heading = near.iter().min_by_key(|line| line.region.y)?;
         Some(union(tab.region, heading.region))
     })
 }
@@ -944,6 +960,36 @@ mod tests {
             line("Jogadores", 1437, 233, 55),
         ]];
         assert!(find_marker(&PORTUGUESE, &portuguese).is_some());
+    }
+
+    #[test]
+    fn a_heading_read_one_edit_beyond_its_threshold_needs_a_second_line_that_agrees() {
+        // "Jogadores" is read 3 edits away on the real print, on the list's heading and on the right-hand panel's tab.
+        let tab = line("Entrar", 1427, 58, 62);
+        let two = vec![vec![
+            tab.clone(),
+            line("Joaadoxee", 1426, 214, 75),
+            line("Joaadoxee", 1634, 240, 75),
+        ]];
+        assert!(find_marker(&PORTUGUESE, &two).is_some());
+        let one = vec![vec![tab.clone(), line("Joaadoxee", 1426, 214, 75)]];
+        assert!(
+            find_marker(&PORTUGUESE, &one).is_none(),
+            "one line at 3 edits"
+        );
+        let within = vec![vec![tab.clone(), line("Joaadoxes", 1426, 214, 75)]];
+        assert!(
+            find_marker(&PORTUGUESE, &within).is_some(),
+            "one line at 2 edits"
+        );
+        let far = vec![vec![
+            tab,
+            line("Zzzzzzzzz", 1426, 214, 75),
+            line("Zzzzzzzzz", 1634, 240, 75),
+        ]];
+        assert!(find_marker(&PORTUGUESE, &far).is_none());
+        let found = find_marker(&PORTUGUESE, &two).expect("marker");
+        assert_eq!(found.bottom(), 214 + 22, "to the list's heading");
     }
 
     #[test]
