@@ -234,11 +234,22 @@ Then('she sees the empty state with "Create a room" and "Quick match"', async ({
   await expect(page.getByRole('button', { name: 'Quick match', exact: true })).toBeVisible();
 });
 
-Then('both are disabled with the reason shown until their features exist', async ({ world }) => {
+Then('"Create a room" is enabled and opens the room form', async ({ world }) => {
   const page = pageOf(world);
-  await expect(page.getByRole('button', { name: 'Create a room', exact: true })).toBeDisabled();
-  await expect(page.getByRole('button', { name: 'Quick match', exact: true })).toBeDisabled();
-  await expect(page.getByText(/Not available yet/)).toBeVisible();
+  const create = page.getByRole('button', { name: 'Create a room', exact: true });
+  await expect(create).toBeEnabled();
+  await create.click();
+  await expect(page.getByRole('dialog', { name: 'Create a room', exact: true })).toBeVisible();
+  // The form is a modal: close it so the rest of the page is what the next step reads.
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toBeHidden();
+});
+
+Then('"Quick match" is disabled with the reason shown until its feature exists', async ({ world }) => {
+  const page = pageOf(world);
+  const quick = page.getByRole('button', { name: 'Quick match', exact: true });
+  await expect(quick).toBeDisabled();
+  await expect(page.getByText(/Quick match is not available yet/)).toBeVisible();
 });
 
 // --- RLU-06: the stream -----------------------------------------------------------------------------------------------------

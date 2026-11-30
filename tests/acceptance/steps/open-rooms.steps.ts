@@ -106,6 +106,11 @@ async function characterIdOf(world: World, name: string, characterName: string):
   return found.id;
 }
 
+/** The name of the character a player's requests name (a step that swapped it), or undefined for the player's own default. */
+export function chosenCharacterOf(world: World, name: string): string | undefined {
+  return stateOf(world).characterOf.get(name);
+}
+
 /** The character a request of the player names. */
 async function requestCharacter(world: World, name: string): Promise<string> {
   const chosen = stateOf(world).characterOf.get(name);
@@ -213,7 +218,7 @@ async function leaveAs(world: World, name: string, roomId: string): Promise<void
   expect(answer.status, `${name} leaves the room`).toBeLessThan(300);
 }
 
-function thatRoom(world: World): string {
+export function thatRoom(world: World): string {
   const roomId = stateOf(world).that;
   if (roomId === undefined) {
     throw new Error('no room was opened, seeded or joined in this scenario');

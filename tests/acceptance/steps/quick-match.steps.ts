@@ -137,10 +137,6 @@ async function answerAsPvpDuel(step: Locator): Promise<void> {
 
 // --- Background and the button (QMT-01) --------------------------------------------------------------------------------------
 
-Given('Ana is on the room list', async ({ world }) => {
-  await openList(world);
-});
-
 Given(
   /^Ana filters the list by (PvP|Baal) and (Hell)$/,
   async ({ world }, activity: string, difficulty: string) => {

@@ -568,6 +568,12 @@ export function App({
         <RoomListScreen
           list={roomList}
           characters={boot.characters}
+          entry={{
+            client,
+            agentOnline: agentShownOnline,
+            inRoom: room !== null,
+            onEntered: () => void refreshSite(),
+          }}
           quickMatch={{
             onQuickMatch: ({ activity, difficulty, character }) =>
               setQuickMatchOpen({ filters: quickMatchFilters({ activity, difficulty }), character }),

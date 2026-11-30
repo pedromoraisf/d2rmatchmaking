@@ -1,9 +1,11 @@
 // The room list screen (RLU-01…RLU-08): the main screen of a signed-in player. It holds the filters and the character the fit
 // is read for; the rooms come from the stream through `list` and are never read here.
 import { useId, useMemo, useState, type ReactNode } from 'react';
-import type { CharacterView } from '@d2rmm/contracts';
+import type { CharacterView, RoomView } from '@d2rmm/contracts';
 import { Button, TableBox, TableCell, TableRow } from '@d2rmm/design-system';
 import { useTranslation } from 'react-i18next';
+import type { ApiClient } from '../../shared/api-client.ts';
+import { CreateRoomDialog } from './CreateRoomDialog.tsx';
 import { EmptyState } from './EmptyState.tsx';
 import { RoomFilters } from './RoomFilters.tsx';
 import { RoomRow } from './RoomRow.tsx';
@@ -35,16 +37,29 @@ export interface QuickMatchSlots {
   searchingText: string;
 }
 
+/** What creating and joining a room need (OPW-01, OPW-03). Without it the list only shows rooms, as before `open-rooms-screen`. */
+export interface RoomEntryProps {
+  client: ApiClient;
+  /** The player's paired agent is online (OPR-03). */
+  agentOnline: boolean;
+  /** The account is a member of an open room (OPR-04). */
+  inRoom: boolean;
+  /** A room was created or joined: the page reads the site again and shows the room screen. */
+  onEntered: (room: RoomView) => void;
+}
+
 export interface RoomListScreenProps {
   list: RoomListState;
   characters: readonly CharacterView[];
+  entry?: RoomEntryProps;
   quickMatch?: QuickMatchSlots;
 }
 
-export function RoomListScreen({ list, characters, quickMatch }: RoomListScreenProps) {
+export function RoomListScreen({ list, characters, entry, quickMatch }: RoomListScreenProps) {
   const { t } = useTranslation();
   const [filters, setFilters] = useState(NO_FILTERS);
   const [characterId, setCharacterId] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
   // The player's pick, else the first character, as the queue form does (room-list D-03).
   const character = characters.find((candidate) => candidate.id === characterId) ?? characters[0] ?? null;
   const entries = useMemo(
@@ -67,25 +82,32 @@ export function RoomListScreen({ list, characters, quickMatch }: RoomListScreenP
         <p className={styles['summary']} aria-live="polite">
           {waiting ? t('roomList.waiting') : t('roomList.summary', { rooms: entries.length, players })}
         </p>
-        {quickMatch === undefined || searching || entries.length === 0 ? null : (
+        {(entry === undefined && (quickMatch === undefined || searching)) || entries.length === 0 ? null : (
           <div className={styles['actions']}>
-            <Button
-              variant={GHOST}
-              disabled={quickBlocked !== null}
-              aria-describedby={quickBlocked === null ? undefined : quickReasonId}
-              onClick={pressQuickMatch}
-            >
-              {t('roomList.empty.quick')}
-            </Button>
-            {quickBlocked === null ? null : (
-              <span id={quickReasonId} className={styles['reason']}>
-                {quickBlocked}
-              </span>
+            {entry === undefined ? null : (
+              <Button onClick={() => setCreating(true)}>{t('roomList.empty.create')}</Button>
+            )}
+            {quickMatch === undefined || searching ? null : (
+              <>
+                <Button
+                  variant={GHOST}
+                  disabled={quickBlocked !== null}
+                  aria-describedby={quickBlocked === null ? undefined : quickReasonId}
+                  onClick={pressQuickMatch}
+                >
+                  {t('roomList.empty.quick')}
+                </Button>
+                {quickBlocked === null ? null : (
+                  <span id={quickReasonId} className={styles['reason']}>
+                    {quickBlocked}
+                  </span>
+                )}
+              </>
             )}
           </div>
         )}
       </div>
-      {searching ? quickMatch.banner : null}
+      {quickMatch !== undefined && searching ? quickMatch.banner : null}
       <div className={styles['body']}>
         <RoomFilters
           filters={filters}
@@ -96,7 +118,7 @@ export function RoomListScreen({ list, characters, quickMatch }: RoomListScreenP
         />
         <TableBox
           label={t('roomList.tableLabel')}
-          columns={4}
+          columns={entry === undefined ? 4 : 5}
           busy={waiting}
           head={
             <TableRow>
@@ -106,24 +128,60 @@ export function RoomListScreen({ list, characters, quickMatch }: RoomListScreenP
                 {t('roomList.columns.party')}
               </TableCell>
               <TableCell header={COL}>{t('roomList.columns.status')}</TableCell>
+              {entry === undefined ? null : <TableCell header={COL}>{t('roomList.columns.join')}</TableCell>}
             </TableRow>
           }
           empty={
             waiting ? (
               t('roomList.waiting')
-            ) : quickMatch === undefined ? (
-              <EmptyState />
             ) : (
               <EmptyState
-                onQuickMatch={searching || quickBlocked !== null ? undefined : pressQuickMatch}
-                quickMatchReason={searching ? quickMatch.searchingText : (quickBlocked ?? undefined)}
+                {...(entry === undefined ? {} : { onCreate: () => setCreating(true) })}
+                {...(quickMatch === undefined
+                  ? {}
+                  : {
+                      onQuickMatch: searching || quickBlocked !== null ? undefined : pressQuickMatch,
+                      quickMatchReason: searching ? quickMatch.searchingText : (quickBlocked ?? undefined),
+                    })}
               />
             )
           }
         >
-          {entries.length === 0 ? null : entries.map((entry) => <RoomRow key={entry.row.id} entry={entry} />)}
+          {entries.length === 0
+            ? null
+            : entries.map((item) => (
+                <RoomRow
+                  key={item.row.id}
+                  entry={item}
+                  {...(entry === undefined
+                    ? {}
+                    : {
+                        join: {
+                          character,
+                          agentOnline: entry.agentOnline,
+                          inRoom: entry.inRoom,
+                          client: entry.client,
+                          onJoined: entry.onEntered,
+                        },
+                      })}
+                />
+              ))}
         </TableBox>
       </div>
+      {entry === undefined ? null : (
+        <CreateRoomDialog
+          open={creating}
+          onClose={() => setCreating(false)}
+          character={character}
+          agentOnline={entry.agentOnline}
+          inRoom={entry.inRoom}
+          client={entry.client}
+          onCreated={(room) => {
+            setCreating(false);
+            entry.onEntered(room);
+          }}
+        />
+      )}
     </section>
   );
 }
