@@ -296,3 +296,30 @@ Dispatched alongside `quick-match` (it touches the API's sign-in, quick-match th
 
 **Approved**: 2026-11-29 - user: "Aceito o recomendado" (sign-in on previews, option 1: back through the registered
 address with a one-use code)
+
+## Revision 2 — reading at any game resolution (2026-11-30)
+
+**Why.** The maintainer's field test at 1440×900 (windowed, pt-BR, selection screen) read nothing: every frame was
+captured but ended `unknown`. Nothing below 1920 wide was ever proved: every real print and drawn fixture is 1920 wide,
+the OCR enlarges crops by a fixed factor at any frame size, and the reading spans carry no frame size. The maintainer
+set it as an architectural characteristic: the product must be playable at every screen size the game offers (ADR 042).
+
+**What changes.** A new Large feature, `any-resolution-reading` (prefix ARR), with a security review for its telemetry
+step, in three steps:
+
+1. Letter size and telemetry: the enlargement factor follows the frame so text reaches the OCR at its 1920×1080 size
+   (unchanged at today's print heights); the `agent.vision.*` spans carry the frame and reading geometry, game-written
+   text in both tiers and player-written text on staging/preview only (ADR 037 unchanged), never a pixel.
+2. The proof matrix: drawn fixtures at 1280×720, 1280×800, 1366×768, 1440×900, 1600×900, 1760×990, 1680×1050 and
+   1920×1080 × window/full screen × en/pt-BR, and per-height floors in the `ocr-variations` ratchet; a resolution with
+   no real print and no field data is shown as "not yet verified".
+3. Layout measured on the frame, after `game-search-reading` (#242) and `pt-br-select-screen` (#243) merge (rule 14 in
+   full).
+
+No new real prints: the proof against the game is field telemetry (share of frames recognised or refused per resolution and mode, in Grafana); a resolution with no field data is "not proved".
+
+**Approved**: 2026-11-30 - user: "Aprovo tudo" (answering four items: accept ADR 042; add this feature to F3 with steps
+1 and 2 now and step 3 after #242 and #243; one real print per resolution in the encrypted zip; player-written text in
+telemetry on staging/preview only, as ADR 037 says)
+
+**Correction (2026-11-30)**: in the design session the maintainer answered the prints question with "Não quero adicionar mais nenhum print. Você já tem todo o insumo possível para resolver o problema. Aprova o resto." That later, specific answer replaces the "one real print per resolution" item above; the rest of the approval stands.

@@ -56,6 +56,16 @@ export interface ListingProjector {
   snapshot(region: Region): Promise<ListSnapshot>;
   /** Resolves when the work queued so far has finished (tests, shutdown). */
   settled(): Promise<void>;
+  /**
+   * Stops the projector from reading the database: the window that waits is cancelled (its rooms stay marked), a snapshot
+   * asked from now on waits for `resume`, and the returned promise resolves once the window or snapshot that was already
+   * reading has ended. The acceptance reset calls it before it truncates: a read that joins `lobby.rooms`, `lobby.runs` and
+   * `lobby.members` takes their locks in the opposite order of the truncate, and Postgres ends the pair as a deadlock
+   * (40P01, 1 s) that the reset answers with 503.
+   */
+  pause(): Promise<void>;
+  /** Lets the projector read again: the rooms marked while paused leave in the next window. */
+  resume(): void;
 }
 
 /**
@@ -75,6 +85,8 @@ export function createListingProjector(deps: ListingProjectorDeps): ListingProje
   let queue: Promise<unknown> = Promise.resolve();
   let seeded = false;
   let scheduled = false;
+  let paused: { readonly lifted: Promise<void>; readonly lift: () => void } | undefined;
+  let cancelWindow: (() => void) | undefined;
 
   const enqueue = <T>(job: () => Promise<T>): Promise<T> => {
     const run = queue.then(job, job);
@@ -194,12 +206,14 @@ export function createListingProjector(deps: ListingProjectorDeps): ListingProje
   };
 
   const schedule = (): void => {
-    if (scheduled) {
+    // Paused: the rooms stay marked and `resume` schedules their window.
+    if (scheduled || paused !== undefined) {
       return;
     }
     scheduled = true;
-    deps.scheduler.at(new Date(deps.clock.now().getTime() + windowMs), () => {
+    cancelWindow = deps.scheduler.at(new Date(deps.clock.now().getTime() + windowMs), () => {
       scheduled = false;
+      cancelWindow = undefined;
       void enqueue(flush);
     });
   };
@@ -211,8 +225,9 @@ export function createListingProjector(deps: ListingProjectorDeps): ListingProje
       dirty.add(roomId);
       schedule();
     },
-    snapshot: (region) =>
-      enqueue(async () => {
+    snapshot: async (region) => {
+      await paused?.lifted;
+      return enqueue(async () => {
         // What is waiting for its window leaves first, so the list read below is what the watchers hold plus nothing pending.
         if (dirty.size > 0) {
           await flush();
@@ -220,9 +235,31 @@ export function createListingProjector(deps: ListingProjectorDeps): ListingProje
         await seed();
         const rooms = await deps.reader.listLive(region);
         return { region, seq: seqOf.get(region) ?? 0, rooms };
-      }),
+      });
+    },
     settled: async () => {
       await queue;
+    },
+    pause: async () => {
+      if (paused === undefined) {
+        let lift = (): void => undefined;
+        const lifted = new Promise<void>((resolve) => {
+          lift = resolve;
+        });
+        paused = { lifted, lift };
+      }
+      cancelWindow?.();
+      cancelWindow = undefined;
+      scheduled = false;
+      await queue;
+    },
+    resume() {
+      const was = paused;
+      paused = undefined;
+      was?.lift();
+      if (dirty.size > 0) {
+        schedule();
+      }
     },
   };
 }

@@ -224,6 +224,8 @@ export interface BuiltApp {
   readonly siteClosedTimers: { clear(): void };
   /** The scheduled database jobs. The test controls pause them for the length of a reset. */
   readonly background: BackgroundWork;
+  /** The room list's projector, which the acceptance reset pauses before it truncates (its window reads the database). */
+  readonly roomList: { pause(): Promise<void>; resume(): void };
   /** The in-memory stores of the process (ADR 006): the only state outside Postgres. */
   readonly stores: {
     readonly presence: MemoryPresenceStore;
@@ -681,6 +683,7 @@ export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
     hub,
     siteClosedTimers,
     background,
+    roomList: roomListProjector,
     stores: {
       ...stores,
       queue: queueStore,

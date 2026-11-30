@@ -99,6 +99,14 @@ get`.** Pull the public images with an empty config (`DOCKER_CONFIG=<dir holding
   its next statement queues behind the truncate: Postgres ends that as a deadlock (40P01) after its 1 s timeout, and the
   API answers 503. Why: CI run 45038986776, one 1.0 s `reset ... answered 503` on SNM-03 that did not repeat locally
   (376 passed); the artifact was not readable, so the cause is inferred from the 1.0 s and the order of the reset.
+- **A read deadlocks with the reset's truncate too, not only a write.** A statement that joins several tables takes their
+  locks in its own order, the truncate takes them in the order of its list, and the two meet in a deadlock (40P01, 1 s,
+  503). The room list's window (`listing-projector`) reads `lobby.rooms`, `lobby.runs` and `lobby.members` one second
+  after any room event, outside `BackgroundWork`, so a window left by the last scenario met the next scenario's reset.
+  Anything that reads or writes by itself must be paused by the reset (`roomList.pause()`), and a new reader or timer
+  needs its own line there. Why: acceptance job 141614607377 (`reset ... answered 503 ... 40P01` on SNM-03); the artifact
+  could not be downloaded, so the cause was proved on the database: `listLive` against the reset's truncate, 300 races,
+  5 deadlocks and no other error. The first lesson above blamed streams and timers only; this reader was the one left.
 - **Never key a cargo-mutants `exclude_re` on a line number.** Match the file, the mutation text and the function
   (`anchors\.rs:\d+:\d+: replace … in find_cards_in_variants`). Why: lines moved in `anchors.rs` and `layout.rs` and
   three excluded equivalent mutants came back as nightly survivors (nightly 45037822441, #167).
@@ -125,6 +133,13 @@ get`.** Pull the public images with an empty config (`DOCKER_CONFIG=<dir holding
   later, so another worker or the kernel can take one (`Address already in use` from wrangler or the API, four CI runs
   on 2026-11-19). A stack that loses the race restarts on new ports (`support/ports.ts`); never retry on the same port.
   Locally, the `@OBS-`/`@RTL-09` scenarios time out at 5 min when `grafana/otel-lgtm` is not pulled: pull it first.
+- **`/healthz` 200 does not prove the API on a port is yours.** When two workers are handed the same port, the one that
+  loses the bind is still starting (Node boots for a second) while the other's API answers `/healthz` 200 on it: the
+  wait returned ready, the process then died with `EADDRINUSE` unseen, and the worker's first reset went to a foreign API
+  and answered 403 (its secret was another's). The wait now also needs a control route to accept the stack's own secret
+  (`holdsControlSecret`), so a foreign API keeps it waiting until its own process exits and the stack restarts on new
+  ports. Why: acceptance job 141680618401 (`reset of http://127.0.0.1:40937 answered 403` on the first scenario of a
+  worker); reproduced as a unit test with a foreign server and a child that binds 400 ms late (the old wait resolved).
 - **`instrument.int.test.ts` failed in CI on two PRs in a row (#43, #44).** If it fails a third time, fix the wait on the
   fake OTLP backend instead of rerunning.
 
@@ -217,3 +232,6 @@ get`.** Pull the public images with an empty config (`DOCKER_CONFIG=<dir holding
 - **Never `await` a Fastify guard that may have answered: `FastifyReply` is thenable.** Check `reply.sent` after the
   guard instead. Why: in preview-sign-in T5 an awaited guard resolved to `undefined` and the handler went on after a
   refusal; a route test caught it.
+- **Keep a Markdown list item's code span on one line.** Prettier is not idempotent on a list item whose code span
+  wraps: each run moves the break, so the format check fails on a file it just wrote. Why: F3 docs commits
+  (2026-11-30) went red on `prettier --check` after `prettier --write`.

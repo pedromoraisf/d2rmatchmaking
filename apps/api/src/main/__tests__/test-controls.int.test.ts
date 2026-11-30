@@ -3,7 +3,7 @@
 import { digestOf } from '../../modules/agents/adapters/file/agent-config-file.ts';
 import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { Writable } from 'node:stream';
-import { Kysely, PostgresDialect } from 'kysely';
+import { Kysely, PostgresDialect, sql } from 'kysely';
 import pg from 'pg';
 import { afterAll, afterEach, beforeAll, describe, expect, inject, it } from 'vitest';
 import {
@@ -60,7 +60,12 @@ async function openAcceptanceDatabase(): Promise<{ db: Kysely<AppDatabase>; name
 /** The app as `buildApp` makes it. `controls` registers the test controls the way `local.ts` does. */
 async function startApp(
   db: Kysely<AppDatabase>,
-  controls?: { readonly name: string; readonly host: string },
+  controls?: {
+    readonly name: string;
+    readonly host: string;
+    /** Replaces the room list's pause and resume the reset calls (a test that watches or holds them). */
+    readonly roomList?: BuiltApp['roomList'];
+  },
 ): Promise<BuiltApp> {
   const silentSink = new Writable({
     write(_chunk, _encoding, callback) {
@@ -87,6 +92,7 @@ async function startApp(
       hub: built.hub,
       relay: built.relay,
       background: built.background,
+      roomList: controls.roomList ?? built.roomList,
       siteClosedTimers: built.siteClosedTimers,
       bus: built.bus,
     });
@@ -502,5 +508,57 @@ describe('the agent-config control (remote-config RCF-05, RCF-06)', () => {
     expect(
       (await roomsPost(app, `/__test/rooms/${randomUUID()}`, { stage: 'closed' }, SECRET)).statusCode,
     ).toBe(404);
+  });
+});
+
+describe('the reset and the room list projector (40P01)', () => {
+  it('truncates only once the room list reads have stopped, and lets them read again after', async () => {
+    const { db, name } = await openAcceptanceDatabase();
+    let release = (): void => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const calls: string[] = [];
+    const real: { projector?: BuiltApp['roomList'] } = {};
+    const app = await startApp(db, {
+      name,
+      host: 'localhost',
+      roomList: {
+        async pause() {
+          calls.push('pause');
+          await real.projector?.pause();
+          await held;
+        },
+        resume() {
+          calls.push('resume');
+          real.projector?.resume();
+        },
+      },
+    });
+    real.projector = app.roomList;
+    const made = await app.app.inject({
+      method: 'POST',
+      url: '/__test/rooms',
+      headers: { 'content-type': 'application/json', [TEST_CONTROL_HEADER]: SECRET },
+      payload: { activity: 'cows', difficulty: 'nightmare', ladder: 'hc-ladder', era: 'rotw', members: 3 },
+    });
+    expect(made.statusCode).toBe(201);
+    const rooms = async (): Promise<number> =>
+      Number((await sql<{ n: string }>`select count(*) as n from lobby.rooms`.execute(db)).rows[0]?.n);
+    expect(await rooms()).toBe(1);
+
+    const resetting = app.app.inject({
+      method: 'POST',
+      url: '/__test/reset',
+      headers: { [TEST_CONTROL_HEADER]: SECRET },
+    });
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    expect(calls).toEqual(['pause']);
+    expect(await rooms(), 'the truncate waits for the room list to stop reading').toBe(1);
+
+    release();
+    expect((await resetting).statusCode).toBe(204);
+    expect(calls).toEqual(['pause', 'resume']);
+    expect(await rooms()).toBe(0);
   });
 });
