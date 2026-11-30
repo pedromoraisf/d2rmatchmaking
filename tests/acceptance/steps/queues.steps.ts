@@ -496,7 +496,7 @@ Then(/^(\w+)'s site shows "([^"]+)"$/, async ({ world }, name: string, text: str
 // --- Site (QUE-15) ---------------------------------------------------------------------------------------------------
 
 When(
-  /^(\w+) opens the site and, using only the keyboard, chooses (PvP|leveling), "([^"]+)" and the (\w+)$/,
+  /^(\w+) opens the site and, using only the keyboard, chooses (PvP|leveling), "([^"]+)" and the (?:\w+)$/,
   async ({ world }, name: string, mode: string, characterName: string) => {
     await openSiteFor(world, name);
     const page = pageOf(world, name);

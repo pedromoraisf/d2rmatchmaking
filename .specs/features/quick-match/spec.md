@@ -95,10 +95,10 @@ replaces the page: quick match lives on the list and the ready check exists only
 | ★5  | `/matchmaking` redirects to the list instead of answering 404.                                                                        |
 | ★6  | No contract, route or API change: if one is needed the feature stops and asks (`packages/contracts` is one feature at a time).        |
 
-## Requirements to prove
+## Requirement Traceability
 
-The `## Requirement Traceability` table, and the `acceptance.feature` it needs, arrive with the steps in this feature's last
-task. Until then the scenarios are in `acceptance.draft.feature` and `acceptance.feature` is a stub (lessons). The proof planned:
+Every requirement has a tagged scenario in `acceptance.feature`, except QMT-10, which unit tests prove (`# not-scenario` in the
+feature's header).
 
 | Requirement ID | Story                      | Proof                                                           |
 | -------------- | -------------------------- | --------------------------------------------------------------- |
@@ -112,3 +112,13 @@ task. Until then the scenarios are in `acceptance.draft.feature` and `acceptance
 | QMT-08         | The page is gone           | route test + acceptance `@QMT-08`                               |
 | QMT-09         | Language, keyboard, 390    | i18n key parity + viewport check + acceptance `@QMT-09 @NFR-13` |
 | QMT-10         | Telemetry                  | unit tests with an in-memory exporter                           |
+
+### Changes to the scenarios (2026-11-30)
+
+The maintainer approved these changes ("pode alterar o teste então", relayed by the orchestrator on 2026-11-30):
+
+| Change                                                                     | Why                                                                                                                                                              | Where the rule is proved                                                            |
+| -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| QMT-01 outline: the row "Ana is already in a room" is taken out            | The list is shown only while the player has no room (room-list D-09), so the button is never seen with the account in a room.                                    | `@OPR-04` on the API (`already-in-room`).                                           |
+| QMT-07 "A member declines": `When Ana accepts and another member declines` | After a decline only the members who had accepted return to the queue (RDY-04); "the banner is back with her ticket" is true for Ana only if she accepted first. | `ready-check` scenarios on the API; the notice of each outcome is component-tested. |
+| RLU-05 (room-list-screen): "Quick match" is enabled and opens the step     | `quick-match` connects the button, so the second step no longer says it is disabled.                                                                             | `@RLU-05`; the empty state's component tests.                                       |

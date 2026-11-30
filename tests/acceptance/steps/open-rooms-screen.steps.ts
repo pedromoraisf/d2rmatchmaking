@@ -308,9 +308,20 @@ Then('the create form is open', async ({ world }) => {
 
 // --- OPW-06: Portuguese, keyboard, a phone -----------------------------------------------------------------------------------
 
-Given("Ana's language is Portuguese and her screen is 390 pixels wide", ({ world }) => {
+/** The width of the phone a scenario of this feature or of quick-match opened the site on, when it says so. */
+export function phoneWidthOf(world: World): number | undefined {
+  return stateOf(world).width;
+}
+
+// Shared with quick-match (QMT-09): a Background that already opened her site in English on a desktop screen is replaced by a new
+// visit in her language and on a phone.
+Given("Ana's language is Portuguese and her screen is 390 pixels wide", async ({ world }) => {
   world.locale = 'pt-BR';
   stateOf(world).width = 390;
+  const player = world.player(ANA);
+  await player.visitor?.context.close();
+  delete player.visitor;
+  await openList(world);
 });
 
 When('she creates a room using only the keyboard', async ({ world }) => {

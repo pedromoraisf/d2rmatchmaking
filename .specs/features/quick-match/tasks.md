@@ -40,7 +40,7 @@ batches are ordered by what does not need #234 first.
       `App.tsx`; the old path redirects to the list (★5); what is still used (entry reasons, labels) moved, not deleted; `pnpm arch`
       green — gate:
       `PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/web exec vitest run && PATH=/opt/node26/bin:$PATH pnpm arch && PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/web lint`
-- [ ] T7 — Acceptance steps for every `@QMT-` scenario; rename `acceptance.draft.feature` to `acceptance.feature` (replacing the stub)
+- [x] T7 — Acceptance steps for every `@QMT-` scenario; rename `acceptance.draft.feature` to `acceptance.feature` (replacing the stub)
       and add the `## Requirement Traceability` section to `spec.md` (renaming "Requirements to prove", with a
       `# not-scenario: QMT-10 — proved by unit tests` line); scenarios not edited — gate:
       `PATH=/opt/node26/bin:$PATH pnpm exec turbo run test:acceptance -- --grep @QMT- --trace off && PATH=/opt/node26/bin:$PATH pnpm acceptance:check && PATH=/opt/node26/bin:$PATH pnpm specs:check`

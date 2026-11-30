@@ -9,6 +9,7 @@ import { roomScreen } from '../support/room-ui.ts';
 import type { QueueCharacter } from './queues.steps.ts';
 import { answerAs, joinAs, passTime, readyCheckOf, readyPlayer, rememberCheck } from './queues.steps.ts';
 import { createAs, ensurePlayer } from './open-rooms.steps.ts';
+import { phoneWidthOf } from './open-rooms-screen.steps.ts';
 import { SESSION_COOKIE, type World } from '../support/world.ts';
 import { API_WAIT_MS, listHeading, openListFor, pageOf } from './room-list-screen.steps.ts';
 
@@ -34,7 +35,6 @@ const PLAIN: Omit<QueueCharacter, 'ladder' | 'era'> = {
 };
 
 interface ScreenState {
-  width?: number;
   /** The character the scenario put first for Ana: the list's "Play as" selects it. */
   character?: string;
   /** What the dialog or the banner showed, read while it was on screen. */
@@ -52,7 +52,7 @@ function stateOf(world: World): ScreenState {
 }
 
 async function openList(world: World): Promise<Page> {
-  const { width } = stateOf(world);
+  const width = phoneWidthOf(world);
   return openListFor(world, width === undefined ? {} : { width });
 }
 
@@ -359,7 +359,10 @@ Given('Ana is searching and an open room fits her', async ({ world }) => {
   await ensurePlayer(world, 'Bruno');
   expect((await createAs(world, 'Bruno', 'baal', 'hell', [])).status, "Bruno's room").toBe(201);
   await searching(world);
+  // The room reaches an open list after the API's change window (room-list D-10); the clock is the scenario's.
+  await world.stack.advanceClock(1_000);
   await expect(listHeading(pageOf(world))).toBeVisible();
+  await expect(pageOf(world).getByRole('button', { name: /^Join / })).toBeVisible({ timeout: API_WAIT_MS });
 });
 
 When('she joins that room from the list', async ({ world }) => {
@@ -397,15 +400,15 @@ Then(
 
 // --- The ready check over the list (QMT-06, QMT-07) -----------------------------------------------------------------------------
 
-Given('Ana is searching and a group forms with her', async ({ world }) => {
-  await searching(world);
-  await groupForms(world);
-});
-
-Given('Ana is on her profile and a group forms with her', async ({ world }) => {
+Given('Ana is on her profile', async ({ world }) => {
+  // She is in the queue and has gone to her profile: the ready check will find her there.
   const page = pageOf(world);
   await joinAs(world, ANA, 'PvP', SORC, 'Hell', 'Americas', { format: 'duel', rules: 'gm' });
+  expect(world.last?.status, 'Ana joins the duel queue').toBe(201);
   await page.goto(`${new URL(page.url()).origin}/profile`);
+});
+
+When('a group forms with her', async ({ world }) => {
   await groupForms(world);
 });
 
@@ -446,7 +449,9 @@ Then('Ana is on the room screen of her group', async ({ world }) => {
   await expect(roomScreen(pageOf(world)), "Ana's room").toBeVisible({ timeout: API_WAIT_MS });
 });
 
-When('another member declines', async ({ world }) => {
+When('Ana accepts and another member declines', async ({ world }) => {
+  // Ana answers first: only a member who accepted goes back to the queue when the check fails (RDY-04).
+  await overlayOf(pageOf(world)).getByRole('button', { name: 'Accept', exact: true }).click();
   const check = await rememberCheck(world, BOB);
   await answerAs(world, BOB, check?.id ?? '', 'decline');
 });
@@ -504,15 +509,7 @@ Then('no menu entry, link or panel of the matchmaking page exists', async ({ wor
 
 // --- Portuguese, keyboard, a phone (QMT-09) -----------------------------------------------------------------------------------
 
-Given("Ana's language is Portuguese and her screen is 390 pixels wide", async ({ world }) => {
-  // The Background opened her site in English on a desktop screen: a new visit in her language and on a phone replaces it.
-  world.locale = 'pt-BR';
-  stateOf(world).width = 390;
-  const player = world.player(ANA);
-  await player.visitor?.context.close();
-  delete player.visitor;
-  await openList(world);
-});
+// "Ana's language is Portuguese and her screen is 390 pixels wide" is the step of open-rooms-screen (OPW-06).
 
 When('she opens the short step and the searching banner using the keyboard only', async ({ world }) => {
   const page = pageOf(world);
@@ -563,8 +560,4 @@ Then('every string is in Portuguese and the page does not scroll sideways', asyn
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
   );
   expect(sideways, 'pixels the page scrolls sideways with the banner').toBeLessThanOrEqual(0);
-});
-
-Given('Ana is already in a room', async ({ world }) => {
-  expect((await createAs(world, ANA, 'baal', 'hell', [])).status, "Ana's room").toBe(201);
 });

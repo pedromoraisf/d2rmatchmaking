@@ -245,13 +245,15 @@ Then('"Create a room" is enabled and opens the room form', async ({ world }) => 
   await expect(page.getByRole('dialog')).toBeHidden();
 });
 
-Then('"Quick match" is disabled with the reason shown until its feature exists', async ({ world }) => {
+Then('"Quick match" is enabled and opens the quick match step', async ({ world }) => {
   const page = pageOf(world);
   const quick = page.getByRole('button', { name: 'Quick match', exact: true });
-  await expect(quick).toBeDisabled();
-  await expect(page.getByText(/Quick match is not available yet/)).toBeVisible();
+  await expect(quick).toBeEnabled();
+  await quick.click();
+  await expect(page.getByRole('dialog', { name: 'Quick match', exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toBeHidden();
 });
-
 // --- RLU-06: the stream -----------------------------------------------------------------------------------------------------
 
 Given('Ana is looking at the list with a Baal room of 3 of 8 players', async ({ world }) => {

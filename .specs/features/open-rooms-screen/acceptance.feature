@@ -1,6 +1,6 @@
-# Scenarios of open-rooms-screen, waiting for their steps. They are not `acceptance.feature` yet: a feature's file reaches the
-# phase branch together with its steps (lessons), and playwright-bdd fails generation on a scenario with no step.
-# They moved here unchanged from open-rooms (its T11); the screen's last batch renames this file and adds the steps.
+# Acceptance scenarios of open-rooms-screen (ADR 023). They moved here from open-rooms (its T11) and run with their steps in
+# tests/acceptance/steps/open-rooms-screen.steps.ts. Two outline rows and a When changed on 2026-11-30 with the maintainer's
+# approval; the spec's Requirement Traceability lists them.
 
 Feature: A player creates an open room or joins one directly from the list
   On the room list a signed-in player creates a room with an activity, a difficulty and predefined tags, and joins a row
