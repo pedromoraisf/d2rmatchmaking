@@ -72,7 +72,13 @@ impl GameSearchReader {
         }
         let look = self.looks.fetch_add(1, Ordering::Relaxed);
         let words_of = languages(config);
-        let (_, language) = self.find_marker(frame, look, &words_of)?;
+        let (marker, searched) = self.find_marker(frame, look, &words_of);
+        let Some((_, language)) = marker else {
+            // No marker: a modal answer hides the header, so on a look that searched, the dialog's band is read once (T16).
+            return searched
+                .then(|| self.answer_alone(frame, &words_of))
+                .flatten();
+        };
         // The look's span carries counts and fixed words only: never a row, a name or a coordinate (GSR-12, ADR 037).
         let span = tracing::info_span!(
             "agent.vision.game_search",
@@ -134,13 +140,14 @@ impl GameSearchReader {
         })
     }
 
-    /// The header marker's place and language: the tracked box first, the band when it moved, the band alone on a search look.
+    /// The header marker's place and language: the tracked box first, the band when it moved, the band alone on a search look;
+    /// with whether the band was searched.
     fn find_marker(
         &self,
         frame: &Rgba,
         look: usize,
         words: &[GameSearchWords<'_>; 2],
-    ) -> Option<(Region, usize)> {
+    ) -> (Option<(Region, usize)>, bool) {
         let size = (frame.width, frame.height);
         let remembered = *self.tracked.lock().unwrap_or_else(PoisonError::into_inner);
         let tracked = remembered.filter(|tracked| tracked.size == size);
@@ -156,10 +163,16 @@ impl GameSearchReader {
         }
         // A marker that was held (in any client size) is looked for in the band at once when the tracked box misses; one that
         // was never found is searched on every second look only (NFR-02).
+        let mut searched = false;
         if found.is_none() && (remembered.is_some() || look.is_multiple_of(SEARCH_EVERY)) {
-            let band = game_search_region(GameSearchRegion::HeaderBand, frame.width, frame.height)?;
+            let Some(band) =
+                game_search_region(GameSearchRegion::HeaderBand, frame.width, frame.height)
+            else {
+                return (None, false);
+            };
             let language = remembered.map_or(0, |tracked| tracked.language);
             found = self.search(frame, band, language, words);
+            searched = true;
         }
         let mut held = self.tracked.lock().unwrap_or_else(PoisonError::into_inner);
         *held = found.map(|(area, language)| Tracked {
@@ -167,7 +180,57 @@ impl GameSearchReader {
             size,
             language,
         });
-        found
+        (found, searched)
+    }
+
+    /// The answer of a dialog on a frame whose header was not found: the dialog's band is read once, and only a named outcome
+    /// (full, does not exist) in one language, the same in every variant, is an answer (GSR-04). There are no rows, no selection and no
+    /// details in such a reading; the span records the screen as it does for any look.
+    fn answer_alone(
+        &self,
+        frame: &Rgba,
+        words: &[GameSearchWords<'_>; 2],
+    ) -> Option<GameSearchReading> {
+        let area = game_search_region(GameSearchRegion::AnswerDialog, frame.width, frame.height)?;
+        let variants = self.reader.read_line_variants(frame, area);
+        let answers: Vec<JoinAnswer> = variants
+            .iter()
+            .filter_map(|lines| {
+                let texts: Vec<String> = texts(lines);
+                let by_language: Vec<JoinAnswer> = words
+                    .iter()
+                    .filter_map(|language| game_search::classify_alone(language, &texts))
+                    .collect();
+                match by_language.as_slice() {
+                    [one] => Some(*one),
+                    _ => None,
+                }
+            })
+            .collect();
+        let first = *answers.first()?;
+        if !answers.iter().all(|answer| *answer == first) {
+            return None;
+        }
+        let span = tracing::info_span!(
+            "agent.vision.game_search",
+            "vision.screen" = tracing::field::Empty,
+            "game_search.rows_read" = tracing::field::Empty,
+            "game_search.rows_refused" = tracing::field::Empty,
+            "game_search.answer" = tracing::field::Empty,
+        );
+        let _entered = span.enter();
+        let screen_word = "game_search";
+        let rows_read = 0_u64;
+        let rows_refused = 0_u64;
+        let answer_word = first.word();
+        span.record("vision.screen", screen_word);
+        span.record("game_search.rows_read", rows_read);
+        span.record("game_search.rows_refused", rows_refused);
+        span.record("game_search.answer", answer_word);
+        Some(GameSearchReading {
+            answer: Some(first),
+            ..GameSearchReading::default()
+        })
     }
 
     /// One read of `area` and the marker in it, the language that read last first.
@@ -388,6 +451,57 @@ mod tests {
         }
     }
 
+    /// The sidecar's frame with the header's tab and heading gone: the modal answer hides them on the real prints.
+    fn without_header(json: &str) -> SidecarText {
+        let mut sidecar = SidecarText::of(json);
+        sidecar.lines.retain(|line| {
+            !matches!(
+                line.text.as_str(),
+                "Join Game" | "Players" | "Entrar" | "Jogadores"
+            )
+        });
+        sidecar
+    }
+
+    fn alone(json: &str) -> Option<GameSearchReading> {
+        let text = Arc::new(without_header(json));
+        let frame = text.frame();
+        GameSearchReader::new(Arc::clone(&text) as Arc<_>).read(&frame)
+    }
+
+    #[test]
+    fn a_named_answer_is_read_with_no_header_behind_it_and_it_has_no_rows() {
+        for (json, outcome) in [
+            (MISSING, JoinAnswer::DoesNotExist),
+            (FULL, JoinAnswer::Full),
+            (PT_FULL, JoinAnswer::Full),
+        ] {
+            let reading = alone(json).expect("the answer");
+            assert_eq!(reading.answer, Some(outcome));
+            assert!(reading.rows.is_empty() && reading.refused.is_empty());
+            assert_eq!((reading.selected, reading.details), (None, None));
+        }
+    }
+
+    #[test]
+    fn another_message_or_a_misread_one_is_no_answer_without_the_header() {
+        assert_eq!(alone(OTHER), None, "other needs the screen");
+        assert_eq!(alone(BLURRED), None);
+        assert_eq!(alone(ONLY_WORDS), None);
+        assert_eq!(alone(LIST), None, "a list with no dialog");
+    }
+
+    #[test]
+    fn a_dialog_with_no_header_is_looked_for_on_a_search_look_only_and_costs_one_read_more() {
+        let text = Arc::new(without_header(FULL));
+        let frame = text.frame();
+        let reader = GameSearchReader::new(Arc::clone(&text) as Arc<_>);
+        let per_look: Vec<(bool, usize)> = (0..4)
+            .map(|_| (reader.read(&frame).is_some(), text.take()))
+            .collect();
+        assert_eq!(per_look, [(true, 2), (false, 0), (true, 2), (false, 0)]);
+    }
+
     #[test]
     fn an_answer_the_agent_cannot_place_is_no_answer() {
         let reading = read(BLURRED).expect("the screen");
@@ -479,13 +593,14 @@ mod tests {
     }
 
     #[test]
-    fn a_frame_no_marker_places_costs_one_read_on_a_search_look_and_none_on_a_resting_one() {
-        assert_eq!(calls_per_look(BOTTOM_TEXT_ONLY, 6), [1, 0, 1, 0, 1, 0]);
-        assert_eq!(calls_per_look(ONLY_WORDS, 4), [1, 0, 1, 0]);
+    fn a_frame_no_marker_places_costs_two_reads_on_a_search_look_and_none_on_a_resting_one() {
+        // The header band, then the dialog's band: a modal answer hides the header, so it is looked for without the marker.
+        assert_eq!(calls_per_look(BOTTOM_TEXT_ONLY, 6), [2, 0, 2, 0, 2, 0]);
+        assert_eq!(calls_per_look(ONLY_WORDS, 4), [2, 0, 2, 0]);
     }
 
     #[test]
-    fn on_top_of_the_existing_reader_an_unplaced_frame_costs_one_more_call_every_second_look() {
+    fn on_top_of_the_existing_reader_an_unplaced_frame_costs_two_more_calls_every_second_look() {
         // The existing reader's own counts (reading_pins.rs): 7 on a search look, 5 on a resting one.
         let text = Arc::new(SidecarText::of(BOTTOM_TEXT_ONLY));
         let frame = text.frame();
@@ -501,7 +616,7 @@ mod tests {
                 text.take()
             })
             .collect();
-        assert_eq!(totals, [8, 5, 8, 5, 8, 5]);
+        assert_eq!(totals, [9, 5, 9, 5, 9, 5]);
     }
 
     #[test]
@@ -574,15 +689,16 @@ mod tests {
             let read = reader.read(&frame);
             per_look.push((read.is_some(), list.take() + elsewhere.take()));
         }
-        // Found (band + list), tracked (box + list), then the box and the band both miss, then rest, search, rest.
+        // Found (band + list), tracked (box + list), then the box, the band and the dialog's band all miss, then rest, search
+        // (band + dialog's band), rest.
         assert_eq!(
             per_look,
             [
                 (true, 2),
                 (true, 2),
-                (false, 2),
+                (false, 3),
                 (false, 0),
-                (false, 1),
+                (false, 2),
                 (false, 0)
             ]
         );
@@ -845,8 +961,8 @@ mod tests {
 
     #[test]
     fn a_smaller_configured_list_region_reads_only_the_rows_it_holds() {
-        // The first three rows of the 1056 high drawn list sit at y 235, 276 and 317 (22 px high); the fourth at 358.
-        let config = effective(list_region(0.24, 0.21, 0.43, 0.12), Phrases::default());
+        // The first three rows of the 1056 high drawn list sit at y 235, 262 and 289 (22 px high); the fourth at 316.
+        let config = effective(list_region(0.24, 0.21, 0.43, 0.09), Phrases::default());
         let reading = read_with_config(SidecarText::of(WINDOW), &config).expect("the screen");
         assert_eq!(rows_of(&reading), drawn()[..3].to_vec());
     }
@@ -863,7 +979,7 @@ mod tests {
         let text = Arc::new(SidecarText::of(LIST));
         let frame = text.frame();
         let reader = GameSearchReader::new(Arc::clone(&text) as Arc<_>);
-        let config = effective(list_region(0.24, 0.21, 0.43, 0.12), Phrases::default());
+        let config = effective(list_region(0.24, 0.21, 0.43, 0.09), Phrases::default());
         let counts: Vec<usize> = (0..3)
             .map(|_| {
                 reader.read_with(&frame, &config);

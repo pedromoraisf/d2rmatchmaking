@@ -405,13 +405,17 @@ fn header_form(text: &str) -> String {
 /// it, within the word's own threshold (`vocabulary::threshold`) in some stretch of the line of the word's length, one less or
 /// one more.
 fn carries(read: &str, word: &str) -> bool {
+    carries_within(read, word, threshold(header_form(word).chars().count()))
+}
+
+/// `carries` with the edits allowed given: an answer's phrase allows one at most, whatever the vocabulary's threshold is.
+fn carries_within(read: &str, word: &str, allowed: usize) -> bool {
     let read: Vec<char> = header_form(read).chars().collect();
     let word = header_form(word);
     let length = word.chars().count();
     if length == 0 || read.len() > length + HEADER_JUNK || read.len() + 1 < length {
         return false;
     }
-    let allowed = threshold(length);
     (length.saturating_sub(1)..=length + 1).any(|size| {
         size > 0
             && read.windows(size).any(|stretch| {
@@ -486,6 +490,27 @@ pub fn classify_answer(words: &GameSearchWords, lines: &[String]) -> Option<Join
         (true, false, false) => Some(JoinAnswer::DoesNotExist),
         (false, true, false) => Some(JoinAnswer::Full),
         (false, false, false) => Some(JoinAnswer::Other),
+        _ => None,
+    }
+}
+
+/// The edits a phrase may be read with when no screen stands behind it: one, fewer than the vocabulary allows, since nothing but
+/// the phrase tells the dialog is the game search's.
+const ALONE_EDITS: usize = 1;
+
+/// The answer a dialog's lines show when the screen behind it is **not** known: only the two named outcomes, each a phrase one
+/// line carries (`carries`: the phrase with a few stray letters, the small-caps glyphs read alike). `Other` is never an answer
+/// here, because any dialog would be one, and a line that carries both phrases, or neither, is no answer (GSR-04).
+pub fn classify_alone(words: &GameSearchWords, lines: &[String]) -> Option<JoinAnswer> {
+    let missing = lines
+        .iter()
+        .any(|line| carries_within(line, words.answer_missing, ALONE_EDITS));
+    let full = lines
+        .iter()
+        .any(|line| carries_within(line, words.answer_full, ALONE_EDITS));
+    match (missing, full) {
+        (true, false) => Some(JoinAnswer::DoesNotExist),
+        (false, true) => Some(JoinAnswer::Full),
         _ => None,
     }
 }
@@ -931,6 +956,49 @@ mod tests {
             found.bottom(),
             215 + 22,
             "down to the list's heading, not the panel's tab"
+        );
+    }
+
+    fn alone(lines: &[&str]) -> Option<JoinAnswer> {
+        let lines: Vec<String> = lines.iter().map(ToString::to_string).collect();
+        classify_alone(&ENGLISH, &lines)
+    }
+
+    #[test]
+    fn a_named_answer_is_read_without_the_screen_behind_it_and_other_is_never() {
+        // The real line is "Game is full" with 3 stray characters (15 for 12): these are drawn with such traits.
+        for full in [
+            "Game is full",
+            "GAME IS FULL",
+            "Game is fuIl",
+            "Game is full ⊕·",
+            "·Game is full",
+        ] {
+            assert_eq!(alone(&[full]), Some(JoinAnswer::Full), "{full}");
+        }
+        assert_eq!(
+            alone(&["Game does not exist"]),
+            Some(JoinAnswer::DoesNotExist)
+        );
+        assert_eq!(
+            classify_alone(&PORTUGUESE, &["O |ɵgo está cheio ".to_string()]),
+            Some(JoinAnswer::Full)
+        );
+        for none in [
+            &["Server unavailable"][..],
+            &["Game is"],
+            &["Game is fuII"],
+            &["Create Game"],
+            &["Game is full", "Game does not exist"],
+            &["Game is full of players today and more"],
+            &[],
+        ] {
+            assert_eq!(alone(none), None, "{none:?}");
+        }
+        assert_eq!(
+            classify_alone(&ENGLISH, &["O jogo está cheio".to_string()]),
+            None,
+            "the other language's phrase is no answer"
         );
     }
 

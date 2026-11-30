@@ -30,7 +30,10 @@ fn panel_box(region: GameSearchRegion) -> PanelBox {
         GameSearchRegion::HeaderBand => PanelBox::new(Anchor::Right, 150, 30, 600, 260),
         GameSearchRegion::ListColumn => PanelBox::new(Anchor::Centre, -480, 210, 800, 600),
         GameSearchRegion::DetailsPanel => PanelBox::new(Anchor::Right, 40, 210, 540, 400),
-        GameSearchRegion::AnswerDialog => PanelBox::new(Anchor::Centre, -300, 520, 600, 260),
+        // The answer dialog's message, on the prints of the modal: "Game is full" is one line centred on the client at y 464 of the
+        // 1920x1045 window and y 488 of the full screen, 107 to 133 px wide; the "does not exist" message is two lines from x 727 to
+        // x 1189. The band holds both with room to spare.
+        GameSearchRegion::AnswerDialog => PanelBox::new(Anchor::Centre, -260, 420, 520, 150),
     }
 }
 
@@ -153,7 +156,7 @@ mod tests {
         );
         assert_eq!(
             at(GameSearchRegion::AnswerDialog, 1033),
-            Some((660, 520, 600, 260))
+            Some((700, 420, 520, 150))
         );
     }
 
@@ -165,21 +168,21 @@ mod tests {
                 (1161, 30, 607, 263),
                 (474, 212, 809, 607),
                 (1334, 212, 546, 405),
-                (657, 526, 607, 263),
+                (697, 425, 526, 152),
             ),
             (
                 1056,
                 (1154, 31, 613, 266),
                 (469, 215, 818, 613),
                 (1327, 215, 552, 409),
-                (653, 532, 613, 266),
+                (694, 429, 532, 153),
             ),
             (
                 1080,
                 (1136, 31, 627, 272),
                 (458, 220, 836, 627),
                 (1313, 220, 565, 418),
-                (646, 544, 627, 272),
+                (688, 439, 544, 157),
             ),
         ];
         for (height, header, list, details, dialog) in cases {
@@ -206,27 +209,41 @@ mod tests {
         }
     }
 
+    /// The answer dialog's lines as the OCR engine's boxes `(x, y, width, height)` in the ocr-real log of 2026-11-30: "Game is full"
+    /// on the 1920x1045 window and the 1920x1080 full screen, and the two lines of the "does not exist" message on both.
+    const DIALOG_LINES: [(u32, u32, u32, u32, u32); 7] = [
+        (1045, 905, 464, 107, 12),
+        (1080, 905, 488, 108, 12),
+        (1045, 727, 454, 462, 12),
+        (1045, 822, 458, 270, 11),
+        (1045, 861, 477, 140, 11),
+        (1080, 728, 477, 364, 15),
+        (1080, 930, 500, 120, 8),
+    ];
+
     #[test]
-    fn the_dialog_lies_inside_the_list_column_and_the_details_are_beside_it() {
-        // 16:10 (1200 high) is left out of the beside-the-list check: the draft boxes meet there, and the prints settle it.
+    fn the_dialog_band_holds_every_measured_message_line_with_room_to_spare() {
+        let room = 12;
+        for (height, x, y, width, line_height) in DIALOG_LINES {
+            let band =
+                game_search_region(GameSearchRegion::AnswerDialog, 1920, height).expect("dialog");
+            assert!(
+                x >= band.x + room
+                    && y >= band.y + room
+                    && x + width + room <= band.right()
+                    && y + line_height + room <= band.bottom(),
+                "{x},{y} {width}x{line_height} at {height} in {band:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_details_panel_is_beside_the_list() {
         for height in [1033, 1045, 1056, 1080] {
-            let header =
-                game_search_region(GameSearchRegion::HeaderBand, 1920, height).expect("header");
             let list =
                 game_search_region(GameSearchRegion::ListColumn, 1920, height).expect("list");
-            let dialog =
-                game_search_region(GameSearchRegion::AnswerDialog, 1920, height).expect("dialog");
             let details =
                 game_search_region(GameSearchRegion::DetailsPanel, 1920, height).expect("details");
-            assert!(
-                dialog.x >= list.x && dialog.right() <= list.right(),
-                "{height}"
-            );
-            assert!(
-                dialog.y >= list.y && dialog.bottom() <= list.bottom(),
-                "{height}"
-            );
-            let _ = header;
             assert!(
                 details.x >= list.right(),
                 "the panel is beside the list at {height}"

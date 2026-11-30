@@ -13,6 +13,7 @@ use d2rmm_agent_core::screen_reader::ScreenReader;
 use d2rmm_agent_domain::anchors;
 use d2rmm_agent_domain::characters::{Class, Difficulty, Title};
 use d2rmm_agent_domain::game_name_match::{FieldRead, read_field, read_panel_field};
+use d2rmm_agent_domain::game_search_layout::{GameSearchRegion, game_search_region};
 use d2rmm_agent_domain::language::LanguagePack;
 use d2rmm_agent_domain::layout::{PanelRegion, ScreenRegion, panel_region, screen_region};
 use d2rmm_agent_domain::name_diff::closest_reading_diff;
@@ -1327,6 +1328,29 @@ pub fn check_folder(
                     println!("  gs {} variants of the whole frame", variants.len());
                     for row in layout_lines(variants.first().map_or(&[][..], Vec::as_slice)) {
                         println!("{row}");
+                    }
+                    // What the reader's own bands read of the print: the header band and the dialog's band, as the agent reads them.
+                    for (label, part) in [
+                        ("header", GameSearchRegion::HeaderBand),
+                        ("dialog", GameSearchRegion::AnswerDialog),
+                    ] {
+                        if let Some(area) = game_search_region(part, image.width, image.height) {
+                            let seen = reader.read_line_variants(&image, area);
+                            println!(
+                                "  gs {label} band x={} y={} w={} h={}, {} variants",
+                                area.x,
+                                area.y,
+                                area.width,
+                                area.height,
+                                seen.len()
+                            );
+                            for (number, lines) in seen.iter().enumerate() {
+                                println!("  gs {label} variant {number}");
+                                for row in layout_lines(lines) {
+                                    println!("{row}");
+                                }
+                            }
+                        }
                     }
                     // A fresh reader per print: its first look searches the band, as the agent's first look does.
                     let reading = GameSearchReader::new(Arc::clone(&reader)).read(&image);

@@ -243,3 +243,23 @@ font reads. That is the prints' job (batch 3) and is why every requirement that 
 3. **Batch 3 — waits for the prints** (T15 to T19): the remote-config fields (also waits for #225), tuning of regions,
    words and thresholds against the real prints (`ocr-real` in CI), the password finding, the fields of the details, the
    ratchet numbers.
+
+## Corrections from the real prints (T16, 2026-11-30)
+
+The first `ocr-real` runs on the maintainer's 20 game-search prints (1920x1045 window, 1920x1080 full screen, English and
+Portuguese) showed that parts of this design were drawn from the spec and not from the game. They are corrected in stages, each
+with its own CI run; this section says what the prints showed and what each stage changes.
+
+| Drawn here                                                       | The prints show                                                                                                                                                                                   | Stage                                           |
+| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| The list sits at the centre; the header band is full width       | The list is at the right of the client (x 1195 to 1490 of 1920); the tab strip is at y 58 to 72, the list headings at y 215 to 233 and the right-hand panel's tabs below them                     | 1: the header band is a right-anchored box      |
+| The tab and the heading are lines of their own                   | The engine reads the small-caps glyphs (O drawn as a crossed circle, J as a bar) and adds stray marks: "Join Game" comes back as 13 characters                                                    | 1: tolerant match in the game-search matcher    |
+| The dialog is read when its button "OK" is seen in the list read | The button is read on none of the prints, and the message sits at the centre of the client, outside the list column. A modal answer also hides the header, so no marker is found while it is open | 2: the dialog's band is read on its own         |
+| A row is "Name n/8"                                              | The row's line is the name; the player count is a lone digit at x about 1455, between an icon and a status dot, and is read on none of the prints                                                 | 4: a narrow crop of the count column            |
+| The details panel repeats the selected game's name               | It shows Elapsed Time, Level Restrictions, Item Spacing and Description, and never the name                                                                                                       | 5: the details fields, tied by the selected row |
+
+**Read budget (stage 2).** A frame no marker places costs two reads on every second look (the header band, then the dialog's
+band), where it cost one: a modal answer hides the header, so the answer is looked for without the marker. Only the two named
+outcomes (full, does not exist) are an answer then, each as a phrase with at most one edit and a few stray characters; `Other`
+needs the screen. A placed screen costs what it cost. The read area stays smaller than the old list column (the two bands are
+about 160 000 and 80 000 pixels).
