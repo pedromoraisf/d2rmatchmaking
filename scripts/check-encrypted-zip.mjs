@@ -1,9 +1,11 @@
 #!/usr/bin/env node
-// The one exception to "no game screenshot is ever committed" (maintainer decision, 2026-11-11): a single AES-256
-// encrypted zip of real screenshots at apps/agent/ocr-lab/real-prints.zip, opened in CI with the repository secret
+// The one exception to "no game screenshot is ever committed" (maintainer decision, 2026-11-11): AES-256 encrypted zips
+// of real screenshots at apps/agent/ocr-lab/real-prints.zip and real-prints-<n>.zip (n from 1, no leading zero: GitHub
+// refuses a file over 100 MB, so new prints go in zips of their own), all opened in CI with the repository secret
 // OCR_PRINTS_PASSWORD. This sensor makes the exception safe: every entry of every zip in that folder must be encrypted
 // (ZIP general-purpose flag bit 0) with AES-256 (method 99 and the AE-x extra field, strength 3), and nothing else but a
-// README may live there. scripts/check-images.mjs is unchanged: the zip is not an image.
+// README may live there. The zips are extracted into one folder, flat, so a file name that two zips (or one zip twice)
+// carry would overwrite the other: that fails. scripts/check-images.mjs is unchanged: a zip is not an image.
 //
 //   node scripts/check-encrypted-zip.mjs [file …]   checks the given files, or every committed file under the folder
 import { execFileSync } from 'node:child_process';
@@ -12,6 +14,8 @@ import { pathToFileURL } from 'node:url';
 
 export const LAB_DIR = 'apps/agent/ocr-lab/';
 const README = /^README(\.md)?$/i;
+/** The zips the lab folder may hold: the first one and the numbered ones that came after it. */
+export const ZIP_NAME = /^real-prints(-[1-9]\d*)?\.zip$/i;
 const EOCD = 0x06054b50;
 const CENTRAL = 0x02014b50;
 const LOCAL = 0x04034b50;
@@ -77,6 +81,64 @@ export function zipProblems(zip) {
 }
 
 /**
+ * The file names a zip holds, directories left out, as the central directory gives them (empty for anything that is not a zip).
+ * @param {Buffer} zip
+ * @returns {string[]}
+ */
+export function zipEntryNames(zip) {
+  let eocd = -1;
+  for (let i = zip.length - 22; i >= Math.max(0, zip.length - 22 - 0xffff); i--) {
+    if (zip.readUInt32LE(i) === EOCD) {
+      eocd = i;
+      break;
+    }
+  }
+  if (eocd < 0) return [];
+  const count = zip.readUInt16LE(eocd + 10);
+  let offset = zip.readUInt32LE(eocd + 16);
+  const names = [];
+  for (let n = 0; n < count; n++) {
+    if (offset + 46 > zip.length || zip.readUInt32LE(offset) !== CENTRAL) break;
+    const nameLen = zip.readUInt16LE(offset + 28);
+    const extraLen = zip.readUInt16LE(offset + 30);
+    const commentLen = zip.readUInt16LE(offset + 32);
+    const name = zip.toString('utf8', offset + 46, offset + 46 + nameLen);
+    offset += 46 + nameLen + extraLen + commentLen;
+    if (!name.endsWith('/')) names.push(name);
+  }
+  return names;
+}
+
+/** The name an entry gets once extracted flat (`7z e`): its last path segment, compared without regard to case (Windows). */
+const extractedName = (entry) => entry.replaceAll('\\', '/').split('/').pop().toLowerCase();
+
+/**
+ * The file names more than one entry would extract to, across the zips (`{ zipFile: entry names }`): the later one would
+ * overwrite the earlier. A zip that names a file twice counts too.
+ * @param {Record<string, string[]>} zips
+ * @returns {string[]}
+ */
+export function duplicateProblems(zips) {
+  const seen = new Map();
+  const problems = [];
+  for (const [file, entries] of Object.entries(zips)) {
+    for (const entry of entries) {
+      if (entry.endsWith('/')) continue; // a directory holds no file
+      const key = extractedName(entry);
+      const first = seen.get(key);
+      if (first === undefined) seen.set(key, file);
+      else
+        problems.push(
+          first === file
+            ? `${file}: "${key}" is in the zip more than once; extracting flat would overwrite one`
+            : `${file}: "${key}" is also in ${first}; extracting every zip into one folder would overwrite one`,
+        );
+    }
+  }
+  return problems;
+}
+
+/**
  * The problems of a list of paths. Only paths under apps/agent/ocr-lab/ matter.
  * @param {string[]} files
  * @param {(file: string) => Buffer} read
@@ -84,17 +146,40 @@ export function zipProblems(zip) {
  */
 export function checkEncryptedZips(files, read) {
   const problems = [];
+  const zips = {};
   for (const file of files) {
     const normalized = file.replaceAll('\\', '/');
     if (!normalized.startsWith(LAB_DIR)) continue;
     const name = normalized.slice(LAB_DIR.length);
     if (/\.zip$/i.test(name) && !name.includes('/')) {
-      for (const p of zipProblems(read(file))) problems.push(`${normalized}: ${p}`);
+      if (!ZIP_NAME.test(name)) {
+        problems.push(
+          `${normalized}: a zip here is named real-prints.zip or real-prints-<n>.zip (n from 1, no leading zero)`,
+        );
+        continue;
+      }
+      const zip = read(file);
+      for (const p of zipProblems(zip)) problems.push(`${normalized}: ${p}`);
+      zips[normalized] = zipEntryNames(zip);
     } else if (!README.test(name)) {
       problems.push(`${normalized}: only encrypted .zip files and a README may live in ${LAB_DIR}`);
     }
   }
+  problems.push(...duplicateProblems(zips));
   return problems;
+}
+
+/**
+ * The files the check reads: the ones asked for, and every committed file of the folder, so a zip added alone is still compared
+ * with the zips already there (a duplicate name is between zips). A file that no longer exists (a staged deletion) is left out.
+ * @param {string[]} asked
+ * @param {string[]} committed
+ * @param {(file: string) => boolean} exists
+ * @returns {string[]}
+ */
+export function filesToCheck(asked, committed, exists) {
+  const all = new Set([...committed, ...asked].map((file) => file.replaceAll('\\', '/')));
+  return [...all].filter((file) => exists(file));
 }
 
 function committedFiles() {
@@ -103,8 +188,8 @@ function committedFiles() {
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const args = process.argv.slice(2);
-  // A staged deletion has no file left to read.
-  const files = (args.length > 0 ? args : committedFiles()).filter((f) => existsSync(f));
+  // A staged deletion has no file left to read; a staged zip is compared with the committed ones.
+  const files = filesToCheck(args, committedFiles(), existsSync);
   const problems = checkEncryptedZips(files, (f) => readFileSync(f));
   if (problems.length > 0) {
     console.error(
