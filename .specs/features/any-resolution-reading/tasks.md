@@ -48,7 +48,7 @@ and the lookup in T12. No task before T12 runs an acceptance gate, and the orche
 
 ## Batch 2 — the telemetry (ARR-02 to ARR-05)
 
-- [ ] T4 — The frame on `agent.vision.capture` (`core/src/capturer.rs`): `frame.width`, `frame.height`,
+- [x] T4 — The frame on `agent.vision.capture` (`core/src/capturer.rs`): `frame.width`, `frame.height`,
       `window.width`, `window.height`, `window.mode`, `frame.brightness`; in-memory exporter tests — gate:
       `cargo nextest run -p d2rmm-agent-core --lib`
 - [ ] T5 — Line shapes and nearest-word tags as pure domain functions in a new module (not a reading module): the
