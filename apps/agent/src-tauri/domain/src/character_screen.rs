@@ -242,8 +242,10 @@ where
     if in_game {
         return Reading::without_cards(Screen::InGame);
     }
+    // The marker is the whole two-word label, found as the word itself or within the vocabulary distance of it: the en-US engine reads
+    // the pt-BR button "Criar Novo" as "CRIAR Neve" (pt-br-select-screen, `ocr-real` 2026-11-30). One of its two words alone is not it.
     let list = any_reading(&text(ScreenRegion::CreateNew), |read| {
-        pack.is_word(read, CREATE_NEW) || pack.is_squashed_word(read, CREATE_NEW)
+        pack.is_word(read, CREATE_NEW) || pack.is_near_word(read, CREATE_NEW)
     });
     // The automap's "Difficulty:" line, searched for by its word in the top-right area when the fixed box above missed (the
     // same window and full-screen drift as the HUD); before the HUD, because an open automap shows the HUD too. The
@@ -424,6 +426,26 @@ fn read_card(
 fn name_or_reason(readings: Option<&[String]>) -> Result<String, RejectReason> {
     let readings = readings.ok_or(RejectReason::NameUnread)?;
     if let Some(name) = read_name_readings(readings) {
+        // The round glyph `o` of the game's small caps reads as `e`, `g`, `b` or `q` in some variants (`ocr-variations`, 64 wrong, all
+        // of this one class): when a variant differs from the settled name only by one of these round glyphs for another, the
+        // majority cannot tell which spelling the screen shows when two or more readings dissent that way, or when one does and
+        // the settled spelling leads it by a single reading (one isolated variant among three or more agreeing readings follows
+        // the majority, as before), so the card is refused rather than settled.
+        let names: Vec<String> = readings
+            .iter()
+            .filter_map(|read| read_name_line(read))
+            .collect();
+        let rivals = names
+            .iter()
+            .filter(|read| differs_by_one_round_glyph(read, &name))
+            .count();
+        let agreeing = names
+            .iter()
+            .filter(|read| read.to_uppercase() == name.to_uppercase())
+            .count();
+        if rivals >= 2 || (rivals == 1 && agreeing <= 2) {
+            return Err(RejectReason::NameDisagree);
+        }
         return Ok(name);
     }
     if readings.iter().any(|read| read_name_line(read).is_some()) {
@@ -530,6 +552,26 @@ fn read_name_readings(readings: &[String]) -> Option<String> {
         .find(|name| name.to_uppercase() == settled)
 }
 
+/// The glyphs of the game's small caps that the engine reads for one another: the round `o` and its misreads.
+const ROUND_GLYPHS: [char; 6] = ['O', '0', 'E', 'G', 'B', 'Q'];
+
+/// Whether two names (compared in upper case) are as long as each other and differ in exactly one place, where both have a round
+/// glyph (`vukaDao` and `vukaDag`).
+fn differs_by_one_round_glyph(a: &str, b: &str) -> bool {
+    let (a, b): (Vec<char>, Vec<char>) = (
+        a.to_uppercase().chars().collect(),
+        b.to_uppercase().chars().collect(),
+    );
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut differing = a.iter().zip(&b).filter(|(left, right)| left != right);
+    match (differing.next(), differing.next()) {
+        (Some((left, right)), None) => ROUND_GLYPHS.contains(left) && ROUND_GLYPHS.contains(right),
+        _ => false,
+    }
+}
+
 /// One reading of a name line: the words joined (a name has no space, so a space is a gap the engine left between glyphs),
 /// after a lone leading stroke (`i`, `l`, `|`: the edge of the card's frame, as in "i vuKVUKA") is dropped.
 fn read_name_line(read: &str) -> Option<String> {
@@ -615,8 +657,9 @@ pub fn read_level(token: &str) -> Option<u8> {
 #[cfg(test)]
 mod tests {
     use super::{
-        ENABLED_LABEL_LUMA, Probes, Reading, Readings, is_enabled_label, is_gold, label_brightness,
-        luma, majority, parse_level_and_class, read_level, read_name, read_screen, read_title,
+        ENABLED_LABEL_LUMA, Probes, Reading, Readings, RejectReason, is_enabled_label, is_gold,
+        label_brightness, luma, majority, parse_level_and_class, read_level, read_name,
+        read_screen, read_title,
     };
     use crate::characters::{Class, Difficulty, Mode, Title};
     use crate::language::LanguagePack;
@@ -897,6 +940,150 @@ mod tests {
         assert_eq!(untitled.level(), 11);
         assert_eq!(untitled.title(), None);
         assert_eq!(untitled.unlocked_difficulties(), vec![Normal]);
+    }
+
+    /// The list of `lista()` without the popup, with the marker the engine read.
+    fn list_with_marker(marker: &'static str) -> Vec<(ScreenRegion, &'static str)> {
+        let mut pairs: Vec<(ScreenRegion, &'static str)> = lista()
+            .into_iter()
+            .filter(|(region, _)| {
+                !matches!(
+                    region,
+                    ScreenRegion::SelectDifficulty
+                        | ScreenRegion::PopupNormal
+                        | ScreenRegion::PopupNightmare
+                        | ScreenRegion::PopupHell
+                )
+            })
+            .collect();
+        pairs[0] = (ScreenRegion::CreateNew, marker);
+        pairs
+    }
+
+    #[test]
+    fn the_pt_br_list_is_recognised_by_its_marker_word_and_by_the_real_misread_of_it() {
+        // T10 pinned the unchanged code: the print's real misread "CRIAR Neve" (ocr-real, 2026-11-30, 7 of 8 variants) read
+        // Unknown. T11 (rule 14): the whole label within the vocabulary distance counts; one of its two words alone does not.
+        let pack = brazilian_screens();
+        for marker in [
+            "Criar novo",
+            "CRIAR NOVO",
+            "Criar Novo",
+            "CRIAR Neve",
+            "CRIAR NEVE",
+            "criarnovo",
+        ] {
+            assert_eq!(
+                read_pt(&pack, &list_with_marker(marker), &[0]).screen,
+                Screen::CharacterSelect,
+                "{marker}"
+            );
+        }
+        for marker in [
+            "CRIAR",
+            "Neve",
+            "Novo",
+            "Criar",
+            "",
+            "Jogar",
+            "Sair de Diablo II",
+            "Opcoes",
+        ] {
+            assert_eq!(
+                read_pt(&pack, &list_with_marker(marker), &[0]).screen,
+                Screen::Unknown,
+                "{marker:?}"
+            );
+        }
+    }
+
+    fn readings(texts: &[&str]) -> Vec<String> {
+        texts.iter().map(|text| (*text).to_string()).collect()
+    }
+
+    /// A card of a known title and level whose name line was read as `names`, one reading per variant.
+    fn card_named(names: &[&str]) -> Result<crate::characters::Card, RejectReason> {
+        super::read_card(
+            &brazilian_screens(),
+            Some((
+                super::TitleSource::Found,
+                readings(&["Matriarca", "Matriarca", "Matriarca"]),
+            )),
+            Some(readings(names)),
+            Some(readings(&["Nv. 88 Maga", "Nv. 88 Maga", "Nv. 88 Maga"])),
+        )
+    }
+
+    // pt-br-select-screen T13a (rule 14): how a card's name settles before the round-glyph rule. The `o@6` class of the real prints
+    // (`ocr-variations`, 64 wrong): the last glyph `o` of "vukaDao" read as `g`, `b`, `e` or `q` by some variants.
+    #[test]
+    fn a_name_a_variant_misreads_by_a_round_glyph_is_refused_and_any_other_difference_settles_by_majority()
+     {
+        // T13b/T13c (rule 14): two or more readings that dissent by one round glyph for another refuse the card, and so does one
+        // dissent that the settled spelling leads by a single reading (two agreeing readings against one).
+        for names in [
+            vec!["vukaDao", "vukaDao", "vukaDag"],
+            vec!["vukaDao", "vukaDao", "vukaDab"],
+            vec!["vukaDao", "vukaDao", "vukaDae"],
+            vec!["vukaDao", "vukaDao", "vukaDaq"],
+            vec!["vukaDag", "vukaDag", "vukaDao"],
+            vec!["VUKADAO", "vukaDao", "vukaDae"],
+            vec!["vukaDao", "vukaDao", "vukaDao", "vukaDag", "vukaDag"],
+            vec!["vukaDao", "vukaDao", "vukaDao", "vukaDag", "vukaDab"],
+            vec!["vukaDao", "vukaDao", "vukaDao", "vukaDae", "vukaDae"],
+            vec!["vukaDag", "vukaDag", "vukaDag", "vukaDao", "vukaDae"],
+            vec!["VUKADAO", "vukaDao", "vukaDao", "vukaDae", "vukaDaq"],
+        ] {
+            assert_eq!(
+                card_named(&names).unwrap_err(),
+                RejectReason::NameDisagree,
+                "{names:?}"
+            );
+        }
+        for (names, settled) in [
+            (vec!["vukaDao", "vukaDao", "vukaDao", "vukaDag"], "vukaDao"),
+            (
+                vec!["vukaDao", "vukaDao", "vukaDao", "vukaDao", "vukaDae"],
+                "vukaDao",
+            ),
+            (vec!["vukaDag", "vukaDag", "vukaDag", "vukaDao"], "vukaDag"),
+            (vec!["VUKADAO", "vukaDao", "vukaDao", "vukaDae"], "VUKADAO"),
+            (vec!["vukaDao", "vukaDao", "vukaDaz"], "vukaDao"),
+            (vec!["vukaDao", "vukaDao", "vukaDao"], "vukaDao"),
+            (vec!["vukaDao", "vukaDao", "VUKADAO"], "vukaDao"),
+            (vec!["vukaDao", "vukaDao", ""], "vukaDao"),
+            (vec!["vukaDao", "vukaDao", "v ukaDao"], "vukaDao"),
+            (vec!["vukVuka", "vukVuka", "vukVuko"], "vukVuka"),
+        ] {
+            assert_eq!(
+                card_named(&names).expect("settles").name(),
+                settled,
+                "{names:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_round_glyph_rule_needs_one_place_and_two_round_glyphs() {
+        use super::differs_by_one_round_glyph as differs;
+        assert!(differs("vukaDao", "vukaDag"));
+        assert!(differs("VUKADAO", "vukaDa0"));
+        assert!(differs("Bob", "Beb"));
+        assert!(!differs("Bob", "BoB"), "case only: the same name");
+        assert!(!differs("vukaDao", "vukaDao"), "the same name");
+        assert!(!differs("vukaDao", "vukaDaz"), "z is not a round glyph");
+        assert!(!differs("vukaDao", "vukaDgg"), "two places");
+        assert!(!differs("vukaDao", "vukaDa"), "another length");
+        assert!(!differs("vukVuka", "vukVuko"), "a is not a round glyph");
+        assert!(!differs("", ""));
+    }
+
+    #[test]
+    fn two_variants_that_differ_in_a_name_do_not_settle_before_the_rule_either() {
+        assert_eq!(
+            card_named(&["vukaDao", "vukaDag"]).unwrap_err(),
+            RejectReason::NameDisagree
+        );
     }
 
     #[test]

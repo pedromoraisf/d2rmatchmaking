@@ -857,6 +857,96 @@ mod tests {
         assert_eq!(cards.cards[2].level(), 45);
     }
 
+    // pt-br-select-screen T12a (rule 14): the dimmed card column under the popup. The real pt-BR popup print reads blank in most
+    // variants (`ocr-real`, 2026-11-30); a reader that goes blank when the column is dim stands for it. These pin today's reading.
+
+    /// A reader of the drawn pt-BR popup that reads nothing in the card column while the column's pixels are dim, and reads the
+    /// sidecar once they are bright (what the engine does with the same text lifted).
+    struct DimColumn(Sidecar);
+
+    impl DimColumn {
+        fn column(image: &Rgba) -> Region {
+            screen_region(ScreenRegion::CardColumn, image.width, image.height).expect("a column")
+        }
+
+        fn dim_in(image: &Rgba, region: Region) -> bool {
+            let column = Self::column(image);
+            let inside = region.x >= column.x && region.right() <= image.width;
+            let at = ((column.y + 2) * image.width + column.x + 2) as usize * 4;
+            let luma = image.pixels.get(at).copied().unwrap_or(0);
+            inside && luma < 200
+        }
+    }
+
+    impl TextReader for DimColumn {
+        fn read(&self, image: &Rgba, region: Region) -> Result<ReadText, ReadError> {
+            if Self::dim_in(image, region) {
+                return Ok(ReadText {
+                    text: String::new(),
+                    confidence: 0.0,
+                });
+            }
+            self.0.read(image, region)
+        }
+
+        fn read_variants(&self, image: &Rgba, region: Region) -> Vec<ReadText> {
+            if Self::dim_in(image, region) {
+                return (0..4)
+                    .map(|_| ReadText {
+                        text: String::new(),
+                        confidence: 0.0,
+                    })
+                    .collect();
+            }
+            self.0.read_variants(image, region)
+        }
+
+        fn read_lines(&self, image: &Rgba, region: Region) -> Vec<TextLine> {
+            if Self::dim_in(image, region) {
+                return Vec::new();
+            }
+            self.0.read_lines(image, region)
+        }
+    }
+
+    /// The drawn pt-BR popup with both cards titled (an untitled card needs the ink of the real frame to be settled).
+    const PT_POPUP_TITLED: &str = r#"{
+        "cardTitle0": "Matriarca", "cardName0": "vukVuka", "cardLevel0": "Nv. 88 Maga",
+        "cardTitle1": "Matriarca", "cardName1": "vukaDao", "cardLevel1": "Nv. 11 Maga",
+        "selectDifficulty": "Selecionar dificuldade",
+        "popupNormal": "Normal", "popupNightmare": "Pesadelo", "popupHell": "Tormento"
+    }"#;
+
+    fn flat_frame(grey: u8) -> Rgba {
+        Rgba {
+            width: 1920,
+            height: 1080,
+            pixels: vec![grey; 1920 * 1080 * 4],
+        }
+    }
+
+    fn read_dim_column(grey: u8) -> FrameReading {
+        let sidecar = Sidecar::of(PT_POPUP_TITLED, 1920, 1080);
+        ScreenReader::new(Arc::new(DimColumn(sidecar)), shipped_from_file()).read(&flat_frame(grey))
+    }
+
+    #[test]
+    fn a_dimmed_column_the_engine_reads_blank_gives_a_popup_and_no_card_today() {
+        let dim = read_dim_column(60);
+        assert_eq!(dim.screen, Screen::CharacterSelect);
+        assert_eq!(dim.popup_options, 3);
+        assert!(dim.cards.is_empty(), "{:?}", names(&dim));
+        assert_eq!(dim.slots_read, 0);
+    }
+
+    #[test]
+    fn a_bright_column_reads_its_cards_under_the_popup_today() {
+        let bright = read_dim_column(230);
+        assert_eq!(bright.screen, Screen::CharacterSelect);
+        assert_eq!(bright.popup_options, 3);
+        assert_eq!(names(&bright), ["vukVuka", "vukaDao"]);
+    }
+
     #[test]
     fn the_drawn_pt_br_popup_sets_the_selected_cards_difficulties() {
         let reading = read_pt(PT_SELECT_POPUP, 1920, 1080, shipped_from_file());

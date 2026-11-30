@@ -282,7 +282,7 @@ pub fn find_create_new(pack: &LanguagePack, lines: &[TextLine]) -> Option<Region
     top_down(lines)
         .into_iter()
         .find(|line| {
-            pack.is_word(&line.text, CREATE_NEW) || pack.is_squashed_word(&line.text, CREATE_NEW)
+            pack.is_word(&line.text, CREATE_NEW) || pack.is_near_word(&line.text, CREATE_NEW)
         })
         .map(|line| line.region)
 }
@@ -1635,5 +1635,96 @@ mod name_line_tests {
             .collect();
         assert_eq!(names, ["mmbaalh-19", "mmbaalh-18"]);
         assert!(find_name_line_in_variants(&[vec![], vec![]]).is_empty());
+    }
+}
+
+/// pt-br-select-screen T10 (rule 14): the list marker's match as it is before the change, with the reads measured on the
+/// maintainer's pt-BR print (`ocr-real`, 2026-11-30): the engine returns "CRIAR Neve" for the button "Criar Novo".
+#[cfg(test)]
+mod create_new_tests {
+    use super::{find_create_new, find_create_new_in_variants};
+    use crate::language::LanguagePack;
+    use crate::vision::{Region, TextLine};
+
+    fn line(text: &str) -> TextLine {
+        TextLine {
+            text: text.to_string(),
+            region: Region {
+                x: 1646,
+                y: 897,
+                width: 142,
+                height: 13,
+            },
+        }
+    }
+
+    fn brazilian() -> LanguagePack {
+        LanguagePack::from_words(
+            "pt-BR",
+            [
+                ("party", "Grupo"),
+                ("gameName", "Nome"),
+                ("password", "Senha"),
+                ("createNew", "Criar novo"),
+            ]
+            .map(|(key, word)| (key.to_string(), word.to_string())),
+        )
+        .expect("the pack builds")
+    }
+
+    #[test]
+    fn the_marker_is_found_by_the_word_itself_in_any_case_and_spacing() {
+        for text in [
+            "Criar novo",
+            "CRIAR NOVO",
+            "CRIAR  NOVO",
+            "criarnovo",
+            "Criar Novo",
+        ] {
+            assert!(
+                find_create_new(&brazilian(), &[line(text)]).is_some(),
+                "{text}"
+            );
+        }
+        assert!(find_create_new(&LanguagePack::english(), &[line("CREATE NEW")]).is_some());
+    }
+
+    #[test]
+    fn the_real_misread_of_the_button_is_found_and_one_word_of_it_is_not() {
+        // T10 pinned "CRIAR Neve" as not found; T11 (rule 14): the whole label within the vocabulary distance is the marker.
+        for text in ["CRIAR Neve", "CRIAR NEVE", "Criar Neve"] {
+            assert!(
+                find_create_new(&brazilian(), &[line(text)]).is_some(),
+                "{text}"
+            );
+        }
+        for text in ["CRIAR", "Neve", "Criar", "Novo", ""] {
+            assert!(
+                find_create_new(&brazilian(), &[line(text)]).is_none(),
+                "{text:?}"
+            );
+        }
+        let variants = vec![vec![line("CRIAR")], vec![line("CRIAR Neve")]];
+        assert!(find_create_new_in_variants(&brazilian(), &variants).is_some());
+        let only_one_word = vec![vec![line("CRIAR")], vec![line("Neve")]];
+        assert!(find_create_new_in_variants(&brazilian(), &only_one_word).is_none());
+    }
+
+    #[test]
+    fn other_texts_of_the_screen_are_not_the_marker() {
+        for text in [
+            "ONLINE",
+            "Vida: 925",
+            "Jogar",
+            "Lobby",
+            "Opcoes",
+            "Sair de Diablo II",
+            "Nv. 88 Maga",
+        ] {
+            assert!(
+                find_create_new(&brazilian(), &[line(text)]).is_none(),
+                "{text}"
+            );
+        }
     }
 }
