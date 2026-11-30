@@ -13,7 +13,7 @@ use opentelemetry::Value;
 use crate::language::parse_pack;
 
 /// The keys of the reading telemetry that both tiers carry.
-pub const OCR_KEYS: [&str; 19] = [
+pub const OCR_KEYS: [&str; 20] = [
     "frame.width",
     "frame.height",
     "window.width",
@@ -23,6 +23,7 @@ pub const OCR_KEYS: [&str; 19] = [
     "vision.lang",
     "vision.refusal",
     "ui.scale.guess",
+    "ui.scale.measured",
     "ocr.area",
     "ocr.area.box",
     "ocr.scale",
@@ -81,7 +82,9 @@ pub fn check(key: &str, value: &Value) -> Option<bool> {
         }
         ("frame.brightness", Value::I64(level)) => (0..=255).contains(level),
         ("ocr.lines", Value::I64(count)) => (0..=100_000).contains(count),
-        ("ui.scale.guess", Value::F64(scale)) => scale.is_finite() && (0.0..=10.0).contains(scale),
+        ("ui.scale.guess" | "ui.scale.measured", Value::F64(scale)) => {
+            scale.is_finite() && (0.0..=10.0).contains(scale)
+        }
         (_, Value::String(text)) => text_shape_ok(key, text.as_str()),
         _ => false,
     })

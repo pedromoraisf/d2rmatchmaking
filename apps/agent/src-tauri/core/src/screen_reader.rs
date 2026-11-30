@@ -330,6 +330,7 @@ impl ScreenReader {
             "vision.screen" = tracing::field::Empty,
             "vision.search" = tracing::field::Empty,
             "vision.area_class" = tracing::field::Empty,
+            "ui.scale.measured" = tracing::field::Empty,
         );
         let _entered = span.enter();
         let how = Cell::new(None);
@@ -368,6 +369,10 @@ impl ScreenReader {
         span.record("vision.screen", screen_word);
         span.record("vision.search", search_word);
         span.record("vision.area_class", area_class);
+        // The scale of the interface the cards measure, as a ratio of the 1033 client's (ARR-09); absent when nothing was measured.
+        if let Some(permille) = reading.ui_scale_permille {
+            span.record("ui.scale.measured", f64::from(permille) / 1000.0);
+        }
         FrameReading {
             screen: reading.screen,
             cards: reading.cards,

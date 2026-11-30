@@ -47,6 +47,8 @@ const ALLOWED_FIELDS = new Set([
   'frame.brightness',
   // How many reads of the engine the look asked for (a count, accepted by the orchestrator with the placed-screen read budget).
   'game_search.reads',
+  // ARR-09: the scale of the interface the cards found measure, on the screen reader's span: a ratio, never a coordinate.
+  'ui.scale.measured',
 ]);
 // The only values a `game_search.*` field may be recorded with: the counts and the answer's fixed word.
 const GAME_SEARCH_WORDS = new Set(['rows_read', 'rows_refused', 'answer_word', 'reads']);

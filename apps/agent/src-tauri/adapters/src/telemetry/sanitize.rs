@@ -20,7 +20,7 @@ pub const MAX_STRING_CHARS: usize = 128;
 /// Span names must start with this prefix; any other span is dropped.
 pub const SPAN_NAME_PREFIX: &str = "agent.";
 /// The only attribute keys a span keeps. The match is exact: `http.url` is not `http.request.method`.
-pub const ALLOWED_ATTRIBUTE_KEYS: [&str; 40] = [
+pub const ALLOWED_ATTRIBUTE_KEYS: [&str; 41] = [
     "vision.screen",
     "vision.search",
     "vision.area_class",
@@ -57,6 +57,7 @@ pub const ALLOWED_ATTRIBUTE_KEYS: [&str; 40] = [
     "vision.lang",
     "vision.refusal",
     "ui.scale.guess",
+    "ui.scale.measured",
     "ocr.area",
     "ocr.area.box",
     "ocr.scale",
@@ -1022,7 +1023,7 @@ mod tests {
             | "window.height"
             | "frame.brightness"
             | "ocr.lines" => "i64",
-            "ui.scale.guess" => "f64",
+            "ui.scale.guess" | "ui.scale.measured" => "f64",
             _ => "string",
         };
         let candidates: [(&str, Value); 4] = [
@@ -1326,6 +1327,7 @@ mod tests {
             ("vision.lang", text("en,pt-BR")),
             ("vision.refusal", text("level-unread,name-unread")),
             ("ui.scale.guess", Value::F64(0.871)),
+            ("ui.scale.measured", Value::F64(0.844)),
             ("ocr.area", text("card-column")),
             ("ocr.area.box", text("1140,47,252,600")),
             ("ocr.scale", text("4,4,5,5,6,6")),

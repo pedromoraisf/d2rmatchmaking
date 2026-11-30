@@ -12,6 +12,7 @@ use crate::characters::{Card, Class, Difficulty, Mode, Title, is_character_name}
 use crate::language::{CREATE_NEW, DIFFICULTY_LABEL, LIFE, LanguagePack, title_key};
 use crate::layout::{CARD_SLOTS, ScreenRegion};
 use crate::presence::Screen;
+use crate::ui_scale;
 use crate::vision::{Region, TextLine};
 
 /// What one frame shows: its screen, and the complete cards when it is the character selection screen (CHR-04, CHR-06).
@@ -26,6 +27,9 @@ pub struct Reading {
     pub popup_options: u8,
     /// The slots that held text but settled no card, each with the field that refused it. Local diagnostics only.
     pub rejected: Vec<Rejection>,
+    /// The scale of the interface the cards found measure, in thousandths of the 1033 client's (`ui_scale::measure`), when
+    /// they could be measured; `None` otherwise. A number only: it goes on the look's span (`ui.scale.measured`).
+    pub ui_scale_permille: Option<u32>,
 }
 
 /// Why a card slot with text settled no card (CHR-06). A short code, never any text the screen showed.
@@ -75,6 +79,7 @@ impl Reading {
             slots_read: 0,
             popup_options: 0,
             rejected: Vec::new(),
+            ui_scale_permille: None,
         }
     }
 }
@@ -280,11 +285,16 @@ where
     let mut slots_read = 0;
     let mut popup_applied = false;
     let column = lines(ScreenRegion::CardColumn);
-    for (slot, anchor) in anchors::find_cards_in_variants(pack, &column, frame_height)
+    let found: Vec<_> = anchors::find_cards_in_variants(pack, &column, frame_height)
         .into_iter()
         .take(usize::from(CARD_SLOTS))
-        .enumerate()
-    {
+        .collect();
+    // The scale of the interface the cards found measure (any-resolution-reading step 3): what depends on a label (the band
+    // where a card's title would be) follows it; the search areas and the finding of the cards keep the guess `frame_height`,
+    // because they were made before anything was measured. Nothing measured, or the measures disagree: the frame's own height.
+    let ui_scale_permille = ui_scale::measure(&found, frame_height);
+    let label_height = ui_scale_permille.map_or(frame_height, ui_scale::effective_height);
+    for (slot, anchor) in found.into_iter().enumerate() {
         let slot = u8::try_from(slot).unwrap_or(u8::MAX);
         slots_read += 1;
         // A card with no title line has a blank title; a known title line is read like any other field; a line that is
@@ -292,7 +302,7 @@ where
         let title = match anchor.title {
             anchors::TitleLine::Known(region) => field(region).map(|r| (TitleSource::Found, r)),
             anchors::TitleLine::None if anchor.title_unseen => {
-                match anchors::title_band(anchor.name, frame_height) {
+                match anchors::title_band(anchor.name, label_height) {
                     None => Some((TitleSource::Absent, vec![String::new()])),
                     Some(band) => {
                         match settle_unseen_title(pack, (probes.title_ink)(band, anchor.name)) {
@@ -337,6 +347,7 @@ where
         slots_read,
         popup_options,
         rejected,
+        ui_scale_permille,
     }
 }
 
@@ -2968,5 +2979,92 @@ mod garbled_title_tests {
             !asked.contains(&region(60)),
             "no read of that line: {asked:?}"
         );
+    }
+}
+
+/// any-resolution-reading T20 (AGENTS.md rule 14): what depends on a label follows the interface scale the cards found measure,
+/// not the guess `height / 1033`, and the scale measured is reported. The search and the finding of the cards keep the guess.
+#[cfg(test)]
+mod measured_scale {
+    use super::{BandRead, Probes, read_screen};
+    use crate::language::LanguagePack;
+    use crate::layout::ScreenRegion;
+    use crate::presence::Screen;
+    use crate::vision::{Region, TextLine};
+
+    fn line(text: &str, y: u32) -> TextLine {
+        TextLine {
+            text: text.to_string(),
+            region: Region {
+                x: 1576,
+                y,
+                width: 236,
+                height: 13,
+            },
+        }
+    }
+
+    /// Reads a 1920 x `frame_height` selection frame whose column holds two untitled cards, the second `pitch` px under the
+    /// first (names 22 px over their level lines). Returns the reading and the title bands the ink probe was asked about.
+    fn read(frame_height: u32, pitch: u32) -> (super::Reading, Vec<Region>) {
+        let mut bands = Vec::new();
+        let column = vec![vec![
+            line("vukVuka", 85),
+            line("Level 88 Sorceress", 107),
+            line("vukaDao", 85 + pitch),
+            line("Level 11 Sorceress", 107 + pitch),
+        ]];
+        let reading = read_screen(
+            &LanguagePack::english(),
+            frame_height,
+            |region| (region == ScreenRegion::CreateNew).then(|| vec!["Create New".to_string()]),
+            |search| {
+                if search == ScreenRegion::CardColumn {
+                    column.clone()
+                } else {
+                    Vec::new()
+                }
+            },
+            |_| None,
+            Probes {
+                selected: |_| false,
+                lit: |_| false,
+                title_ink: |band, _| {
+                    bands.push(band);
+                    BandRead::NoInk
+                },
+            },
+        );
+        (reading, bands)
+    }
+
+    #[test]
+    fn the_title_band_follows_the_measured_scale_and_not_the_height_over_1033() {
+        // A 1080 client whose UI is the reference one (pitch 90, as the real 1045 prints show at 1045): the guess says 1.045.
+        let (reading, bands) = read(1080, 90);
+        assert_eq!(reading.screen, Screen::CharacterSelect);
+        assert_eq!(reading.ui_scale_permille, Some(1000));
+        assert_eq!(
+            bands.iter().map(|band| band.y).collect::<Vec<_>>(),
+            [85 - 30, 175 - 30],
+            "the band is 30 px over the name (31 x 1033 / 1080), not 31"
+        );
+    }
+
+    #[test]
+    fn a_ui_that_matches_the_guess_gives_the_band_the_guess_gives() {
+        // Pitch 94 is the guess at 1080 (90 x 1.045): measured 1044, the effective height 1078, the offset 31 as before.
+        let (reading, bands) = read(1080, 94);
+        assert_eq!(reading.ui_scale_permille, Some(1044));
+        assert_eq!(bands[0].y, 85 - 31);
+    }
+
+    #[test]
+    fn a_frame_that_does_not_fit_one_scale_keeps_the_guess_and_reports_nothing() {
+        // Name to name 130 px against name to level 22: 44% apart, refused; the band is the guess's, 31 px.
+        let (reading, bands) = read(1080, 130);
+        assert_eq!(reading.screen, Screen::CharacterSelect);
+        assert_eq!(reading.ui_scale_permille, None);
+        assert_eq!(bands[0].y, 85 - 31);
     }
 }
