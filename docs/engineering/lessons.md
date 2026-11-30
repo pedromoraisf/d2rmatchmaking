@@ -254,3 +254,8 @@ get`.** Pull the public images with an empty config (`DOCKER_CONFIG=<dir holding
 - **Keep a Markdown list item's code span on one line.** Prettier is not idempotent on a list item whose code span
   wraps: each run moves the break, so the format check fails on a file it just wrote. Why: F3 docs commits
   (2026-11-30) went red on `prettier --check` after `prettier --write`.
+- **A push to an agent pull request reruns `ocr-real` and the whole `ocr-variations`, even when only docs changed.** The
+  `paths:` filter of a `pull_request` workflow looks at the pull request's whole diff against its base, not at the files
+  of the new commit, so a docs-only commit on an agent branch cancels a running variations run and starts a new one
+  (about 70 minutes). Put every change, docs included, in the push that the variations run will prove. Why: on #242
+  (2026-11-30) a spec-only commit (`b4029241`) cancelled the variations run of `14890a5f`, which was expected to survive.
