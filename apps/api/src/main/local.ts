@@ -29,7 +29,8 @@ export async function startLocal(
   if (config.databaseUrl === undefined) {
     throw new Error('DATABASE_URL is required');
   }
-  if (config.acceptance && config.testControlSecret === undefined) {
+  // An empty secret is no secret: `X-Test-Control:` with no value would open every control.
+  if (config.acceptance && (config.testControlSecret === undefined || config.testControlSecret === '')) {
     throw new Error('TEST_CONTROL_SECRET is required when D2RMM_ACCEPTANCE=true');
   }
   // The committed agent configuration is read and validated once, before any connection: a bad file stops the start (RCF-12).
@@ -72,6 +73,7 @@ export async function startLocal(
         siteClosedTimers: built.siteClosedTimers,
         relay: built.relay,
         background: built.background,
+        roomList: built.roomList,
         bus: built.bus,
       });
     }

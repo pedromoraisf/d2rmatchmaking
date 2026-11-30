@@ -11,10 +11,12 @@ export interface EmptyStateProps {
   /** Called by "Create a room" once `open-rooms` connects it; `undefined` keeps the button disabled with its reason. */
   onCreate?: () => void;
   /** Called by "Quick match" once `quick-match` connects it; `undefined` keeps the button disabled with its reason. */
-  onQuickMatch?: () => void;
+  onQuickMatch?: (() => void) | undefined;
+  /** Why "Quick match" is off while the feature is connected (already translated); without it the reason is "not available yet". */
+  quickMatchReason?: string | undefined;
 }
 
-export function EmptyState({ onCreate, onQuickMatch }: EmptyStateProps) {
+export function EmptyState({ onCreate, onQuickMatch, quickMatchReason }: EmptyStateProps) {
   const { t } = useTranslation();
   const reasonId = useId();
   const waiting = onCreate === undefined || onQuickMatch === undefined;
@@ -41,7 +43,7 @@ export function EmptyState({ onCreate, onQuickMatch }: EmptyStateProps) {
       </div>
       {waiting ? (
         <p id={reasonId} className={styles['reason']}>
-          {t('roomList.empty.soon')}
+          {quickMatchReason ?? t(onCreate === undefined ? 'roomList.empty.soon' : 'roomList.empty.soonQuick')}
         </p>
       ) : null}
     </div>

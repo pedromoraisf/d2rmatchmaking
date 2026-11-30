@@ -45,9 +45,11 @@ const ALLOWED_FIELDS = new Set([
   'window.height',
   'window.mode',
   'frame.brightness',
+  // How many reads of the engine the look asked for (a count, accepted by the orchestrator with the placed-screen read budget).
+  'game_search.reads',
 ]);
 // The only values a `game_search.*` field may be recorded with: the counts and the answer's fixed word.
-const GAME_SEARCH_WORDS = new Set(['rows_read', 'rows_refused', 'answer_word']);
+const GAME_SEARCH_WORDS = new Set(['rows_read', 'rows_refused', 'answer_word', 'reads']);
 // The only values a `vision.*` field may be recorded with: the fixed-word variables of `vision_words`.
 const WORD_VARIABLES = new Set(['screen_word', 'search_word', 'area_class']);
 // The only values a `capture.*` field may be declared or recorded with: a method's fixed word, the outcome words and the
@@ -182,6 +184,15 @@ test('the rule rejects a read text, a region or a coordinate in a vision span', 
   ]);
   const coordinate = `fn f() { let span = tracing::info_span!("agent.vision.read"); span.record("x", 12); }`;
   assert.deepEqual(visionSpanViolations(coordinate), ['the span records the field x']);
+  // The reads count is a count: recorded from a plain local it passes, from a name or a text it does not.
+  const reads = `fn f() { let span = tracing::info_span!("agent.vision.game_search", "game_search.reads" = tracing::field::Empty);
+    span.record("game_search.reads", reads); }`;
+  assert.deepEqual(visionSpanViolations(reads), []);
+  const readsFromName = `fn f() { let span = tracing::info_span!("agent.vision.game_search", "game_search.reads" = tracing::field::Empty);
+    span.record("game_search.reads", row_name); }`;
+  assert.deepEqual(visionSpanViolations(readsFromName), [
+    'the field game_search.reads is recorded with row_name, not a count or a fixed word',
+  ]);
 });
 
 test('the tier fields are accepted in the tier module only', () => {

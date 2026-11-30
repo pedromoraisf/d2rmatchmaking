@@ -37,9 +37,12 @@ route, no observation kind, no heartbeat value. F4 only has to list what is read
   game's name and its player count, and a row SHALL be read only when its name and its count both read completely and its
   count is a number the game can show (never more than the game's player limit); a row with any field unread or
   inconsistent SHALL be refused whole, and the other rows SHALL still be read.
-- **GSR-03** — WHEN one game of the list is selected THEN the agent SHALL read the selected game's details (the fields the
-  prints show: GSR-03 lists them after the prints are in) and SHALL tie them to the selected row; details that cannot be
-  tied to exactly one row SHALL be refused, and a frame with no selected game SHALL read no details.
+- **GSR-03** — WHEN one game of the list is selected THEN the agent SHALL read the selected game's details and SHALL tie them to
+  the selected row; details that cannot be tied to exactly one row SHALL be refused, and a frame with no selected game SHALL
+  read no details. **After the prints** (2026-11-30): the details panel shows four fields, _Elapsed Time_, _Level Restrictions_,
+  _Item Spacing_ and _Description_, and it names no game and is empty when none is selected. The tie is therefore by
+  co-occurrence: exactly one row of the list is selected and the panel shows its fields (at least two of its four labels) in the
+  same frame; a panel that shows fields with no selected row, or with two, reads no details.
 - **GSR-04** — WHEN the game answers a join attempt THEN the agent SHALL read the answer as one of three fixed outcomes: the
   game **does not exist**, the game is **full**, or **another answer**; an answer the agent cannot place SHALL be read as
   no answer, never as one of the three. The answer is read as an outcome, never as text.
@@ -57,9 +60,13 @@ route, no observation kind, no heartbeat value. F4 only has to list what is read
   unsupported client size SHALL read as `Unknown`.
 - **GSR-09** — The OCR calls per look SHALL stay inside the NFR-02 budget: a look that finds a character selection screen,
   the game or the automap SHALL make no more OCR calls than today; a look at a frame no marker places SHALL make at most
-  one more call, and only every second look (the search rests between searches); a steady look at the game-search screen
-  SHALL make at most three calls (the list, the selected game's details, the answer area), with the answer area read only
-  while its marker is on screen. The budget SHALL be pinned by tests that count calls.
+  two calls (the header band and the answer band), and only every second look (the search rests between searches); a steady
+  look at the game-search screen SHALL make at most three calls (the tracked marker, the list and the answer band), four
+  while a game is selected (the details panel is read too), and three while the join dialog is open. The budget SHALL be
+  pinned by tests that count calls, and the span records the count as `game_search.reads`. _Why the numbers changed:_ on the
+  real prints the list header disappears when the join dialog opens, so the answer band is read on every placed look, and
+  the details panel needs its own read. The budget is in "To confirm" of the phase's `decisions.md` ("Read budget",
+  2026-11-30) for the maintainer to confirm at the phase review.
 - **GSR-10** — The agent SHALL check on the prints whether the game-search screen can show a game with a password (ADR 040
   item 7). WHILE a row shows that it has a password, the agent SHALL refuse the row; WHEN no print shows one, the finding
   SHALL be recorded in the phase's `decisions.md` as "the screen shows no password game", with the number of prints it

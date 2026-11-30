@@ -9,7 +9,11 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use d2rmm_agent_domain::game_search::{GameSearchReading, JoinAnswer};
+use d2rmm_agent_domain::game_search::{
+    ENGLISH, GameSearchReading, JoinAnswer, PORTUGUESE, phrase_distance,
+};
+use d2rmm_agent_domain::vision::TextLine;
+use d2rmm_agent_domain::vocabulary::{edit_distance, squash};
 use serde_json::Value;
 
 /// The prefix of every game-search print, and the file that says what the prints show.
@@ -194,16 +198,223 @@ pub fn check_game_search(
     Ok(counts.line())
 }
 
+/// The most lines a print's layout diagnostics lists.
+pub const LAYOUT_LINES_MAX: usize = 60;
+
+/// The farthest a line may be from a known word and still be tagged: a number of edits, not a length.
+const NEAR_EDITS: usize = 3;
+
+/// The closest of the screen's known words to a line, as a fixed tag with its edit distance (`tab-en/0`), when it holds a stretch
+/// within `NEAR_EDITS` of the word (`phrase_distance`: the glyphs of the small-caps font read alike, a few stray letters round the
+/// word do not count). Words of three letters or fewer are tagged when exact only. Only the tag and the distance leave: never
+/// the text.
+pub fn nearest_word(text: &str) -> Option<String> {
+    let mut best: Option<(usize, String)> = None;
+    for (language, words) in [("en", &ENGLISH), ("pt", &PORTUGUESE)] {
+        let mut known: Vec<(&str, &str)> = vec![
+            ("tab", words.tab),
+            ("players", words.players_heading),
+            ("ok", words.dialog_ok),
+        ];
+        known.extend(words.alone_missing.iter().map(|word| ("missing", *word)));
+        known.extend(words.alone_full.iter().map(|word| ("full", *word)));
+        for (tag, word) in known {
+            let Some(distance) = phrase_distance(text, word) else {
+                continue;
+            };
+            let near = if squash(word).chars().count() <= 3 {
+                0
+            } else {
+                NEAR_EDITS
+            };
+            if distance <= near && best.as_ref().is_none_or(|(d, _)| distance < *d) {
+                best = Some((distance, format!("{tag}-{language}/{distance}")));
+            }
+        }
+    }
+    best.map(|(_, tag)| tag)
+}
+
+/// What the engine reads of a print, as lines a public log may hold (game-search-reading T16): where each sits in the client, its
+/// size, its length and the closest known word. Top to bottom, at most `LAYOUT_LINES_MAX`, with the count of those left out.
+/// This is how the regions and the words are measured on the real prints without a single name leaving the archive.
+pub fn layout_lines(lines: &[TextLine]) -> Vec<String> {
+    let mut sorted: Vec<&TextLine> = lines
+        .iter()
+        .filter(|line| !line.text.trim().is_empty())
+        .collect();
+    sorted.sort_by_key(|line| (line.region.y, line.region.x));
+    let mut out: Vec<String> = sorted
+        .iter()
+        .take(LAYOUT_LINES_MAX)
+        .map(|line| {
+            let near = nearest_word(&line.text).map_or(String::new(), |tag| format!(" near={tag}"));
+            format!(
+                "  gs x={} y={} w={} h={} len={}{near}",
+                line.region.x,
+                line.region.y,
+                line.region.width,
+                line.region.height,
+                line.text.chars().count()
+            )
+        })
+        .collect();
+    if sorted.len() > LAYOUT_LINES_MAX {
+        out.push(format!(
+            "  gs … {} more lines",
+            sorted.len() - LAYOUT_LINES_MAX
+        ));
+    }
+    out
+}
+
+/// The interface words of the game and the plain words of a message in English and Portuguese, the only ones a diagnostic line
+/// may print from a dialog's text. Every other word is masked, so a game's or a player's name never reaches the public log.
+const KNOWN_WORDS: &[&str] = &[
+    "game",
+    "join",
+    "joining",
+    "exist",
+    "exists",
+    "does",
+    "not",
+    "full",
+    "unable",
+    "failed",
+    "to",
+    "the",
+    "is",
+    "was",
+    "a",
+    "an",
+    "this",
+    "that",
+    "could",
+    "cannot",
+    "can",
+    "no",
+    "longer",
+    "found",
+    "you",
+    "are",
+    "trying",
+    "it",
+    "has",
+    "been",
+    "closed",
+    "ended",
+    "error",
+    "please",
+    "try",
+    "again",
+    "later",
+    "server",
+    "connection",
+    "lost",
+    "of",
+    "in",
+    "on",
+    "or",
+    "and",
+    "with",
+    "jogo",
+    "entrar",
+    "existe",
+    "nao",
+    "não",
+    "possivel",
+    "possível",
+    "cheio",
+    "está",
+    "esta",
+    "o",
+    "foi",
+    "ao",
+    "no",
+    "na",
+    "mais",
+    "esse",
+    "este",
+    "partida",
+    "sala",
+    "falhou",
+    "tentando",
+    "voce",
+    "você",
+    "de",
+    "do",
+    "da",
+    "em",
+    "um",
+    "uma",
+    "erro",
+    "tente",
+    "novamente",
+];
+
+/// A message's words with every one outside `KNOWN_WORDS` masked as `*N` (N the word's letters): a known word prints as the
+/// list's own spelling when the read is that word, or one edit from it when it has five letters or more, never as the read.
+pub fn masked_words(text: &str) -> String {
+    text.split_whitespace()
+        .map(|token| {
+            let letters: String = token.chars().filter(|c| c.is_alphabetic()).collect();
+            if letters.is_empty() {
+                return String::from("*0");
+            }
+            let folded = squash(&letters);
+            let known = KNOWN_WORDS
+                .iter()
+                .filter_map(|word| {
+                    let word_form = squash(word);
+                    let allowed = usize::from(word_form.chars().count() >= 5);
+                    let distance = edit_distance(&folded, &word_form);
+                    (distance <= allowed).then_some((distance, word))
+                })
+                .min_by_key(|(distance, _)| *distance)
+                .map(|(_, word)| word);
+            known.map_or_else(
+                || format!("*{}", letters.chars().count()),
+                |word| (*word).to_string(),
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// `layout_lines` for the text of a dialog: each line also says its words, masked by `masked_words`.
+pub fn dialog_lines(lines: &[TextLine]) -> Vec<String> {
+    let mut sorted: Vec<&TextLine> = lines
+        .iter()
+        .filter(|line| !line.text.trim().is_empty())
+        .collect();
+    sorted.sort_by_key(|line| (line.region.y, line.region.x));
+    sorted
+        .iter()
+        .take(LAYOUT_LINES_MAX)
+        .map(|line| {
+            let near = nearest_word(&line.text).map_or(String::new(), |tag| format!(" near={tag}"));
+            format!(
+                "  gs x={} y={} w={} h={} len={}{near} words={}",
+                line.region.x,
+                line.region.y,
+                line.region.width,
+                line.region.height,
+                line.text.chars().count(),
+                masked_words(&line.text)
+            )
+        })
+        .collect()
+}
+
 /// How many rows read differ from the row expected at their place: a name or a count that is not the expected one.
 pub fn wrong_rows(reading: &GameSearchReading, expected: &Expected) -> usize {
     reading
         .rows
         .iter()
         .filter(|row| {
-            !expected
-                .rows
-                .iter()
-                .any(|(name, players)| name == row.name() && *players == row.players())
+            !expected.rows.iter().any(|(name, players)| {
+                name == row.name() && row.players().is_none_or(|read| read == *players)
+            })
         })
         .count()
 }
@@ -459,5 +670,106 @@ mod tests {
             .line(),
             "rows 6, refused 0"
         );
+    }
+
+    // --- The layout diagnostics (T16): boxes and lengths, never a name or its shape ---
+
+    fn line(text: &str, x: u32, y: u32) -> TextLine {
+        TextLine {
+            text: text.to_string(),
+            region: d2rmm_agent_domain::vision::Region {
+                x,
+                y,
+                width: 100,
+                height: 20,
+            },
+        }
+    }
+
+    #[test]
+    fn a_dialog_line_prints_its_known_words_and_masks_every_other() {
+        assert_eq!(
+            masked_words("Unable to join Zorblax's game"),
+            "unable to join *8 game"
+        );
+        assert_eq!(masked_words("O jogo não existe"), "o jogo nao existe");
+        assert_eq!(masked_words("Game 7 SecretName"), "game *0 *10");
+        assert_eq!(
+            masked_words("exlst"),
+            "exist",
+            "one edit from a five-letter word"
+        );
+        assert_eq!(
+            masked_words("hot"),
+            "*3",
+            "three letters or fewer are exact"
+        );
+        assert_eq!(masked_words(""), "");
+        let line = TextLine {
+            text: "Join PlayerOne's room".to_string(),
+            region: d2rmm_agent_domain::vision::Region {
+                x: 1,
+                y: 2,
+                width: 3,
+                height: 4,
+            },
+        };
+        let out = dialog_lines(&[line]);
+        assert_eq!(out.len(), 1);
+        assert!(out[0].ends_with("words=join *10 *4"), "{}", out[0]);
+        assert!(!out[0].contains("Player"));
+    }
+
+    #[test]
+    fn the_nearest_word_is_a_fixed_tag_with_a_distance_and_only_when_near() {
+        assert_eq!(nearest_word("Join Game").as_deref(), Some("tab-en/0"));
+        assert_eq!(nearest_word("JOIN GAME").as_deref(), Some("tab-en/0"));
+        assert_eq!(nearest_word("Jogadores").as_deref(), Some("players-pt/0"));
+        assert_eq!(nearest_word("Playerz").as_deref(), Some("players-en/1"));
+        assert_eq!(nearest_word("Game is full").as_deref(), Some("full-en/0"));
+        assert_eq!(
+            nearest_word("O jogo está cheio").as_deref(),
+            Some("full-pt/0")
+        );
+        assert_eq!(nearest_word("OK").as_deref(), Some("ok-en/0"));
+        assert_eq!(nearest_word("Drawn 01"), None);
+        assert_eq!(nearest_word("SomeoneElsesGameName"), None);
+        assert_eq!(nearest_word(""), None);
+    }
+
+    #[test]
+    fn the_layout_lists_each_line_top_to_bottom_with_its_box_and_no_text() {
+        let lines = [
+            line("Players", 980, 164),
+            line("Qxzvkrtmbp 7", 489, 235),
+            line("Join Game", 716, 72),
+            line("3/8", 980, 235),
+            line("  ", 5, 5),
+        ];
+        let out = layout_lines(&lines);
+        assert_eq!(
+            out,
+            [
+                "  gs x=716 y=72 w=100 h=20 len=9 near=tab-en/0",
+                "  gs x=980 y=164 w=100 h=20 len=7 near=players-en/0",
+                "  gs x=489 y=235 w=100 h=20 len=12",
+                "  gs x=980 y=235 w=100 h=20 len=3",
+            ]
+        );
+        assert!(
+            out.iter()
+                .all(|row| !row.contains("Secret") && !row.contains("Join"))
+        );
+    }
+
+    #[test]
+    fn the_layout_stops_at_the_cap_and_says_how_many_it_left_out() {
+        let lines: Vec<TextLine> = (0..LAYOUT_LINES_MAX + 5)
+            .map(|n| line("x", 0, u32::try_from(n).expect("fits")))
+            .collect();
+        let out = layout_lines(&lines);
+        assert_eq!(out.len(), LAYOUT_LINES_MAX + 1);
+        assert_eq!(out.last().map(String::as_str), Some("  gs … 5 more lines"));
+        assert!(layout_lines(&[]).is_empty());
     }
 }

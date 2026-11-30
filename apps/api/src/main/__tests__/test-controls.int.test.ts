@@ -3,7 +3,7 @@
 import { digestOf } from '../../modules/agents/adapters/file/agent-config-file.ts';
 import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { Writable } from 'node:stream';
-import { Kysely, PostgresDialect } from 'kysely';
+import { Kysely, PostgresDialect, sql } from 'kysely';
 import pg from 'pg';
 import { afterAll, afterEach, beforeAll, describe, expect, inject, it } from 'vitest';
 import {
@@ -60,7 +60,12 @@ async function openAcceptanceDatabase(): Promise<{ db: Kysely<AppDatabase>; name
 /** The app as `buildApp` makes it. `controls` registers the test controls the way `local.ts` does. */
 async function startApp(
   db: Kysely<AppDatabase>,
-  controls?: { readonly name: string; readonly host: string },
+  controls?: {
+    readonly name: string;
+    readonly host: string;
+    /** Replaces the room list's pause and resume the reset calls (a test that watches or holds them). */
+    readonly roomList?: BuiltApp['roomList'];
+  },
 ): Promise<BuiltApp> {
   const silentSink = new Writable({
     write(_chunk, _encoding, callback) {
@@ -87,6 +92,7 @@ async function startApp(
       hub: built.hub,
       relay: built.relay,
       background: built.background,
+      roomList: controls.roomList ?? built.roomList,
       siteClosedTimers: built.siteClosedTimers,
       bus: built.bus,
     });
@@ -502,5 +508,186 @@ describe('the agent-config control (remote-config RCF-05, RCF-06)', () => {
     expect(
       (await roomsPost(app, `/__test/rooms/${randomUUID()}`, { stage: 'closed' }, SECRET)).statusCode,
     ).toBe(404);
+  });
+});
+
+describe('the reset and the room list projector (40P01)', () => {
+  it('truncates only once the room list reads have stopped, and lets them read again after', async () => {
+    const { db, name } = await openAcceptanceDatabase();
+    let release = (): void => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const calls: string[] = [];
+    const real: { projector?: BuiltApp['roomList'] } = {};
+    const app = await startApp(db, {
+      name,
+      host: 'localhost',
+      roomList: {
+        async pause() {
+          calls.push('pause');
+          await real.projector?.pause();
+          await held;
+        },
+        resume() {
+          calls.push('resume');
+          real.projector?.resume();
+        },
+      },
+    });
+    real.projector = app.roomList;
+    const made = await app.app.inject({
+      method: 'POST',
+      url: '/__test/rooms',
+      headers: { 'content-type': 'application/json', [TEST_CONTROL_HEADER]: SECRET },
+      payload: { activity: 'cows', difficulty: 'nightmare', ladder: 'hc-ladder', era: 'rotw', members: 3 },
+    });
+    expect(made.statusCode).toBe(201);
+    const rooms = async (): Promise<number> =>
+      Number((await sql<{ n: string }>`select count(*) as n from lobby.rooms`.execute(db)).rows[0]?.n);
+    expect(await rooms()).toBe(1);
+
+    const resetting = app.app.inject({
+      method: 'POST',
+      url: '/__test/reset',
+      headers: { [TEST_CONTROL_HEADER]: SECRET },
+    });
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    expect(calls).toEqual(['pause']);
+    expect(await rooms(), 'the truncate waits for the room list to stop reading').toBe(1);
+
+    release();
+    expect((await resetting).statusCode).toBe(204);
+    expect(calls).toEqual(['pause', 'resume']);
+    expect(await rooms()).toBe(0);
+  });
+});
+
+describe('two APIs on one database, as the acceptance stack runs them (40P01)', () => {
+  const post = (app: BuiltApp, url: string) =>
+    app.app.inject({ method: 'POST', url, headers: { [TEST_CONTROL_HEADER]: SECRET } });
+
+  /**
+   * A job in flight in `other`: it holds a lock on `lobby.rooms` and asks for `identity.accounts` once the gate opens, as
+   * a sweep or a relay drain of the other API does. The truncate of the reset takes `identity.accounts` first and
+   * `lobby.rooms` later, so the two meet in a deadlock.
+   */
+  async function jobInFlight(other: BuiltApp, db: Kysely<AppDatabase>): Promise<() => void> {
+    let open = (): void => undefined;
+    const gate = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    let started = (): void => undefined;
+    const running = new Promise<void>((resolve) => {
+      started = resolve;
+    });
+    other.background.run(() =>
+      db.transaction().execute(async (trx) => {
+        await sql`select count(*) from lobby.rooms`.execute(trx);
+        started();
+        await gate;
+        await sql`select count(*) from identity.accounts`.execute(trx);
+      }),
+    );
+    await running;
+    return open;
+  }
+
+  it('the reset of one API deadlocks with a job in flight in the other API (the cause)', async () => {
+    const { db, name } = await openAcceptanceDatabase();
+    const first = await startApp(db, { name, host: 'localhost' });
+    const second = await startApp(db, { name, host: 'localhost' });
+    const open = await jobInFlight(second, db);
+
+    const resetting = post(first, '/__test/reset');
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    open();
+    const answer = await resetting;
+
+    expect(answer.statusCode).toBe(503);
+    expect(answer.json()).toMatchObject({ error: 'reset-failed', step: 'truncate', pgCode: '40P01' });
+  });
+
+  it('quiescing both APIs first waits for the job in the other one, and the reset then truncates', async () => {
+    const { db, name } = await openAcceptanceDatabase();
+    const first = await startApp(db, { name, host: 'localhost' });
+    const second = await startApp(db, { name, host: 'localhost' });
+    const open = await jobInFlight(second, db);
+    const rooms = async (): Promise<number> =>
+      Number((await sql<{ n: string }>`select count(*) as n from lobby.rooms`.execute(db)).rows[0]?.n);
+
+    expect((await post(first, '/__test/quiesce')).statusCode).toBe(204);
+    let quiesced = false;
+    const quiescing = post(second, '/__test/quiesce').then((answer) => {
+      quiesced = true;
+      return answer;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(quiesced, 'the other API waits for its job in flight').toBe(false);
+
+    open();
+    expect((await quiescing).statusCode).toBe(204);
+    // Paused: nothing the APIs start by themselves can run now, so the truncates cannot meet a job.
+    expect(second.background.run(() => Promise.resolve())).toBe(false);
+    expect((await post(first, '/__test/reset')).statusCode).toBe(204);
+    expect((await post(second, '/__test/reset')).statusCode).toBe(204);
+    expect(await rooms()).toBe(0);
+    // A reset that follows a quiesce leaves the API paused: the caller resumes every API once all are reset.
+    expect(first.background.run(() => Promise.resolve())).toBe(false);
+
+    expect((await post(first, '/__test/resume')).statusCode).toBe(204);
+    expect((await post(second, '/__test/resume')).statusCode).toBe(204);
+    expect(first.background.run(() => Promise.resolve())).toBe(true);
+    expect(second.background.run(() => Promise.resolve())).toBe(true);
+  });
+
+  it('a quiesce that fails after another one leaves the API resumed for the next reset', async () => {
+    const { db, name } = await openAcceptanceDatabase();
+    const real: { projector?: BuiltApp['roomList'] } = {};
+    let pauses = 0;
+    const app = await startApp(db, {
+      name,
+      host: 'localhost',
+      roomList: {
+        async pause() {
+          pauses += 1;
+          if (pauses === 2) {
+            throw new Error('the room list cannot pause');
+          }
+          await real.projector?.pause();
+        },
+        resume() {
+          real.projector?.resume();
+        },
+      },
+    });
+    real.projector = app.roomList;
+
+    expect((await post(app, '/__test/quiesce')).statusCode).toBe(204);
+    expect((await post(app, '/__test/quiesce')).statusCode, 'the second quiesce fails').toBe(503);
+    // The failure resumed the API and forgot the first quiesce: this reset is not "held", so it resumes it as it ends.
+    expect((await post(app, '/__test/reset')).statusCode).toBe(204);
+    expect(
+      app.background.run(() => Promise.resolve()),
+      'nothing stays paused',
+    ).toBe(true);
+  });
+
+  it('a reset with no quiesce before it resumes the API, as before', async () => {
+    const { db, name } = await openAcceptanceDatabase();
+    const app = await startApp(db, { name, host: 'localhost' });
+    expect((await post(app, '/__test/reset')).statusCode).toBe(204);
+    expect(app.background.run(() => Promise.resolve())).toBe(true);
+  });
+
+  it('refuses quiesce and resume without the secret or outside an acceptance database', async () => {
+    const { db, name } = await openAcceptanceDatabase();
+    const app = await startApp(db, { name, host: 'localhost' });
+    const elsewhere = await startApp(db, { name: 'production', host: 'localhost' });
+    for (const url of ['/__test/quiesce', '/__test/resume']) {
+      expect((await app.app.inject({ method: 'POST', url })).statusCode).toBe(403);
+      expect((await post(elsewhere, url)).statusCode).toBe(403);
+    }
+    expect(app.background.run(() => Promise.resolve())).toBe(true);
   });
 });

@@ -493,7 +493,8 @@
       "room": "Sala",
       "stage": "Etapa",
       "party": "Grupo",
-      "status": "Situação"
+      "status": "Situação",
+      "join": "Entrar"
     },
     "partyLabel": "{{members}} de {{capacity}} jogadores",
     "party": "{{members}} / {{capacity}}",
@@ -548,9 +549,11 @@
       "body": "Abra uma você mesmo e ela aparece aqui para todos, ou use a partida rápida e montamos o grupo com estes filtros.",
       "create": "Criar sala",
       "quick": "Partida rápida",
-      "soon": "Ainda indisponível: abre com as funções de criar sala e partida rápida."
+      "soon": "Ainda indisponível: abre com as funções de criar sala e partida rápida.",
+      "soonQuick": "Partida rápida ainda indisponível: abre com a função de partida rápida."
     },
-    "waiting": "Aguardando a lista…"
+    "waiting": "Aguardando a lista…",
+    "tags": "Etiquetas"
   },
   "profile": {
     "title": "Perfil",
@@ -609,5 +612,88 @@
         "failed": "Não foi possível salvar a região. Tente de novo."
       }
     }
+  },
+  "roomEntry": {
+    "refusals": {
+      "invalid-tags": "Essas etiquetas não são permitidas. Escolha até três da lista.",
+      "unsupported-difficulty": "Essa dificuldade não está disponível para essa atividade.",
+      "too-many-rooms": "Você abriu salas demais. Espere alguns minutos e tente de novo.",
+      "not-linked": "Vincule uma conta Battle.net para abrir ou entrar em uma sala.",
+      "agent-offline": "Seu agente está offline. Abra-o neste PC e tente de novo.",
+      "site-not-open": "Mantenha este site aberto para abrir ou entrar em uma sala.",
+      "not-your-character": "Esse personagem não está na sua conta. Escolha outro.",
+      "undeclared-character": "Declare antes o ladder e a era deste personagem.",
+      "difficulty-locked": "Esta dificuldade está bloqueada neste personagem.",
+      "below-floor": "Este personagem está abaixo do nível desta dificuldade.",
+      "already-in-room": "Você já está em uma sala.",
+      "in-ready-check": "Você está em uma confirmação de partida. Responda a ela primeiro.",
+      "room-not-found": "Esta sala não está mais na lista.",
+      "room-full": "Esta sala está cheia.",
+      "room-not-joinable": "Esta sala não aceita entradas agora.",
+      "room-closed": "Esta sala foi fechada.",
+      "not-fit": "Este personagem não se encaixa nesta sala."
+    },
+    "failed": "Não foi possível falar com a sala. Tente de novo.",
+    "create": {
+      "title": "Criar uma sala",
+      "character": "Personagem",
+      "characterFacts": "{{name}}, {{characterClass}}: {{ladder}}, {{core}}, {{era}}",
+      "activity": "Atividade",
+      "difficulty": "Dificuldade",
+      "tags": "Etiquetas (até {{max}})",
+      "cancel": "Cancelar",
+      "submit": "Criar",
+      "reasons": {
+        "noCharacter": "Leia um personagem primeiro: abra a tela de seleção de personagem com o agente em execução.",
+        "undeclared": "Declare o ladder e a era no seu perfil",
+        "agentOffline": "Seu agente está offline",
+        "inRoom": "Você já está em uma sala"
+      }
+    },
+    "tags": {
+      "teleporter": "Teleporte",
+      "leechers-welcome": "Leechers bem-vindos",
+      "no-leechers": "Sem leechers",
+      "beginners-welcome": "Iniciantes bem-vindos",
+      "fast-runs": "Runs rápidas",
+      "chill": "Tranquilo"
+    },
+    "join": {
+      "action": "Entrar",
+      "label": "Entrar em {{room}}",
+      "reasons": {
+        "full": "Cheia",
+        "started": "Já começou",
+        "notJoinable": "Não aceita entradas agora",
+        "noCharacter": "Leia um personagem primeiro",
+        "inRoom": "Você já está em uma sala",
+        "agentOffline": "Seu agente está offline",
+        "undeclared-character": "Declare o ladder e a era no seu perfil",
+        "difficulty-locked": "Dificuldade bloqueada no seu personagem",
+        "below-floor": "O nível do seu personagem é baixo demais",
+        "ladder-mismatch": "Outro ladder",
+        "era-mismatch": "Outra era"
+      }
+    }
+  },
+  "quickMatch": {
+    "title": "Partida rápida",
+    "character": "Personagem",
+    "pvp": "PvP",
+    "cancel": "Cancelar",
+    "search": "Buscar",
+    "minLevelHint": "De {{floor}} a {{max}} nesta dificuldade.",
+    "ended": {
+      "joined-room": "Sua busca terminou porque você entrou em uma sala."
+    },
+    "outcome": {
+      "declined-by-you": "Você recusou. Não há penalidade.",
+      "declined-by-other": "Um membro recusou, então a confirmação terminou. Recusar não tem penalidade, e quem tinha aceitado volta ao topo da fila.",
+      "timed-out-accepted": "Nem todos responderam, então a confirmação terminou. Você voltou ao topo da fila.",
+      "timed-out-you": "Você não respondeu à confirmação de partida. Você poderá buscar de novo em 5 minutos."
+    },
+    "dismiss": "Dispensar",
+    "searchingNow": "Você já está buscando.",
+    "undeclared": "Declare antes o ladder e a era, no seu perfil."
   }
 }

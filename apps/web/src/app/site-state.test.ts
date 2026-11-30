@@ -62,6 +62,89 @@ describe('applyStreamEvent: ready checks (RDY-01 … RDY-03)', () => {
   });
 });
 
+describe('applyStreamEvent: how a ready check ended (QMT-07)', () => {
+  const youAccepted: ReadyCheckView = {
+    ...check,
+    members: [
+      { position: 1, class: 'sorceress', level: 91, accepted: true, you: true },
+      { position: 2, class: 'barbarian', level: 84, accepted: false, you: false },
+    ],
+  };
+
+  it.each(['accepted', 'declined', 'timed-out'] as const)(
+    'keeps the outcome %s with whether you had accepted',
+    (outcome) => {
+      const accepted = applyStreamEvent(
+        { agent: null, room: null, readyCheck: youAccepted, readyOutcome: null },
+        { type: 'ready_check.resolved', data: { id: 'rc-1', outcome } },
+      );
+      expect(accepted.readyOutcome).toStrictEqual({ id: 'rc-1', outcome, acceptedByYou: true });
+      const waiting = applyStreamEvent(
+        { agent: null, room: null, readyCheck: check, readyOutcome: null },
+        { type: 'ready_check.resolved', data: { id: 'rc-1', outcome } },
+      );
+      expect(waiting.readyOutcome).toStrictEqual({ id: 'rc-1', outcome, acceptedByYou: false });
+    },
+  );
+
+  it('forgets the last outcome when the next check opens', () => {
+    const next = applyStreamEvent(
+      {
+        agent: null,
+        room: null,
+        readyCheck: null,
+        readyOutcome: { id: 'rc-0', outcome: 'declined', acceptedByYou: false },
+      },
+      started,
+    );
+    expect(next.readyOutcome).toBeNull();
+  });
+});
+
+describe('applyStreamEvent: why a ticket left (QUE-14, QMT-05)', () => {
+  const waiting = {
+    id: 'q-1',
+    status: 'waiting' as const,
+    mode: 'pvp' as const,
+    options: {
+      mode: 'pvp' as const,
+      characterId: 'c-1',
+      difficulty: 'hell' as const,
+      region: 'americas' as const,
+      format: 'duel' as const,
+      rules: 'gm' as const,
+    },
+    joinedAt: '2026-11-10T12:00:00.000Z',
+    band: null,
+    poolSize: 1,
+  };
+
+  it.each(['agent-offline', 'agent-revoked', 'site-closed', 'left-by-player'] as const)(
+    'keeps %s as the notice',
+    (reason) => {
+      const next = applyStreamEvent(
+        { agent: null, room: null, queue: waiting, queueNotice: null },
+        { type: 'queue.updated', data: { status: 'left', reason } },
+      );
+      expect(next.queue).toBeNull();
+      expect(next.queueNotice).toBe(reason);
+    },
+  );
+
+  it('shows no notice for a match, and clears the notice when a ticket waits again', () => {
+    const matched = applyStreamEvent(
+      { agent: null, room: null, queue: waiting, queueNotice: 'site-closed' },
+      { type: 'queue.updated', data: { status: 'left', reason: 'matched' } },
+    );
+    expect(matched.queueNotice).toBeNull();
+    const again = applyStreamEvent(
+      { agent: null, room: null, queue: null, queueNotice: 'left-by-player' },
+      { type: 'queue.updated', data: waiting },
+    );
+    expect(again.queueNotice).toBeNull();
+  });
+});
+
 describe('applyStreamEvent: rooms (LBR-01, LBR-04, LBR-06, LBR-07)', () => {
   const host = { accountId: 'acc-1', characterId: null, joinOrder: 1, role: 'host' as const };
   const guest = { accountId: 'acc-2', characterId: null, joinOrder: 2, role: 'member' as const };

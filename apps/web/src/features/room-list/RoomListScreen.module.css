@@ -27,6 +27,18 @@
   font-size: var(--text-sm);
 }
 
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.reason {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
 /* Filters beside the table from the tablet width up; stacked below it, the table scrolling inside its own box (RLU-08). */
 .body {
   display: grid;

@@ -4,6 +4,7 @@ import { PartyPips, Tag, TableCell, TableRow } from '@d2rmm/design-system';
 import { useTranslation } from 'react-i18next';
 import { difficultyKey, eraKey, ladderKey, modeKey, stageKey } from '../../shared/labels.ts';
 import type { RoomEntry } from './room-list-state.ts';
+import { JoinCell, type JoinCellProps } from './JoinCell.tsx';
 import styles from './RoomRow.module.css';
 
 const PLATFORM = 'platform' as const;
@@ -12,12 +13,15 @@ const ACCENT = 'accent' as const;
 const NEUTRAL = 'neutral' as const;
 const OK = 'ok' as const;
 const ATTENTION = 'attention' as const;
+const LISTITEM = 'listitem' as const;
 
 export interface RoomRowProps {
   entry: RoomEntry;
+  /** What the Join column needs; without it the row has no Join column (the list before `open-rooms-screen`). */
+  join?: Omit<JoinCellProps, 'entry'>;
 }
 
-export function RoomRow({ entry }: RoomRowProps) {
+export function RoomRow({ entry, join }: RoomRowProps) {
   const { t } = useTranslation();
   const { row, acceptsJoin, fit } = entry;
   const full = row.members >= row.capacity;
@@ -37,6 +41,15 @@ export function RoomRow({ entry }: RoomRowProps) {
           <Tag>{t(modeKey(row.core === 'hardcore'))}</Tag>
           <Tag>{t(eraKey(row.era))}</Tag>
         </span>
+        {row.tags.length === 0 ? null : (
+          <span className={styles['facts']} role="list" aria-label={t('roomList.tags')}>
+            {row.tags.map((tag) => (
+              <Tag key={tag} tone={ACCENT} role={LISTITEM}>
+                {t(`roomEntry.tags.${tag}`)}
+              </Tag>
+            ))}
+          </span>
+        )}
       </TableCell>
       <TableCell>{t(stageKey(row.stage))}</TableCell>
       <TableCell numeric>
@@ -57,6 +70,11 @@ export function RoomRow({ entry }: RoomRowProps) {
           )}
         </span>
       </TableCell>
+      {join === undefined ? null : (
+        <TableCell>
+          <JoinCell entry={entry} {...join} />
+        </TableCell>
+      )}
     </TableRow>
   );
 }

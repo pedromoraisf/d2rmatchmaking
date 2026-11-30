@@ -1,5 +1,6 @@
-// The test controls of the acceptance stack (design.md § Composition roots, AD-045, AD-062): `POST /__test/reset`,
-// `POST /__test/clock`, `POST /__test/redeliver-match-formed` (the at-least-once redelivery of AWS-20) and the site-stream
+// The test controls of the acceptance stack (design.md § Composition roots, AD-045, AD-062): `POST /__test/quiesce`
+// and `POST /__test/resume` (the harness quiets every API of a stack before any of them truncates, 40P01),
+// `POST /__test/reset`, `POST /__test/clock`, `POST /__test/redeliver-match-formed` (the at-least-once redelivery of AWS-20) and the site-stream
 // controls of QUE-05 (`GET /__test/site-streams/:accountId`, `POST /__test/site-streams/:accountId/close`) and the remote
 // configuration control of remote-config (`PUT /__test/agent-config`, RCF-05, RCF-06). Only `local.ts`
 // registers them, and only when `D2RMM_ACCEPTANCE=true`; the room list's seed and change controls (`POST /__test/rooms`,
@@ -87,6 +88,11 @@ export interface TestControlDeps {
   readonly relay: { sweep(): Promise<void>; quiesce(): Promise<void> };
   /** The scheduled database jobs (matcher, sweeps, site-closed drops): paused, and awaited, for the length of a reset. */
   readonly background: { pause(): Promise<void>; resume(): void };
+  /**
+   * The room list's window and snapshots read the database with joins that lock tables in the opposite order of the truncate
+   * (deadlock, 40P01): the reset pauses them, and waits for the read that is running, before it truncates.
+   */
+  readonly roomList: { pause(): Promise<void>; resume(): void };
   /** The pending site-closed drops: reset cancels them, after the streams close (QUE-14). */
   readonly siteClosedTimers: ClearableStore;
   /** The bus the redelivery publishes on: the one the relay and the consumers of this process share (AD-062). */
@@ -166,8 +172,30 @@ export function registerTestControls(app: FastifyInstance, deps: TestControlDeps
     return undefined;
   };
 
+  /**
+   * Stops everything this process starts by itself, and waits for what is running, so that nothing of it can hold a lock
+   * the truncate needs (40P01). The acceptance stack runs two APIs on one database: each must be quiet before either
+   * truncates, so `quiesce` is a route of its own.
+   */
+  const quiesceWork = async (setStep: (step: ResetStep) => void): Promise<void> => {
+    stopLeftoverWork(deps);
+    // A drain still running from the last scenario holds locks the truncate needs (see OutboxRelay.quiesce).
+    setStep('quiesce');
+    // The clock advance of the last scenario started jobs that outlive its step: stop them, and wait for the ones
+    // that are writing, before the truncate (they would hold locks it queues behind: 40P01).
+    await deps.roomList.pause();
+    await deps.background.pause();
+    await deps.relay.quiesce();
+  };
+  const resumeWork = (): void => {
+    deps.background.resume();
+    deps.roomList.resume();
+  };
+  /** True from `/__test/quiesce` to `/__test/resume`: the reset in between leaves the API paused for the caller to resume. */
+  let held = false;
+
   typed.post(
-    '/__test/reset',
+    '/__test/quiesce',
     {
       preHandler: [requireSecret],
       schema: { response: { 204: z.null(), 403: ErrorResponse, 503: ResetFailureResponse } },
@@ -178,13 +206,54 @@ export function registerTestControls(app: FastifyInstance, deps: TestControlDeps
       }
       let step: ResetStep = 'stop';
       try {
-        stopLeftoverWork(deps);
-        // A drain still running from the last scenario holds locks the truncate needs (see OutboxRelay.quiesce).
-        step = 'quiesce';
-        // The clock advance of the last scenario started jobs that outlive its step: stop them, and wait for the ones
-        // that are writing, before the truncate (they would hold locks it queues behind: 40P01).
-        await deps.background.pause();
-        await deps.relay.quiesce();
+        await quiesceWork((next) => {
+          step = next;
+        });
+        held = true;
+      } catch (error) {
+        request.log.error({ message: (error as Error).message }, 'acceptance quiesce failed');
+        // A quiesce that fails after an earlier one leaves nothing held: the next reset resumes the API as it ends.
+        held = false;
+        resumeWork();
+        return reply.code(503).send(resetFailure(error, step));
+      }
+      return reply.code(204).send(null);
+    },
+  );
+
+  typed.post(
+    '/__test/resume',
+    {
+      preHandler: [requireSecret],
+      schema: { response: { 204: z.null(), 403: ErrorResponse } },
+    },
+    async (_request, reply) => {
+      if (!onAcceptanceDatabase(deps)) {
+        return reply.code(403).send({ error: 'forbidden' });
+      }
+      held = false;
+      resumeWork();
+      return reply.code(204).send(null);
+    },
+  );
+
+  typed.post(
+    '/__test/reset',
+    {
+      preHandler: [requireSecret],
+      schema: { response: { 204: z.null(), 403: ErrorResponse, 503: ResetFailureResponse } },
+    },
+    async (request, reply) => {
+      if (!onAcceptanceDatabase(deps)) {
+        return reply.code(403).send({ error: 'forbidden' });
+      }
+      // Quiesced by the caller (every API of the stack before the first truncate): the caller resumes them after the last.
+      const quiescedBefore = held;
+      let step: ResetStep = 'stop';
+      try {
+        await quiesceWork((next) => {
+          step = next;
+        });
         step = 'truncate';
         await sql`truncate table ${sql.raw(TABLES.join(', '))} restart identity cascade`.execute(deps.db);
         step = 'sequence';
@@ -207,7 +276,9 @@ export function registerTestControls(app: FastifyInstance, deps: TestControlDeps
         request.log.error({ errorCode: code, message: (error as Error).message }, 'acceptance reset failed');
         return reply.code(503).send(resetFailure(error, step));
       } finally {
-        deps.background.resume();
+        if (!quiescedBefore) {
+          resumeWork();
+        }
       }
       return reply.code(204).send(null);
     },

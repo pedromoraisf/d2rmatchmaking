@@ -82,9 +82,9 @@ All of Part 2 is **Waiting**: brief input 7 (the two real pt-BR selection prints
 in the encrypted `real-prints.zip`, read by `ocr-real` in CI). Nothing below runs before the prints are in the archive and
 the maintainer has confirmed the cards each shows (spec, Decision 3).
 
-- [ ] T8 — **Waiting**: brief input 7. The maintainer adds the two prints to `apps/agent/ocr-lab/real-prints.zip` with the
+- [x] T8 — **Waiting**: brief input 7. The maintainer adds the two prints to `apps/agent/ocr-lab/real-prints.zip` with the
       names of Decision 1 (and the password secret unchanged), and says which cards each shows (name, class, level, title).
-      Not a worker task: the orchestrator marks it done when the push of the zip is on the branch. — gate: none (the
+      Done 2026-11-30: the prints are in `apps/agent/ocr-lab/real-prints-2.zip` (PR #242, which adds support for several zips); merge `origin/phase/F3` into this branch once #242 is merged. Cards of `maintainer-select-pt-screen.png`, confirmed by the maintainer through the orchestrator: slot 0 (gold frame) title Matriarca, name vukVuka, "Nv. 88 Maga"; slot 1 no title, name vukaDao, "Nv. 11 Maga"; ONLINE tab, no ladder or hardcore; buttons Jogar, Lobby, Criar Novo, Opções, Vídeos, Créditos, Sair de Diablo II. Names compared without case (small caps). The popup print has not been seen: CI counts only. — gate: none (the
       maintainer's input)
 - [ ] T9 — **Waiting**: T8. Run `ocr-real` once on the branch with T4's diagnostics, record the answers to Q1…Q5 in the
       spec's "Measured cause" (what the engine returns for each label, which box held it, which words differ from the file),
@@ -92,11 +92,65 @@ the maintainer has confirmed the cards each shows (spec, Decision 3).
       `ocr-variations` correct, refused and wrong counts of the last green run on `phase/F3`. No reading code changes in this
       task. — gate: the CI job `ocr-real` on the branch, read with `gh run list` / `gh run view <id> --log` (REST); locally
       `cargo nextest run -p d2rmm-agent --lib ocr_check`
-- [ ] T10 — **Waiting**: T9. **[R14]** The pinning tests for the point the answers say must change (screen order in
+- [x] T9 — first `ocr-real` run read (run 46340477248, #243, 283e917e). Before counts: 19 PASS, 22 FAIL (20 game-search of #242, 2 here). Answers: Q1 the engine reads the
+      button "Criar Novo" as "CRIAR Neve" (7 of 8 variants; "CRIAR" in the 8th), 2 edits from the file word, so the exact list-marker
+      match fails; Q2 the fixed `CreateNew` box holds it (1646,892 142x22 at 1920x1045); Q3 cards found 2 by their level lines, fields
+      unattempted while the screen is Unknown; Q4 popup options found 3 of 3, the title reads with noise in the middle, the cards under
+      the popup read 0 of 2; Q5 the tab matches in 5 of 6 variants. `PT_CARDS` confirmed by the maintainer.
+- [x] T9b — the pt-BR verdict says what a failed reading reached, in fixed words and counts (screen, slots read, popup options,
+      reject codes), never text. — gate: `cargo nextest run -p d2rmm-agent --lib ocr_check`
+- [x] T9c — second `ocr-real` run (46342164633, 5f72be3c): the list print reached Unknown; the popup print reached CharacterSelect,
+      2 slots read, 3 popup options, both cards rejected `class-unread`. The level lines of the card column now print per variant
+      as a shape, the level, whether the parser settles them and the edit distance to each class word, never a letter. — gate:
+      `cargo nextest run -p d2rmm-agent --lib ocr_check`
+- [x] T9d — third `ocr-real` run (46344767713, 8eaeec05) shows the popup cards' level lines settle in the lines pass but 2 of 6 variants
+      drop the class word; the card reader's own field reads are what refuse them. The located level box and each variant's read of it
+      now print as shape, level and whether the parser settles it. — gate: `cargo nextest run -p d2rmm-agent --lib ocr_check`
+- [x] T10 — **Waiting**: T9. **[R14]** The pinning tests for the point the answers say must change (screen order in
       `read_screen`, the list-marker comparison, the boxes of `layout`, the file's words), written first and green on the
       unchanged code, with values measured on the prints or on drawn fixtures; never a change to a non-test line to kill a
       mutant. — gate:
       `cargo nextest run -p d2rmm-agent-domain --lib` and `cargo nextest run -p d2rmm-agent-core --lib`
+- [x] T11a — **[R14]** the list marker: `character_screen.rs` and `anchors.rs` accept the whole two-word label within the vocabulary
+      distance (`is_near_word`), so the engine's "CRIAR Neve" for the button is the marker; "CRIAR" or "Neve" alone is not. The T10 pins
+      are flipped in the same commit; 945 domain and core tests pass, the English ones unchanged. Real-print proof: CI `ocr-real` and
+      `ocr-variations` (counts in the PR). — gate: `cargo nextest run -p d2rmm-agent-domain -p d2rmm-agent-core --lib`
+- [x] T12a — **[R14]** pins before the dimmed-column change (b1, orchestrator's decision): a column the engine reads blank while dim gives a
+      popup and no card today; the same text read bright gives its two cards. They pass on the unchanged code. — gate:
+      `cargo nextest run -p d2rmm-agent-core --lib screen_reader`
+- [x] T12b — REVERTED (see T12d). **[R14]** b1: a popup open over a card column that gave no card (or refused one) is read once more with the column lifted
+      (`screen_reader.rs`, the diagnostic lift of `ocr-variations` moved into the reader) and its cards are taken only under the new
+      `Agreement::Unanimous` rule (`character_screen.rs`: every reading that read anything agrees on name, level, class and title; an unread
+      title still refuses). Bright frames and popups whose cards were read take the path they took. T12a's pin flips; new pins for the
+      lifted path, a column too dark to lift, a lifted misread, a blank lifted title, and the domain rule. Real-print proof: CI. — gate:
+      `cargo nextest run -p d2rmm-agent-domain -p d2rmm-agent-core --lib`
+- [x] T12c — fourth `ocr-real` run (46349348004, 60164276): `maintainer-select-pt-screen.png` PASS (T11a), the 19 older prints PASS, the pt popup print
+      unchanged (class-unread on both cards, so the lifted pass did not take its cards). The lifted column's own reading, level lines and fields
+      and the title line of each card now print per variant as shapes and fixed words, so the log shows what the lift reads and why it is
+      refused. — gate: `cargo nextest run -p d2rmm-agent --lib ocr_check`
+- [x] T12d — b1 did not carry the pt popup print (`ocr-real` run 46351000223, e1b7daae): the lifted column reads both cards `title-unread` (no
+      variant of card 0's title line reads Matriarca) and card 0's class word is not read in 5 of 6 lifted line variants; the unlifted reading is
+      `class-unread` on both. T12b is taken back with `git revert` (no history rewritten): the domain's `Agreement` rule and the reader's second
+      lifted pass go; T11a and the diagnostics stay, the lift diagnostic now uses the `ocr-variations` lift. Adds the name field's counts under
+      the dimmed popup (variants that read something, that settle, and the distance to the bright frame's name; never the name). —
+      gate: `cargo nextest run -p d2rmm-agent-domain -p d2rmm-agent-core --lib && cargo nextest run -p d2rmm-agent --lib ocr_check`
+- [x] T13a — **[R14]** pins before the round-glyph rule: a card's name settles by majority whatever glyph the dissenting variants misread (the `o@6` class
+      of the real prints: the last `o` of a name read as `g`, `b`, `e` or `q`); two differing variants do not settle. Pass on the unchanged code. —
+      gate: `cargo nextest run -p d2rmm-agent-domain --lib character_screen`
+- [x] T13b — **[R14]** the round-glyph rule (`character_screen.rs`, `name_or_reason`): a name a variant reads differently by exactly one round glyph
+      (`o`, `0`, `e`, `g`, `b`, `q`) for another is refused as `name-disagree` instead of settling by majority; any other dissent settles as before.
+      Aim: the 19 extra wrong of the two pt-BR prints (and the 45 older ones of this class) become refusals. Acceptance (orchestrator): `ocr-real`
+      19 old PASS; `ocr-variations` wrong at most 45 and correct at least 5727, with the table per print before and after. T13a's pins flip. —
+      gate: `cargo nextest run -p d2rmm-agent-domain -p d2rmm-agent-core --lib`, CI
+- [x] T13c — **[R14]** the round-glyph rule refuses only when **two or more** readings dissent by one round glyph (`name_or_reason`); one
+      isolated variant follows the majority as before. Reason: T13b's first run left `ocr.variations.correct` at 5725 (floor 5727), the
+      refusals of isolated variants costing correct reads. Pins: 1 rival settles, 2 rivals refuse. Acceptance (orchestrator): correct at
+      least 5727, wrong at most 45, table per print. — gate: `cargo nextest run -p d2rmm-agent-domain -p d2rmm-agent-core --lib`, CI
+- [x] T13d — **[R14]** intermediate round-glyph rule (`name_or_reason`): refuse when two or more readings dissent by one round glyph, **or** one
+      does and the settled spelling has at most two agreeing readings (leads by a single one); one dissent against three or more
+      agreeing readings follows the majority. Reason: T13c's run (`ee8273af`) gave correct 5767, wrong 46 (ceiling 45). Pins: 2 vs 1 refuses,
+      3 vs 1 settles, 3 vs 2 refuses. Acceptance (orchestrator): correct at least 5727, wrong at most 45, 19 old PASS, table per print.
+      Last attempt before the maintainer (rule 11). — gate: `cargo nextest run -p d2rmm-agent-domain -p d2rmm-agent-core --lib`, CI
 - [ ] T11 — **Waiting**: T10. **[R14]** The fix, in a separate commit: the words of `resources/lang/pt-BR.json` the prints show
       (level word, the observed classes and titles, popup and tab words), pinned by `language_pack.rs`'s test of the shipped
       file; and, only if Q1 says so, the list marker's tolerance (the same rule the HUD marker has, `begins_with`) or a
