@@ -98,7 +98,7 @@ and the lookup in T12. No task before T12 runs an acceptance gate, and the orche
       raw lines the engine returns in the card column (box, gap to the line above, median height; no text, no shape).
       Not a reading module. — gate: `cargo nextest run -p d2rmm-agent --lib && pnpm test:harness`; its output in the next
       `ocr-real` run gives the reference line height `H0` that T19 needs
-- [ ] T18 — **[R14]** Pin today's label-relative positions (gold band, title band, field under a label, `line_pad`) at
+- [x] T18 — **[R14]** Pin today's label-relative positions (gold band, title band, field under a label, `line_pad`) at
       the heights of the real prints. Tests only — gate:
       `cargo nextest run -p d2rmm-agent-domain -p d2rmm-agent-core --lib`
 - [ ] T19 — **[R14]** `ui_scale.rs`: the measured scale and its refusal, on the drawn matrix and on shifted layouts —
