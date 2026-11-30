@@ -24,8 +24,8 @@ use d2rmm_agent_domain::presence::Screen;
 use d2rmm_agent_domain::vision::{Region, TextLine};
 
 use crate::game_search_check::{
-    bright_rows, check_game_search, count_lines, dialog_lines, expectations, game_search_print,
-    layout_lines, row_lights,
+    bright_rows, check_game_search, count_lines, dialog_lines, digit_art, expectations,
+    game_search_print, layout_lines, row_lights,
 };
 
 /// The five screenshots the check reads, in the order it prints them: three Party frames, then the selection screen and its
@@ -1368,6 +1368,38 @@ pub fn check_folder(
                                     // The pixel rows of the list far lighter than the rest: the frame of the selected row.
                                     for row in bright_rows(&image.pixels, image.width, image.height, area) {
                                         println!("{row}");
+                                    }
+                                }
+                                if part == GameSearchRegion::CountColumn && number == 0 {
+                                    // The count's digit of each row as characters (it is not read as text): the shape to measure
+                                    // the digits' templates from. The rows are the names the list read, at the count column's x.
+                                    let list_lines = reader.read_line_variants(
+                                        &image,
+                                        game_search_region(
+                                            GameSearchRegion::ListColumn,
+                                            image.width,
+                                            image.height,
+                                        )
+                                        .unwrap_or(area),
+                                    );
+                                    let mut names: Vec<&TextLine> = list_lines
+                                        .get(3)
+                                        .map_or(Vec::new(), |lines| lines.iter().collect())
+                                        .into_iter()
+                                        .filter(|line| line.text.chars().filter(|c| c.is_alphanumeric()).count() > 2)
+                                        .collect();
+                                    names.sort_by_key(|line| line.region.y);
+                                    for line in names.into_iter().take(16) {
+                                        let cell = Region {
+                                            x: area.x,
+                                            y: line.region.y.saturating_sub(2),
+                                            width: area.width,
+                                            height: line.region.height + 6,
+                                        };
+                                        println!("  gs art y={}", line.region.y);
+                                        for row in digit_art(&image.pixels, image.width, image.height, cell) {
+                                            println!("{row}");
+                                        }
                                     }
                                 }
                                 if part == GameSearchRegion::ListColumn && number == 3 {

@@ -572,6 +572,52 @@ pub fn bright_rows(pixels: &[u8], width: u32, height: u32, list: Region) -> Vec<
 /// How many times the median luminance a pixel row of the list must reach to be a frame.
 const BRIGHT_FACTOR: u32 = 2;
 
+/// The characters of `digit_art`, from the darkest to the lightest pixel of the crop.
+const ART: &[u8] = b" .:-=+*#%@";
+
+/// A crop of the frame as characters, one per pixel, scaled between its darkest and its lightest pixel: the shape of a lone digit
+/// the engine cannot read as text. Meant for the count cell of a row only (a player count is public, a name is not), so a template
+/// of each digit can be measured from the prints without a screenshot leaving the archive.
+pub fn digit_art(pixels: &[u8], width: u32, height: u32, area: Region) -> Vec<String> {
+    if area.width == 0 || area.height == 0 || area.right() > width || area.bottom() > height {
+        return Vec::new();
+    }
+    let luma = |x: u32, y: u32| -> Option<u32> {
+        let at = ((u64::from(y) * u64::from(width) + u64::from(x)) * 4) as usize;
+        let pixel = pixels.get(at..at + 3)?;
+        Some(
+            (u32::from(pixel[0]) * 299 + u32::from(pixel[1]) * 587 + u32::from(pixel[2]) * 114)
+                / 1000,
+        )
+    };
+    let mut grid: Vec<Vec<u32>> = Vec::new();
+    for y in area.y..area.bottom() {
+        let mut row = Vec::new();
+        for x in area.x..area.right() {
+            let Some(value) = luma(x, y) else {
+                return Vec::new();
+            };
+            row.push(value);
+        }
+        grid.push(row);
+    }
+    let low = grid.iter().flatten().copied().min().unwrap_or(0);
+    let high = grid.iter().flatten().copied().max().unwrap_or(0);
+    let span = (high - low).max(1);
+    grid.iter()
+        .map(|row| {
+            let line: String = row
+                .iter()
+                .map(|value| {
+                    let level = (value - low) * (ART.len() as u32 - 1) / span;
+                    char::from(ART[level as usize])
+                })
+                .collect();
+            format!("  gs |{line}|")
+        })
+        .collect()
+}
+
 /// How many rows read differ from the row expected at their place: a name or a count that is not the expected one.
 pub fn wrong_rows(reading: &GameSearchReading, expected: &Expected) -> usize {
     reading
@@ -870,6 +916,29 @@ mod tests {
         };
         let out = count_lines(&[line]);
         assert_eq!(out, ["  gs x=1 y=2 w=3 h=4 len=5 digits=_ 5 _"]);
+    }
+
+    #[test]
+    fn a_digit_is_drawn_as_characters_between_its_darkest_and_lightest_pixel() {
+        let (width, height) = (4_u32, 2_u32);
+        let mut pixels = vec![0_u8; (width * height * 4) as usize];
+        pixels[0..3].copy_from_slice(&[255, 255, 255]);
+        pixels[4 * 5..4 * 5 + 3].copy_from_slice(&[128, 128, 128]);
+        let area = Region {
+            x: 0,
+            y: 0,
+            width,
+            height,
+        };
+        let art = digit_art(&pixels, width, height, area);
+        assert_eq!(art, ["  gs |@   |", "  gs | =  |"]);
+        let outside = Region {
+            x: 3,
+            y: 0,
+            width: 3,
+            height: 1,
+        };
+        assert!(digit_art(&pixels, width, height, outside).is_empty());
     }
 
     #[test]

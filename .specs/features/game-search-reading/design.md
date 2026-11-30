@@ -296,3 +296,11 @@ two of the language's labels in the same frame (`details_filled`); two selected 
 `game-search-selected` fixture follows the real layout (the panel shows the four fields and no name) and the acceptance step
 checks the fixture the same way: one marked row, the panel's labels, no name in the panel. The labels of the Portuguese panel are
 drafts until a print shows them (the diagnostics print the panel's words). The scenario's text is unchanged.
+
+**The count (stage 4, decision of the orchestrator ORQ020, 2026-11-30).** The count's digit is read as text on none of the prints,
+not even in a narrow crop of its own (the count column returned no line in any variant). GSR-02 reads a row only when its name
+and its count both read, so a name alone is **refused** (`Count`), and the list-top and list-scrolled prints fail until the count
+reads. The conservative path is to read the digit by its **pixels** (ADR 010 allows pixels): templates of the digits 1 to 8 in the
+list's font, measured from the prints through the diagnostics (the count cell printed as characters, a public number and no
+name), matched by correlation in the count column, refused when the best template does not beat the second by a margin. At most
+three rounds of `ocr-real`; if the agreement does not close, the numbers go to the orchestrator and the maintainer decides.

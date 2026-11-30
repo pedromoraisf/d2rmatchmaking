@@ -126,7 +126,9 @@ impl GameSearchReader {
         let mut refused: Vec<Refusal> = Vec::new();
         for row in column.rows {
             match row.result {
-                Ok(game) => rows.push((row.region, game)),
+                // A row is read only when its name and its count both read (GSR-02): a name alone is refused as a count not read.
+                Ok(game) if game.players().is_some() => rows.push((row.region, game)),
+                Ok(_) => refused.push(Refusal::Count),
                 Err(reason) => refused.push(reason),
             }
         }
@@ -575,7 +577,7 @@ mod tests {
     }
 
     #[test]
-    fn a_row_whose_count_is_missing_is_a_name_alone_and_the_others_are_read() {
+    fn a_row_whose_count_is_missing_is_refused_and_the_others_are_read() {
         let mut sidecar = SidecarText::of(LIST);
         let target = sidecar
             .lines
@@ -590,11 +592,10 @@ mod tests {
         let reading = GameSearchReader::new(Arc::clone(&text) as Arc<_>)
             .read(&text.frame())
             .expect("the screen");
-        // Superseded by the real prints, which show the name alone on most rows: the row is read without its count.
-        assert!(reading.refused.is_empty());
-        assert_eq!(reading.rows.len(), 6);
-        assert_eq!(reading.rows[1].players(), None);
-        assert_eq!(reading.rows[0].players(), Some(1));
+        // GSR-02 (the orchestrator, 2026-11-30): a row is read only when its name and its count both read; a name alone is refused.
+        assert_eq!(reading.refused, [Refusal::Count]);
+        assert_eq!(reading.rows.len(), 5);
+        assert!(reading.rows.iter().all(|row| row.players().is_some()));
     }
 
     #[test]
