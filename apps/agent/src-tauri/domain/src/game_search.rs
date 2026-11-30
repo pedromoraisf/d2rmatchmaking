@@ -115,9 +115,9 @@ pub struct GameSearchWords<'a> {
     pub answer_full: &'a str,
     /// The part of the "does not exist" message that is its own, looked for inside a longer sentence when no screen stands behind
     /// the dialog. Not configurable: it is what the prints show, and a remote word cannot widen it.
-    pub alone_missing: &'a str,
+    pub alone_missing: &'a [&'a str],
     /// The same for the full message.
-    pub alone_full: &'a str,
+    pub alone_full: &'a [&'a str],
 }
 
 impl GameSearchWords<'static> {
@@ -181,8 +181,8 @@ pub const ENGLISH: GameSearchWords<'static> = GameSearchWords {
     dialog_ok: "OK",
     answer_missing: "Game does not exist",
     answer_full: "Game is full",
-    alone_missing: "no longer available",
-    alone_full: "is full",
+    alone_missing: &["no longer available", "please try joining"],
+    alone_full: &["is full"],
 };
 
 pub const PORTUGUESE: GameSearchWords<'static> = GameSearchWords {
@@ -191,8 +191,8 @@ pub const PORTUGUESE: GameSearchWords<'static> = GameSearchWords {
     dialog_ok: "OK",
     answer_missing: "O jogo não existe",
     answer_full: "O jogo está cheio",
-    alone_missing: "mais disponível",
-    alone_full: "está cheio",
+    alone_missing: &["mais disponível", "tente entrar"],
+    alone_full: &["está cheio"],
 };
 
 /// The count a cell shows: `n/8`, with `n` from 1 to the limit. A zero or an `n` above the limit is `Count` (impossible); any
@@ -472,6 +472,15 @@ pub fn find_marker(words: &GameSearchWords, variants: &[Vec<TextLine>]) -> Optio
                 HEADER_JUNK,
             )
     };
+    let is_wide = |line: &TextLine| {
+        !carries(&line.text, words.tab)
+            && carries_within(
+                &line.text,
+                words.players_heading,
+                heading_edits + 2,
+                HEADER_JUNK,
+            )
+    };
     let per_variant = variants.iter().find_map(|lines| {
         let tab = lines.iter().find(|line| is_tab(line))?;
         let near: Vec<&TextLine> = lines.iter().filter(|line| is_near(line)).collect();
@@ -494,12 +503,35 @@ pub fn find_marker(words: &GameSearchWords, variants: &[Vec<TextLine>]) -> Optio
             .flatten()
             .filter(|line| is_near(line))
             .collect();
-        if distinct_places(&near) < 2 {
-            return None;
+        if distinct_places(&near) >= 2 {
+            let heading = near.iter().min_by_key(|line| line.region.y)?;
+            return Some(union(tab.region, heading.region));
         }
-        let heading = near.iter().min_by_key(|line| line.region.y)?;
-        Some(union(tab.region, heading.region))
+        // One place the engine reads in two variants or more, within two edits beyond the threshold, is the heading too: the
+        // same garbled stretch twice at one place is not chance.
+        let wide: Vec<(usize, &TextLine)> = variants
+            .iter()
+            .enumerate()
+            .flat_map(|(index, lines)| {
+                lines
+                    .iter()
+                    .filter(|line| is_wide(line))
+                    .map(move |line| (index, line))
+            })
+            .collect();
+        let agreed = wide.iter().find(|(index, line)| {
+            wide.iter().any(|(other, candidate)| {
+                other != index && same_place(line.region, candidate.region)
+            })
+        })?;
+        Some(union(tab.region, agreed.1.region))
     })
+}
+
+/// Whether two boxes are one place: their centres are less than `PLACE_APART` away in both directions.
+fn same_place(a: Region, b: Region) -> bool {
+    a.middle_x().abs_diff(b.middle_x()) < PLACE_APART
+        && a.middle_y().abs_diff(b.middle_y()) < PLACE_APART
 }
 
 /// How many separate places the lines sit at: centres at least `PLACE_APART` pixels away from every earlier one in x or y.
@@ -585,13 +617,14 @@ const ALONE_SENTENCE: usize = 40;
 /// line carries (`carries`: the phrase with a few stray letters, the small-caps glyphs read alike). `Other` is never an answer
 /// here, because any dialog would be one, and a line that carries both phrases, or neither, is no answer (GSR-04).
 pub fn classify_alone(words: &GameSearchWords, lines: &[String]) -> Option<JoinAnswer> {
-    let missing = lines
-        .iter()
-        .any(|line| carries_within(line, words.alone_missing, ALONE_EDITS, ALONE_SENTENCE));
-    let full = lines
-        .iter()
-        .any(|line| carries_within(line, words.alone_full, ALONE_EDITS, ALONE_SENTENCE));
-    match (missing, full) {
+    let carried = |phrases: &[&str]| {
+        lines.iter().any(|line| {
+            phrases
+                .iter()
+                .any(|phrase| carries_within(line, phrase, ALONE_EDITS, ALONE_SENTENCE))
+        })
+    };
+    match (carried(words.alone_missing), carried(words.alone_full)) {
         (true, false) => Some(JoinAnswer::DoesNotExist),
         (false, true) => Some(JoinAnswer::Full),
         _ => None,
@@ -1037,10 +1070,9 @@ mod tests {
             vec![tab.clone(), line("Joaadoxee", 1426, 214, 75)],
             vec![tab.clone(), line("Joaadoxee", 1430, 216, 75)],
         ];
-        assert!(
-            find_marker(&PORTUGUESE, &same_place).is_none(),
-            "one place read twice is one place"
-        );
+        // Superseded by the print of the selected game, where the heading is read at one place only: the same garbled stretch
+        // read in two variants at one place now is the heading (`one_place_read_in_two_variants_...`).
+        assert!(find_marker(&PORTUGUESE, &same_place).is_some());
         let no_tab = vec![
             vec![line("Joaadoxee", 1426, 214, 75)],
             vec![line("Joaadoxee", 1634, 240, 75)],
@@ -1050,6 +1082,33 @@ mod tests {
         assert!(
             find_marker(&PORTUGUESE, &split).is_none(),
             "a sure heading still comes from the tab's variant"
+        );
+    }
+
+    #[test]
+    fn one_place_read_in_two_variants_two_edits_beyond_the_threshold_is_the_heading() {
+        // The selected print's right-hand panel is full, so the heading is read at one place only, garbled to 3 or 4 edits.
+        let tab = line("Entrar", 1427, 58, 62);
+        let two = vec![
+            vec![tab.clone(), line("Joaadoxee", 1426, 214, 75)],
+            vec![tab.clone(), line("Joaadzxee", 1427, 214, 75)],
+        ];
+        assert!(find_marker(&PORTUGUESE, &two).is_some());
+        let one = vec![
+            vec![tab.clone(), line("Joaadzxee", 1426, 214, 75)],
+            vec![tab.clone()],
+        ];
+        assert!(
+            find_marker(&PORTUGUESE, &one).is_none(),
+            "one variant is one reading"
+        );
+        let apart = vec![
+            vec![tab.clone(), line("Joaadzxee", 1426, 214, 75)],
+            vec![tab, line("Joaadzxee", 1634, 240, 75)],
+        ];
+        assert!(
+            find_marker(&PORTUGUESE, &apart).is_none(),
+            "two places each read once, beyond one edit past the threshold"
         );
     }
 
@@ -1277,11 +1336,17 @@ mod tests {
     fn the_phrases_read_inside_a_sentence_are_pinned_and_a_remote_word_does_not_move_them() {
         assert_eq!(
             (ENGLISH.alone_missing, ENGLISH.alone_full),
-            ("no longer available", "is full")
+            (
+                &["no longer available", "please try joining"][..],
+                &["is full"][..]
+            )
         );
         assert_eq!(
             (PORTUGUESE.alone_missing, PORTUGUESE.alone_full),
-            ("mais disponível", "está cheio")
+            (
+                &["mais disponível", "tente entrar"][..],
+                &["está cheio"][..]
+            )
         );
         let words = Words {
             game_search_missing: Some("Nothing there".to_string()),
@@ -1292,7 +1357,10 @@ mod tests {
         assert_eq!(configured.answer_full, "No room left");
         assert_eq!(
             (configured.alone_missing, configured.alone_full),
-            ("no longer available", "is full")
+            (
+                &["no longer available", "please try joining"][..],
+                &["is full"][..]
+            )
         );
     }
 

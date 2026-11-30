@@ -211,13 +211,13 @@ const NEAR_EDITS: usize = 3;
 pub fn nearest_word(text: &str) -> Option<String> {
     let mut best: Option<(usize, String)> = None;
     for (language, words) in [("en", &ENGLISH), ("pt", &PORTUGUESE)] {
-        let known: [(&str, &str); 5] = [
+        let mut known: Vec<(&str, &str)> = vec![
             ("tab", words.tab),
             ("players", words.players_heading),
             ("ok", words.dialog_ok),
-            ("missing", words.alone_missing),
-            ("full", words.alone_full),
         ];
+        known.extend(words.alone_missing.iter().map(|word| ("missing", *word)));
+        known.extend(words.alone_full.iter().map(|word| ("full", *word)));
         for (tag, word) in known {
             let Some(distance) = phrase_distance(text, word) else {
                 continue;
