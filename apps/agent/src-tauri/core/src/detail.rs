@@ -24,6 +24,19 @@ pub fn full_tier() -> bool {
     FULL_TIER.load(Ordering::Relaxed)
 }
 
+static LOOK_FAILED: AtomicBool = AtomicBool::new(false);
+
+/// Says whether the last look ended as an unknown screen or a refusal (ARR-05). The production sampler reads it to keep the
+/// looks that follow a failure; the look loop sets it after each reading and clears it when the game gives no frame.
+pub fn set_look_failed(failed: bool) {
+    LOOK_FAILED.store(failed, Ordering::Relaxed);
+}
+
+/// Whether the last look failed (`set_look_failed`).
+pub fn look_failed() -> bool {
+    LOOK_FAILED.load(Ordering::Relaxed)
+}
+
 /// The `d2r.run.id` of a run: its room and its number, the same value the API puts on its spans.
 pub fn run_id(room: &str, run: u64) -> String {
     format!("{room}/{run}")

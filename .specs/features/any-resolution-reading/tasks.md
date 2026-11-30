@@ -64,7 +64,7 @@ and the lookup in T12. No task before T12 runs an acceptance gate, and the orche
       `ocr.words` checked against the vocabulary and the generated-name pattern, raw text only in the full tier; tests
       per tier, and the source-rule test (`scripts/test/agent-source-rules.test.mjs`) lists the new keys — gate:
       `cargo nextest run -p d2rmm-agent-adapters --lib && pnpm test:harness`
-- [ ] T9 — The sampler always keeps unknown and refused looks, 6 per minute (pure token bucket with the injected
+- [x] T9 — The sampler always keeps unknown and refused looks, 6 per minute (pure token bucket with the injected
       `Clock`); `docs/engineering/telemetry.md` gains the keys per tier and the re-measured egress — gate:
       `cargo nextest run -p d2rmm-agent-adapters --lib && pnpm exec prettier --check docs/engineering/telemetry.md`
 

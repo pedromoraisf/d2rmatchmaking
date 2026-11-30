@@ -4,6 +4,7 @@
 //! (ADR 037 lifted AD-098); the tier (`tier`) decides how much detail a span carries.
 
 pub mod export;
+pub mod failure_budget;
 pub mod ocr_values;
 pub mod queue;
 pub mod relay_client;
@@ -12,17 +13,20 @@ pub mod switch;
 pub mod tier;
 
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use opentelemetry::trace::{Link, SpanKind, TraceId, TracerProvider as _};
+use opentelemetry::trace::{
+    Link, SpanKind, TraceContextExt, TraceId, TraceState, TracerProvider as _,
+};
 use opentelemetry::{Context, KeyValue, global};
 use opentelemetry_otlp::{RetryPolicy, WithExportConfig, WithHttpConfig};
 use opentelemetry_sdk::Resource;
 use opentelemetry_sdk::error::OTelSdkResult;
 use opentelemetry_sdk::propagation::TraceContextPropagator;
 use opentelemetry_sdk::trace::{
-    ParentBasedSampler, Sampler, SamplingResult, SdkTracerProvider, ShouldSample, SpanExporter,
+    ParentBasedSampler, Sampler, SamplingDecision, SamplingResult, SdkTracerProvider, ShouldSample,
+    SpanExporter,
 };
 use tracing::{Level, Span};
 use tracing_opentelemetry::OpenTelemetrySpanExt;
@@ -30,7 +34,9 @@ use tracing_subscriber::filter::Targets;
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::{SubscriberInitExt, TryInitError};
 
+use d2rmm_agent_core::detail;
 use export::{DropOldestProcessor, EXPORT_INTERVAL, SpanQueue, export_loop};
+use failure_budget::TokenBucket;
 use queue::{BoundedQueue, SPAN_QUEUE_CAPACITY};
 use relay_client::{HeaderSource, RelayHttpClient};
 use sanitize::SanitizingExporter;
@@ -217,22 +223,68 @@ pub fn agent_sampler(ratio: f64) -> ParentBasedSampler {
 /// a root, or a span with a remote parent, is sampled by the ratio rule of its name's class in this tier (`span_ratio`):
 /// every span in the full tier; in production vision spans at 1 %, room-path spans at the production ratio and no other
 /// span. One `agent_sampler` per class, built once, so the shared ratio rule (AD-100) is the one that decides.
-#[derive(Debug, Clone)]
+///
+/// **Failed looks (ARR-05).** In production a sampler cannot see how a look ended when it decides, so while the last look ended
+/// as an unknown screen or a refusal (`detail::look_failed`) a vision root is admitted whatever the ratio, up to
+/// `FAILURES_PER_MINUTE` a minute (`TokenBucket`); beyond the budget the 1 % rule decides. The failing look itself is the next
+/// look's predecessor: a screen the agent cannot read stays unreadable for many looks, and each is exported until the budget ends.
+#[derive(Clone)]
 pub struct ChannelSampler {
     vision: ParentBasedSampler,
     room_path: ParentBasedSampler,
     other: ParentBasedSampler,
+    /// The failing-look budget, shared by every clone: the sampler is cloned into the provider.
+    failures: Arc<Mutex<TokenBucket>>,
+    /// Whether the last look failed, and the instant: the process's, except in tests.
+    failing: fn() -> bool,
+    now: fn() -> Instant,
+    keeps_failures: bool,
+}
+
+impl std::fmt::Debug for ChannelSampler {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("ChannelSampler")
+            .field("keeps_failures", &self.keeps_failures)
+            .finish_non_exhaustive()
+    }
 }
 
 impl ChannelSampler {
     /// `production_ratio` is the room-path ratio of the production tier; the full tier ignores it.
     pub fn new(tier: TelemetryTier, production_ratio: f64) -> Self {
+        Self::with_signals(tier, production_ratio, detail::look_failed, Instant::now)
+    }
+
+    /// `new` with the failure signal and the instant given: the composition reads the process's; a test passes its own.
+    pub fn with_signals(
+        tier: TelemetryTier,
+        production_ratio: f64,
+        failing: fn() -> bool,
+        now: fn() -> Instant,
+    ) -> Self {
         let of = |class| agent_sampler(class_ratio(tier, class, production_ratio));
         Self {
             vision: of(SpanClass::Vision),
             room_path: of(SpanClass::RoomPath),
             other: of(SpanClass::Other),
+            failures: Arc::new(Mutex::new(TokenBucket::per_minute())),
+            failing,
+            now,
+            // The full tier exports every span already.
+            keeps_failures: tier == TelemetryTier::Production,
         }
+    }
+
+    /// Whether a vision root is kept because the last look failed and the minute's budget has a token left.
+    fn keeps_failed_look(&self, parent_context: Option<&Context>) -> bool {
+        let has_parent =
+            parent_context.is_some_and(|context| context.span().span_context().is_valid());
+        if !self.keeps_failures || has_parent || !(self.failing)() {
+            return false;
+        }
+        let mut bucket = self.failures.lock().unwrap_or_else(PoisonError::into_inner);
+        bucket.take((self.now)())
     }
 }
 
@@ -246,6 +298,13 @@ impl ShouldSample for ChannelSampler {
         attributes: &[KeyValue],
         links: &[Link],
     ) -> SamplingResult {
+        if class_of(name) == SpanClass::Vision && self.keeps_failed_look(parent_context) {
+            return SamplingResult {
+                decision: SamplingDecision::RecordAndSample,
+                attributes: Vec::new(),
+                trace_state: TraceState::default(),
+            };
+        }
         let sampler = match class_of(name) {
             SpanClass::Vision => &self.vision,
             SpanClass::RoomPath => &self.room_path,
@@ -480,6 +539,103 @@ mod tests {
             decision(&sampler, "agent.vision.read", thirty),
             SamplingDecision::Drop
         );
+    }
+
+    /// The instant of the failing-look tests: a base and a number of seconds the test moves.
+    static SECONDS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+    fn clock() -> Instant {
+        static BASE: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+        *BASE.get_or_init(Instant::now)
+            + Duration::from_secs(SECONDS.load(std::sync::atomic::Ordering::SeqCst))
+    }
+
+    fn failing() -> bool {
+        true
+    }
+
+    fn fine() -> bool {
+        false
+    }
+
+    #[test]
+    fn production_keeps_six_failing_looks_a_minute_and_samples_the_rest_at_one_percent() {
+        let sampler = ChannelSampler::with_signals(TelemetryTier::Production, 0.1, failing, clock);
+        let kept = (0..10)
+            .filter(|_| {
+                decision(&sampler, "agent.vision.read", DROPPED)
+                    == SamplingDecision::RecordAndSample
+            })
+            .count();
+        assert_eq!(kept, 6, "the budget of the minute, then the 1 % rule drops");
+        SECONDS.store(10, std::sync::atomic::Ordering::SeqCst);
+        assert_eq!(
+            decision(&sampler, "agent.vision.read", DROPPED),
+            SamplingDecision::RecordAndSample,
+            "a token came back after ten seconds"
+        );
+        assert_eq!(
+            decision(&sampler, "agent.vision.read", DROPPED),
+            SamplingDecision::Drop
+        );
+    }
+
+    #[test]
+    fn a_look_that_did_not_fail_is_sampled_at_one_percent_only() {
+        let sampler = ChannelSampler::with_signals(TelemetryTier::Production, 0.1, fine, clock);
+        for _ in 0..10 {
+            assert_eq!(
+                decision(&sampler, "agent.vision.read", DROPPED),
+                SamplingDecision::Drop
+            );
+        }
+        assert_eq!(
+            decision(&sampler, "agent.vision.read", KEPT),
+            SamplingDecision::RecordAndSample
+        );
+    }
+
+    #[test]
+    fn a_failure_keeps_no_span_outside_the_vision_class_and_no_child() {
+        use opentelemetry::Context;
+        use opentelemetry::trace::{SpanContext, SpanId, TraceContextExt, TraceFlags, TraceState};
+        let sampler = ChannelSampler::with_signals(TelemetryTier::Production, 0.0, failing, clock);
+        for name in ["agent.heartbeat", "agent.config.fetch", "agent.run.confirm"] {
+            assert_eq!(
+                decision(&sampler, name, DROPPED),
+                SamplingDecision::Drop,
+                "{name}"
+            );
+        }
+        let unsampled_parent = Context::new().with_remote_span_context(SpanContext::new(
+            TraceId::from_hex(KEPT).expect("a trace id"),
+            SpanId::from_bytes([0, 0, 0, 0, 0, 0, 0, 9]),
+            TraceFlags::default(),
+            false,
+            TraceState::default(),
+        ));
+        let child = sampler
+            .should_sample(
+                Some(&unsampled_parent),
+                TraceId::from_hex(DROPPED).expect("a trace id"),
+                "agent.vision.ocr",
+                &SpanKind::Internal,
+                &[],
+                &[],
+            )
+            .decision;
+        assert_eq!(child, SamplingDecision::Drop, "a child follows its parent");
+    }
+
+    #[test]
+    fn the_full_tier_needs_no_failure_budget() {
+        let sampler = ChannelSampler::with_signals(TelemetryTier::Full, 0.1, failing, clock);
+        for _ in 0..20 {
+            assert_eq!(
+                decision(&sampler, "agent.vision.read", DROPPED),
+                SamplingDecision::RecordAndSample
+            );
+        }
     }
 
     #[test]

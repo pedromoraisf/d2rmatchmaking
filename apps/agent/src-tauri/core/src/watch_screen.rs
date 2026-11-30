@@ -78,6 +78,7 @@ pub async fn tick<G: ApiGateway + Send + Sync>(
     posted: &mut Option<Vec<Card>>,
 ) {
     let Some(frame) = capture(ports) else {
+        detail::set_look_failed(false);
         show_nothing_read(device);
         let status = ports.frames.status();
         device.set_capture_report(report_of(status));
@@ -344,6 +345,8 @@ async fn read_screen<G>(
     let reading = tokio::task::spawn_blocking(move || reader.read_with(&frame, &config))
         .await
         .unwrap_or_else(|_| FrameReading::without_cards(Screen::Unknown));
+    // The sampler keeps the looks that follow a failed one (ARR-05).
+    detail::set_look_failed(look_failed(&reading));
     span.record("screen", tracing::field::debug(&reading.screen));
     span.record("cards", reading.cards.len());
     // The decision (ARR-03): the language packs the reader holds, why a card was refused, and the scale the layout guessed.
@@ -360,6 +363,11 @@ async fn read_screen<G>(
         reading.cards.iter().map(Card::name),
     );
     reading
+}
+
+/// Whether a reading is a failed look (ARR-05): the screen is unknown, or a card slot was refused.
+fn look_failed(reading: &FrameReading) -> bool {
+    reading.screen == Screen::Unknown || !reading.rejected.is_empty()
 }
 
 /// The reference client height the layout's scale is measured against (`layout.rs`: boxes resolve by `height / 1033`).
@@ -1059,6 +1067,23 @@ mod tests {
             .expect("the characters span");
         assert!(!span.fields.contains_key("vision.refusal"));
         assert!(span.fields.contains_key("vision.lang"));
+    }
+
+    #[test]
+    fn an_unknown_screen_and_a_refused_slot_are_failed_looks_and_a_read_one_is_not() {
+        let selecting = FrameReading::without_cards(Screen::CharacterSelect);
+        assert!(!super::look_failed(&selecting));
+        assert!(super::look_failed(&FrameReading::without_cards(
+            Screen::Unknown
+        )));
+        let refused = FrameReading {
+            rejected: vec![Rejection {
+                slot: 0,
+                reason: RejectReason::NameUnread,
+            }],
+            ..selecting
+        };
+        assert!(super::look_failed(&refused));
     }
 
     #[test]

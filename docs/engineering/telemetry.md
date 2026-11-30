@@ -58,16 +58,25 @@ pixels, crops), and the agent's exporter drops every event, link, status text, U
 
 **Desktop agent** (spans through the relay; `d2r.telemetry.tier` and `deployment.environment` = the channel on the resource):
 
-| Data                                                                                                                     | Production |  Full   |
-| ------------------------------------------------------------------------------------------------------------------------ | :--------: | :-----: |
-| `d2r.room.id`, `d2r.run.id`, `d2r.game.name`, `d2r.ocr.confidence` of a posted observation (`agent.observation.post`)    |    yes     |   yes   |
-| Recognised screen (`vision.screen`), capture method and outcome (`capture.*`), search words (`vision.search`)            |    yes     |   yes   |
-| Whether the other-game post went through (`post.outcome` of `agent.other_game.post`: `posted` or `failed`, nothing else) |    yes     |   yes   |
-| `d2r.step.duration_ms` of the observation post and of the character-screen read                                          |    yes     |   yes   |
-| `d2r.ocr.corrections` (correction classes such as `rn>m`, never a name), `d2r.agent.id`                                  |  allowed   | allowed |
-| `d2r.ocr.names` (the character names read on the selection screen)                                                       |     no     |   yes   |
-| `d2r.ocr.text`, `d2r.character.name`, `d2r.account.battletag`                                                            |     no     | allowed |
-| Sampling                                                                                                                 |    10%     |  100%   |
+| Data                                                                                                                                                       |                                  Production                                  |  Full   |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------- | :--------------------------------------------------------------------------: | :-----: |
+| `d2r.room.id`, `d2r.run.id`, `d2r.game.name`, `d2r.ocr.confidence` of a posted observation (`agent.observation.post`)                                      |                                     yes                                      |   yes   |
+| Recognised screen (`vision.screen`), capture method and outcome (`capture.*`), search words (`vision.search`)                                              |                                     yes                                      |   yes   |
+| Whether the other-game post went through (`post.outcome` of `agent.other_game.post`: `posted` or `failed`, nothing else)                                   |                                     yes                                      |   yes   |
+| `d2r.step.duration_ms` of the observation post and of the character-screen read                                                                            |                                     yes                                      |   yes   |
+| `d2r.ocr.corrections` (correction classes such as `rn>m`, never a name), `d2r.agent.id`                                                                    |                                   allowed                                    | allowed |
+| `d2r.ocr.names` (the character names read on the selection screen)                                                                                         |                                      no                                      |   yes   |
+| `d2r.ocr.text`, `d2r.character.name`, `d2r.account.battletag`                                                                                              |                                      no                                      | allowed |
+| Frame and window (`frame.width`, `frame.height`, `window.width`, `window.height`, `window.mode`, `frame.brightness`)                                       |                                     yes                                      |   yes   |
+| The look's decision (`vision.lang`, `vision.refusal`, `ui.scale.guess`)                                                                                    |                                     yes                                      |   yes   |
+| One OCR call (`agent.vision.ocr`: `ocr.area`, `ocr.area.box`, `ocr.scale`, `ocr.filter`, `ocr.lines`, `ocr.line.boxes`, `ocr.line.heights`, `ocr.nearest`) |                                     yes                                      |   yes   |
+| `ocr.words`: only a word of the vocabulary, spelt as the pack spells it, or a generated game name                                                          |                                     yes                                      |   yes   |
+| `ocr.line.shapes`: the shape (`A` `a` `9` `_`) of a line **matched against an expected label**, `-` for any other line                                     |                                     yes                                      |   yes   |
+| `ocr.line.shapes.all`: the shape of **every** line (Party and name lines, chat, card names, other people's game names)                                     |                                      no                                      | allowed |
+| Sampling                                                                                                                                                   | 1% of vision looks, the rest 10% or none, plus up to 6 failed looks a minute |  100%   |
+
+No pixel, crop or hash of pixels is sent in any tier (NFR-04). Raw text of a line (`d2r.ocr.text`) and the shape of a line
+that may hold player-written text stay on staging and preview (ADR 037, ADR 042).
 
 The agent's sanitizer also checks the **shape** of every allowed key, in both tiers, and drops (never truncates) a value that
 does not fit: `d2r.room.id` and `d2r.agent.id` are UUIDs; `d2r.run.id` is `<room UUID>/<run number>`, the run number at most
@@ -79,6 +88,20 @@ added to the list alone lets nothing through; it needs a shape and a test. The t
 (`u16`, `u32`, `u64`) as text; before the sanitizer, the exporter turns a text of plain digits under an integer key (`status`,
 `http.response.status_code`, `config.version`, `d2r.step.duration_ms`) back into the number when it fits an `i64`, so a `u64`
 status is kept and one past `i64` is dropped.
+
+The reading keys (`adapters/src/telemetry/ocr_values.rs`) are validated the same way, and a list is dropped whole when one
+item has the wrong shape: sizes are whole numbers up to 32 768; `window.mode` is `window`, `borderless` (the window is as large
+as its client, so a borderless and a full-screen window look the same) or `unknown`; `ocr.area` is a layout region's fixed
+name or `other`; boxes are `x,y,w,h` of at most five digits; a list holds at most 40 lines and at most 2 048 characters; a
+shape is over the alphabet `Aa9_ ` and at most 32 characters; a nearest entry is `<tag>/<edits>` with the tag in the closed
+list of the vocabulary's words (`line_diagnosis::TAGS`) or `-`; `ocr.words` is checked against the English and Brazilian
+packs and the generated-name pattern by the sanitizer itself, not trusted from the recorder.
+
+**Looks that failed (ARR-05).** A sampler decides when a span starts and cannot see how the look will end, so while the last
+look ended as an unknown screen or a refused card slot (`detail::set_look_failed`) the production sampler admits the next
+vision roots whatever the ratio, up to 6 a minute per agent (`failure_budget::TokenBucket`, pure, the instant passed in);
+beyond the budget the 1% rule decides. The first look of a failure is therefore not exported by this rule; the ones after it
+are, until the budget of the minute is spent.
 
 **The player's switch (OBT-14 to OBT-17).** The agent window shows a notice of what its diagnostics carry in the build's
 tier (en, pt-BR) and a "Send diagnostics" switch, on by default. The choice is kept in `diagnostics.json` in the agent's
@@ -221,6 +244,19 @@ room path (assignment, ready check, stream, two observations, two run confirmati
   5 GiB budget (was 1.89) against the 0.10 limit: the agent's part fell from about 0.80 to about 0.08 and the API's 1.086
   is most of what remains. The figure is computed, not measured: the load journey runs no agent exporter. The limit is not
   reached by this feature (AD-128 stays report-only).
+- **Egress with the reading telemetry (ARR-02 to ARR-05, computed, not measured; `any-resolution-reading` T9).** The keys
+  above add attributes to `agent.vision.capture` (six numbers and one word, about 40 gzip bytes) and a child span
+  `agent.vision.ocr` per OCR call (the area, the factors, up to 40 boxes, heights, shapes and tags: about 250 gzip bytes for a
+  call that returns a few lines, at most about 2 KB uncompressed). Assumptions, each to be replaced by a Tempo count on a
+  staging agent: 2 454 looks per player-hour (the T12 count of `agent.vision.read`), about 6 OCR calls per sampled read, and
+  63 gzip bytes for a span of the old size. **Normal play** (the screen is recognised): 1% of looks, 25 traces an hour × 6
+  OCR spans × 250 bytes ≈ **37 500 bytes per player-hour**, plus about 1 000 for the capture attributes: the agent's term
+  rises from about 5 800 to about 44 000, and the sum with the API's 81 000 to **about 125 000 bytes per player-hour**
+  (6.25 GB → about 9 GB a month at 100 players, a share of about 1.7 of the 5 GiB budget against the 0.10 limit).
+  **A screen the agent cannot read** adds up to 6 admitted looks a minute, 360 an hour, each with its OCR spans (about
+  1 600 bytes a trace) ≈ **up to 576 000 bytes per player-hour** while the failure lasts; that is the worst case, and a player
+  who sits in a menu the agent does not know is in it all the time. The budget (6 a minute) and the 40-line cap are what bound
+  it; lowering either, or sending the OCR span for failed looks only, are the maintainer's levers. AD-128 stays report-only.
 - **Proof queries on staging** (a `staging`-channel agent, Grafana Explore → `grafanacloud-traces`):
   `{ resource.service.name = "d2rmm-agent" && name = "agent.heartbeat" } | select(resource.service.name, resource.deployment.environment)`
   returns rows whose root service is `d2rmm-agent`; `{ resource.service.name = "" && name =~ "agent\\..*" } | count()` is 0 for
