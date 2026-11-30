@@ -179,34 +179,41 @@ pub fn base_scale(frame_height: u32) -> u32 {
     (3 * REFERENCE_HEIGHT).div_ceil(frame_height).min(6)
 }
 
-/// How many enlargements the reader asks of one region on a frame of 1033 px or more: `base`, `base + 1` and `base + 2`, each
-/// nearest and bilinear. A shorter frame asks `SMALL_FRAME_VARIANT_COUNT` (see `variant_plan`).
+/// How many enlargements the reader asks of one region on a frame of 1033 px or more: `base` (3), 4 and 5, each nearest and
+/// bilinear. A shorter frame asks the same six, with the larger first one (see `variant_plan`).
 pub const VARIANT_COUNT: usize = 6;
 
-/// How many enlargements the reader asks on a frame under 1033 px: `base` and `base + 1`, each nearest and bilinear, and
-/// `base + 2` nearest. The letters of a small frame need a larger factor, which makes each enlarged bitmap larger: with all six
-/// variants the engine read about twice the pixels it read before ARR-01 and `ocr-variations` went over its 20-minute budget per
-/// print (CI of `7568ea0f`: `maintainer-select-difficulty.png` 21.9 min against 11 min). Four variants (without `base + 2`)
-/// fitted the budget (slowest print 16.3 min) but lost 55 correct variations (5672 against 5727, CI of `40182251`): the
-/// `base + 2` factor is the small frame's 5x of the 1080 client. The nearest one comes back, the bilinear one stays out.
-pub const SMALL_FRAME_VARIANT_COUNT: usize = 5;
+/// The variants the agent read with before the factor followed the frame (3x, 4x and 5x, nearest and bilinear), in order. On a
+/// frame of 1033 px or more they are still the whole list.
+const LEGACY_VARIANTS: [(u32, Upscale); VARIANT_COUNT] = [
+    (3, Upscale::Nearest),
+    (3, Upscale::Bilinear),
+    (4, Upscale::Nearest),
+    (4, Upscale::Bilinear),
+    (5, Upscale::Nearest),
+    (5, Upscale::Bilinear),
+];
 
-/// The enlargements the reader asks of a region of a frame `frame_height` px high, in order: `base` nearest, `base`
-/// bilinear, then `base + 1` of both filters and `base + 2` nearest and, on a frame of 1033 px or more, `base + 2` bilinear
-/// too (ARR-01). For 1033 to 1080 px this is 3x, 4x and 5x of both filters, today's list.
+/// The enlargements the reader asks of a region of a frame `frame_height` px high, in order (ARR-01).
+///
+/// A frame of 1033 px or more asks `LEGACY_VARIANTS`, today's list. A shorter frame asks `base_scale` nearest **first**, so the
+/// reading that finds lines (`read` and `read_lines` use the first variant alone) sees the letters at the size they have on the
+/// 1080 client, and then the legacy variants, without a repeat of the first. The others stay the legacy ones because the
+/// `ocr-variations` ratchet measured the alternatives on the real prints resized down (correct / wrong, base 5727 / 45):
+/// all of `base`, `base + 1`, `base + 2` in both filters 5706 / 39 (and 21.9 min on one print, over the 20-minute budget),
+/// without `base + 2` bilinear 5678 / 38, without `base + 2` 5672 / 33. The family table is in `design.md` (step 1a).
 pub fn variant_plan(frame_height: u32) -> Vec<(u32, Upscale)> {
-    let base = base_scale(frame_height);
-    let mut plan = vec![
-        (base, Upscale::Nearest),
-        (base, Upscale::Bilinear),
-        (base + 1, Upscale::Nearest),
-        (base + 1, Upscale::Bilinear),
-        (base + 2, Upscale::Nearest),
-    ];
     if frame_height == 0 || frame_height >= REFERENCE_HEIGHT {
-        plan.push((base + 2, Upscale::Bilinear));
+        return LEGACY_VARIANTS.to_vec();
     }
-    plan
+    let first = (base_scale(frame_height), Upscale::Nearest);
+    std::iter::once(first)
+        .chain(
+            LEGACY_VARIANTS
+                .into_iter()
+                .filter(|variant| *variant != first),
+        )
+        .collect()
 }
 
 /// The scale a `width` x `height` crop is read at so that its enlarged bitmap stays within the engine's maximum image
@@ -263,8 +270,8 @@ mod tests {
     use d2rmm_agent_domain::vision::Region;
 
     use super::{
-        SMALL_FRAME_VARIANT_COUNT, Upscale, VARIANT_COUNT, base_scale, fit_scale,
-        frame_region_of_boxes, nearest_bgra, scaled_bgra, upscaled_bgra, variant_plan,
+        Upscale, VARIANT_COUNT, base_scale, fit_scale, frame_region_of_boxes, nearest_bgra,
+        scaled_bgra, upscaled_bgra, variant_plan,
     };
 
     #[test]
@@ -307,30 +314,54 @@ mod tests {
     }
 
     #[test]
-    fn a_frame_under_1033_asks_five_variants_at_the_larger_letter_size() {
+    fn a_frame_under_1033_asks_the_larger_letters_first_and_then_the_legacy_variants() {
+        // Factor 5: its nearest first, then the legacy ones without a repeat of it.
         assert_eq!(
             variant_plan(720),
             [
                 (5, Upscale::Nearest),
+                (3, Upscale::Nearest),
+                (3, Upscale::Bilinear),
+                (4, Upscale::Nearest),
+                (4, Upscale::Bilinear),
                 (5, Upscale::Bilinear),
-                (6, Upscale::Nearest),
-                (6, Upscale::Bilinear),
-                (7, Upscale::Nearest),
             ]
         );
-        for height in [720, 768, 800, 900, 990, 1032] {
-            assert_eq!(
-                variant_plan(height).len(),
-                SMALL_FRAME_VARIANT_COUNT,
-                "{height}"
-            );
+        // Factor 4: its nearest first, in the legacy list's place.
+        assert_eq!(
+            variant_plan(900),
+            [
+                (4, Upscale::Nearest),
+                (3, Upscale::Nearest),
+                (3, Upscale::Bilinear),
+                (4, Upscale::Bilinear),
+                (5, Upscale::Nearest),
+                (5, Upscale::Bilinear),
+            ]
+        );
+        for height in [720, 768, 800, 864, 900, 990, 1032] {
+            let plan = variant_plan(height);
+            assert_eq!(plan.len(), VARIANT_COUNT, "{height}");
+            assert_eq!(plan[0], (base_scale(height), Upscale::Nearest), "{height}");
+            let mut sorted = plan.clone();
+            sorted.sort_by_key(|(scale, filter)| (*scale, *filter == Upscale::Bilinear));
+            sorted.dedup();
+            assert_eq!(sorted.len(), plan.len(), "{height}: no variant twice");
         }
     }
 
-    /// The pixels the engine reads for a region at a menu height, relative to the same region at 1080 (3x, 4x, 5x, both
-    /// filters): the cost that took `ocr-variations` over its budget when it doubled.
     #[test]
-    fn a_small_frame_costs_the_engine_about_what_a_1080_frame_does_and_no_more() {
+    fn a_frame_so_small_that_its_factor_is_not_a_legacy_one_asks_one_more() {
+        let plan = variant_plan(500);
+        assert_eq!(plan[0], (6, Upscale::Nearest));
+        assert_eq!(plan.len(), VARIANT_COUNT + 1);
+    }
+
+    /// The pixels the engine reads for a region at a menu height, relative to the same region at 1080 (3x, 4x, 5x, both
+    /// filters). The plan is the legacy set, so a small frame never costs more than the same region at 1080 (and, being smaller,
+    /// less): the cost that took `ocr-variations` over its budget when every factor rose.
+    #[test]
+    fn a_small_frame_never_costs_the_engine_more_than_a_1080_frame() {
         let cost = |height: u32| {
             let side = f64::from(height) / 1080.0;
             variant_plan(height)
@@ -339,18 +370,9 @@ mod tests {
                 .sum::<f64>()
         };
         let at_1080 = cost(1080);
-        // The menu heights of the `ocr-variations` scale family stay well under it; the heights just under 1033 px, whose
-        // factor is 4, come to about the same.
-        for height in [720, 768, 864, 900] {
+        for height in [720, 768, 800, 864, 900, 990, 1032] {
             assert!(
-                cost(height) <= at_1080 * 0.9,
-                "{height}: {:.2} of the 1080 cost",
-                cost(height) / at_1080
-            );
-        }
-        for height in [800, 990, 1032] {
-            assert!(
-                cost(height) <= at_1080 * 1.1,
+                cost(height) <= at_1080,
                 "{height}: {:.2} of the 1080 cost",
                 cost(height) / at_1080
             );

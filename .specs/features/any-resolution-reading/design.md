@@ -45,13 +45,27 @@ base_scale(frame_height) = 3                                   when frame_height
 ```
 
 1033 to 1080 → 3 (today's value, so today's prints read exactly as today); 1050 → 3; 990 and 900 → 4; 800 → 4; 768 and
-720 → 5. The variants become `base`, `base + 1` and `base + 2`, each nearest and bilinear, in today's order, on a frame of 1033 px or
-more. **Below 1033 px five are asked**: `base` and `base + 1` of both filters and `base + 2` nearest. History, from CI: with
-all six the engine read about twice the pixels it read before and `maintainer-select-difficulty.png` took 21.9 min against 11
-min on the base (`7568ea0f`, over the 20-minute budget per print); with four (no `base + 2`) every shard fit (slowest print
-16.3 min) but `ocr-variations` lost 55 correct, 5672 against 5727 (`40182251`; `wrong` fell 45 to 33). The `base + 2` factor
-is the small frame's 5x of the 1080 client, so its nearest reading comes back; the bilinear one stays out. The proof is the
-next `ocr-variations` run: its times and its counts. `fit_scale` still lowers a factor that would pass the engine's maximum. `WindowsOcr::lines_at` and `read_at` take the frame height
+720 → 5. **The variants.** A frame of 1033 px or more asks today's six (3x, 4x, 5x, nearest and bilinear). **A frame under 1033 px asks
+the same six, with `base` nearest first** (a factor that is already one of the six takes its place at the head, so there is no
+repeat; a factor beyond 5, under about 620 px, adds a seventh). The first variant is the one `read` and `read_lines` use alone,
+which is where the letters must reach the engine at the size they have on the 1080 client; the other variants vote, and their
+set is the one the ratchet proved. This is the third plan the CI measured (`ocr-variations`, the real prints resized down,
+correct / refused / wrong summed over the 19 prints, by family):
+
+| family | base (`97552afa`) | all six at `base`..`base + 2` (`7568ea0f`) | five, no `base + 2` bilinear (`c2782fb5`) | four, no `base + 2` (`40182251`) |
+| ------ | ----------------- | ------------------------------------------ | ----------------------------------------- | -------------------------------- |
+| scale  | 146 / 41 / 3      | 145 / 41 / 4                               | 145 / 41 / 4                              | 145 / 43 / 2                     |
+| border | 95 / 0 / 0        | 94 / 1 / 0                                 | 94 / 1 / 0                                | 93 / 2 / 0                       |
+| combo  | 4802 / 3592 / 42  | 4783 / 3618 / 35                           | 4755 / 3647 / 34                          | 4750 / 3655 / 31                 |
+| total  | 5727 / 3728 / 45  | 5706 / 3755 / 39                           | 5678 / 3787 / 38                          | 5672 / 3795 / 33                 |
+
+The other families (`aspect`, `shift`, `tone`, `blur`, `noise`, `quantise`, `jpeg`) are the same in all four. Raising every
+factor under 1033 px (the first design) doubled the pixels the engine read and put `maintainer-select-difficulty.png` at 21.9
+min against 11 (over the 20-minute budget per print), and still lost 21 correct (5706 against the 5727 floor): the loss is in
+the factor itself, in the combinations of a small size with other degradations, not in the number of variants, so a pixel
+budget per call could not have reached 5727 either. Dropping variants lost more (see the table). Keeping the legacy set for the
+voting variants costs what the base run cost and leaves only the first, primary reading at the larger letter size. Its proof is
+the next `ocr-variations` run (times and counts). `fit_scale` still lowers a factor that would pass the engine's maximum. `WindowsOcr::lines_at` and `read_at` take the frame height
 from the `Rgba` they already receive; no port changes.
 
 Cost: the enlarged bitmap of a small frame has about the pixels of the same region at 1080, so the OCR time per look
