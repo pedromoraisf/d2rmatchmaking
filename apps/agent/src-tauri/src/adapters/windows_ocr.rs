@@ -61,9 +61,9 @@ impl WindowsOcr {
         Ok(ocr)
     }
 
-    /// The variants of a read of `image`, in order: `variant_plan` for the agent's reader, the one scale and filter the reader
+    /// The variants of a read, in order: `variant_plan` for the agent's reader, the one scale and filter the reader
     /// was made with, then its extras, otherwise.
-    fn plan(&self, image: &Rgba) -> Vec<(u32, Upscale)> {
+    fn plan(&self) -> Vec<(u32, Upscale)> {
         if self.follows_frame {
             return variant_plan();
         }
@@ -78,7 +78,7 @@ impl WindowsOcr {
         if self.follows_frame {
             return single_variant(image.height);
         }
-        self.plan(image)[0]
+        self.plan()[0]
     }
 
     /// The engine reading at another scale and filter: the `ocr-check` comparison only; the agent uses `new`.
@@ -170,8 +170,8 @@ impl TextReader for WindowsOcr {
     }
 
     /// The factor and filter of each variant of a read of `image`, in reading order (ARR-02), before the engine's size limit.
-    fn enlargements(&self, image: &Rgba) -> Vec<(u32, &'static str)> {
-        self.plan(image).into_iter().map(fixed_word).collect()
+    fn enlargements(&self, _image: &Rgba) -> Vec<(u32, &'static str)> {
+        self.plan().into_iter().map(fixed_word).collect()
     }
 
     /// The factor and filter of a single reading of `image` (ARR-02), before the engine's size limit.
@@ -183,7 +183,7 @@ impl TextReader for WindowsOcr {
     /// cards' boxes come from the first variant that found them, `anchors::find_cards_in_variants`); a variant that fails is
     /// left out.
     fn read_line_variants(&self, image: &Rgba, region: Region) -> Vec<Vec<TextLine>> {
-        self.plan(image)
+        self.plan()
             .into_iter()
             .filter_map(|(scale, filter)| self.lines_at(image, region, scale, filter).ok())
             .collect()
@@ -191,7 +191,7 @@ impl TextReader for WindowsOcr {
 
     /// The region read at each variant, in the legacy order; a variant that fails is left out.
     fn read_variants(&self, image: &Rgba, region: Region) -> Vec<ReadText> {
-        self.plan(image)
+        self.plan()
             .into_iter()
             .filter_map(|(scale, filter)| self.read_at(image, region, scale, filter).ok())
             .collect()
