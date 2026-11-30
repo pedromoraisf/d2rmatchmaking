@@ -3,7 +3,13 @@
 import type { AgentView } from '../shared/labels.ts';
 
 export type AttentionCause =
-  'updateRequired' | 'offline' | 'pairingFailed' | 'hotkeyRefused' | 'updateFailed' | 'noFrame';
+  | 'updateRequired'
+  | 'offline'
+  | 'pairingFailed'
+  | 'hotkeyRefused'
+  | 'updateFailed'
+  | 'noFrame'
+  | 'notVerified';
 
 export type WindowState =
   | { screen: 'terms' }
@@ -33,6 +39,9 @@ export function attentionCause(view: AgentView): AttentionCause | null {
   }
   if (view.capture?.reason === 'nothing') {
     return 'noFrame';
+  }
+  if (view.capture?.resolutionNotVerified === true) {
+    return 'notVerified';
   }
   return null;
 }

@@ -51,7 +51,8 @@
       "updateFailed": "Update failed",
       "hotkeyRefused": "Hotkey unavailable",
       "pairingFailed": "Pairing not saved",
-      "noFrame": "Cannot read the game"
+      "noFrame": "Cannot read the game",
+      "notVerified": "Resolution not verified yet"
     },
     "line": {
       "pair": "Type this code on the site, in your profile.",
@@ -68,6 +69,7 @@
       "updateFailed": "The update did not finish. The agent will try again.",
       "pairingFailed": "The pairing could not be saved on this PC. Get a new code.",
       "noFrame": "The game is running, but the agent gets no picture of its window.",
+      "notVerified": "The agent does not recognise the game screen, and this resolution has not been verified yet. Tell us if it keeps failing.",
       "hotkeyRefused": "The accept hotkey ({{key}}) could not be registered: another program may be using it. Choose another in Agent options, from the tray menu. (reason: {{reason}})"
     },
     "cta": {

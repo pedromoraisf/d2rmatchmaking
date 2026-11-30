@@ -51,7 +51,8 @@
       "updateFailed": "Falha na atualização",
       "hotkeyRefused": "Atalho indisponível",
       "pairingFailed": "Pareamento não salvo",
-      "noFrame": "Não consigo ler o jogo"
+      "noFrame": "Não consigo ler o jogo",
+      "notVerified": "Resolução ainda não verificada"
     },
     "line": {
       "pair": "Digite este código no site, no seu perfil.",
@@ -68,6 +69,7 @@
       "updateFailed": "A atualização não terminou. O agente vai tentar de novo.",
       "pairingFailed": "Não foi possível salvar o pareamento neste PC. Peça um novo código.",
       "noFrame": "O jogo está aberto, mas o agente não recebe imagem da janela dele.",
+      "notVerified": "O agente não reconhece a tela do jogo, e esta resolução ainda não foi verificada. Avise-nos se continuar falhando.",
       "hotkeyRefused": "O atalho de aceitar ({{key}}) não pôde ser registrado: outro programa pode estar usando. Escolha outro em Opções do agente, no menu da bandeja. (motivo: {{reason}})"
     },
     "cta": {

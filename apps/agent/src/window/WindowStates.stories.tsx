@@ -100,6 +100,7 @@ const updateFailed = attention('updateFailed');
 const pairingFailed = attention('pairingFailed');
 const hotkeyRefused = attention('hotkeyRefused');
 const noFrame = attention('noFrame');
+const notVerified = attention('notVerified');
 export const AttentionOffline = offline.en;
 export const AttentionOfflinePtBR = offline.ptBR;
 export const AttentionUpdateRequired = updateRequired.en;
@@ -112,6 +113,8 @@ export const AttentionHotkeyRefused = hotkeyRefused.en;
 export const AttentionHotkeyRefusedPtBR = hotkeyRefused.ptBR;
 export const AttentionNoFrame = noFrame.en;
 export const AttentionNoFramePtBR = noFrame.ptBR;
+export const AttentionNotVerified = notVerified.en;
+export const AttentionNotVerifiedPtBR = notVerified.ptBR;
 
 const terms = inBothLanguages(
   (translate) => <TermsView translate={translate} failed={false} onAgree={noop} onReadFull={noop} />,

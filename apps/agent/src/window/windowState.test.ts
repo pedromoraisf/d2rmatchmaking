@@ -96,4 +96,17 @@ describe('windowState (AGW-02)', () => {
       }),
     ).toBeNull();
   });
+
+  // ARR-08: a resolution no real print has proved, after a minute with no screen recognised, is told as not verified.
+  it('says the resolution is not verified only when the core says so, after every other cause', () => {
+    const notVerified = ATTENTION_VIEWS.notVerified;
+    expect(attentionCause(notVerified)).toBe('notVerified');
+    expect(attentionCause({ ...notVerified, hotkeyUnavailable: 'refused' })).toBe('hotkeyRefused');
+    expect(
+      attentionCause({
+        ...notVerified,
+        capture: { ...notVerified.capture, resolutionNotVerified: false },
+      }),
+    ).toBeNull();
+  });
 });

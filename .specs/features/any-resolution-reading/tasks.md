@@ -87,7 +87,7 @@ and the lookup in T12. No task before T12 runs an acceptance gate, and the orche
 - [x] T15 — `domain/src/resolution_status.rs` and the 60-second rule in `core/src/view.rs`, with unit tests (proved
       sizes, a menu size not proved, an unsupported size, the clock) — gate:
       `cargo nextest run -p d2rmm-agent-domain -p d2rmm-agent-core --lib`
-- [ ] T16 — The agent window's "not verified yet" line, English and pt-BR, with its Vitest — gate:
+- [x] T16 — The agent window's "not verified yet" line, English and pt-BR, with its Vitest — gate:
       `pnpm --filter @d2rmm/agent test && pnpm --filter @d2rmm/agent typecheck`
 
 ## Batch 4 — the measured layout (ARR-09, ARR-10) — waits for #242 and #243

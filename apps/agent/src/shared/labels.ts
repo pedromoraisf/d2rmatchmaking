@@ -78,6 +78,8 @@ export interface CaptureDiagnostics {
   readRatePercent: number;
   // Present when the game runs and no method gave a usable frame (CAP-02).
   reason?: 'nothing';
+  // The frames are usable, no screen was recognised for a minute and the size is one no real print has proved (ARR-08).
+  resolutionNotVerified?: boolean;
 }
 
 export type CaptureMethodWord = 'print-window' | 'graphics-capture' | 'screen-crop' | 'none';
