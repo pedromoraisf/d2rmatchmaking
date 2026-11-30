@@ -668,6 +668,16 @@ pub fn select_expectation(file: &str) -> Option<SelectExpectation> {
     })
 }
 
+/// The bright list print that comes before a popup print in the same session (pt-br-select-screen b2): the list whose cards a card
+/// refused under the dimming popup but named alike takes its class, level and title from. `None` for any other file.
+pub fn list_print_of(popup_print: &str) -> Option<&'static str> {
+    match popup_print {
+        "maintainer-select-difficulty.png" => Some("maintainer-select-screen.png"),
+        "maintainer-select-pt-difficulty.png" => Some("maintainer-select-pt-screen.png"),
+        _ => None,
+    }
+}
+
 /// A PNG, decoded to RGBA8. The error names what failed, so the check prints it for the file.
 pub fn read_screenshot(path: &Path) -> Result<Rgba, String> {
     let bytes = std::fs::read(path).map_err(|error| format!("cannot be read: {error}"))?;
@@ -1683,6 +1693,13 @@ pub fn check_folder(
                     return Ok(());
                 }
                 let verdict_screens = screens_for_print(name, &english_screens, &shipped_screens);
+                // A popup print follows the bright list of its session: that list is read first, as the agent reads it before the player
+                // opens the popup (b2), so the cards the dimmed column does not give whole can take what the list showed.
+                if let Some(list) = list_print_of(name)
+                    && let Ok(list_image) = read_screenshot(&dir.join(list))
+                {
+                    let _ = verdict_screens.read(&list_image);
+                }
                 verdict(name, &*reader, verdict_screens, &image, show)
             })
         } else {
@@ -1715,6 +1732,27 @@ mod tests {
     use d2rmm_agent_domain::presence::Screen;
 
     use super::{MAINTAINER_CARDS, Variants, check_screen_reads, diagnostics};
+
+    #[test]
+    fn a_popup_print_has_the_list_print_of_its_session_and_no_other_print_has_one() {
+        use super::list_print_of;
+        assert_eq!(
+            list_print_of("maintainer-select-pt-difficulty.png"),
+            Some("maintainer-select-pt-screen.png")
+        );
+        assert_eq!(
+            list_print_of("maintainer-select-difficulty.png"),
+            Some("maintainer-select-screen.png")
+        );
+        for other in [
+            "maintainer-select-screen.png",
+            "maintainer-select-pt-screen.png",
+            "maintainer-party-revealed.png",
+            "",
+        ] {
+            assert_eq!(list_print_of(other), None, "{other}");
+        }
+    }
 
     /// Returns its own tag and the region's x as the text, so a line shows which variant and region it came from.
     struct EchoReader(&'static str);

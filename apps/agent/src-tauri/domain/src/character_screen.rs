@@ -26,6 +26,61 @@ pub struct Reading {
     pub popup_options: u8,
     /// The slots that held text but settled no card, each with the field that refused it. Local diagnostics only.
     pub rejected: Vec<Rejection>,
+    /// The refused slots of a frame with the popup open whose name settles alone (pt-br-select-screen b2): the name the dimmed
+    /// card still shows, for `Reading::inherit_known`. Empty when the popup is closed.
+    pub popup_names: Vec<PopupName>,
+}
+
+/// A card slot refused under the open popup whose name line settles, and what the popup says of it. The name is a character's: it
+/// is never logged, never put on a span and never shown in a diagnostic.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PopupName {
+    pub slot: u8,
+    pub name: String,
+    /// The difficulties the popup shows enabled, when this is the selected card and the popup's labels read.
+    pub difficulties: Option<Vec<Difficulty>>,
+}
+
+impl Reading {
+    /// b2 (pt-br-select-screen): the popup dims the card column, so its class, level and title may not read while its name
+    /// does. A slot refused under the popup whose name is the name of exactly one card in `known` (cards read from a bright list
+    /// frame earlier, in this session) takes that card's class, level and title, and the popup's difficulties when it is the selected
+    /// one and when the popup lights all three difficulties. A name no bright list showed stays refused.
+    #[must_use]
+    pub fn inherit_known(mut self, known: &[Card]) -> Self {
+        // The slots of the cards read on their own, in slot order: an inherited card goes to its slot's place.
+        let mut slots: Vec<u8> = (0..self.slots_read)
+            .filter(|slot| {
+                !self
+                    .rejected
+                    .iter()
+                    .any(|rejection| rejection.slot == *slot)
+            })
+            .collect();
+        for named in std::mem::take(&mut self.popup_names) {
+            let mut same = known
+                .iter()
+                .filter(|card| card.name().to_uppercase() == named.name.to_uppercase());
+            let (Some(card), None) = (same.next(), same.next()) else {
+                continue;
+            };
+            let card = match &named.difficulties {
+                // A popup that lights fewer than the three difficulties may only be a darker image: the card stays refused.
+                Some(difficulties) if difficulties.len() < 3 => continue,
+                Some(difficulties) => card
+                    .clone()
+                    .with_popup_difficulties(difficulties)
+                    .unwrap_or_else(|_| card.clone()),
+                None => card.clone(),
+            };
+            self.rejected
+                .retain(|rejection| rejection.slot != named.slot);
+            let place = slots.partition_point(|slot| *slot < named.slot);
+            slots.insert(place, named.slot);
+            self.cards.insert(place.min(self.cards.len()), card);
+        }
+        self
+    }
 }
 
 /// Why a card slot with text settled no card (CHR-06). A short code, never any text the screen showed.
@@ -75,6 +130,7 @@ impl Reading {
             slots_read: 0,
             popup_options: 0,
             rejected: Vec::new(),
+            popup_names: Vec::new(),
         }
     }
 }
@@ -274,9 +330,11 @@ where
     if !list && !popup_title && popup.is_none() {
         return Reading::without_cards(Screen::Unknown);
     }
+    let popup_open = popup.is_some();
     let enabled = popup.filter(|difficulties| !difficulties.is_empty());
     let mut cards = Vec::new();
     let mut rejected = Vec::new();
+    let mut popup_names = Vec::new();
     let mut slots_read = 0;
     let mut popup_applied = false;
     let column = lines(ScreenRegion::CardColumn);
@@ -315,10 +373,18 @@ where
         if is_selected {
             popup_applied = true;
         }
+        let settled_name = popup_open.then(|| name_or_reason(name.as_deref()));
         let card = match read_card(pack, title, name, level) {
             Ok(card) => card,
             Err(reason) => {
                 rejected.push(Rejection { slot, reason });
+                if let Some(Ok(name)) = settled_name {
+                    popup_names.push(PopupName {
+                        slot,
+                        name,
+                        difficulties: enabled.clone().filter(|_| is_selected),
+                    });
+                }
                 continue;
             }
         };
@@ -337,6 +403,7 @@ where
         slots_read,
         popup_options,
         rejected,
+        popup_names,
     }
 }
 
@@ -940,6 +1007,156 @@ mod tests {
         assert_eq!(untitled.level(), 11);
         assert_eq!(untitled.title(), None);
         assert_eq!(untitled.unlocked_difficulties(), vec![Normal]);
+    }
+
+    /// `lista()` as the pt-BR popup print reads it (`maintainer-select-pt-difficulty.png`): the popup is open, the names read, and
+    /// the class of the dimmed level lines does not.
+    fn popup_with_unread_classes() -> Vec<(ScreenRegion, &'static str)> {
+        let mut pairs = lista();
+        for pair in &mut pairs {
+            match pair.0 {
+                ScreenRegion::CardLevel(0) => pair.1 = "Nv. 88 Zzzzzz",
+                ScreenRegion::CardLevel(1) => pair.1 = "Nv. 11 Zzzzzz",
+                _ => {}
+            }
+        }
+        pairs
+    }
+
+    // pt-br-select-screen T14 (rule 14, b2): the popup frame itself still refuses a card whose class does not read; what changed
+    // is that it now says which refused slots have a name that settles, for `inherit_known`.
+    #[test]
+    fn under_the_popup_a_card_whose_class_is_unread_is_refused_and_its_name_is_kept_for_inheritance()
+     {
+        let reading = read_pt(&brazilian_screens(), &popup_with_unread_classes(), &[0]);
+        assert_eq!(reading.screen, Screen::CharacterSelect);
+        assert_eq!(reading.popup_options, 3);
+        assert!(reading.cards.is_empty());
+        let reasons: Vec<_> = reading
+            .rejected
+            .iter()
+            .map(|r| (r.slot, r.reason))
+            .collect();
+        assert_eq!(
+            reasons,
+            vec![
+                (0, RejectReason::ClassUnread),
+                (1, RejectReason::ClassUnread)
+            ]
+        );
+        let named: Vec<_> = reading
+            .popup_names
+            .iter()
+            .map(|n| (n.slot, n.name.as_str(), n.difficulties.clone()))
+            .collect();
+        assert_eq!(
+            named,
+            vec![
+                (0, "vukVuka", Some(vec![Normal, Nightmare, Hell])),
+                (1, "vukaDao", None)
+            ]
+        );
+    }
+
+    #[test]
+    fn a_closed_popup_keeps_no_name_for_inheritance() {
+        let reading = read_pt(&brazilian_screens(), &list_with_marker("Criar novo"), &[0]);
+        assert!(reading.popup_names.is_empty());
+    }
+
+    fn known_list() -> Vec<crate::characters::Card> {
+        read_pt(&brazilian_screens(), &list_with_marker("Criar novo"), &[0]).cards
+    }
+
+    #[test]
+    fn a_card_refused_under_the_popup_inherits_the_card_of_its_name_from_a_bright_list() {
+        let popup = read_pt(&brazilian_screens(), &popup_with_unread_classes(), &[0]);
+        let reading = popup.inherit_known(&known_list());
+        assert!(reading.rejected.is_empty(), "{:?}", reading.rejected);
+        assert_eq!(reading.cards.len(), 2);
+        let matriarca = &reading.cards[0];
+        assert_eq!(
+            (matriarca.name(), matriarca.class(), matriarca.level()),
+            ("vukVuka", Class::Sorceress, 88)
+        );
+        assert_eq!(matriarca.title(), Some(Title::Matriarch));
+        assert_eq!(
+            matriarca.unlocked_difficulties(),
+            vec![Normal, Nightmare, Hell]
+        );
+        let untitled = &reading.cards[1];
+        assert_eq!(
+            (untitled.name(), untitled.level(), untitled.title()),
+            ("vukaDao", 11, None)
+        );
+        assert_eq!(untitled.unlocked_difficulties(), vec![Normal]);
+    }
+
+    #[test]
+    fn a_name_no_bright_list_showed_stays_refused_and_so_does_an_ambiguous_one() {
+        let popup = read_pt(&brazilian_screens(), &popup_with_unread_classes(), &[0]);
+        let none = popup.clone().inherit_known(&[]);
+        assert!(none.cards.is_empty());
+        assert_eq!(none.rejected.len(), 2);
+        let mut known = known_list();
+        let only_first = popup.clone().inherit_known(&known[..1]);
+        assert_eq!(only_first.cards.len(), 1);
+        assert_eq!(only_first.rejected.len(), 1);
+        assert_eq!(only_first.rejected[0].slot, 1);
+        // two known cards of one name settle neither of them
+        known.push(known[0].clone());
+        let twice = popup.inherit_known(&known);
+        assert_eq!(twice.cards.len(), 1, "only the unambiguous name inherits");
+        assert_eq!(twice.rejected[0].slot, 0);
+    }
+
+    #[test]
+    fn a_selected_card_inherits_only_when_the_popup_shows_all_three_difficulties_lit() {
+        // ocr-variations of d31ba7dc: under tone and combo variations only Normal (or Normal and Nightmare) passed the
+        // brightness of an enabled label, and the inherited card read those difficulties: 33 wrong. A partial set may be
+        // the tone of the image, so the card stays refused (the bright list showed it already).
+        let popup = read_pt(&brazilian_screens(), &popup_with_unread_classes(), &[0]);
+        for partial in [vec![Normal], vec![Normal, Nightmare]] {
+            let mut dim = popup.clone();
+            dim.popup_names[0].difficulties = Some(partial.clone());
+            let reading = dim.inherit_known(&known_list());
+            assert_eq!(reading.cards.len(), 1, "{partial:?}: only the other slot");
+            assert_eq!(reading.rejected.len(), 1, "{partial:?}");
+            assert_eq!(reading.rejected[0].slot, 0);
+        }
+        let mut full = popup;
+        full.popup_names[0].difficulties = Some(vec![Normal, Nightmare, Hell]);
+        let reading = full.inherit_known(&known_list());
+        assert_eq!(reading.cards.len(), 2);
+    }
+
+    #[test]
+    fn an_inherited_card_takes_its_slot_place_among_the_cards_read_directly() {
+        // ocr-variations of 8ac36735: slot 0 was refused under the popup and inherited, slot 1 read on its own; the
+        // inherited card was pushed last, so the first card of the reading was the slot-1 card (Normal only) and the check
+        // of the selected card's difficulties read 32 wrong. The cards stay in slot order.
+        let popup = read_pt(&brazilian_screens(), &popup_with_unread_classes(), &[0]);
+        let known = known_list();
+        let mut only_second = popup.clone();
+        only_second.cards = vec![known[1].clone()];
+        only_second.rejected.retain(|rejection| rejection.slot == 0);
+        only_second.popup_names.retain(|named| named.slot == 0);
+        let reading = only_second.inherit_known(&known);
+        let names: Vec<&str> = reading.cards.iter().map(|card| card.name()).collect();
+        assert_eq!(names, vec![known[0].name(), known[1].name()]);
+    }
+
+    #[test]
+    fn the_name_is_compared_in_upper_case() {
+        let mut pairs = popup_with_unread_classes();
+        for pair in &mut pairs {
+            if pair.0 == ScreenRegion::CardName(0) {
+                pair.1 = "VUKVUKA";
+            }
+        }
+        let popup = read_pt(&brazilian_screens(), &pairs, &[0]);
+        let reading = popup.inherit_known(&known_list());
+        assert!(reading.rejected.is_empty());
     }
 
     /// The list of `lista()` without the popup, with the marker the engine read.
