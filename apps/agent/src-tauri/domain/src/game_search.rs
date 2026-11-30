@@ -424,22 +424,35 @@ fn carries(read: &str, word: &str) -> bool {
     )
 }
 
-/// `carries` with the edits and the stray letters allowed given: an answer's phrase allows one edit at most, whatever the
-/// vocabulary's threshold is, and sits inside a sentence of up to `ALONE_SENTENCE` letters.
-fn carries_within(read: &str, word: &str, allowed: usize, junk: usize) -> bool {
+/// The fewest edits between the word and any stretch of the read of the word's length, one less or one more: how near the read
+/// is to carrying the word. `None` when the word or the read has no letter, or the read is shorter than every stretch.
+pub fn phrase_distance(read: &str, word: &str) -> Option<usize> {
     let read: Vec<char> = header_form(read).chars().collect();
     let word = header_form(word);
     let length = word.chars().count();
-    if length == 0 || read.len() > length + junk || read.len() + 1 < length {
+    if length == 0 || read.is_empty() {
+        return None;
+    }
+    (length.saturating_sub(1).max(1)..=length + 1)
+        .filter(|size| *size <= read.len())
+        .flat_map(|size| {
+            read.windows(size)
+                .map(|stretch| stretch.iter().collect::<String>())
+                .collect::<Vec<_>>()
+        })
+        .map(|stretch| edit_distance(&stretch, &word))
+        .min()
+}
+
+/// `carries` with the edits and the stray letters allowed given: an answer's phrase allows one edit at most, whatever the
+/// vocabulary's threshold is, and sits inside a sentence of up to `ALONE_SENTENCE` letters.
+fn carries_within(read: &str, word: &str, allowed: usize, junk: usize) -> bool {
+    let length = header_form(word).chars().count();
+    let letters = header_form(read).chars().count();
+    if length == 0 || letters > length + junk || letters + 1 < length {
         return false;
     }
-    (length.saturating_sub(1)..=length + 1).any(|size| {
-        size > 0
-            && read.windows(size).any(|stretch| {
-                let stretch: String = stretch.iter().collect();
-                edit_distance(&stretch, &word) <= allowed
-            })
-    })
+    phrase_distance(read, word).is_some_and(|distance| distance <= allowed)
 }
 
 /// Where the screen's header marker sits in a variant's lines: the tab's word and the count column's heading, each on its own

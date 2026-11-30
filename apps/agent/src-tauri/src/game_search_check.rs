@@ -9,9 +9,11 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use d2rmm_agent_domain::game_search::{ENGLISH, GameSearchReading, JoinAnswer, PORTUGUESE};
+use d2rmm_agent_domain::game_search::{
+    ENGLISH, GameSearchReading, JoinAnswer, PORTUGUESE, phrase_distance,
+};
 use d2rmm_agent_domain::vision::TextLine;
-use d2rmm_agent_domain::vocabulary::{edit_distance, squash, threshold};
+use d2rmm_agent_domain::vocabulary::squash;
 use serde_json::Value;
 
 /// The prefix of every game-search print, and the file that says what the prints show.
@@ -199,31 +201,31 @@ pub fn check_game_search(
 /// The most lines a print's layout diagnostics lists.
 pub const LAYOUT_LINES_MAX: usize = 60;
 
-/// The closest of the screen's known words to a line, as a fixed tag with its edit distance (`tab-en/0`), when it is near enough
-/// to be worth saying: exactly the word when it has three letters or fewer, within its threshold plus one otherwise. Only the tag
-/// and the distance leave: never the text.
+/// The farthest a line may be from a known word and still be tagged: a number of edits, not a length.
+const NEAR_EDITS: usize = 3;
+
+/// The closest of the screen's known words to a line, as a fixed tag with its edit distance (`tab-en/0`), when it holds a stretch
+/// within `NEAR_EDITS` of the word (`phrase_distance`: the glyphs of the small-caps font read alike, a few stray letters round the
+/// word do not count). Words of three letters or fewer are tagged when exact only. Only the tag and the distance leave: never
+/// the text.
 pub fn nearest_word(text: &str) -> Option<String> {
-    let read = squash(text);
-    if read.is_empty() {
-        return None;
-    }
     let mut best: Option<(usize, String)> = None;
     for (language, words) in [("en", &ENGLISH), ("pt", &PORTUGUESE)] {
         let known: [(&str, &str); 5] = [
             ("tab", words.tab),
             ("players", words.players_heading),
             ("ok", words.dialog_ok),
-            ("missing", words.answer_missing),
-            ("full", words.answer_full),
+            ("missing", words.alone_missing),
+            ("full", words.alone_full),
         ];
         for (tag, word) in known {
-            let word = squash(word);
-            let distance = edit_distance(&read, &word);
-            let length = word.chars().count();
-            let near = if length <= 3 {
+            let Some(distance) = phrase_distance(text, word) else {
+                continue;
+            };
+            let near = if squash(word).chars().count() <= 3 {
                 0
             } else {
-                threshold(length) + 1
+                NEAR_EDITS
             };
             if distance <= near && best.as_ref().is_none_or(|(d, _)| distance < *d) {
                 best = Some((distance, format!("{tag}-{language}/{distance}")));
@@ -568,7 +570,7 @@ mod tests {
     fn the_layout_lists_each_line_top_to_bottom_with_its_box_and_no_text() {
         let lines = [
             line("Players", 980, 164),
-            line("SecretGame 7", 489, 235),
+            line("Qxzvkrtmbp 7", 489, 235),
             line("Join Game", 716, 72),
             line("3/8", 980, 235),
             line("  ", 5, 5),
