@@ -540,6 +540,7 @@ pub fn read_rows(
     exclude: Option<Region>,
     tolerance: u32,
     fragment: u32,
+    framed: Option<(u32, u32)>,
 ) -> ColumnRead {
     let mut kept: Vec<&TextLine> = lines
         .iter()
@@ -567,8 +568,14 @@ pub fn read_rows(
             .iter()
             .any(|line| line.text.chars().filter(|c| c.is_alphanumeric()).count() > TINY_LINE)
     });
+    // The selected row's name sits about 14 px to the right of the grid on the prints (its frame is drawn round it): a row between
+    // the two bright pixel rows of the one frame of the list is exempt from the grid, never a cover and never a cut name.
+    let is_framed = |region: Region| {
+        framed.is_some_and(|(top, bottom)| top < region.middle_y() && region.middle_y() < bottom)
+    };
     let lefts: Vec<u32> = groups
         .iter()
+        .filter(|(region, _)| !is_framed(*region))
         .filter_map(|(_, members)| members.first().map(|line| line.region.x))
         .collect();
     let grid = grid_x(&lefts);
@@ -591,11 +598,13 @@ pub fn read_rows(
         .map(|(region, members)| {
             let result = if members.iter().any(|line| touches_edge(line.region, column)) {
                 Err(Refusal::Edge)
-            } else if grid.is_some_and(|grid| {
-                members
-                    .first()
-                    .is_some_and(|first| cut(first.region.x, grid))
-            }) {
+            } else if !is_framed(region)
+                && grid.is_some_and(|grid| {
+                    members
+                        .first()
+                        .is_some_and(|first| cut(first.region.x, grid))
+                })
+            {
                 Err(Refusal::Shape)
             } else {
                 match members.as_slice() {
@@ -1011,7 +1020,7 @@ mod tests {
     }
 
     fn rows_of(lines: &[TextLine]) -> ColumnRead {
-        read_rows(lines, COLUMN, None, 4, 56)
+        read_rows(lines, COLUMN, None, 4, 56, None)
     }
 
     #[test]
@@ -1241,6 +1250,40 @@ mod tests {
     }
 
     #[test]
+    fn the_selected_rows_name_sits_to_the_right_and_is_read_inside_its_frame() {
+        // The real en-window print: the selected row's name starts at x 1213 against a grid of 1199, its frame at y 365 and 390.
+        let column = Region {
+            x: 1180,
+            y: 235,
+            width: 320,
+            height: 393,
+        };
+        let lines = vec![
+            line("Alpha one", 1199, 340, 100),
+            line("Echo two", 1213, 373, 83),
+            line("Gamma", 1199, 400, 100),
+            line("Delta", 1200, 428, 100),
+        ];
+        let framed = read_rows(&lines, column, None, 8, 56, Some((365, 390)));
+        assert!(!framed.covered);
+        assert_eq!(framed.rows.len(), 4);
+        assert_eq!(
+            framed.rows[1].result.as_ref().map(GameRow::name),
+            Ok("Echo two")
+        );
+        // Without the frame the same indented name is a cut one: refused as a shape, the others read.
+        let plain = read_rows(&lines, column, None, 8, 56, None);
+        assert_eq!(plain.rows[1].result, Err(Refusal::Shape));
+        assert_eq!(
+            plain.rows[0].result.as_ref().map(GameRow::name),
+            Ok("Alpha one")
+        );
+        // The frame exempts only the rows it holds: an indented name outside it is still cut.
+        let elsewhere = read_rows(&lines, column, None, 8, 56, Some((395, 440)));
+        assert_eq!(elsewhere.rows[1].result, Err(Refusal::Shape));
+    }
+
+    #[test]
     fn marks_without_a_name_are_no_row_and_cover_nothing() {
         let column = Region {
             x: 1180,
@@ -1255,17 +1298,17 @@ mod tests {
             line("3", 1454, 400, 5),
             line("Echo two", 1200, 373, 100),
         ];
-        let read = read_rows(&lines, column, None, 8, 56);
+        let read = read_rows(&lines, column, None, 8, 56, None);
         assert!(!read.covered);
         assert_eq!(read.rows.len(), 2);
         // A three-letter line far off the grid is still something drawn over the list.
         let mut over = lines.clone();
         over.push(line("abc", 1288, 451, 15));
-        assert!(read_rows(&over, column, None, 8, 56).covered);
+        assert!(read_rows(&over, column, None, 8, 56, None).covered);
         // A name on the same baseline as its count keeps the row.
         let mut with_count = lines;
         with_count.push(line("4", 1454, 373, 5));
-        let read = read_rows(&with_count, column, None, 8, 56);
+        let read = read_rows(&with_count, column, None, 8, 56, None);
         assert_eq!(read.rows.len(), 2);
         assert_eq!(
             read.rows[1].result.as_ref().map(GameRow::players),
@@ -1290,7 +1333,7 @@ mod tests {
             line("Delta", 1246, 345, 60),
             line("Echo two", 1200, 373, 100),
         ];
-        let read = read_rows(&lines, column, None, 4, 56);
+        let read = read_rows(&lines, column, None, 4, 56, None);
         assert!(!read.covered);
         let results: Vec<Result<(), Refusal>> = read
             .rows
@@ -1311,15 +1354,15 @@ mod tests {
         for x in [1199 + 120, 1185] {
             let mut over = lines.clone();
             over.push(line("Popup", x, 400, 80));
-            assert!(read_rows(&over, column, None, 4, 56).covered, "{x}");
+            assert!(read_rows(&over, column, None, 4, 56, None).covered, "{x}");
         }
         // Just inside and just beyond the reach.
         let mut edge = lines.clone();
         edge.push(line("Reach", 1199 + 56, 400, 40));
-        assert!(!read_rows(&edge, column, None, 4, 56).covered);
+        assert!(!read_rows(&edge, column, None, 4, 56, None).covered);
         let mut beyond = lines;
         beyond.push(line("Beyond", 1199 + 57, 400, 40));
-        assert!(read_rows(&beyond, column, None, 4, 56).covered);
+        assert!(read_rows(&beyond, column, None, 4, 56, None).covered);
     }
 
     #[test]
@@ -1414,7 +1457,7 @@ mod tests {
         lines.extend(cells("Drawn 01", "1/8", 235));
         lines.push(line("Game is full", 705, 650, 500));
         lines.push(line("OK", 925, 760, 60));
-        let read = read_rows(&lines, COLUMN, Some(dialog), 4, 56);
+        let read = read_rows(&lines, COLUMN, Some(dialog), 4, 56, None);
         assert_eq!(read.rows.len(), 1);
         assert!(!read.covered);
     }

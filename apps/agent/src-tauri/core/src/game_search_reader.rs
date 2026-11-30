@@ -116,10 +116,19 @@ impl GameSearchReader {
         let dialog = (open || answer.is_some()).then_some(dialog_area);
         let tolerance = grid_tolerance(frame.height);
         let fragment = fragment_reach(frame.height);
+        // The selected row's frame (two far lighter pixel rows of the list): the one frame the list shows, if it shows only one.
+        let frames =
+            game_search::selection_frames(&light_profile(frame, list), list.y, frame.height);
+        let framed = match frames.as_slice() {
+            [one] => Some(*one),
+            _ => None,
+        };
         let column = game_search::agree(
             list_lines
                 .iter()
-                .map(|lines| game_search::read_rows(lines, list, dialog, tolerance, fragment))
+                .map(|lines| {
+                    game_search::read_rows(lines, list, dialog, tolerance, fragment, framed)
+                })
                 .collect(),
         );
         let mut rows: Vec<(Region, GameRow)> = Vec::new();
@@ -139,7 +148,7 @@ impl GameSearchReader {
                 Err(reason) => refused.push(reason),
             }
         }
-        let selected = selected_row(frame, list, &rows);
+        let selected = selected_row(frame, &frames, &rows);
         let details = match (selected, dialog) {
             (Some(index), None) => self.details(frame, words).then_some(index),
             _ => None,
@@ -348,10 +357,8 @@ fn count_by_pixels(frame: &Rgba, row: Region) -> Option<u8> {
 /// `game_search::selection_frames`): exactly one frame and exactly one row between its rows is the selection, two frames or two
 /// rows are none. Without any frame, the one row whose selection band shows gold (the drawn fixtures' mark) is selected; none
 /// when none does or more than one does.
-fn selected_row(frame: &Rgba, list: Region, rows: &[(Region, GameRow)]) -> Option<usize> {
-    let profile = light_profile(frame, list);
-    let frames = game_search::selection_frames(&profile, list.y, frame.height);
-    match frames.as_slice() {
+fn selected_row(frame: &Rgba, frames: &[(u32, u32)], rows: &[(Region, GameRow)]) -> Option<usize> {
+    match frames {
         [] => selected_by_gold(frame, rows),
         [(top, bottom)] => {
             let mut inside = rows

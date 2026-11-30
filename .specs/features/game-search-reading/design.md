@@ -304,3 +304,12 @@ reads. The conservative path is to read the digit by its **pixels** (ADR 010 all
 list's font, measured from the prints through the diagnostics (the count cell printed as characters, a public number and no
 name), matched by correlation in the count column, refused when the best template does not beat the second by a margin. At most
 three rounds of `ocr-real`; if the agreement does not close, the numbers go to the orchestrator and the maintainer decides.
+
+**Result of the three rounds (stages 4 and 5, 2026-11-30).** The count is read by its pixels: seven templates (the digits 1 to 7,
+measured from the count cells the diagnostics printed as characters; the digit has the same size at 1920x1045 and 1920x1080) matched
+by normalised correlation anywhere in the count column, accepted at 0.80 and 0.08 above the second digit, refused otherwise; the
+digit 8 was on no print and has no template, so a row that shows one is refused. The selected row is the one between the two far
+lighter pixel rows of its frame (mean luminance 164 to 171 against a median of 21 to 35, 25 to 26 px apart); its name sits about
+14 px to the right of the grid, so a row inside the one frame is exempt from the grid rules (never a cut name, never a cover). With
+that, 39 of the 41 prints of `ocr-real` pass and the two that did not were a selected row's indented name and the pt-BR popup print
+of the select screen. The diagnostics that printed the count cells and the rows' lightness are gone.

@@ -17,8 +17,8 @@ pub enum GameSearchRegion {
     ListColumn,
     /// The panel at the right that describes the selected game.
     DetailsPanel,
-    /// The strip at the right end of the list's rows where each row's player count sits as a lone digit (read on its own: the
-    /// engine seldom reads it as a line of the list's read).
+    /// The strip at the right end of the list's rows where each row's player count sits as a lone digit: the engine does not read
+    /// it as text, so it is read by its pixels (`game_search::read_digit`).
     CountColumn,
     /// Where the answer dialog's message sits: read only while its button was found in the list column.
     AnswerDialog,
