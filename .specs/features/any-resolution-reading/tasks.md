@@ -38,7 +38,7 @@ and the lookup in T12. No task before T12 runs an acceptance gate, and the orche
 - [x] T1 — Pin today's enlargement before any change: tests in `src/adapters/ocr_pixels.rs` and `windows_ocr.rs` (the
       pure parts) that the reader asks 3× nearest, then 3× bilinear, 4× and 5× of both, in that order. Tests only —
       gate: `cd apps/agent/src-tauri && cargo nextest run -p d2rmm-agent --lib`
-- [ ] T2 — `base_scale(frame_height)` in `ocr_pixels.rs` (design "Step 1a"), pure, with unit tests at 720, 768, 800,
+- [x] T2 — `base_scale(frame_height)` in `ocr_pixels.rs` (design "Step 1a"), pure, with unit tests at 720, 768, 800,
       900, 990, 1032, 1033, 1045, 1050, 1056, 1080, 1440 and 2160, and a test that the enlarged area of a region at
       each menu height is within 25% of the same region's at 1080 — gate: `cargo nextest run -p d2rmm-agent --lib`
 - [ ] T3 — `WindowsOcr` reads at `base_scale(frame.height)` and its two next factors; T1's test still passes unchanged
