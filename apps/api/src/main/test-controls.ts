@@ -171,8 +171,30 @@ export function registerTestControls(app: FastifyInstance, deps: TestControlDeps
     return undefined;
   };
 
+  /**
+   * Stops everything this process starts by itself, and waits for what is running, so that nothing of it can hold a lock
+   * the truncate needs (40P01). The acceptance stack runs two APIs on one database: each must be quiet before either
+   * truncates, so `quiesce` is a route of its own.
+   */
+  const quiesceWork = async (setStep: (step: ResetStep) => void): Promise<void> => {
+    stopLeftoverWork(deps);
+    // A drain still running from the last scenario holds locks the truncate needs (see OutboxRelay.quiesce).
+    setStep('quiesce');
+    // The clock advance of the last scenario started jobs that outlive its step: stop them, and wait for the ones
+    // that are writing, before the truncate (they would hold locks it queues behind: 40P01).
+    await deps.roomList.pause();
+    await deps.background.pause();
+    await deps.relay.quiesce();
+  };
+  const resumeWork = (): void => {
+    deps.background.resume();
+    deps.roomList.resume();
+  };
+  /** True from `/__test/quiesce` to `/__test/resume`: the reset in between leaves the API paused for the caller to resume. */
+  let held = false;
+
   typed.post(
-    '/__test/reset',
+    '/__test/quiesce',
     {
       preHandler: [requireSecret],
       schema: { response: { 204: z.null(), 403: ErrorResponse, 503: ResetFailureResponse } },
@@ -183,14 +205,52 @@ export function registerTestControls(app: FastifyInstance, deps: TestControlDeps
       }
       let step: ResetStep = 'stop';
       try {
-        stopLeftoverWork(deps);
-        // A drain still running from the last scenario holds locks the truncate needs (see OutboxRelay.quiesce).
-        step = 'quiesce';
-        // The clock advance of the last scenario started jobs that outlive its step: stop them, and wait for the ones
-        // that are writing, before the truncate (they would hold locks it queues behind: 40P01).
-        await deps.roomList.pause();
-        await deps.background.pause();
-        await deps.relay.quiesce();
+        await quiesceWork((next) => {
+          step = next;
+        });
+        held = true;
+      } catch (error) {
+        request.log.error({ message: (error as Error).message }, 'acceptance quiesce failed');
+        resumeWork();
+        return reply.code(503).send(resetFailure(error, step));
+      }
+      return reply.code(204).send(null);
+    },
+  );
+
+  typed.post(
+    '/__test/resume',
+    {
+      preHandler: [requireSecret],
+      schema: { response: { 204: z.null(), 403: ErrorResponse } },
+    },
+    async (_request, reply) => {
+      if (!onAcceptanceDatabase(deps)) {
+        return reply.code(403).send({ error: 'forbidden' });
+      }
+      held = false;
+      resumeWork();
+      return reply.code(204).send(null);
+    },
+  );
+
+  typed.post(
+    '/__test/reset',
+    {
+      preHandler: [requireSecret],
+      schema: { response: { 204: z.null(), 403: ErrorResponse, 503: ResetFailureResponse } },
+    },
+    async (request, reply) => {
+      if (!onAcceptanceDatabase(deps)) {
+        return reply.code(403).send({ error: 'forbidden' });
+      }
+      // Quiesced by the caller (every API of the stack before the first truncate): the caller resumes them after the last.
+      const quiescedBefore = held;
+      let step: ResetStep = 'stop';
+      try {
+        await quiesceWork((next) => {
+          step = next;
+        });
         step = 'truncate';
         await sql`truncate table ${sql.raw(TABLES.join(', '))} restart identity cascade`.execute(deps.db);
         step = 'sequence';
@@ -213,8 +273,9 @@ export function registerTestControls(app: FastifyInstance, deps: TestControlDeps
         request.log.error({ errorCode: code, message: (error as Error).message }, 'acceptance reset failed');
         return reply.code(503).send(resetFailure(error, step));
       } finally {
-        deps.background.resume();
-        deps.roomList.resume();
+        if (!quiescedBefore) {
+          resumeWork();
+        }
       }
       return reply.code(204).send(null);
     },

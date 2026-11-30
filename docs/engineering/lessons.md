@@ -107,6 +107,16 @@ get`.** Pull the public images with an empty config (`DOCKER_CONFIG=<dir holding
   needs its own line there. Why: acceptance job 141614607377 (`reset ... answered 503 ... 40P01` on SNM-03); the artifact
   could not be downloaded, so the cause was proved on the database: `listLive` against the reset's truncate, 300 races,
   5 deadlocks and no other error. The first lesson above blamed streams and timers only; this reader was the one left.
+- **Every API of the acceptance stack must be quiet before any of them truncates.** The stack runs two API processes
+  (staging and plain), and a third (preview-off) once a scenario asks for it, on one database per worker. The reset
+  used to quiet and truncate them one after the other, so the API not yet reset kept sweeping, relaying and flushing the
+  room list while the first truncated: a job of the other process met the truncate in a deadlock (40P01, 503), and
+  pausing only the API being reset (the previous fix) left that process. `reset-apis.ts` now quiesces every API, resets
+  every API and resumes every API (`/__test/quiesce`, `/__test/reset`, `/__test/resume`), and an API started later joins
+  the list. A new process on the database must join that list. Why: the quick-match full acceptance (#248) ended 684
+  passed, 1 failed, `screen-recognition` `reset-failed ... 40P01`, after the room list fix was merged; proved in
+  `test-controls.int.test.ts` with a job in flight in a second API (the reset of the first alone answers 503 40P01; with
+  quiesce first it waits for the job and answers 204).
 - **Never key a cargo-mutants `exclude_re` on a line number.** Match the file, the mutation text and the function
   (`anchors\.rs:\d+:\d+: replace … in find_cards_in_variants`). Why: lines moved in `anchors.rs` and `layout.rs` and
   three excluded equivalent mutants came back as nightly survivors (nightly 45037822441, #167).

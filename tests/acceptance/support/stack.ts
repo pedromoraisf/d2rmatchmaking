@@ -26,6 +26,7 @@ import {
   reportsAddressInUse,
   retryOnPortInUse,
 } from './ports.ts';
+import { resetApis } from './reset-apis.ts';
 import { BNET_CLIENT_ID, BNET_CLIENT_SECRET, FakeBattleNet } from './fake-battle-net.ts';
 
 /** The repository root: this file is in tests/acceptance/support. */
@@ -522,7 +523,7 @@ async function startStackProcesses(workerIndex: number): Promise<Stack> {
     throw error;
   }
 
-  const apis = [origins.stagingApi, origins.plainApi];
+  const apis: string[] = [origins.stagingApi, origins.plainApi];
   const controls = (url: string, body?: unknown): Promise<Response> =>
     fetch(url, {
       method: 'POST',
@@ -556,6 +557,8 @@ async function startStackProcesses(workerIndex: number): Promise<Stack> {
     );
     managed.push(server);
     await waitForApi(server, api, controlSecret);
+    // It shares the database: from now on every reset quiets and resets it too.
+    apis.push(api);
     return { api, site };
   };
 
@@ -586,13 +589,8 @@ async function startStackProcesses(workerIndex: number): Promise<Stack> {
     battleNet,
     async reset() {
       battleNet.reset();
-      for (const api of apis) {
-        const answer = await controls(`${api}/__test/reset`);
-        if (answer.status !== 204) {
-          const detail = answer.status === 503 ? ` ${await answer.text().catch(() => '')}` : '';
-          throw new Error(`reset of ${api} answered ${answer.status}${detail}`);
-        }
-      }
+      // Every API on this database, the preview-off one included once a scenario has started it (reset-apis.ts).
+      await resetApis(apis, (url) => controls(url));
     },
     async advanceClock(ms: number) {
       const api = origins.stagingApi;
