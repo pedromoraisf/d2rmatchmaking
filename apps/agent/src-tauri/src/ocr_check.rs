@@ -618,9 +618,10 @@ pub const MAINTAINER_CARDS: [Card; 2] = [
     ("vukaDao", Class::Sorceress, 11, None),
 ];
 
-/// The first two cards of the maintainer's pt-BR selection prints. Until the prints are in the archive (brief input 7) this is the
-/// cards of the drawn pt-BR fixtures, which carry the same two characters; the maintainer's confirmation of what the prints show
-/// replaces it (pt-br-select-screen T9).
+/// The first two cards of the maintainer's pt-BR selection print `maintainer-select-pt-screen.png`, as the maintainer's print
+/// shows them (confirmed 2026-11-30; the game draws names in small caps, so the case of a name is a reading and names are
+/// compared without case): a titled Matriarca (selected) and an untitled Maga, ONLINE tab, no ladder or hardcore mark. The
+/// difficulty popup print's cards are whatever CI reads, in counts (pt-br-select-screen T9).
 pub const PT_CARDS: [Card; 2] = [
     ("vukVuka", Class::Sorceress, 88, Some(Title::Matriarch)),
     ("vukaDao", Class::Sorceress, 11, None),

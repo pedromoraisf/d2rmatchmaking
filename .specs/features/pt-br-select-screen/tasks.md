@@ -82,9 +82,9 @@ All of Part 2 is **Waiting**: brief input 7 (the two real pt-BR selection prints
 in the encrypted `real-prints.zip`, read by `ocr-real` in CI). Nothing below runs before the prints are in the archive and
 the maintainer has confirmed the cards each shows (spec, Decision 3).
 
-- [ ] T8 — **Waiting**: brief input 7. The maintainer adds the two prints to `apps/agent/ocr-lab/real-prints.zip` with the
+- [x] T8 — **Waiting**: brief input 7. The maintainer adds the two prints to `apps/agent/ocr-lab/real-prints.zip` with the
       names of Decision 1 (and the password secret unchanged), and says which cards each shows (name, class, level, title).
-      Not a worker task: the orchestrator marks it done when the push of the zip is on the branch. — gate: none (the
+      Done 2026-11-30: the prints are in `apps/agent/ocr-lab/real-prints-2.zip` (PR #242, which adds support for several zips); merge `origin/phase/F3` into this branch once #242 is merged. Cards of `maintainer-select-pt-screen.png`, confirmed by the maintainer through the orchestrator: slot 0 (gold frame) title Matriarca, name vukVuka, "Nv. 88 Maga"; slot 1 no title, name vukaDao, "Nv. 11 Maga"; ONLINE tab, no ladder or hardcore; buttons Jogar, Lobby, Criar Novo, Opções, Vídeos, Créditos, Sair de Diablo II. Names compared without case (small caps). The popup print has not been seen: CI counts only. — gate: none (the
       maintainer's input)
 - [ ] T9 — **Waiting**: T8. Run `ocr-real` once on the branch with T4's diagnostics, record the answers to Q1…Q5 in the
       spec's "Measured cause" (what the engine returns for each label, which box held it, which words differ from the file),
