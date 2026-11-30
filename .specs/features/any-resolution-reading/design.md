@@ -215,6 +215,12 @@ returns glyph heights (13 px). The measure is two distances of the cards found, 
 on a label; the search areas keep `height / 1033`, the guess, because they must contain the text before it is measured.
 `ui.scale.measured` joins `ui.scale.guess` on the span, so the field data shows how far the guess was.
 
+**Left for later, on purpose.** The first cut (T20) changes only what `character_screen::read_screen` does with a label: the
+band where a card's title would be. The gold band above a name (`selection_band` in `screen_reader.rs`) and `line_pad` keep
+`frame.height`: giving them the measured scale needs a change of the probes' signature that touches nearly every test of the
+reader, for a shift of one pixel on the real prints. It is decided after the `ocr-real` and `ocr-variations` numbers of the
+first cut, per height (`supported_by_height`), say whether it is worth it.
+
 **Rule 14 plan.** `ui_scale.rs` is added to `reading-modules.json` (the maintainer's file; the gate asks). T18 pins today's
 label-relative positions at the heights of the real prints, tests only; T19 writes `ui_scale.rs` with its tests; T20 passes
 the measured scale into the three modules with T18's pins unchanged, and its pull request carries `ocr-real` and the
