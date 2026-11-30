@@ -263,3 +263,7 @@ band), where it cost one: a modal answer hides the header, so the answer is look
 outcomes (full, does not exist) are an answer then, each as a phrase with at most one edit and a few stray characters; `Other`
 needs the screen. A placed screen costs what it cost. The read area stays smaller than the old list column (the two bands are
 about 160 000 and 80 000 pixels).
+
+The answer is keyed on the part of the sentence that is its own (`is full` / `está cheio`, `does not exist` / `não existe`), looked
+for inside a sentence of up to 40 letters, with one edit at most, because the prints show the "does not exist" message as two
+longer lines (33 and 16 characters) and nobody has the sentence at hand. Those parts are not remote-configurable.

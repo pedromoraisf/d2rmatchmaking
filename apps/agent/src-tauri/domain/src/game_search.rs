@@ -113,6 +113,11 @@ pub struct GameSearchWords<'a> {
     pub answer_missing: &'a str,
     /// The dialog's message when the game is full.
     pub answer_full: &'a str,
+    /// The part of the "does not exist" message that is its own, looked for inside a longer sentence when no screen stands behind
+    /// the dialog. Not configurable: it is what the prints show, and a remote word cannot widen it.
+    pub alone_missing: &'a str,
+    /// The same for the full message.
+    pub alone_full: &'a str,
 }
 
 impl GameSearchWords<'static> {
@@ -134,6 +139,8 @@ impl GameSearchWords<'static> {
             dialog_ok: pick(self.dialog_ok, &words.game_search_ok),
             answer_missing: pick(self.answer_missing, &words.game_search_missing),
             answer_full: pick(self.answer_full, &words.game_search_full),
+            alone_missing: self.alone_missing,
+            alone_full: self.alone_full,
         };
         if !apart(chosen.answer_missing, chosen.answer_full) {
             chosen.answer_missing = self.answer_missing;
@@ -174,6 +181,8 @@ pub const ENGLISH: GameSearchWords<'static> = GameSearchWords {
     dialog_ok: "OK",
     answer_missing: "Game does not exist",
     answer_full: "Game is full",
+    alone_missing: "does not exist",
+    alone_full: "is full",
 };
 
 pub const PORTUGUESE: GameSearchWords<'static> = GameSearchWords {
@@ -182,6 +191,8 @@ pub const PORTUGUESE: GameSearchWords<'static> = GameSearchWords {
     dialog_ok: "OK",
     answer_missing: "O jogo não existe",
     answer_full: "O jogo está cheio",
+    alone_missing: "não existe",
+    alone_full: "está cheio",
 };
 
 /// The count a cell shows: `n/8`, with `n` from 1 to the limit. A zero or an `n` above the limit is `Count` (impossible); any
@@ -405,15 +416,21 @@ fn header_form(text: &str) -> String {
 /// it, within the word's own threshold (`vocabulary::threshold`) in some stretch of the line of the word's length, one less or
 /// one more.
 fn carries(read: &str, word: &str) -> bool {
-    carries_within(read, word, threshold(header_form(word).chars().count()))
+    carries_within(
+        read,
+        word,
+        threshold(header_form(word).chars().count()),
+        HEADER_JUNK,
+    )
 }
 
-/// `carries` with the edits allowed given: an answer's phrase allows one at most, whatever the vocabulary's threshold is.
-fn carries_within(read: &str, word: &str, allowed: usize) -> bool {
+/// `carries` with the edits and the stray letters allowed given: an answer's phrase allows one edit at most, whatever the
+/// vocabulary's threshold is, and sits inside a sentence of up to `ALONE_SENTENCE` letters.
+fn carries_within(read: &str, word: &str, allowed: usize, junk: usize) -> bool {
     let read: Vec<char> = header_form(read).chars().collect();
     let word = header_form(word);
     let length = word.chars().count();
-    if length == 0 || read.len() > length + HEADER_JUNK || read.len() + 1 < length {
+    if length == 0 || read.len() > length + junk || read.len() + 1 < length {
         return false;
     }
     (length.saturating_sub(1)..=length + 1).any(|size| {
@@ -498,16 +515,20 @@ pub fn classify_answer(words: &GameSearchWords, lines: &[String]) -> Option<Join
 /// the phrase tells the dialog is the game search's.
 const ALONE_EDITS: usize = 1;
 
+/// The letters a sentence may hold around the phrase of an answer read without the screen: the real message lines are 33 and 16
+/// characters long (the engine's reading of the "does not exist" dialog), so the phrase sits inside a longer sentence.
+const ALONE_SENTENCE: usize = 40;
+
 /// The answer a dialog's lines show when the screen behind it is **not** known: only the two named outcomes, each a phrase one
 /// line carries (`carries`: the phrase with a few stray letters, the small-caps glyphs read alike). `Other` is never an answer
 /// here, because any dialog would be one, and a line that carries both phrases, or neither, is no answer (GSR-04).
 pub fn classify_alone(words: &GameSearchWords, lines: &[String]) -> Option<JoinAnswer> {
     let missing = lines
         .iter()
-        .any(|line| carries_within(line, words.answer_missing, ALONE_EDITS));
+        .any(|line| carries_within(line, words.alone_missing, ALONE_EDITS, ALONE_SENTENCE));
     let full = lines
         .iter()
-        .any(|line| carries_within(line, words.answer_full, ALONE_EDITS));
+        .any(|line| carries_within(line, words.alone_full, ALONE_EDITS, ALONE_SENTENCE));
     match (missing, full) {
         (true, false) => Some(JoinAnswer::DoesNotExist),
         (false, true) => Some(JoinAnswer::Full),
@@ -972,12 +993,25 @@ mod tests {
             "GAME IS FULL",
             "Game is fuIl",
             "Game is full ⊕·",
+            "Unable to join: the game is full.",
+            "Game is full of players",
             "·Game is full",
         ] {
             assert_eq!(alone(&[full]), Some(JoinAnswer::Full), "{full}");
         }
+        for missing in [
+            "Game does not exist",
+            "Unable to join game, the game does not exist",
+            "does not exlst",
+        ] {
+            assert_eq!(
+                alone(&[missing]),
+                Some(JoinAnswer::DoesNotExist),
+                "{missing}"
+            );
+        }
         assert_eq!(
-            alone(&["Game does not exist"]),
+            classify_alone(&PORTUGUESE, &["Esse jogo não existe mais".to_string()]),
             Some(JoinAnswer::DoesNotExist)
         );
         assert_eq!(
@@ -990,7 +1024,7 @@ mod tests {
             &["Game is fuII"],
             &["Create Game"],
             &["Game is full", "Game does not exist"],
-            &["Game is full of players today and more"],
+            &["The game you asked about is full of players and it keeps growing every day"],
             &[],
         ] {
             assert_eq!(alone(none), None, "{none:?}");
@@ -1113,6 +1147,29 @@ mod tests {
             words.answer_missing,
             words.answer_full,
         ]
+    }
+
+    #[test]
+    fn the_phrases_read_inside_a_sentence_are_pinned_and_a_remote_word_does_not_move_them() {
+        assert_eq!(
+            (ENGLISH.alone_missing, ENGLISH.alone_full),
+            ("does not exist", "is full")
+        );
+        assert_eq!(
+            (PORTUGUESE.alone_missing, PORTUGUESE.alone_full),
+            ("não existe", "está cheio")
+        );
+        let words = Words {
+            game_search_missing: Some("Nothing there".to_string()),
+            game_search_full: Some("No room left".to_string()),
+            ..Words::default()
+        };
+        let configured = ENGLISH.configured(&words);
+        assert_eq!(configured.answer_full, "No room left");
+        assert_eq!(
+            (configured.alone_missing, configured.alone_full),
+            ("does not exist", "is full")
+        );
     }
 
     #[test]
