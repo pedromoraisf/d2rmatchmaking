@@ -60,7 +60,7 @@ and the lookup in T12. No task before T12 runs an acceptance gate, and the orche
       `cargo nextest run -p d2rmm-agent-core --lib && cargo clippy --all-targets -- -D warnings`
 - [x] T7 — The decision on the look's span (`core/src/watch_screen.rs`): language pack, `vision.refusal`,
       `ui.scale.guess`; tests — gate: `cargo nextest run -p d2rmm-agent-core --lib`
-- [ ] T8 — The sanitizer (`adapters/src/telemetry/sanitize.rs`): the new keys with their fixed shapes in both tiers,
+- [x] T8 — The sanitizer (`adapters/src/telemetry/sanitize.rs`): the new keys with their fixed shapes in both tiers,
       `ocr.words` checked against the vocabulary and the generated-name pattern, raw text only in the full tier; tests
       per tier, and the source-rule test (`scripts/test/agent-source-rules.test.mjs`) lists the new keys — gate:
       `cargo nextest run -p d2rmm-agent-adapters --lib && pnpm test:harness`

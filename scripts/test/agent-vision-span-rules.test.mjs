@@ -37,6 +37,14 @@ const ALLOWED_FIELDS = new Set([
   'game_search.rows_read',
   'game_search.rows_refused',
   'game_search.answer',
+  // ARR-02: the capture span carries the size of the frame and of the window, how the window sits and the mean brightness:
+  // whole numbers and a fixed word, never a title, a position or a pixel (the sanitizer checks each shape, `ocr_values`).
+  'frame.width',
+  'frame.height',
+  'window.width',
+  'window.height',
+  'window.mode',
+  'frame.brightness',
 ]);
 // The only values a `game_search.*` field may be recorded with: the counts and the answer's fixed word.
 const GAME_SEARCH_WORDS = new Set(['rows_read', 'rows_refused', 'answer_word']);
@@ -56,6 +64,24 @@ const CAPTURE_WORDS = new Set([
 // agent runs. Never a body, a field name or a value of the configuration (RCF-11).
 const CONFIG_WORDS = new Set(['outcome_word', 'version', 'tracing::field::Empty']);
 
+// The fields of the `agent.vision.ocr` span (ARR-02 to ARR-04), declared in the tier module and recorded by the diagnosing
+// reader. The last two are staging-only: the reader never names them, `detail.rs` does.
+const OCR_SPAN_FIELDS = [
+  'ocr.area',
+  'ocr.area.box',
+  'ocr.scale',
+  'ocr.filter',
+  'ocr.lines',
+  'ocr.line.boxes',
+  'ocr.line.heights',
+  'ocr.line.shapes',
+  'ocr.nearest',
+  'ocr.words',
+  'ocr.line.shapes.all',
+  'd2r.ocr.text',
+];
+const STAGING_ONLY_OCR_FIELDS = ['ocr.line.shapes.all', 'd2r.ocr.text'];
+
 // The fields of the telemetry tiers (observability-tiers OBT-05, OBT-06; ADR 037): ids, game data, confidence, a timing and,
 // in the full tier only, the names read. Only the tier module (`detail.rs`) may declare or record them on a vision span, so
 // a step cannot put a name on a span without going through the tier (OBT-10).
@@ -67,6 +93,13 @@ const TIER_FIELDS = new Set([
   'd2r.ocr.confidence',
   'd2r.ocr.names',
   'd2r.step.duration_ms',
+  // ARR-02 to ARR-04 (ADR 042): the decision of a look and what one OCR call saw. Only the tier module declares them, so the
+  // staging-only `d2r.ocr.text` and `ocr.line.shapes.all` cannot be set from a step without going through the tier. The
+  // shape of a line goes to production only for a line matched against an expected label (`reading_diagnostics`).
+  'vision.lang',
+  'vision.refusal',
+  'ui.scale.guess',
+  ...OCR_SPAN_FIELDS,
 ]);
 
 // The non-test part of a Rust source: tests build their own subscribers and spans.
@@ -247,4 +280,35 @@ test('the rule rejects a row, a name or a coordinate in the game-search span', (
   ]);
   const coordinate = `fn f() { let span = tracing::info_span!("agent.vision.game_search"); span.record("x", 3); }`;
   assert.deepEqual(visionSpanViolations(coordinate), ['the span records the field x']);
+});
+
+test('the diagnosing reader records the OCR span fields it may and never a staging-only one', () => {
+  const source = readFileSync(path.join(coreSrc, 'reading_diagnostics.rs'), 'utf8');
+  const code = nonTest(source);
+  const recorded = [...code.matchAll(/\.record\(\s*"([^"]+)"/g)].map((match) => match[1]);
+  const looped = [...code.matchAll(/\(\s*"(ocr\.[a-z.]+)"\s*,\s*&summary/g)].map((match) => match[1]);
+  const names = [...recorded, ...looped];
+  assert.ok(names.length > 0, 'the reader records the fields');
+  for (const name of names) {
+    assert.ok(OCR_SPAN_FIELDS.includes(name), `the diagnosing reader records ${name}`);
+    assert.ok(!STAGING_ONLY_OCR_FIELDS.includes(name), `${name} is staging-only: go through detail.rs`);
+  }
+  // The staging-only fields are named by the tier module and by no other source of core.
+  for (const file of readdirSync(coreSrc).filter((name) => name.endsWith('.rs'))) {
+    const text = nonTest(readFileSync(path.join(coreSrc, file), 'utf8'));
+    for (const field of STAGING_ONLY_OCR_FIELDS) {
+      if (file === TIER_MODULE) continue;
+      assert.ok(!text.includes(`"${field}"`), `${file} names the staging-only field ${field}`);
+    }
+  }
+});
+
+test('the rule rejects a staging-only OCR field outside the tier module', () => {
+  const shapes = `fn f() { let span = tracing::info_span!("agent.vision.ocr", "ocr.line.shapes.all" = tracing::field::Empty);
+    span.record("ocr.line.shapes.all", all); }`;
+  assert.deepEqual(visionSpanViolations(shapes, TIER_MODULE), []);
+  assert.deepEqual(visionSpanViolations(shapes, 'reading_diagnostics.rs'), [
+    'the span declares the field ocr.line.shapes.all',
+    'the span records the field ocr.line.shapes.all',
+  ]);
 });

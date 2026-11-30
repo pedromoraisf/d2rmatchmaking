@@ -4,6 +4,7 @@
 //! (ADR 037 lifted AD-098); the tier (`tier`) decides how much detail a span carries.
 
 pub mod export;
+pub mod ocr_values;
 pub mod queue;
 pub mod relay_client;
 pub mod sanitize;

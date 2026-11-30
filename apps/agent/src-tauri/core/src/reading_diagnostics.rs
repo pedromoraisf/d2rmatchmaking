@@ -19,6 +19,14 @@ use crate::ports::{ReadError, Rgba, TextReader};
 /// The most lines a span describes: the longest `agent.vision.ocr` span stays bounded (ARR-02).
 pub const MAX_LINES: usize = 40;
 
+/// The longest shape one line sends, in characters: the sanitizer drops a list whose shape is longer (`ocr_values`).
+const MAX_SHAPE_CHARS: usize = 32;
+
+/// The shape of a line, cut at `MAX_SHAPE_CHARS`.
+fn bounded_shape(text: &str) -> String {
+    shape(text).chars().take(MAX_SHAPE_CHARS).collect()
+}
+
 /// A line the engine returned: its text and, when the reader knows it, where it sits in the frame.
 struct Seen {
     text: String,
@@ -63,11 +71,11 @@ fn summarize(seen: &[Seen], pack: &LanguagePack) -> Summary {
         // or a generated name. The shape of any other line is staging only (ADR 037).
         let game_written = public.is_some() || close.is_some_and(|near| near.matched);
         shapes.push(if game_written {
-            shape(&line.text)
+            bounded_shape(&line.text)
         } else {
             "-".to_string()
         });
-        shapes_all.push(shape(&line.text));
+        shapes_all.push(bounded_shape(&line.text));
         words.extend(public);
         text.push(line.text.clone());
     }
@@ -426,6 +434,17 @@ mod tests {
         let _guard = probe.install();
         wrapped.read_lines(&frame(), area());
         assert_eq!(ocr_span(&probe).fields["ocr.words"], "\"Create New\"");
+    }
+
+    #[test]
+    fn a_long_line_sends_a_shape_of_at_most_thirty_two_characters() {
+        let long = "Create New ".repeat(10);
+        let wrapped = reader(vec![line(long.trim(), 700)], true);
+        let probe = EventProbe::default();
+        let _guard = probe.install();
+        wrapped.read_lines(&frame(), area());
+        let all = &ocr_span(&probe).fields["ocr.line.shapes.all"];
+        assert_eq!(all.trim_matches('"').chars().count(), 32);
     }
 
     #[test]
