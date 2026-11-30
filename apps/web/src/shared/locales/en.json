@@ -493,7 +493,8 @@
       "room": "Room",
       "stage": "Stage",
       "party": "Party",
-      "status": "Status"
+      "status": "Status",
+      "join": "Join"
     },
     "partyLabel": "{{members}} of {{capacity}} players",
     "party": "{{members}} / {{capacity}}",
@@ -548,9 +549,11 @@
       "body": "Open one yourself and it shows up here for everyone, or use quick match and we build the party from these filters.",
       "create": "Create a room",
       "quick": "Quick match",
-      "soon": "Not available yet: this opens with the room and quick match features."
+      "soon": "Not available yet: this opens with the room and quick match features.",
+      "soonQuick": "Quick match is not available yet: it opens with the quick match feature."
     },
-    "waiting": "Waiting for the list…"
+    "waiting": "Waiting for the list…",
+    "tags": "Tags"
   },
   "profile": {
     "title": "Profile",
@@ -607,6 +610,69 @@
         "europe": "Europe",
         "asia": "Asia",
         "failed": "The region was not saved. Try again."
+      }
+    }
+  },
+  "roomEntry": {
+    "refusals": {
+      "invalid-tags": "Those tags are not allowed. Pick up to three from the list.",
+      "unsupported-difficulty": "This difficulty is not available for that activity.",
+      "too-many-rooms": "You opened too many rooms. Wait a few minutes and try again.",
+      "not-linked": "Link a Battle.net account to open or join a room.",
+      "agent-offline": "Your agent is offline. Open it on this PC and try again.",
+      "site-not-open": "Keep this site open to open or join a room.",
+      "not-your-character": "That character is not on your account. Pick another one.",
+      "undeclared-character": "Declare the ladder and era of this character first.",
+      "difficulty-locked": "This difficulty is locked on this character.",
+      "below-floor": "This character is under the level for this difficulty.",
+      "already-in-room": "You are already in a room.",
+      "in-ready-check": "You are in a ready check. Answer it first.",
+      "room-not-found": "This room is no longer listed.",
+      "room-full": "This room is full.",
+      "room-not-joinable": "This room is not taking joins right now.",
+      "room-closed": "This room has closed.",
+      "not-fit": "This character does not fit this room."
+    },
+    "failed": "The room could not be reached. Try again.",
+    "create": {
+      "title": "Create a room",
+      "character": "Character",
+      "characterFacts": "{{name}}, {{characterClass}}: {{ladder}}, {{core}}, {{era}}",
+      "activity": "Activity",
+      "difficulty": "Difficulty",
+      "tags": "Tags (up to {{max}})",
+      "cancel": "Cancel",
+      "submit": "Create",
+      "reasons": {
+        "noCharacter": "Read a character first: open the character selection screen with the agent running.",
+        "undeclared": "Declare the ladder and era on your profile",
+        "agentOffline": "Your agent is offline",
+        "inRoom": "You are already in a room"
+      }
+    },
+    "tags": {
+      "teleporter": "Teleporter",
+      "leechers-welcome": "Leechers welcome",
+      "no-leechers": "No leechers",
+      "beginners-welcome": "Beginners welcome",
+      "fast-runs": "Fast runs",
+      "chill": "Chill"
+    },
+    "join": {
+      "action": "Join",
+      "label": "Join {{room}}",
+      "reasons": {
+        "full": "Full",
+        "started": "Already started",
+        "notJoinable": "Not joinable now",
+        "noCharacter": "Read a character first",
+        "inRoom": "You are already in a room",
+        "agentOffline": "Your agent is offline",
+        "undeclared-character": "Declare the ladder and era on your profile",
+        "difficulty-locked": "Difficulty locked on your character",
+        "below-floor": "Your character's level is too low",
+        "ladder-mismatch": "Different ladder",
+        "era-mismatch": "Different era"
       }
     }
   }

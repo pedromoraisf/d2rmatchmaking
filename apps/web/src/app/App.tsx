@@ -503,7 +503,18 @@ export function App({
       {session !== null && readyCheck !== null ? (
         <ReadyCheckOverlay key={readyCheck.id} readyCheck={readyCheck} client={client} />
       ) : null}
-      {listShown ? <RoomListScreen list={roomList} characters={boot.characters} /> : null}
+      {listShown ? (
+        <RoomListScreen
+          list={roomList}
+          characters={boot.characters}
+          entry={{
+            client,
+            agentOnline: agentShownOnline,
+            inRoom: room !== null,
+            onEntered: () => void refreshSite(),
+          }}
+        />
+      ) : null}
       {session !== null ? (
         <RoomArea room={room} you={session.accountId} client={client} onActed={() => void refreshSite()} />
       ) : null}

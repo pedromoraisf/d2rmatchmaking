@@ -41,7 +41,7 @@ export function EmptyState({ onCreate, onQuickMatch }: EmptyStateProps) {
       </div>
       {waiting ? (
         <p id={reasonId} className={styles['reason']}>
-          {t('roomList.empty.soon')}
+          {t(onCreate === undefined ? 'roomList.empty.soon' : 'roomList.empty.soonQuick')}
         </p>
       ) : null}
     </div>

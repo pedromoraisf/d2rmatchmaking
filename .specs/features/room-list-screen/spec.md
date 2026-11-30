@@ -37,6 +37,8 @@ approved identity (ADR 041, canvas artboard 03 `Rooms.dc.html`).
 - **RLU-05** — WHEN no room matches THEN the screen SHALL show the empty state with its two calls, "Create a room" and
   "Quick match", which here are entry points the `open-rooms` and `quick-match` features connect; until they merge the
   two buttons are disabled with their reason shown.
+  Revised by `open-rooms-screen`, 2026-11-29: "Create a room" is connected there, so it is enabled and opens the room form; only
+  "Quick match" stays disabled with its reason until `quick-match` merges, and the scenario says so in two steps.
 - **RLU-06** — The screen SHALL follow the stream: the snapshot replaces the list, each `rooms.changed` applies only when
   its `seq` is higher than the snapshot's, and a reconnect takes a new snapshot.
 - **RLU-07** — Every string of the screen SHALL exist in English and pt-BR.

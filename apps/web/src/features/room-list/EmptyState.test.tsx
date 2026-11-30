@@ -30,6 +30,20 @@ describe('EmptyState (RLU-05)', () => {
     expect(screen.queryByText(/Not available yet/)).toBeNull();
   });
 
+  it('keeps only Quick match off, with its own reason, once Create a room is connected', () => {
+    renderInLanguage(<EmptyState onCreate={vi.fn()} />);
+    const create = screen.getByRole('button', { name: 'Create a room' }) as HTMLButtonElement;
+    const quick = screen.getByRole('button', { name: 'Quick match' }) as HTMLButtonElement;
+    expect(create.disabled).toBe(false);
+    expect(create.getAttribute('aria-describedby')).toBeNull();
+    expect(quick.disabled).toBe(true);
+    const reason = screen.getByText(
+      'Quick match is not available yet: it opens with the quick match feature.',
+    );
+    expect(quick.getAttribute('aria-describedby')).toBe(reason.id);
+    expect(screen.queryByText(/room and quick match features/)).toBeNull();
+  });
+
   it('is what the list shows when no room matches', () => {
     renderInLanguage(<RoomListScreen list={{ seq: 1, rooms: [] }} characters={[]} />);
     expect(screen.getByText('No room matches these filters')).toBeTruthy();

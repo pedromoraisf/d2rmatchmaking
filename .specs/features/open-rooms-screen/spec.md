@@ -3,17 +3,18 @@
 **Phase**: F3 (covered by the brief's approval, ADR 029) · **Size**: Medium · **Security review**: no (a screen over routes that
 `open-rooms` built and reviewed).
 
-**Depends on**: `design-system` (tokens and components), `room-list-screen` (the list, its rows and its disabled entry points)
-and `open-rooms` (the routes `POST /v1/rooms` and `POST /v1/rooms/{id}/join`, the `tags` on a row, the contracts). The brief's
-table is the only place `pnpm phase:status` reads dependencies from, so this feature has no row there yet: the orchestrator holds
-it until all three have merged.
+**Depends on**: `design-system` (tokens and components), `room-list-screen` (merged: the list, its rows, the empty state's disabled
+entry points), `open-rooms` (merged: the routes `POST /v1/rooms` and `POST /v1/rooms/{id}/join`, the `tags` on a row, the
+contracts). Reviewed against the merged list on 2026-11-29 (batch 0 revision, below). It shares `RoomListScreen` and `App.tsx` with
+`quick-match`, which adds its own button beside this feature's; this feature goes first and keeps its commits small.
 
 Split off from `open-rooms` (its Part B, T11). Its requirements, sources and design notes moved here unchanged; its scenarios wait
 in `acceptance.draft.feature` until the steps are written (lessons).
 
 ## Problem
 
-The list shows rooms and disables "Create a room" (RLU-05); a player cannot yet create a room from it nor join a row. This feature
+The merged list shows rooms and has only the empty state's two calls, both disabled (RLU-05): there is no header button and no Join
+column. A player cannot yet create a room from the list nor join a row. This feature
 is the form, the Join action and the tags on a row, in the approved identity (canvas artboard 03 `Rooms.dc.html`). The create form
 is the one thing the canvas does not draw (the brief's "Not designed yet"): it is built from tokens and components and described
 in the PR with a screenshot.
@@ -29,20 +30,31 @@ in the PR with a screenshot.
 
 ## Requirements
 
-- **OPW-01** — WHEN the player presses "Create a room" (the list's header and its empty state) THEN the site SHALL open a form
+- **OPW-01** — WHEN the player presses "Create a room" (a button this feature adds to the list's head, and the empty state's call) THEN the site SHALL open a form
   dialog with the activity, the difficulty and the tags, showing the active character's ladder, core and era read-only, and
   SHALL create the room with `POST /v1/rooms`; on success it SHALL go to the room screen.
 - **OPW-02** — The form SHALL offer only the difficulties unlocked on the active character and only the glossary's activities,
   SHALL allow at most three tags from the predefined set, and SHALL disable "Create" with the reason shown when the
   character has not declared ladder and era, the agent is offline or the account is already in a room.
-- **OPW-03** — Each row SHALL carry a "Join" action enabled only when the row accepts a join and the active character fits;
+- **OPW-03** — Each row SHALL carry, in a new last column, a "Join" action enabled only when the row accepts a join and the active character fits;
   otherwise it SHALL be disabled with the reason (full, PvP already started, the fit reason). WHEN the join succeeds THEN the
   site SHALL go to the room screen; WHEN the API refuses it THEN the site SHALL show the reason and keep the list.
 - **OPW-04** — A row SHALL show its tags, built from the design system's tag component.
-- **OPW-05** — The list's two empty-state buttons and the header button, disabled by `room-list-screen` (RLU-05) until this
-  feature merges, SHALL be enabled for "Create a room".
+- **OPW-05** — The empty state's "Create a room", disabled by `room-list-screen` (RLU-05) until this feature merges, SHALL be
+  enabled, and the list's head SHALL carry the same call as a button that stays visible while rooms are listed.
 - **OPW-06** — Every string of the form and the join action SHALL exist in English and pt-BR, be operable by keyboard alone
   and not scroll the page sideways at 390 px (NFR-12, NFR-13).
+
+## Revision after the list merged (2026-11-29, batch 0 review)
+
+| What the merged list is                                            | What this feature does about it                                                                                                                                                                 |
+| ------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `RoomListScreen` has no head button; `EmptyState` takes `onCreate` | ★1 Adds a head actions area with "Create a room" (`quick-match` later adds "Quick match" beside it) and passes `onCreate` to the empty state.                                                   |
+| `TableBox` has four columns (room, stage, party, status)           | ★2 A fifth column "Join"; the status column keeps the fit and the full / not joinable tags it has now.                                                                                          |
+| `RoomRow` shows the row's facts and no tags (D-07: tags are ours)  | Tags join the facts line with the design system's `Tag` (OPW-04); `RoomRow.tags` is already on the stream's row.                                                                                |
+| The screen knows `list` and `characters` only                      | ★3 It gains `client`, `agentOnline`, `inRoom` and `onEntered`; `App.tsx` passes them from the state it already holds (agent, room); `onEntered` is the site refresh that shows the room screen. |
+| The API client has no `createRoom` or `joinRoom`                   | ★4 Added in T1 with a typed refusal (`RoomRefusal`, with `reasons` for `not-fit`), one message key per code, in en and pt-BR.                                                                   |
+| Join uses a character                                              | ★5 The list's active character (the one the fit is read for), never a second picker.                                                                                                            |
 
 ## Sources
 
@@ -55,10 +67,10 @@ in the PR with a screenshot.
 | OPW-05 | RLU-05                                                                                  |
 | OPW-06 | NFR-12, NFR-13; AGENTS rule 9                                                           |
 
-## Requirements to prove
+## Requirement Traceability
 
-The `## Requirement Traceability` table, and the `acceptance.feature` it needs, arrive with the steps in this feature's last task.
-Until then the scenarios are in `acceptance.draft.feature` and `acceptance.feature` is a stub (lessons). The proof planned:
+Every requirement has a tagged scenario in `acceptance.feature`; the unit and component tests below it prove the rules a scenario
+cannot reach.
 
 | Requirement ID | Story                   | Proof                                                           |
 | -------------- | ----------------------- | --------------------------------------------------------------- |
@@ -68,6 +80,16 @@ Until then the scenarios are in `acceptance.draft.feature` and `acceptance.featu
 | OPW-04         | Tags on a row           | component test + acceptance `@OPW-04`                           |
 | OPW-05         | Empty-state calls       | component test + acceptance `@OPW-05`                           |
 | OPW-06         | Language, keyboard, 390 | i18n key parity + viewport check + acceptance `@OPW-06 @NFR-13` |
+
+### Two rows the scenarios do not carry (2026-11-30)
+
+The draft had two outline rows that no player can reach on the site. The maintainer approved taking them out ("pode alterar o teste
+então", relayed by the orchestrator on 2026-11-30), and the rule each one tests is proved where it can be seen:
+
+| Row removed                                  | Why it cannot be reached                                                                                                                                       | Where the rule is proved                                                                                    |
+| -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| OPW-02 "Ana is already in a room" → disabled | The list is shown only while the player has no room (room-list D-09), so the form never opens with the account in a room.                                      | `createBlock` and the dialog's component tests; `@OPR-04` on the API (`already-in-room`).                   |
+| OPW-03 "a full room" → Join "Full"           | A full room leaves the list (OPR-05, RLS-13): the stream removes it, so no row is ever shown full. A room that fills just before a click is the next scenario. | `joinBlockKeys` and `RoomRow` component tests; the scenario "A join refused after the click" (`room-full`). |
 
 ## Decisions (conservative defaults; ★ = the maintainer should see it)
 
