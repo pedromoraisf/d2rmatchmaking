@@ -199,33 +199,6 @@ pub fn check_game_search(
 /// The most lines a print's layout diagnostics lists.
 pub const LAYOUT_LINES_MAX: usize = 60;
 
-/// The longest shape a diagnostic line prints, in characters.
-const SHAPE_MAX: usize = 48;
-
-/// The shape of a text as a diagnostic may print it: capitals as `A`, other letters as `a`, digits as `9`, spaces as `_`, a few
-/// punctuation marks as they are (`/ : . - , # % ( ) + [ ]`), anything else as `?`. **No letter or digit of the text survives**, so
-/// the public Actions log learns the form of a line (`Aaaa_Aaaa`, `9/9`) and never a game name or a player's name.
-pub fn shape_of(text: &str) -> String {
-    text.chars()
-        .take(SHAPE_MAX)
-        .map(|c| {
-            if c.is_ascii_digit() {
-                '9'
-            } else if c.is_uppercase() {
-                'A'
-            } else if c.is_alphabetic() {
-                'a'
-            } else if c.is_whitespace() {
-                '_'
-            } else if "/:.-,#%()+[]".contains(c) {
-                c
-            } else {
-                '?'
-            }
-        })
-        .collect()
-}
-
 /// The closest of the screen's known words to a line, as a fixed tag with its edit distance (`tab-en/0`), when it is near enough
 /// to be worth saying: exactly the word when it has three letters or fewer, within its threshold plus one otherwise. Only the tag
 /// and the distance leave: never the text.
@@ -261,7 +234,7 @@ pub fn nearest_word(text: &str) -> Option<String> {
 }
 
 /// What the engine reads of a print, as lines a public log may hold (game-search-reading T16): where each sits in the client, its
-/// size, its shape and the closest known word. Top to bottom, at most `LAYOUT_LINES_MAX`, with the count of those left out.
+/// size, its length and the closest known word. Top to bottom, at most `LAYOUT_LINES_MAX`, with the count of those left out.
 /// This is how the regions and the words are measured on the real prints without a single name leaving the archive.
 pub fn layout_lines(lines: &[TextLine]) -> Vec<String> {
     let mut sorted: Vec<&TextLine> = lines
@@ -275,13 +248,12 @@ pub fn layout_lines(lines: &[TextLine]) -> Vec<String> {
         .map(|line| {
             let near = nearest_word(&line.text).map_or(String::new(), |tag| format!(" near={tag}"));
             format!(
-                "  gs x={} y={} w={} h={} len={} shape={}{near}",
+                "  gs x={} y={} w={} h={} len={}{near}",
                 line.region.x,
                 line.region.y,
                 line.region.width,
                 line.region.height,
-                line.text.chars().count(),
-                shape_of(&line.text)
+                line.text.chars().count()
             )
         })
         .collect();
@@ -561,7 +533,7 @@ mod tests {
         );
     }
 
-    // --- The layout diagnostics (T16): shapes and boxes, never a name ---
+    // --- The layout diagnostics (T16): boxes and lengths, never a name or its shape ---
 
     fn line(text: &str, x: u32, y: u32) -> TextLine {
         TextLine {
@@ -573,31 +545,6 @@ mod tests {
                 height: 20,
             },
         }
-    }
-
-    #[test]
-    fn a_shape_keeps_the_form_of_a_text_and_none_of_its_letters_or_digits() {
-        assert_eq!(shape_of("Join Game"), "Aaaa_Aaaa");
-        assert_eq!(shape_of("3/8"), "9/9");
-        assert_eq!(shape_of("Nome do jogo: 12"), "Aaaa_aa_aaaa:_99");
-        assert_eq!(shape_of("Entrar em jogo ã"), "Aaaaaa_aa_aaaa_a");
-        assert_eq!(shape_of("A*B"), "A?A");
-        for secret in [
-            "SecretGame 42",
-            "Zé's room #7",
-            "ÁÉÍ óúç",
-            "xXx_dragon_xXx",
-            "Diablo99",
-        ] {
-            let shape = shape_of(secret);
-            assert!(
-                shape.chars().all(|c| "Aa9_/:.-,#%()+[]?".contains(c)),
-                "{secret:?} -> {shape:?}"
-            );
-            assert!(!shape.contains("ecret") && !shape.contains('4') && !shape.contains('7'));
-        }
-        assert_eq!(shape_of(&"a".repeat(200)).chars().count(), SHAPE_MAX);
-        assert_eq!(shape_of(""), "");
     }
 
     #[test]
@@ -630,10 +577,10 @@ mod tests {
         assert_eq!(
             out,
             [
-                "  gs x=716 y=72 w=100 h=20 len=9 shape=Aaaa_Aaaa near=tab-en/0",
-                "  gs x=980 y=164 w=100 h=20 len=7 shape=Aaaaaaa near=players-en/0",
-                "  gs x=489 y=235 w=100 h=20 len=12 shape=AaaaaaAaaa_9",
-                "  gs x=980 y=235 w=100 h=20 len=3 shape=9/9",
+                "  gs x=716 y=72 w=100 h=20 len=9 near=tab-en/0",
+                "  gs x=980 y=164 w=100 h=20 len=7 near=players-en/0",
+                "  gs x=489 y=235 w=100 h=20 len=12",
+                "  gs x=980 y=235 w=100 h=20 len=3",
             ]
         );
         assert!(
