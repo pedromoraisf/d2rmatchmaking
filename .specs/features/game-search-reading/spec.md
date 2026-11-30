@@ -37,9 +37,12 @@ route, no observation kind, no heartbeat value. F4 only has to list what is read
   game's name and its player count, and a row SHALL be read only when its name and its count both read completely and its
   count is a number the game can show (never more than the game's player limit); a row with any field unread or
   inconsistent SHALL be refused whole, and the other rows SHALL still be read.
-- **GSR-03** — WHEN one game of the list is selected THEN the agent SHALL read the selected game's details (the fields the
-  prints show: GSR-03 lists them after the prints are in) and SHALL tie them to the selected row; details that cannot be
-  tied to exactly one row SHALL be refused, and a frame with no selected game SHALL read no details.
+- **GSR-03** — WHEN one game of the list is selected THEN the agent SHALL read the selected game's details and SHALL tie them to
+  the selected row; details that cannot be tied to exactly one row SHALL be refused, and a frame with no selected game SHALL
+  read no details. **After the prints** (2026-11-30): the details panel shows four fields, _Elapsed Time_, _Level Restrictions_,
+  _Item Spacing_ and _Description_, and it names no game and is empty when none is selected. The tie is therefore by
+  co-occurrence: exactly one row of the list is selected and the panel shows its fields (at least two of its four labels) in the
+  same frame; a panel that shows fields with no selected row, or with two, reads no details.
 - **GSR-04** — WHEN the game answers a join attempt THEN the agent SHALL read the answer as one of three fixed outcomes: the
   game **does not exist**, the game is **full**, or **another answer**; an answer the agent cannot place SHALL be read as
   no answer, never as one of the three. The answer is read as an outcome, never as text.

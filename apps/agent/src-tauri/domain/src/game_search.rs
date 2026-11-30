@@ -135,6 +135,10 @@ pub struct GameSearchWords<'a> {
     pub alone_missing: &'a [&'a str],
     /// The same for the full message.
     pub alone_full: &'a [&'a str],
+    /// The labels of the fields the details panel shows for a selected game, one per field (the prints: Elapsed Time, Level
+    /// Restrictions, Item Spacing, Description). The panel is empty when no game is selected, so a panel that shows two of them is
+    /// filled. Not configurable remotely.
+    pub detail_labels: &'a [&'a str],
 }
 
 impl GameSearchWords<'static> {
@@ -158,6 +162,7 @@ impl GameSearchWords<'static> {
             answer_full: pick(self.answer_full, &words.game_search_full),
             alone_missing: self.alone_missing,
             alone_full: self.alone_full,
+            detail_labels: self.detail_labels,
         };
         if !apart(chosen.answer_missing, chosen.answer_full) {
             chosen.answer_missing = self.answer_missing;
@@ -200,6 +205,12 @@ pub const ENGLISH: GameSearchWords<'static> = GameSearchWords {
     answer_full: "Game is full",
     alone_missing: &["no longer available", "please try joining"],
     alone_full: &["is full"],
+    detail_labels: &[
+        "elapsed time",
+        "level restrictions",
+        "item spacing",
+        "description",
+    ],
 };
 
 pub const PORTUGUESE: GameSearchWords<'static> = GameSearchWords {
@@ -210,6 +221,12 @@ pub const PORTUGUESE: GameSearchWords<'static> = GameSearchWords {
     answer_full: "O jogo está cheio",
     alone_missing: &["mais disponível", "tente entrar"],
     alone_full: &["está cheio"],
+    detail_labels: &[
+        "tempo decorrido",
+        "restrições de nível",
+        "espaçamento de itens",
+        "descrição",
+    ],
 };
 
 /// The count a cell shows: `n/8`, with `n` from 1 to the limit. A zero or an `n` above the limit is `Count` (impossible); any
@@ -725,14 +742,19 @@ pub fn classify_alone(words: &GameSearchWords, lines: &[String]) -> Option<JoinA
     }
 }
 
-/// Whether the details panel's lines hold the selected game's name on exactly one line: the panel repeats the name of the game
-/// it describes, so it is tied to that row and no other (GSR-03).
-pub fn tie_details(selected: &GameRow, panel: &[String]) -> bool {
-    panel
+/// The fewest labels of the details' fields a panel shows to be filled: one label could be any line, two are the panel.
+const MIN_DETAIL_LABELS: usize = 2;
+
+/// Whether the details panel's lines show the fields of a game: at least `MIN_DETAIL_LABELS` of the language's labels, each carried
+/// by a line (`carries`). The panel names no game and is empty when none is selected, so a filled panel and exactly one selected row
+/// of the list in the same frame are the tie (GSR-03).
+pub fn details_filled(words: &GameSearchWords, panel: &[String]) -> bool {
+    words
+        .detail_labels
         .iter()
-        .filter(|line| collapse(line) == selected.name())
+        .filter(|label| panel.iter().any(|line| carries(line, label)))
         .count()
-        == 1
+        >= MIN_DETAIL_LABELS
 }
 
 /// What one look at the game-search screen read: the rows, why others were refused, which row is selected, whether its details
@@ -1544,23 +1566,41 @@ mod tests {
     }
 
     #[test]
-    fn details_are_tied_when_exactly_one_line_repeats_the_selected_name() {
-        let row = GameRow::new("Drawn 03".to_string(), 8);
-        assert!(tie_details(&row, &["Drawn 03".to_string()]));
-        assert!(tie_details(
-            &row,
-            &["  Drawn   03 ".to_string(), "other".to_string()]
+    fn the_details_panel_is_filled_when_it_shows_two_of_its_labels() {
+        let panel =
+            |lines: &[&str]| -> Vec<String> { lines.iter().map(ToString::to_string).collect() };
+        // The prints: the labels in small caps (the glyph O is a crossed circle) beside their values; none of them is a name.
+        assert!(details_filled(
+            &ENGLISH,
+            &panel(&["Elapsed Time", "0:03:23", "Level Restrictions", "Any"])
         ));
-        assert!(!tie_details(&row, &[]));
-        assert!(!tie_details(&row, &["Drawn 02".to_string()]));
-        assert!(
-            !tie_details(&row, &["drawn 03".to_string()]),
-            "the case counts"
-        );
-        assert!(
-            !tie_details(&row, &["Drawn 03".to_string(), "Drawn 03".to_string()]),
-            "two lines are not one"
-        );
+        assert!(details_filled(
+            &ENGLISH,
+            &panel(&["EIapsed Time", "Item Spacing", "Resurrected"])
+        ));
+        assert!(details_filled(
+            &PORTUGUESE,
+            &panel(&["Tempo decorrido", "0:03:23", "Descrição", "Qualquer coisa"])
+        ));
+        // One label is not the panel; an empty panel, the tabs and a name are not either; the other language's labels are not.
+        assert!(!details_filled(
+            &ENGLISH,
+            &panel(&["Elapsed Time", "0:03:23"])
+        ));
+        assert!(!details_filled(&ENGLISH, &panel(&[])));
+        assert!(!details_filled(
+            &ENGLISH,
+            &panel(&["Settings", "Players", "Drawn 03"])
+        ));
+        assert!(!details_filled(
+            &ENGLISH,
+            &panel(&["Tempo decorrido", "Descrição"])
+        ));
+        // The same label twice is one label.
+        assert!(!details_filled(
+            &ENGLISH,
+            &panel(&["Elapsed Time", "Elapsed Time"])
+        ));
     }
 
     // --- The words of the screen (GSR-07): data, English and pt-BR, pinned until the prints settle them. ---

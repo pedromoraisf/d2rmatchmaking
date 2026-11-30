@@ -132,7 +132,7 @@ impl GameSearchReader {
         }
         let selected = selected_row(frame, &rows);
         let details = match (selected, dialog) {
-            (Some(index), None) => self.details(frame, &rows[index].1).then_some(index),
+            (Some(index), None) => self.details(frame, words).then_some(index),
             _ => None,
         };
         let screen_word = "game_search";
@@ -268,8 +268,8 @@ impl GameSearchReader {
         })
     }
 
-    /// Whether the details panel repeats the selected game's name.
-    fn details(&self, frame: &Rgba, selected: &GameRow) -> bool {
+    /// Whether the details panel shows the fields of a game (it is empty when no game is selected).
+    fn details(&self, frame: &Rgba, words: &GameSearchWords<'_>) -> bool {
         let Some(area) =
             game_search_region(GameSearchRegion::DetailsPanel, frame.width, frame.height)
         else {
@@ -277,7 +277,7 @@ impl GameSearchReader {
         };
         self.variants(frame, area)
             .iter()
-            .any(|lines| game_search::tie_details(selected, &texts(lines)))
+            .any(|lines| game_search::details_filled(words, &texts(lines)))
     }
 }
 
@@ -429,7 +429,7 @@ mod tests {
     }
 
     #[test]
-    fn a_selected_row_has_its_details_tied_to_it() {
+    fn a_selected_row_has_its_details_read_when_the_panel_is_filled() {
         let reading = read(SELECTED).expect("the screen");
         assert_eq!(reading.selected, Some(2));
         assert_eq!(reading.details, Some(2));
@@ -444,17 +444,34 @@ mod tests {
     }
 
     #[test]
-    fn details_that_do_not_repeat_the_selected_name_are_not_tied() {
+    fn a_selected_row_with_an_empty_panel_has_no_details() {
+        // The panel is empty when the details are not there to read: the panel's lines (x >= 1500) are removed from the fixture.
         let mut sidecar = SidecarText::of(SELECTED);
-        sidecar
-            .lines
-            .retain(|line| !(line.region.x >= 1300 && line.text == "Drawn 03"));
+        sidecar.lines.retain(|line| line.region.x < 1500);
         let text = Arc::new(sidecar);
         let reading = GameSearchReader::new(Arc::clone(&text) as Arc<_>)
             .read(&text.frame())
             .expect("the screen");
         assert_eq!(reading.selected, Some(2));
         assert_eq!(reading.details, None);
+    }
+
+    #[test]
+    fn a_panel_that_names_a_game_but_shows_no_field_is_no_details() {
+        let mut sidecar = SidecarText::of(SELECTED);
+        sidecar.lines.retain(|line| line.region.x < 1500);
+        let mut name = sidecar.lines[0].clone();
+        name.text = "Drawn 03".to_string();
+        name.region.x = 1560;
+        sidecar.lines.push(name);
+        let text = Arc::new(sidecar);
+        let reading = GameSearchReader::new(Arc::clone(&text) as Arc<_>)
+            .read(&text.frame())
+            .expect("the screen");
+        assert_eq!(
+            reading.details, None,
+            "the name is not what the panel shows"
+        );
     }
 
     #[test]

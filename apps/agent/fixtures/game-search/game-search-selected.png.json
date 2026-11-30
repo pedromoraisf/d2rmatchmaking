@@ -15,7 +15,12 @@
     { "text": "5", "x": 1454, "y": 356, "width": 12, "height": 22 },
     { "text": "Drawn 06", "x": 1192, "y": 383, "width": 100, "height": 22 },
     { "text": "7", "x": 1454, "y": 383, "width": 12, "height": 22 },
-    { "text": "Drawn 03", "x": 1560, "y": 235, "width": 100, "height": 22 }
+    { "text": "Elapsed Time", "x": 1560, "y": 277, "width": 130, "height": 22 },
+    { "text": "0:03:23", "x": 1560, "y": 307, "width": 130, "height": 22 },
+    { "text": "Level Restrictions", "x": 1560, "y": 337, "width": 130, "height": 22 },
+    { "text": "Any", "x": 1560, "y": 367, "width": 130, "height": 22 },
+    { "text": "Item Spacing", "x": 1560, "y": 397, "width": 130, "height": 22 },
+    { "text": "Resurrected", "x": 1560, "y": 427, "width": 130, "height": 22 }
   ],
   "gold": { "x": 1165, "y": 304, "width": 20, "height": 3 }
 }

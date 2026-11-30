@@ -45,13 +45,16 @@ function showGameSearch(world: World, fixture: string, withoutCountOf?: string):
   if (withoutCountOf === undefined) {
     copyFileSync(source.sidecar, `${png}.json`);
   } else {
-    // The row's count line is left out of the sidecar, so the reader cannot read that row (GSR-02).
+    // The row's count cell is drawn as a mark no count is (`#`): the cell is there and cannot be read, so the reader refuses
+    // that row (GSR-02). A row with no count cell at all is a name read alone, as the real prints mostly show it.
     const value = JSON.parse(readFileSync(source.sidecar, 'utf8')) as {
-      lines: { text: string; y: number }[];
+      lines: { text: string; x: number; y: number }[];
     };
     const row = value.lines.find((line) => line.text === withoutCountOf);
     if (row === undefined) throw new Error(`the fixture ${fixture} has no row named ${withoutCountOf}`);
-    value.lines = value.lines.filter((line) => !(line.y === row.y && /\//.test(line.text)));
+    for (const line of value.lines) {
+      if (line.y === row.y && line.x > 1300 && /^\d(\/8)?$/.test(line.text)) line.text = '#';
+    }
     writeFileSync(`${png}.json`, `${JSON.stringify(value, null, 2)}\n`);
   }
   shown.set(world, { fixture, lines: linesOf(`${png}.json`) });
@@ -113,13 +116,14 @@ Then('the agent refuses the row with the impossible count', async ({ world }) =>
   await reading(world, (line) => line['refused'] === 1);
 });
 
-// GSR-03: details are tied to the selected row, or not read.
+// GSR-03: the details are read when one row is selected and the panel shows the fields of a game, or not read.
 Then('the agent reads the details of the selected game', async ({ world }) => {
   await reading(world, (line) => line['selected'] === true && line['details'] === true);
 });
 
 Then('the details belong to the selected row of that fixture', ({ world }) => {
-  // The line carries counts only; the tie is proved on the fixture: the panel repeats the name of the row with the gold mark.
+  // The line carries counts only; the tie is proved on the fixture (GSR-03, as the prints show the panel): exactly one row carries
+  // the selection's mark, the panel shows the fields of a game (its labels) and names no game.
   const { fixture } = shownOf(world);
   const sidecar = JSON.parse(readFileSync(characterFixture(fixture).sidecar, 'utf8')) as {
     gold?: { y: number };
@@ -127,14 +131,20 @@ Then('the details belong to the selected row of that fixture', ({ world }) => {
   };
   const mark = sidecar.gold;
   if (mark === undefined || Array.isArray(mark)) throw new Error('the fixture marks one selected row');
-  const row = sidecar.lines.find(
-    (line) => /^Drawn \d\d$/.test(line.text) && line.y <= mark.y && mark.y <= line.y + 30,
+  const marked = sidecar.lines.filter(
+    (line) => /^Drawn \d\d$/.test(line.text) && line.x < 1500 && line.y <= mark.y && mark.y <= line.y + 10,
   );
-  const panel = sidecar.lines.filter((line) => line.x > 1200 && /^Drawn \d\d$/.test(line.text));
+  expect(marked, 'exactly one row of the list carries the mark').toHaveLength(1);
+  const panel = sidecar.lines.filter((line) => line.x >= 1500).map((line) => line.text);
+  const labels = ['Elapsed Time', 'Level Restrictions', 'Item Spacing', 'Description'];
   expect(
-    panel.map((line) => line.text),
-    'the details panel names the selected row',
-  ).toEqual([row?.text]);
+    labels.filter((label) => panel.includes(label)).length,
+    'the details panel shows the fields of a game',
+  ).toBeGreaterThanOrEqual(2);
+  expect(
+    panel.filter((text) => /^Drawn \d\d$/.test(text)),
+    'the details panel names no game',
+  ).toEqual([]);
 });
 
 Then('the agent reads no details', async ({ world }) => {

@@ -288,3 +288,11 @@ is 8 px of the reference (not 4); a row's name is the one most variants read (re
 or the only one read); a count is kept only when every variant that read one agrees; the list is covered only when every
 variant of it is (one variant that sees an off-grid line is noise); a line of one or two letters or digits is a mark, not a row,
 and covers nothing. A row whose name no variant wins is refused (`Disagree`), never guessed.
+
+**Details (stage 5, decision of the orchestrator ORQ020).** The panel on the prints shows Elapsed Time, Level Restrictions, Item
+Spacing and Description and never the game's name, and it is empty when no game is selected. The tie "the details belong to the
+selected row" is by co-occurrence: the reading ties the details to the index of the one selected row when the panel shows at least
+two of the language's labels in the same frame (`details_filled`); two selected rows, or none, read no details. The drawn
+`game-search-selected` fixture follows the real layout (the panel shows the four fields and no name) and the acceptance step
+checks the fixture the same way: one marked row, the panel's labels, no name in the panel. The labels of the Portuguese panel are
+drafts until a print shows them (the diagnostics print the panel's words). The scenario's text is unchanged.
