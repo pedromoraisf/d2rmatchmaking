@@ -17,6 +17,9 @@ pub enum GameSearchRegion {
     ListColumn,
     /// The panel at the right that describes the selected game.
     DetailsPanel,
+    /// The strip at the right end of the list's rows where each row's player count sits as a lone digit (read on its own: the
+    /// engine seldom reads it as a line of the list's read).
+    CountColumn,
     /// Where the answer dialog's message sits: read only while its button was found in the list column.
     AnswerDialog,
 }
@@ -40,6 +43,8 @@ fn panel_box(region: GameSearchRegion) -> PanelBox {
         // 1920x1045 window and y 488 of the full screen, 107 to 133 px wide; the "does not exist" message is two lines from x 727 to
         // x 1189. The band holds both with room to spare.
         GameSearchRegion::AnswerDialog => PanelBox::new(Anchor::Centre, -260, 420, 520, 150),
+        // The count's digit: x 1442 to 1468 (window and full screen alike, 26 px wide), between the name and the scrollbar.
+        GameSearchRegion::CountColumn => PanelBox::new(Anchor::Right, 425, 232, 60, 388),
     }
 }
 
@@ -300,6 +305,25 @@ mod tests {
     }
 
     #[test]
+    fn the_count_column_holds_the_digits_and_leaves_out_the_names_and_the_panel() {
+        // The count digits' OCR boxes (x, y, width, height) of the 1920x1080 print (x 1442, 26 wide), and of the window (x 1454, 5 wide).
+        for (height, x, width) in [(1080, 1442, 26), (1045, 1454, 5), (1045, 1447, 20)] {
+            let column =
+                game_search_region(GameSearchRegion::CountColumn, 1920, height).expect("column");
+            assert!(
+                x >= column.x && x + width <= column.right(),
+                "{x} {width} at {height} in {column:?}"
+            );
+            let list =
+                game_search_region(GameSearchRegion::ListColumn, 1920, height).expect("list");
+            assert!(column.right() <= list.right() && column.y == list.y);
+        }
+        // A name at its widest (x 1199 + 125) ends before the column starts.
+        let column = game_search_region(GameSearchRegion::CountColumn, 1920, 1045).expect("column");
+        assert!(1199 + 125 < column.x);
+    }
+
+    #[test]
     fn the_details_panel_is_beside_the_list() {
         for height in [1033, 1045, 1056, 1080] {
             let list =
@@ -386,6 +410,7 @@ mod tests {
             GameSearchRegion::ListColumn,
             GameSearchRegion::DetailsPanel,
             GameSearchRegion::AnswerDialog,
+            GameSearchRegion::CountColumn,
         ] {
             assert_eq!(game_search_region(region, 1920, 700), None, "2.7:1");
             assert_eq!(

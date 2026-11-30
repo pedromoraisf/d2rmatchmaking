@@ -24,7 +24,8 @@ use d2rmm_agent_domain::presence::Screen;
 use d2rmm_agent_domain::vision::{Region, TextLine};
 
 use crate::game_search_check::{
-    check_game_search, dialog_lines, expectations, game_search_print, layout_lines,
+    check_game_search, count_lines, dialog_lines, expectations, game_search_print, layout_lines,
+    row_lights,
 };
 
 /// The five screenshots the check reads, in the order it prints them: three Party frames, then the selection screen and its
@@ -1339,6 +1340,8 @@ pub fn check_folder(
                         ("header", GameSearchRegion::HeaderBand),
                         ("dialog", GameSearchRegion::AnswerDialog),
                         ("list", GameSearchRegion::ListColumn),
+                        ("count", GameSearchRegion::CountColumn),
+                        ("details", GameSearchRegion::DetailsPanel),
                     ] {
                         if let Some(area) = game_search_region(part, image.width, image.height) {
                             let seen = reader.read_line_variants(&image, area);
@@ -1352,13 +1355,26 @@ pub fn check_folder(
                             );
                             for (number, lines) in seen.iter().enumerate() {
                                 println!("  gs {label} variant {number}");
-                                let rows = if part == GameSearchRegion::AnswerDialog {
-                                    dialog_lines(lines)
-                                } else {
-                                    layout_lines(lines)
+                                let rows = match part {
+                                    GameSearchRegion::AnswerDialog
+                                    | GameSearchRegion::DetailsPanel => dialog_lines(lines),
+                                    GameSearchRegion::CountColumn => count_lines(lines),
+                                    _ => layout_lines(lines),
                                 };
                                 for row in rows {
                                     println!("{row}");
+                                }
+                                if part == GameSearchRegion::ListColumn && number == 3 {
+                                    // How light each row of one variant is, to find the mark of the selected row.
+                                    for row in row_lights(
+                                        &image.pixels,
+                                        image.width,
+                                        image.height,
+                                        area,
+                                        lines,
+                                    ) {
+                                        println!("{row}");
+                                    }
                                 }
                                 if part == GameSearchRegion::ListColumn {
                                     // What the rows rule makes of this variant alone: counts, never a name.

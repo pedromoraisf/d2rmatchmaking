@@ -12,7 +12,7 @@ use std::path::Path;
 use d2rmm_agent_domain::game_search::{
     ENGLISH, GameSearchReading, JoinAnswer, PORTUGUESE, phrase_distance,
 };
-use d2rmm_agent_domain::vision::TextLine;
+use d2rmm_agent_domain::vision::{Region, TextLine};
 use d2rmm_agent_domain::vocabulary::{edit_distance, squash};
 use serde_json::Value;
 
@@ -406,6 +406,114 @@ pub fn dialog_lines(lines: &[TextLine]) -> Vec<String> {
         .collect()
 }
 
+/// The characters of a count band's line that are a digit, a slash or a space, anything else as `_`: a count is a digit, and nothing
+/// else of the band leaves the archive.
+pub fn digits_only(text: &str) -> String {
+    text.chars()
+        .take(12)
+        .map(|c| {
+            if c.is_ascii_digit() || c == '/' || c == ' ' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect()
+}
+
+/// `layout_lines` for the count column: each line also says its digits (`digits_only`).
+pub fn count_lines(lines: &[TextLine]) -> Vec<String> {
+    let mut sorted: Vec<&TextLine> = lines
+        .iter()
+        .filter(|line| !line.text.trim().is_empty())
+        .collect();
+    sorted.sort_by_key(|line| (line.region.y, line.region.x));
+    sorted
+        .iter()
+        .take(LAYOUT_LINES_MAX)
+        .map(|line| {
+            format!(
+                "  gs x={} y={} w={} h={} len={} digits={}",
+                line.region.x,
+                line.region.y,
+                line.region.width,
+                line.region.height,
+                line.text.chars().count(),
+                digits_only(&line.text)
+            )
+        })
+        .collect()
+}
+
+/// The mean luminance (0 to 255) of the pixels of `area` in `pixels` of a frame `width` wide; `None` when the area is empty or
+/// leaves the frame.
+fn mean_luma(pixels: &[u8], width: u32, height: u32, area: Region) -> Option<u32> {
+    if area.width == 0 || area.height == 0 || area.right() > width || area.bottom() > height {
+        return None;
+    }
+    let mut sum = 0_u64;
+    let mut count = 0_u64;
+    for y in area.y..area.bottom() {
+        for x in area.x..area.right() {
+            let at = ((u64::from(y) * u64::from(width) + u64::from(x)) * 4) as usize;
+            let pixel = pixels.get(at..at + 3)?;
+            sum +=
+                (u64::from(pixel[0]) * 299 + u64::from(pixel[1]) * 587 + u64::from(pixel[2]) * 114)
+                    / 1000;
+            count += 1;
+        }
+    }
+    u32::try_from(sum / count).ok()
+}
+
+/// How light each row of the list is, as numbers: for every line of the list, the mean luminance of the row's band across the
+/// list (`row`), of the two pixel rows just above it (`above`) and just below it (`below`), where a selected row's frame is. Numbers
+/// only: this is how the selection's mark is measured on the real prints without a name leaving the archive.
+pub fn row_lights(
+    pixels: &[u8],
+    width: u32,
+    height: u32,
+    list: Region,
+    lines: &[TextLine],
+) -> Vec<String> {
+    let mut sorted: Vec<&TextLine> = lines
+        .iter()
+        .filter(|line| line.text.chars().filter(|c| c.is_alphanumeric()).count() > 2)
+        .collect();
+    sorted.sort_by_key(|line| line.region.y);
+    sorted
+        .iter()
+        .take(LAYOUT_LINES_MAX)
+        .filter_map(|line| {
+            let row = Region {
+                x: list.x,
+                y: line.region.y.saturating_sub(2),
+                width: list.width,
+                height: line.region.height + 4,
+            };
+            let above = Region {
+                x: list.x,
+                y: line.region.y.saturating_sub(6),
+                width: list.width,
+                height: 2,
+            };
+            let below = Region {
+                x: list.x,
+                y: line.region.bottom() + 4,
+                width: list.width,
+                height: 2,
+            };
+            Some(format!(
+                "  gs row y={} row={} above={} below={}",
+                line.region.y,
+                mean_luma(pixels, width, height, row)?,
+                mean_luma(pixels, width, height, above)?,
+                mean_luma(pixels, width, height, below)?
+            ))
+        })
+        .collect()
+}
+
 /// How many rows read differ from the row expected at their place: a name or a count that is not the expected one.
 pub fn wrong_rows(reading: &GameSearchReading, expected: &Expected) -> usize {
     reading
@@ -684,6 +792,62 @@ mod tests {
                 height: 20,
             },
         }
+    }
+
+    #[test]
+    fn a_count_line_prints_digits_and_slashes_and_nothing_else() {
+        assert_eq!(digits_only("3"), "3");
+        assert_eq!(digits_only("3/8"), "3/8");
+        assert_eq!(digits_only("Zorblax 7"), "_______ 7");
+        assert_eq!(digits_only("ab"), "__");
+        assert_eq!(digits_only(&"9".repeat(40)).chars().count(), 12);
+        let line = TextLine {
+            text: "Ø 5 ⊕".to_string(),
+            region: d2rmm_agent_domain::vision::Region {
+                x: 1,
+                y: 2,
+                width: 3,
+                height: 4,
+            },
+        };
+        let out = count_lines(&[line]);
+        assert_eq!(out, ["  gs x=1 y=2 w=3 h=4 len=5 digits=_ 5 _"]);
+    }
+
+    #[test]
+    fn the_light_of_a_row_is_a_number_of_its_band_and_of_the_two_lines_above_and_below() {
+        // A 40 x 40 frame, dark but for a light frame above the line at y 12: the row above it is the lightest.
+        let (width, height) = (40_u32, 40_u32);
+        let mut pixels = vec![0_u8; (width * height * 4) as usize];
+        for x in 0..width {
+            for y in 8..10 {
+                let at = ((y * width + x) * 4) as usize;
+                pixels[at..at + 3].copy_from_slice(&[200, 200, 200]);
+            }
+        }
+        let list = Region {
+            x: 0,
+            y: 0,
+            width,
+            height,
+        };
+        let line = TextLine {
+            text: "Zorblax".to_string(),
+            region: Region {
+                x: 5,
+                y: 14,
+                width: 20,
+                height: 8,
+            },
+        };
+        let out = row_lights(&pixels, width, height, list, std::slice::from_ref(&line));
+        assert_eq!(out, ["  gs row y=14 row=0 above=200 below=0"]);
+        assert!(!out[0].contains("Zorblax"));
+        let tiny = TextLine {
+            text: "ab".to_string(),
+            ..line
+        };
+        assert!(row_lights(&pixels, width, height, list, &[tiny]).is_empty());
     }
 
     #[test]
