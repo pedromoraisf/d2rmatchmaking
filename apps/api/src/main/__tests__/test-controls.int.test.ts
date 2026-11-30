@@ -641,6 +641,38 @@ describe('two APIs on one database, as the acceptance stack runs them (40P01)', 
     expect(second.background.run(() => Promise.resolve())).toBe(true);
   });
 
+  it('a quiesce that fails after another one leaves the API resumed for the next reset', async () => {
+    const { db, name } = await openAcceptanceDatabase();
+    const real: { projector?: BuiltApp['roomList'] } = {};
+    let pauses = 0;
+    const app = await startApp(db, {
+      name,
+      host: 'localhost',
+      roomList: {
+        async pause() {
+          pauses += 1;
+          if (pauses === 2) {
+            throw new Error('the room list cannot pause');
+          }
+          await real.projector?.pause();
+        },
+        resume() {
+          real.projector?.resume();
+        },
+      },
+    });
+    real.projector = app.roomList;
+
+    expect((await post(app, '/__test/quiesce')).statusCode).toBe(204);
+    expect((await post(app, '/__test/quiesce')).statusCode, 'the second quiesce fails').toBe(503);
+    // The failure resumed the API and forgot the first quiesce: this reset is not "held", so it resumes it as it ends.
+    expect((await post(app, '/__test/reset')).statusCode).toBe(204);
+    expect(
+      app.background.run(() => Promise.resolve()),
+      'nothing stays paused',
+    ).toBe(true);
+  });
+
   it('a reset with no quiesce before it resumes the API, as before', async () => {
     const { db, name } = await openAcceptanceDatabase();
     const app = await startApp(db, { name, host: 'localhost' });

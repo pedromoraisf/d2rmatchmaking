@@ -1,5 +1,6 @@
-// The test controls of the acceptance stack (design.md § Composition roots, AD-045, AD-062): `POST /__test/reset`,
-// `POST /__test/clock`, `POST /__test/redeliver-match-formed` (the at-least-once redelivery of AWS-20) and the site-stream
+// The test controls of the acceptance stack (design.md § Composition roots, AD-045, AD-062): `POST /__test/quiesce`
+// and `POST /__test/resume` (the harness quiets every API of a stack before any of them truncates, 40P01),
+// `POST /__test/reset`, `POST /__test/clock`, `POST /__test/redeliver-match-formed` (the at-least-once redelivery of AWS-20) and the site-stream
 // controls of QUE-05 (`GET /__test/site-streams/:accountId`, `POST /__test/site-streams/:accountId/close`) and the remote
 // configuration control of remote-config (`PUT /__test/agent-config`, RCF-05, RCF-06). Only `local.ts`
 // registers them, and only when `D2RMM_ACCEPTANCE=true`; the room list's seed and change controls (`POST /__test/rooms`,
@@ -211,6 +212,8 @@ export function registerTestControls(app: FastifyInstance, deps: TestControlDeps
         held = true;
       } catch (error) {
         request.log.error({ message: (error as Error).message }, 'acceptance quiesce failed');
+        // A quiesce that fails after an earlier one leaves nothing held: the next reset resumes the API as it ends.
+        held = false;
         resumeWork();
         return reply.code(503).send(resetFailure(error, step));
       }
