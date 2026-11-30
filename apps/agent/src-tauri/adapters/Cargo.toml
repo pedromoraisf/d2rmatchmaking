@@ -39,6 +39,8 @@ flate2 = "1"
 jsonschema = "0.60"
 tokio = { version = "1", features = ["io-util", "macros", "net", "rt", "rt-multi-thread", "test-util", "time"] }
 tokio-stream = { version = "0.1", features = ["sync"] }
+# `scratch.rs` draws a random identifier per test process (`Uuid::new_v4`); production code uses uuid without it.
+uuid = { version = "1", features = ["v4"] }
 
 [[test]]
 name = "gateway"

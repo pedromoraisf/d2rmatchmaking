@@ -76,12 +76,15 @@ get`.** Pull the public images with an empty config (`DOCKER_CONFIG=<dir holding
 
 ## Tests
 
-- **A temporary name in a Rust test needs the process id.** `cargo nextest` runs each test in a process of its own, so a
-  counter in the process is 0 in all of them, and the Windows clock ticks every 100 ns: two processes that start together
-  got the same `{nanos}-{number}` directory and one test read the file of another (`config_store` expected no file and
-  read the `{}` body of a sibling). Name scratch directories with `crate::scratch::scratch_directory`
-  (`<prefix>-<pid>-<nanos>-<number>`), or a `Uuid`. Why: job agent 141806945443 (Windows, #242, which does not touch the
-  file), `a_file_over_the_size_limit_reads_as_a_body_the_rules_refuse`; the same pattern was in `telemetry/switch.rs`.
+- **A temporary name in a Rust test needs an identifier that is unique per process.** `cargo nextest` runs each test in a
+  process of its own, so a counter in the process is 0 in all of them, and the Windows clock ticks every 100 ns: two
+  processes that start together got the same `{nanos}-{number}` directory and one test read the file of another
+  (`config_store` expected no file and read the `{}` body of a sibling). Name scratch directories with
+  `crate::scratch::scratch_directory` (`<prefix>-<uuid per process>-<nanos>-<number>`), or a `Uuid` of their own. Not
+  `std::process::id()`: the agent crates may not use `std::process` (`agent-architecture.test.mjs`, "forbids unsafe code
+  and process use"), and the sensor is not to be loosened. Why: job agent 141806945443 (Windows, #242, which does not
+  touch the file), `a_file_over_the_size_limit_reads_as_a_body_the_rules_refuse`; the same pattern was in
+  `telemetry/switch.rs`; the first fix used the pid and failed that sensor (job 141813922619).
 - **No tight wall-clock limits in unit tests.** The maintainer's machine has 8 GB and runs the suites in parallel; a test
   that fails only there and passes in CI is the machine, not the code. Why: the gate watchdog test (1 s margin) and a
   gate-precision timing test failed only under local load.
