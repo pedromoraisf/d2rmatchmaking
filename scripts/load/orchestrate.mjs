@@ -684,7 +684,14 @@ async function writePlan(ctx, step, players) {
     base: `http://${names.meter}:${METER_PORT}`,
     origin: SITE_ORIGIN,
     version: AGENT_VERSION,
-    players: players.map(({ name, cookie, token, address }) => ({ name, cookie, token, address })),
+    players: players.map(({ name, cookie, token, address, characterId, accountId }) => ({
+      name,
+      cookie,
+      token,
+      address,
+      characterId,
+      accountId,
+    })),
     offsets: {
       rampSeconds: step.rampSeconds,
       windowStartSeconds: step.windowOffsets.start,
@@ -943,6 +950,7 @@ async function runStepBody(ctx, step, provisioned, timings) {
     errorRatio: ratio,
     bytesReceived: measured.meterBytes,
     bytesByEvent: measured.eventBytes ?? null,
+    httpBytes: measured.httpBytes ?? null,
     telemetryBytes: measured.sinkBytes,
     telemetryBytesBySignal: signalBytesOf(measured.sinkBytesBySignal),
     windowSeconds: measured.windowSeconds,

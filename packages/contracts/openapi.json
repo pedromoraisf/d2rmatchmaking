@@ -315,8 +315,73 @@
     },
     "/v1/auth/bnet/login": {
       "get": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 256
+            },
+            "in": "query",
+            "name": "return",
+            "required": false
+          }
+        ],
         "responses": {
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    "fields": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
           "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    "fields": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -350,6 +415,148 @@
       "get": {
         "responses": {
           "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    "fields": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/auth/bnet/preview-exchange": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "maxLength": 128
+                  }
+                },
+                "required": [
+                  "code"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "accountId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    "displayName": {
+                      "type": "string",
+                      "maxLength": 64
+                    },
+                    "region": {
+                      "type": "string",
+                      "enum": [
+                        "americas",
+                        "europe",
+                        "asia"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "accountId",
+                    "displayName",
+                    "region"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    "fields": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    "fields": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -5003,186 +5210,11 @@
                       "enum": [
                         "waiting"
                       ]
-                    },
-                    "mode": {
-                      "type": "string",
-                      "enum": [
-                        "pvp",
-                        "leveling"
-                      ]
-                    },
-                    "options": {
-                      "oneOf": [
-                        {
-                          "type": "object",
-                          "properties": {
-                            "mode": {
-                              "type": "string",
-                              "enum": [
-                                "pvp"
-                              ]
-                            },
-                            "characterId": {
-                              "type": "string",
-                              "minLength": 1,
-                              "maxLength": 64
-                            },
-                            "difficulty": {
-                              "type": "string",
-                              "enum": [
-                                "normal",
-                                "nightmare",
-                                "hell"
-                              ]
-                            },
-                            "region": {
-                              "type": "string",
-                              "enum": [
-                                "americas",
-                                "europe",
-                                "asia"
-                              ]
-                            },
-                            "format": {
-                              "type": "string",
-                              "enum": [
-                                "duel",
-                                "2v2",
-                                "arena"
-                              ]
-                            },
-                            "rules": {
-                              "type": "string",
-                              "enum": [
-                                "gm",
-                                "bm"
-                              ]
-                            }
-                          },
-                          "required": [
-                            "mode",
-                            "characterId",
-                            "difficulty",
-                            "region",
-                            "format",
-                            "rules"
-                          ],
-                          "additionalProperties": false
-                        },
-                        {
-                          "type": "object",
-                          "properties": {
-                            "mode": {
-                              "type": "string",
-                              "enum": [
-                                "leveling"
-                              ]
-                            },
-                            "characterId": {
-                              "type": "string",
-                              "minLength": 1,
-                              "maxLength": 64
-                            },
-                            "difficulty": {
-                              "type": "string",
-                              "enum": [
-                                "normal",
-                                "nightmare",
-                                "hell"
-                              ]
-                            },
-                            "region": {
-                              "type": "string",
-                              "enum": [
-                                "americas",
-                                "europe",
-                                "asia"
-                              ]
-                            },
-                            "activity": {
-                              "type": "string",
-                              "enum": [
-                                "baal",
-                                "chaos",
-                                "cows",
-                                "tz",
-                                "heralds"
-                              ]
-                            },
-                            "role": {
-                              "type": "string",
-                              "enum": [
-                                "teleporter",
-                                "bo",
-                                "killer",
-                                "leech"
-                              ]
-                            },
-                            "minLevel": {
-                              "type": "integer",
-                              "minimum": 1,
-                              "maximum": 99
-                            }
-                          },
-                          "required": [
-                            "mode",
-                            "characterId",
-                            "difficulty",
-                            "region",
-                            "activity",
-                            "role",
-                            "minLevel"
-                          ],
-                          "additionalProperties": false
-                        }
-                      ]
-                    },
-                    "joinedAt": {
-                      "type": "string",
-                      "format": "date-time",
-                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-                    },
-                    "band": {
-                      "anyOf": [
-                        {
-                          "type": "object",
-                          "properties": {
-                            "low": {
-                              "type": "integer",
-                              "minimum": -9007199254740991,
-                              "maximum": 9007199254740991
-                            },
-                            "high": {
-                              "type": "integer",
-                              "minimum": -9007199254740991,
-                              "maximum": 9007199254740991
-                            }
-                          },
-                          "required": [
-                            "low",
-                            "high"
-                          ],
-                          "additionalProperties": false
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    },
-                    "poolSize": {
-                      "type": "integer",
-                      "minimum": 0,
-                      "maximum": 9007199254740991
                     }
                   },
                   "required": [
                     "id",
-                    "status",
-                    "mode",
-                    "options",
-                    "joinedAt",
-                    "band",
-                    "poolSize"
+                    "status"
                   ],
                   "additionalProperties": false
                 }

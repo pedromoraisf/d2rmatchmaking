@@ -5,12 +5,13 @@
 //   --list         prints the files that currently have raw values
 //   --base <ref>   also compares the legacy list with the one on <ref> (the pull request's base): a file that joined it, or a
 //                  ceiling that rose, fails. The ref must be fetched (CI: `git fetch --depth=1 origin <base>`); a ref that
-//                  cannot be read fails the check, so a shallow clone never turns the rule into a silent pass.
-import { execFileSync } from 'node:child_process';
+//                  cannot be read fails the check, so a shallow clone never turns the rule into a silent pass. A base that is
+//                  a fetched commit without the list file (the branch introduces the list) skips only this comparison and
+//                  says so; the ceiling, the scan and the files outside the list are checked as always.
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { checkAgainstBase, checkAgainstLegacy, scanTree } from '../lib/design-tokens.mjs';
+import { checkAgainstBase, checkAgainstLegacy, legacyListOnBase, scanTree } from '../lib/design-tokens.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const offenders = scanTree(root);
@@ -25,12 +26,12 @@ if (baseAt !== -1) {
   const ref = process.argv[baseAt + 1];
   try {
     if (ref === undefined) throw new Error('--base needs a git ref');
-    const text = execFileSync('git', ['show', `${ref}:scripts/design/token-legacy.json`], {
-      cwd: root,
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
-    errors.push(...checkAgainstBase(legacy, JSON.parse(text)));
+    const text = legacyListOnBase(root, ref);
+    if (text === null) {
+      console.log(`check-tokens: base ${ref} has no legacy list yet: this branch introduces it`);
+    } else {
+      errors.push(...checkAgainstBase(legacy, JSON.parse(text)));
+    }
   } catch (error) {
     errors.push(
       `cannot read the legacy list on the base "${ref}" (${String(error.message).split('\n')[0]}); fetch it first: git fetch --depth=1 origin <branch>`,

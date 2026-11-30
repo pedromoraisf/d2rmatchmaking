@@ -24,8 +24,8 @@ import { QueuePanel } from '../features/matchmaking/QueuePanel.tsx';
 import { ReadyCheckOverlay } from '../features/matchmaking/ReadyCheckOverlay.tsx';
 import { SearchingPanel } from '../features/matchmaking/SearchingPanel.tsx';
 import { StartTestMatchButton } from '../features/lobby-room/StartTestMatchButton.tsx';
-import { type ApiClient, createApiClient } from '../shared/api-client.ts';
-import { setSiteJourney, tracingFetcher } from '../shared/telemetry.ts';
+import { type ApiClient, type ApiResult, createApiClient } from '../shared/api-client.ts';
+import { setSiteJourney, tracedAction, tracingFetcher } from '../shared/telemetry.ts';
 import { currentTier, subscribeTier } from '../shared/telemetry-tier.ts';
 import {
   applyRoomListEvent,
@@ -47,6 +47,8 @@ export interface AppProps {
   openStream?: StreamOpener;
   /** Whether the latest installer is code-signed (AGR-09), read once in main.tsx and passed to every frame. */
   installerSigned?: boolean;
+  /** The exchange of a preview's sign-in code, started once in main.tsx before the page read anything (PSI-09). */
+  previewSignIn?: Promise<ApiResult<MeResponse>> | null;
 }
 
 interface Ready {
@@ -125,6 +127,7 @@ export function App({
   openStream = defaultOpenStream,
   sleep,
   installerSigned = false,
+  previewSignIn = null,
 }: AppProps) {
   const { t } = useTranslation();
   const [boot, setBoot] = useState<Boot>({ status: 'loading' });
@@ -151,7 +154,10 @@ export function App({
   }, [journeyAccount, journeyName, journeyRoom, journeyTicket, journeyCheck, tier]);
 
   // The Battle.net callback's failure flag is read once, on the first render, and then removed from the address bar.
-  const [signInFailed] = useState(() => signInFailedIn(window.location.search));
+  const [callbackFailed] = useState(() => signInFailedIn(window.location.search));
+  // A preview's code that the API refused ends like a refused callback: the same message, still signed out (PSI-09).
+  const [exchangeFailed, setExchangeFailed] = useState(false);
+  const signInFailed = callbackFailed || exchangeFailed;
   useEffect(() => {
     clearSignInFailure(window.location, window.history);
   }, []);
@@ -164,6 +170,8 @@ export function App({
   // Stream events applied so far. A read that an event overtook may answer older than that event, so its answer is
   // ignored and the site reads again.
   const streamEvents = useRef(0);
+  // True while the read that an unparseable event asked for is under way: a burst of such events reads once (SBG-09).
+  const rereadingInvalid = useRef(false);
 
   // The characters are read again on every `characters.updated` (CHR-12). Only the latest read may update the list, so
   // a slow answer to an older read never shows over a newer one. A failed read keeps what is on screen.
@@ -246,15 +254,23 @@ export function App({
       random: Math.random,
       ...(sleep === undefined ? {} : { sleep }),
     };
-    void loadBoot(client, wake).then((next) => {
-      if (current) {
-        setBoot(next);
-      }
-    });
+    const exchanged = previewSignIn === null ? Promise.resolve(null) : previewSignIn;
+    void exchanged
+      .then((result) => {
+        if (current && result !== null && !result.ok) {
+          setExchangeFailed(true);
+        }
+        return loadBoot(client, wake);
+      })
+      .then((next) => {
+        if (current) {
+          setBoot(next);
+        }
+      });
     return () => {
       current = false;
     };
-  }, [client, sleep]);
+  }, [client, sleep, previewSignIn]);
 
   // One stream per signed-in site. Every open re-reads the state, so an event lost in a reconnect is never stale.
   useEffect(() => {
@@ -265,6 +281,18 @@ export function App({
       {
         onOpen: () => {
           void refreshSite();
+        },
+        // An event the site cannot parse (the room list's two included) is one the API and the site disagree on (a deploy in
+        // between): the state is read again, as on an open, and a span names the event's type, never its data (SBG-09). A burst of
+        // them reads once at a time.
+        onInvalid: (type) => {
+          void tracedAction(`web.stream.invalid-event.${type}`, () => undefined);
+          if (!rereadingInvalid.current) {
+            rereadingInvalid.current = true;
+            void refreshSite().finally(() => {
+              rereadingInvalid.current = false;
+            });
+          }
         },
         onEvent: (event) => {
           streamEvents.current += 1;
@@ -506,12 +534,7 @@ export function App({
           characters={boot.characters}
           client={client}
           notice={queueNotice}
-          onJoined={(ticket) => {
-            setBoot((current) =>
-              current.status === 'ready' ? { ...current, queue: ticket, queueNotice: null } : current,
-            );
-            void refreshQueue();
-          }}
+          onJoined={() => refreshQueue()}
         />
       ) : null}
       {session !== null ? (

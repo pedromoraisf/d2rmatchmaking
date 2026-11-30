@@ -64,7 +64,7 @@ async function setup({ enabled = true }: { readonly enabled?: boolean } = {}): P
   // The guards the routes need, written here over the use cases: the platform's own guards live in platform/ and the
   // identity adapters may not import them. They follow the platform rules: a session cookie, and the site's origin with
   // a JSON body for every non-GET request.
-  const guards = {
+  const baseGuards = {
     requireSession: async (request: FastifyRequest, reply: FastifyReply) => {
       const token = request.cookies[SESSION_COOKIE_NAME];
       const session = token === undefined ? undefined : await useCases.authenticateSession(token);
@@ -84,6 +84,11 @@ async function setup({ enabled = true }: { readonly enabled?: boolean } = {}): P
       }
       return undefined;
     },
+  };
+  const guards = {
+    ...baseGuards,
+    limitPreviewStart: async () => undefined,
+    limitPreviewExchange: async () => undefined,
   };
   const app = Fastify();
   apps.push(app);

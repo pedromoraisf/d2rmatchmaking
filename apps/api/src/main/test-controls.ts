@@ -67,6 +67,8 @@ export interface TestControlDeps {
     readonly joins: ClearableStore;
     /** The rooms created per account (open-rooms OPR-04): a scenario starts with none counted. */
     readonly roomCreations: ClearableStore;
+    /** The route limiter's windows: a scenario starts with none counted (preview sign-in, 20 a minute). */
+    readonly routeLimits: ClearableStore;
     /** The open ready checks (RDY-09): a scenario starts with none open. */
     readonly readyChecks: ClearableStore;
     /** The served remote configuration: reset puts the committed document back; the control replaces it. */
@@ -109,6 +111,7 @@ export function stopLeftoverWork(deps: Pick<TestControlDeps, 'hub' | 'siteClosed
 
 /** Every table of the API, truncated in one statement by reset (design.md § Data Models). */
 const TABLES = [
+  'identity.preview_sign_ins',
   'identity.sessions',
   'identity.accounts',
   'agents.pairing_codes',
@@ -193,6 +196,7 @@ export function registerTestControls(app: FastifyInstance, deps: TestControlDeps
         deps.stores.queue.clear();
         deps.stores.joins.clear();
         deps.stores.roomCreations.clear();
+        deps.stores.routeLimits.clear();
         deps.stores.readyChecks.clear();
         deps.stores.agentConfig.reset();
         step = 'sweep';

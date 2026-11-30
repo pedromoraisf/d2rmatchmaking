@@ -51,6 +51,7 @@ export async function startLocal(
         trustProxyHops: config.trustProxyHops,
         roomDropToleranceSeconds: config.roomDropToleranceSeconds,
         bnet: config.bnet,
+        previewSignIn: config.previewSignIn,
         buildSha: config.buildSha,
       },
       clock,

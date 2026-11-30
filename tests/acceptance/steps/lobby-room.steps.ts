@@ -425,6 +425,12 @@ type RoomReadAction =
 
 interface RoomReads {
   readonly plan: Map<number, RoomReadAction>;
+  /**
+   * The action of every read from `from` on that the plan does not name. The site reads the room again whenever a stream
+   * event arrives during a read, so how many reads follow a stream opening depends on timing: a plan that fixes one
+   * read leaves the next to the API, which still has the room.
+   */
+  rest?: { readonly from: number; readonly action: RoomReadAction } | undefined;
   readonly handler: (route: Route) => Promise<void>;
   /** False until the page has navigated: reads before that pass on to the API, uncounted and unplanned. */
   armed: boolean;
@@ -445,7 +451,9 @@ async function answerRoomRead(reads: RoomReads, route: Route): Promise<void> {
     return;
   }
   reads.started += 1;
-  const action = reads.plan.get(reads.started) ?? { kind: 'api' };
+  const fromRest =
+    reads.rest !== undefined && reads.started >= reads.rest.from ? reads.rest.action : undefined;
+  const action = reads.plan.get(reads.started) ?? fromRest ?? { kind: 'api' };
   if (action.kind === 'status') {
     await route.fulfill({ status: action.status });
   } else if (action.kind === 'hold') {
@@ -549,7 +557,8 @@ Given('the read after the slow answer will fail with a server error', async ({ w
 
 Given('the read on the next stream open will answer that there is no room', async ({ world, scenario }) => {
   const reads = await installRoomReads(world, scenario);
-  reads.plan.set(2, { kind: 'status', status: 404 });
+  // The room is gone for good: the stream-open read and every read the site makes after it answer "no room".
+  reads.rest = { from: 2, action: { kind: 'status', status: 404 } };
 });
 
 When('the slow answer about the room arrives', async ({ world, scenario }) => {

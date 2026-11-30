@@ -63,9 +63,22 @@ export interface SeededRoom {
   readonly legacy?: boolean;
 }
 
+/** The domain the staging API signs previews in for (preview-sign-in PSI-07): a feature preview is `https://<label>.<this>`. */
+export const PREVIEW_DOMAIN = 'd2rmatchmaking.pages.dev';
+/** The lifetime of a preview sign-in code the staging API is given, in seconds (PSI-06). */
+export const PREVIEW_CODE_TTL_SECONDS = 30;
+
 export interface Stack {
-  /** The API with staging endpoints on (test sign-in, test matches). */
+  /** The API with staging endpoints on (test sign-in, test matches). Its preview sign-in mode is on for `PREVIEW_DOMAIN`. */
   readonly staging: Endpoint;
+  /**
+   * An API with Battle.net sign-in on and the preview sign-in mode off, as production runs (PSI-07). Started on the first
+   * call of a worker and stopped with the stack; it shares the worker's database and the fake Battle.net provider. Its
+   * `site` is an address nothing serves: the scenarios that use it read redirects, never a page.
+   */
+  previewOff(): Promise<Endpoint>;
+  /** What `identity.preview_sign_ins` holds: the attempts waiting for Battle.net and the codes waiting to be exchanged. */
+  previewSignIns(): Promise<{ readonly attempts: number; readonly codes: number }>;
   /** The API with staging endpoints off (AWS-03). */
   readonly plain: Endpoint;
   /** The fake Battle.net provider the staging API signs in with (IDB-01 to IDB-04). Scripted per scenario. */
@@ -246,6 +259,8 @@ interface ApiEnvInput {
   readonly telemetry?: { readonly otlpEndpoint: string };
   /** The Battle.net settings of the API: its client and the provider's base URL. Absent: Battle.net sign-in is off (IDB-06). */
   readonly bnet?: { readonly baseUrl: string };
+  /** The preview sign-in mode (PSI-07): the allowed domain. Absent: the mode is off, as in production. */
+  readonly previewDomain?: string;
 }
 
 /** Builds the minimal environment of an API process; the telemetry variables are added only when the stack asks for them. */
@@ -257,6 +272,12 @@ function apiEnv(input: ApiEnvInput): Record<string, string> {
           BNET_CLIENT_ID,
           BNET_CLIENT_SECRET,
           BNET_OAUTH_BASE_URL: input.bnet.baseUrl,
+        }),
+    ...(input.previewDomain === undefined
+      ? {}
+      : {
+          PREVIEW_SIGN_IN_DOMAIN: input.previewDomain,
+          PREVIEW_SIGN_IN_CODE_TTL_SECONDS: String(PREVIEW_CODE_TTL_SECONDS),
         }),
     PATH: process.env['PATH'] ?? '',
     HOME: process.env['HOME'] ?? '',
@@ -425,6 +446,7 @@ async function startStackProcesses(workerIndex: number): Promise<Stack> {
           staging: true,
           controlSecret,
           bnet: { baseUrl: battleNet.baseUrl },
+          previewDomain: PREVIEW_DOMAIN,
         }),
       },
     );
@@ -481,9 +503,56 @@ async function startStackProcesses(workerIndex: number): Promise<Stack> {
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
 
+  let previewOff: Promise<Endpoint> | undefined;
+  const startPreviewOff = async (): Promise<Endpoint> => {
+    const port = await freePort();
+    const api = `http://127.0.0.1:${port}`;
+    const site = `http://127.0.0.1:${await freePort()}`;
+    const server = launch(
+      'preview-off api',
+      process.execPath,
+      ['--import', './src/main/instrument.ts', 'src/main/local.ts'],
+      {
+        cwd: path.join(repoRoot, 'apps', 'api'),
+        env: apiEnv({
+          port,
+          databaseUrl,
+          site,
+          staging: false,
+          controlSecret,
+          bnet: { baseUrl: battleNet.baseUrl },
+        }),
+      },
+    );
+    managed.push(server);
+    await waitFor(server, `${api}/healthz`, (status) => status === 200);
+    return { api, site };
+  };
+
   return {
     staging: { api: origins.stagingApi, site: origins.stagingSite },
     plain: { api: origins.plainApi, site: origins.plainSite },
+    previewOff() {
+      previewOff ??= startPreviewOff();
+      return previewOff;
+    },
+    async previewSignIns() {
+      const client = new pg.Client({ connectionString: databaseUrl });
+      await client.connect();
+      try {
+        const counted = await client.query(
+          `select count(*) filter (where code_hash is null)::int as attempts,
+                  count(*) filter (where code_hash is not null)::int as codes
+           from identity.preview_sign_ins`,
+        );
+        return {
+          attempts: Number(counted.rows[0]?.attempts ?? 0),
+          codes: Number(counted.rows[0]?.codes ?? 0),
+        };
+      } finally {
+        await client.end();
+      }
+    },
     battleNet,
     async reset() {
       battleNet.reset();
