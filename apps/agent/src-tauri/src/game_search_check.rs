@@ -412,10 +412,9 @@ pub fn wrong_rows(reading: &GameSearchReading, expected: &Expected) -> usize {
         .rows
         .iter()
         .filter(|row| {
-            !expected
-                .rows
-                .iter()
-                .any(|(name, players)| name == row.name() && *players == row.players())
+            !expected.rows.iter().any(|(name, players)| {
+                name == row.name() && row.players().is_none_or(|read| read == *players)
+            })
         })
         .count()
 }

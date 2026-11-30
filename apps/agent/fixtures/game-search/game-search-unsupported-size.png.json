@@ -2,18 +2,18 @@
   "height": 700,
   "lines": [
     { "text": "Join Game", "x": 1575, "y": 39, "width": 115, "height": 15 },
-    { "text": "Players", "x": 1581, "y": 146, "width": 75, "height": 15 },
-    { "text": "Drawn 01", "x": 649, "y": 156, "width": 203, "height": 15 },
-    { "text": "1/8", "x": 974, "y": 156, "width": 47, "height": 15 },
-    { "text": "Drawn 02", "x": 649, "y": 183, "width": 203, "height": 15 },
-    { "text": "3/8", "x": 974, "y": 183, "width": 47, "height": 15 },
-    { "text": "Drawn 03", "x": 649, "y": 210, "width": 203, "height": 15 },
-    { "text": "8/8", "x": 974, "y": 210, "width": 47, "height": 15 },
-    { "text": "Drawn 04", "x": 649, "y": 237, "width": 203, "height": 15 },
-    { "text": "2/8", "x": 974, "y": 237, "width": 47, "height": 15 },
-    { "text": "Drawn 05", "x": 649, "y": 264, "width": 203, "height": 15 },
-    { "text": "5/8", "x": 974, "y": 264, "width": 47, "height": 15 },
-    { "text": "Drawn 06", "x": 649, "y": 291, "width": 203, "height": 15 },
-    { "text": "7/8", "x": 974, "y": 291, "width": 47, "height": 15 }
+    { "text": "Players", "x": 1581, "y": 133, "width": 75, "height": 15 },
+    { "text": "Drawn 01", "x": 1438, "y": 164, "width": 100, "height": 15 },
+    { "text": "1", "x": 1611, "y": 164, "width": 12, "height": 15 },
+    { "text": "Drawn 02", "x": 1438, "y": 191, "width": 100, "height": 15 },
+    { "text": "3", "x": 1611, "y": 191, "width": 12, "height": 15 },
+    { "text": "Drawn 03", "x": 1438, "y": 218, "width": 100, "height": 15 },
+    { "text": "8", "x": 1611, "y": 218, "width": 12, "height": 15 },
+    { "text": "Drawn 04", "x": 1438, "y": 245, "width": 100, "height": 15 },
+    { "text": "2", "x": 1611, "y": 245, "width": 12, "height": 15 },
+    { "text": "Drawn 05", "x": 1438, "y": 272, "width": 100, "height": 15 },
+    { "text": "5", "x": 1611, "y": 272, "width": 12, "height": 15 },
+    { "text": "Drawn 06", "x": 1438, "y": 299, "width": 100, "height": 15 },
+    { "text": "7", "x": 1611, "y": 299, "width": 12, "height": 15 }
   ]
 }

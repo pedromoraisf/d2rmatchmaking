@@ -26,19 +26,33 @@ pub const MAX_NAME_CHARS: usize = 24;
 #[derive(Clone, PartialEq, Eq)]
 pub struct GameRow {
     name: String,
-    players: u8,
+    players: Option<u8>,
 }
 
 impl GameRow {
+    /// A row whose name and count both read.
     pub fn new(name: String, players: u8) -> Self {
-        Self { name, players }
+        Self {
+            name,
+            players: Some(players),
+        }
+    }
+
+    /// A row whose name read and whose count did not: the prints show the count as a lone digit the engine does not always
+    /// read as a line of its own, so a row may be a name alone (game-search-reading T16).
+    pub fn named(name: String) -> Self {
+        Self {
+            name,
+            players: None,
+        }
     }
 
     pub fn name(&self) -> &str {
         &self.name
     }
 
-    pub fn players(&self) -> u8 {
+    /// The count, when it was read.
+    pub fn players(&self) -> Option<u8> {
         self.players
     }
 }
@@ -46,7 +60,10 @@ impl GameRow {
 impl fmt::Debug for GameRow {
     /// The count only: a name never reaches a log or a failure message (GSR-12).
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "GameRow({}/{PLAYER_LIMIT})", self.players)
+        match self.players {
+            Some(players) => write!(f, "GameRow({players}/{PLAYER_LIMIT})"),
+            None => write!(f, "GameRow(?/{PLAYER_LIMIT})"),
+        }
     }
 }
 
@@ -199,10 +216,12 @@ pub const PORTUGUESE: GameSearchWords<'static> = GameSearchWords {
 /// other shape is `Shape`.
 pub fn parse_count(text: &str) -> Result<u8, Refusal> {
     let compact: String = text.chars().filter(|c| !c.is_whitespace()).collect();
-    let (players, limit) = compact.split_once('/').ok_or(Refusal::Shape)?;
-    if limit != PLAYER_LIMIT.to_string() {
-        return Err(Refusal::Shape);
-    }
+    // The prints draw the count as a lone digit; `n/8` is accepted as the screen's other form.
+    let players = match compact.split_once('/') {
+        Some((players, limit)) if limit == PLAYER_LIMIT.to_string() => players,
+        Some(_) => return Err(Refusal::Shape),
+        None => compact.as_str(),
+    };
     if players.is_empty() || players.len() > 2 || !players.bytes().all(|b| b.is_ascii_digit()) {
         return Err(Refusal::Shape);
     }
@@ -210,6 +229,20 @@ pub fn parse_count(text: &str) -> Result<u8, Refusal> {
         Ok(count) if (1..=PLAYER_LIMIT).contains(&count) => Ok(count),
         _ => Err(Refusal::Count),
     }
+}
+
+/// A row from its name cell alone, when the count was not read as a line: the name must read completely and be a name, not a
+/// lone number.
+pub fn parse_name(name: &str) -> Result<GameRow, Refusal> {
+    let name = collapse(name);
+    if name.is_empty() {
+        return Err(Refusal::Name);
+    }
+    if name.chars().count() > MAX_NAME_CHARS || name.chars().all(|c| c.is_ascii_digit() || c == '/')
+    {
+        return Err(Refusal::Shape);
+    }
+    Ok(GameRow::named(name))
 }
 
 /// The whitespace of a read name collapsed to single spaces.
@@ -327,7 +360,7 @@ pub fn read_rows(
                 Err(Refusal::Edge)
             } else {
                 match members.as_slice() {
-                    [_] => Err(Refusal::Shape),
+                    [name] => parse_name(&name.text),
                     [name, count] => parse_row(&name.text, &count.text),
                     _ => Err(Refusal::Extra),
                 }
@@ -714,17 +747,34 @@ mod tests {
         assert_eq!(parse_count("9/8"), Err(Refusal::Count));
         assert_eq!(parse_count("99/8"), Err(Refusal::Count));
         for shape in [
-            "3", "3/", "/8", "3/B", "3/9", "x/8", "100/8", "", "3/8/8", "-1/8",
+            "3/", "/8", "3/B", "3/9", "x/8", "100/8", "", "3/8/8", "-1/8", "ab",
         ] {
             assert_eq!(parse_count(shape), Err(Refusal::Shape), "{shape:?}");
         }
+        // The prints draw the count as a lone digit: it is a count (formerly a shape).
+        assert_eq!(parse_count("3"), Ok(3));
+        assert_eq!(parse_count(" 8 "), Ok(8));
+        assert_eq!(parse_count("0"), Err(Refusal::Count));
+        assert_eq!(parse_count("9"), Err(Refusal::Count));
+    }
+
+    #[test]
+    fn a_name_alone_is_a_row_without_a_count_and_a_lone_number_is_not_a_name() {
+        let row = parse_name("  Drawn   01 ").expect("a name");
+        assert_eq!((row.name(), row.players()), ("Drawn 01", None));
+        assert_eq!(format!("{row:?}"), "GameRow(?/8)");
+        assert_eq!(parse_name("  "), Err(Refusal::Name));
+        assert_eq!(parse_name("7"), Err(Refusal::Shape));
+        assert_eq!(parse_name("3/8"), Err(Refusal::Shape));
+        assert_eq!(parse_name(&"a".repeat(25)), Err(Refusal::Shape));
+        assert!(parse_name(&"a".repeat(24)).is_ok());
     }
 
     #[test]
     fn a_row_needs_a_whole_name_and_a_count() {
         assert_eq!(
             parse_row("  Drawn   01 ", "3/8").map(|row| (row.name().to_string(), row.players())),
-            Ok(("Drawn 01".to_string(), 3))
+            Ok(("Drawn 01".to_string(), Some(3)))
         );
         assert_eq!(parse_row("  ", "3/8"), Err(Refusal::Name));
         assert_eq!(parse_row("Drawn 01", "3/"), Err(Refusal::Shape));
@@ -780,12 +830,12 @@ mod tests {
         lines.extend(cells("Drawn 03", "8/8", 317));
         let read = rows_of(&lines);
         assert!(!read.covered);
-        let counts: Vec<u8> = read
+        let counts: Vec<Option<u8>> = read
             .rows
             .iter()
             .map(|row| row.result.as_ref().expect("a row").players())
             .collect();
-        assert_eq!(counts, [1, 3, 8]);
+        assert_eq!(counts, [Some(1), Some(3), Some(8)]);
         let names: Vec<&str> = read
             .rows
             .iter()
@@ -795,18 +845,18 @@ mod tests {
     }
 
     #[test]
-    fn a_row_with_one_cell_is_refused_and_the_others_are_still_read() {
+    fn a_row_with_one_cell_is_a_name_alone_and_the_others_are_still_read() {
         let mut lines = Vec::new();
         lines.extend(cells("Drawn 01", "1/8", 235));
         lines.push(line("Drawn 02", 489, 276, 300));
         lines.extend(cells("Drawn 03", "8/8", 317));
         let read = rows_of(&lines);
-        let results: Vec<Result<u8, Refusal>> = read
+        let results: Vec<Result<Option<u8>, Refusal>> = read
             .rows
             .iter()
             .map(|row| row.result.as_ref().map(GameRow::players).map_err(|e| *e))
             .collect();
-        assert_eq!(results, [Ok(1), Err(Refusal::Shape), Ok(8)]);
+        assert_eq!(results, [Ok(Some(1)), Ok(None), Ok(Some(8))]);
     }
 
     #[test]
@@ -896,7 +946,10 @@ mod tests {
         let bad = rows_of(&[line("Drawn 01", 489, 235, 300), line("1/", 980, 235, 70)]);
         let merged = agree(vec![bad, good]);
         assert_eq!(merged.rows.len(), 1);
-        assert_eq!(merged.rows[0].result.as_ref().map(GameRow::players), Ok(1));
+        assert_eq!(
+            merged.rows[0].result.as_ref().map(GameRow::players),
+            Ok(Some(1))
+        );
     }
 
     #[test]
@@ -919,7 +972,7 @@ mod tests {
 
     #[test]
     fn a_row_every_variant_refuses_keeps_the_first_reason() {
-        let one = rows_of(&[line("Drawn 01", 489, 235, 300)]);
+        let one = rows_of(&[line("7", 489, 235, 300)]);
         let other = rows_of(&cells("Drawn 01", "9/8", 235));
         assert_eq!(agree(vec![one, other]).rows[0].result, Err(Refusal::Shape));
     }

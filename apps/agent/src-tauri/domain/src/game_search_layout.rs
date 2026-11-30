@@ -28,8 +28,14 @@ fn panel_box(region: GameSearchRegion) -> PanelBox {
         // y 58 to 72, the list's column headings at y 215 to 233 and the right-hand panel's tabs below them, between x 1195 and
         // x 1740. The box is wider and taller than that on every side, so a few percent of error in the scale still holds them.
         GameSearchRegion::HeaderBand => PanelBox::new(Anchor::Right, 150, 30, 600, 260),
-        GameSearchRegion::ListColumn => PanelBox::new(Anchor::Centre, -480, 210, 800, 600),
-        GameSearchRegion::DetailsPanel => PanelBox::new(Anchor::Right, 40, 210, 540, 400),
+        // The list's rows, measured on the prints (OCR boxes, 1920x1045 window and 1920x1080 full screen): names start at x 1199 to
+        // 1231 and end by x 1330, the count's digit sits at x 1455 to 1466, the first row's text at y 240 (window) or 259 (full) and
+        // the last at y 585 to 604. The box starts under the column headings (their text ends at y 224 and 243) and ends above the
+        // Join Game button (y 641 and 675), between the left of the names and the right panel (x 1526 and up).
+        GameSearchRegion::ListColumn => PanelBox::new(Anchor::Right, 415, 235, 316, 385),
+        // The right-hand panel (Settings): its tabs at y 240 and its fields from y 276 to 560, between x 1526 and x 1710 (window) and
+        // 11 px further right on the full screen. A draft for the fields of the selected game (stage 5).
+        GameSearchRegion::DetailsPanel => PanelBox::new(Anchor::Right, 175, 235, 215, 360),
         // The answer dialog's message, on the prints of the modal: "Game is full" is one line centred on the client at y 464 of the
         // 1920x1045 window and y 488 of the full screen, 107 to 133 px wide; the "does not exist" message is two lines from x 727 to
         // x 1189. The band holds both with room to spare.
@@ -148,11 +154,11 @@ mod tests {
         );
         assert_eq!(
             at(GameSearchRegion::ListColumn, 1033),
-            Some((480, 210, 800, 600))
+            Some((1189, 235, 316, 385))
         );
         assert_eq!(
             at(GameSearchRegion::DetailsPanel, 1033),
-            Some((1340, 210, 540, 400))
+            Some((1530, 235, 215, 360))
         );
         assert_eq!(
             at(GameSearchRegion::AnswerDialog, 1033),
@@ -166,22 +172,22 @@ mod tests {
             (
                 1045,
                 (1161, 30, 607, 263),
-                (474, 212, 809, 607),
-                (1334, 212, 546, 405),
+                (1180, 238, 320, 389),
+                (1526, 238, 217, 364),
                 (697, 425, 526, 152),
             ),
             (
                 1056,
                 (1154, 31, 613, 266),
-                (469, 215, 818, 613),
-                (1327, 215, 552, 409),
+                (1173, 240, 323, 394),
+                (1521, 240, 220, 368),
                 (694, 429, 532, 153),
             ),
             (
                 1080,
                 (1136, 31, 627, 272),
-                (458, 220, 836, 627),
-                (1313, 220, 565, 418),
+                (1156, 246, 330, 403),
+                (1512, 246, 225, 376),
                 (688, 439, 544, 157),
             ),
         ];
@@ -234,6 +240,55 @@ mod tests {
                     && y + line_height + room <= band.bottom(),
                 "{x},{y} {width}x{line_height} at {height} in {band:?}"
             );
+        }
+    }
+
+    /// The list's lines as OCR boxes `(x, y, width, height)` in the ocr-real log: the first rows of the 1920x1045 window's top and
+    /// the last row, and the first rows of the 1920x1080 full screen.
+    const LIST_LINES: [(u32, u32, u32, u32, u32); 8] = [
+        (1045, 1200, 241, 100, 10),
+        (1045, 1200, 266, 114, 9),
+        (1045, 1231, 319, 79, 9),
+        (1045, 1201, 585, 36, 7),
+        (1045, 1457, 266, 12, 9),
+        (1080, 1206, 259, 100, 10),
+        (1080, 1206, 285, 92, 10),
+        (1080, 1218, 604, 36, 7),
+    ];
+
+    /// Lines of the print that are not rows: the column headings, the right-hand panel and the Join Game button.
+    const NOT_LIST_LINES: [(u32, u32, u32, u32, u32); 6] = [
+        (1045, 1196, 215, 85, 9),
+        (1045, 1426, 215, 55, 9),
+        (1045, 1538, 240, 63, 11),
+        (1045, 1458, 641, 54, 14),
+        (1080, 1437, 233, 55, 10),
+        (1080, 1552, 258, 63, 11),
+    ];
+
+    #[test]
+    fn the_list_box_holds_the_rows_and_leaves_out_the_headings_the_panel_and_the_button() {
+        for (height, x, y, width, line_height) in LIST_LINES {
+            let list =
+                game_search_region(GameSearchRegion::ListColumn, 1920, height).expect("list");
+            assert!(
+                x >= list.x + 8
+                    && y >= list.y + 2
+                    && x + width + 8 <= list.right()
+                    && y + line_height + 2 <= list.bottom(),
+                "{x},{y} {width}x{line_height} at {height} in {list:?}"
+            );
+        }
+        for (height, x, y, width, line_height) in NOT_LIST_LINES {
+            let list =
+                game_search_region(GameSearchRegion::ListColumn, 1920, height).expect("list");
+            let centre_x = x + width / 2;
+            let centre_y = y + line_height / 2;
+            let inside = list.x <= centre_x
+                && centre_x < list.right()
+                && list.y <= centre_y
+                && centre_y < list.bottom();
+            assert!(!inside, "{x},{y} at {height} is not a row: {list:?}");
         }
     }
 
@@ -309,7 +364,11 @@ mod tests {
         );
         let list_1920 = game_search_region(GameSearchRegion::ListColumn, 1920, 1080).expect("list");
         let list_2160 = game_search_region(GameSearchRegion::ListColumn, 2160, 1080).expect("list");
-        assert_eq!(list_2160.x - list_1920.x, 120, "the centre moved 120 px");
+        assert_eq!(
+            list_2160.x - list_1920.x,
+            240,
+            "the right edge moved 240 px"
+        );
         assert_eq!(list_2160.width, list_1920.width);
     }
 
@@ -409,14 +468,14 @@ mod tests {
 
     #[test]
     fn a_smaller_configured_region_inside_the_client_is_taken_in_pixels_of_the_client() {
-        // 1920x1056: 0.25 x 1920 = 480, 0.2 x 1056 = 211.2 -> 211, 0.3 x 1920 = 576, 0.4 x 1056 = 422.4 -> 422.
+        // 1920x1056: 0.62 x 1920 = 1190.4 -> 1190, 0.24 x 1056 = 253.4 -> 253, 0.15 x 1920 = 288, 0.3 x 1056 = 316.8 -> 317.
         assert_eq!(
-            list_with(Some(area(0.25, 0.2, 0.3, 0.4)), 1920, 1056),
+            list_with(Some(area(0.62, 0.24, 0.15, 0.3)), 1920, 1056),
             Some(Region {
-                x: 480,
-                y: 211,
-                width: 576,
-                height: 422
+                x: 1190,
+                y: 253,
+                width: 288,
+                height: 317
             })
         );
     }

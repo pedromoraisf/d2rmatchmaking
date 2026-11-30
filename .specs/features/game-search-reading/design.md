@@ -267,3 +267,11 @@ about 160 000 and 80 000 pixels).
 The answer is keyed on the part of the sentence that is its own (`is full` / `está cheio`, `no longer available` / `mais disponível`; the real "missing" dialog says "This game is no longer available to join. Please try joining another game.", read from the masked words of the print), looked
 for inside a sentence of up to 40 letters, with one edit at most, because the prints show the "does not exist" message as two
 longer lines (33 and 16 characters) and nobody has the sentence at hand. Those parts are not remote-configurable.
+
+**Rows, stage 3 (names).** The list is a right-anchored box (x 1180 to 1500 at 1920x1045, from y 238): the names start at x 1199
+to 1231, the count is a lone digit at x about 1455 and the engine reads it as a line on none of the prints. A row is therefore a
+name alone (`GameRow::named`, count unknown) or a name with its count when a cell is read (`n` or `n/8`); the count's own read
+is stage 4. **Read budget (placed screen):** the dialog's button is never read, so the dialog's band is read on every look at
+the screen: a steady look at the list costs 3 reads (the tracked marker, the list, the dialog's band), 4 with a selected game
+(the details panel), 3 with the dialog (no details). The unplaced frame costs 2 on every second look, as stage 2 says. The
+drawn fixtures use the prints' own geometry: the list at the right, the row pitch of 27 px, the count as a lone digit.

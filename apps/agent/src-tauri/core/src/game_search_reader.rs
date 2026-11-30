@@ -96,12 +96,13 @@ impl GameSearchReader {
             &config.regions,
         )?;
         let list_lines = self.reader.read_line_variants(frame, list);
-        let dialog = game_search_region(GameSearchRegion::AnswerDialog, frame.width, frame.height)
-            .filter(|_| {
-                list_lines
-                    .iter()
-                    .any(|lines| game_search::dialog_open(words, lines))
-            });
+        // The dialog's band is read on every look at the screen: the real prints never read the dialog's button, so a button in
+        // the list read cannot tell the dialog is there (T16).
+        let dialog_area =
+            game_search_region(GameSearchRegion::AnswerDialog, frame.width, frame.height)?;
+        let band = self.reader.read_line_variants(frame, dialog_area);
+        let (open, answer) = answer_of(words, &band);
+        let dialog = (open || answer.is_some()).then_some(dialog_area);
         let tolerance = grid_tolerance(frame.height);
         let column = game_search::agree(
             list_lines
@@ -118,7 +119,6 @@ impl GameSearchReader {
             }
         }
         let selected = selected_row(frame, &rows);
-        let answer = dialog.and_then(|area| self.answer(frame, words, area));
         let details = match (selected, dialog) {
             (Some(index), None) => self.details(frame, &rows[index].1).then_some(index),
             _ => None,
@@ -248,28 +248,6 @@ impl GameSearchReader {
         })
     }
 
-    /// The answer in the dialog's area: every variant that reads one must read the same.
-    fn answer(
-        &self,
-        frame: &Rgba,
-        words: &GameSearchWords<'_>,
-        area: Region,
-    ) -> Option<JoinAnswer> {
-        let answers: Vec<JoinAnswer> = self
-            .reader
-            .read_line_variants(frame, area)
-            .iter()
-            .filter_map(|lines| {
-                game_search::classify_answer(words, &game_search::message_lines(words, lines))
-            })
-            .collect();
-        let first = *answers.first()?;
-        answers
-            .iter()
-            .all(|answer| *answer == first)
-            .then_some(first)
-    }
-
     /// Whether the details panel repeats the selected game's name.
     fn details(&self, frame: &Rgba, selected: &GameRow) -> bool {
         let Some(area) =
@@ -282,6 +260,34 @@ impl GameSearchReader {
             .iter()
             .any(|lines| game_search::tie_details(selected, &texts(lines)))
     }
+}
+
+/// Whether the dialog's button is among the band's lines in some variant, and the answer the band's variants agree on: a named
+/// outcome carried by a variant's lines, or, with the button on screen, the outcome the whole message shows. Every variant that
+/// reads one must read the same.
+fn answer_of(
+    words: &GameSearchWords<'_>,
+    variants: &[Vec<TextLine>],
+) -> (bool, Option<JoinAnswer>) {
+    let open = variants
+        .iter()
+        .any(|lines| game_search::dialog_open(words, lines));
+    let answers: Vec<JoinAnswer> = variants
+        .iter()
+        .filter_map(|lines| {
+            game_search::classify_alone(words, &texts(lines)).or_else(|| {
+                open.then(|| {
+                    game_search::classify_answer(words, &game_search::message_lines(words, lines))
+                })
+                .flatten()
+            })
+        })
+        .collect();
+    let answer = answers
+        .first()
+        .copied()
+        .filter(|first| answers.iter().all(|other| other == first));
+    (open, answer)
 }
 
 fn texts(lines: &[TextLine]) -> Vec<String> {
@@ -356,7 +362,7 @@ mod tests {
     /// The drawn list: six games with these counts.
     const COUNTS: [u8; 6] = [1, 3, 8, 2, 5, 7];
 
-    fn rows_of(reading: &GameSearchReading) -> Vec<(String, u8)> {
+    fn rows_of(reading: &GameSearchReading) -> Vec<(String, Option<u8>)> {
         reading
             .rows
             .iter()
@@ -364,11 +370,11 @@ mod tests {
             .collect()
     }
 
-    fn drawn() -> Vec<(String, u8)> {
+    fn drawn() -> Vec<(String, Option<u8>)> {
         COUNTS
             .iter()
             .enumerate()
-            .map(|(index, count)| (format!("Drawn {:02}", index + 1), *count))
+            .map(|(index, count)| (format!("Drawn {:02}", index + 1), Some(*count)))
             .collect()
     }
 
@@ -533,7 +539,7 @@ mod tests {
     }
 
     #[test]
-    fn a_row_whose_count_is_missing_is_refused_and_the_others_are_read() {
+    fn a_row_whose_count_is_missing_is_a_name_alone_and_the_others_are_read() {
         let mut sidecar = SidecarText::of(LIST);
         let target = sidecar
             .lines
@@ -543,13 +549,16 @@ mod tests {
         let y = sidecar.lines[target].region.y;
         sidecar
             .lines
-            .retain(|line| !(line.region.y == y && line.text.contains('/')));
+            .retain(|line| !(line.region.y == y && line.region.x > 1300));
         let text = Arc::new(sidecar);
         let reading = GameSearchReader::new(Arc::clone(&text) as Arc<_>)
             .read(&text.frame())
             .expect("the screen");
-        assert_eq!(reading.refused, [Refusal::Shape]);
-        assert_eq!(reading.rows.len(), 5);
+        // Superseded by the real prints, which show the name alone on most rows: the row is read without its count.
+        assert!(reading.refused.is_empty());
+        assert_eq!(reading.rows.len(), 6);
+        assert_eq!(reading.rows[1].players(), None);
+        assert_eq!(reading.rows[0].players(), Some(1));
     }
 
     #[test]
@@ -627,19 +636,19 @@ mod tests {
     }
 
     #[test]
-    fn a_steady_look_at_the_list_costs_the_tracked_marker_and_the_list() {
+    fn a_steady_look_at_the_list_costs_the_tracked_marker_the_list_and_the_dialogs_band() {
         // The first look searches the band; every later one reads the tracked box.
-        assert_eq!(calls_per_look(LIST, 5), [2, 2, 2, 2, 2]);
+        assert_eq!(calls_per_look(LIST, 5), [3, 3, 3, 3, 3]);
     }
 
     #[test]
     fn a_steady_look_with_a_selected_game_adds_the_details_panel() {
-        assert_eq!(calls_per_look(SELECTED, 5), [3, 3, 3, 3, 3]);
+        assert_eq!(calls_per_look(SELECTED, 5), [4, 4, 4, 4, 4]);
     }
 
     #[test]
     fn an_ambiguous_selection_does_not_pay_for_details() {
-        assert_eq!(calls_per_look(AMBIGUOUS, 3), [2, 2, 2]);
+        assert_eq!(calls_per_look(AMBIGUOUS, 3), [3, 3, 3]);
     }
 
     #[test]
@@ -701,8 +710,8 @@ mod tests {
         assert_eq!(
             per_look,
             [
-                (true, 2),
-                (true, 2),
+                (true, 3),
+                (true, 3),
                 (false, 3),
                 (false, 0),
                 (false, 2),
@@ -723,8 +732,8 @@ mod tests {
         assert!(reader.read(&fullscreen.frame()).is_some());
         assert_eq!(
             fullscreen.take(),
-            2,
-            "the band and the list: the tracked box is for the old size"
+            3,
+            "the band, the list and the dialog's band: the tracked box is for the old size"
         );
     }
 
@@ -968,8 +977,8 @@ mod tests {
 
     #[test]
     fn a_smaller_configured_list_region_reads_only_the_rows_it_holds() {
-        // The first three rows of the 1056 high drawn list sit at y 235, 262 and 289 (22 px high); the fourth at 316.
-        let config = effective(list_region(0.24, 0.21, 0.43, 0.09), Phrases::default());
+        // The first three rows of the 1056 high drawn list sit at y 248, 275 and 302 (22 px high); the fourth at 329.
+        let config = effective(list_region(0.6146, 0.228, 0.16, 0.088), Phrases::default());
         let reading = read_with_config(SidecarText::of(WINDOW), &config).expect("the screen");
         assert_eq!(rows_of(&reading), drawn()[..3].to_vec());
     }
@@ -986,13 +995,13 @@ mod tests {
         let text = Arc::new(SidecarText::of(LIST));
         let frame = text.frame();
         let reader = GameSearchReader::new(Arc::clone(&text) as Arc<_>);
-        let config = effective(list_region(0.24, 0.21, 0.43, 0.09), Phrases::default());
+        let config = effective(list_region(0.6146, 0.228, 0.16, 0.088), Phrases::default());
         let counts: Vec<usize> = (0..3)
             .map(|_| {
                 reader.read_with(&frame, &config);
                 text.take()
             })
             .collect();
-        assert_eq!(counts, [2, 2, 2]);
+        assert_eq!(counts, [3, 3, 3]);
     }
 }
