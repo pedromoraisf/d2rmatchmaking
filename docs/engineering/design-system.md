@@ -15,7 +15,10 @@ inline styles, under `apps/*/src`, `packages/*/src` and the package itself.
 The files that still hold raw values are listed in `scripts/design/token-legacy.json` (`theme.css` and the screens' styles).
 **The list only shrinks**: each screen feature removes its files when it moves onto the tokens, and the phase review reads it
 empty. A pull request that adds a file to it, or raises its `ceiling`, fails: the `unit` job of the `design-system` workflow
-compares the list with the one on the pull request's base branch (`check-tokens.mjs --base origin/<base>`).
+compares the list with the one on the pull request's base branch (`check-tokens.mjs --base origin/<base>`). A base that
+is a fetched commit without the list file (the branch that introduces the list, such as a phase PR into `main`) skips only
+this comparison and prints "has no legacy list yet"; the ceiling, the scan and the files outside the list are still checked.
+A base ref that is missing or not fetched still fails.
 
 ## What is in the package
 

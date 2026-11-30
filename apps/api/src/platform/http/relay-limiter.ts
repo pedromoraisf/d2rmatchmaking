@@ -67,6 +67,12 @@ export class RelayLimiter {
     });
   }
 
+  /** Forgets every arrival: the acceptance reset starts a scenario with every window empty. */
+  clear(): void {
+    this.#principals.clear();
+    this.#addresses.clear();
+  }
+
   keyCounts(): { readonly principals: number; readonly addresses: number } {
     return { principals: this.#principals.size, addresses: this.#addresses.size };
   }

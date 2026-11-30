@@ -5,6 +5,7 @@ import type { MeResponse } from '@d2rmm/contracts';
 import { Button, ButtonLink, ProfileChip } from '@d2rmm/design-system';
 import { useTranslation } from 'react-i18next';
 import type { ApiClient, ApiFailure } from '../../shared/api-client.ts';
+import { bnetLoginHref } from '../../shared/preview-sign-in.ts';
 import { PROFILE_PATH } from '../../shared/profile-path.ts';
 import styles from './SignInPanel.module.css';
 
@@ -13,8 +14,7 @@ const GHOST = 'ghost';
 /** `sign-in` carries no style: it is the structural mark the journeys' steps find the signed-out controls by. */
 const SIGNED_OUT_CLASS = `sign-in ${styles['panel']}`;
 
-/** Where the Battle.net sign-in starts: the Pages proxy forwards `/api/*` to the API (ADR 012). */
-export const BNET_LOGIN_PATH = '/api/v1/auth/bnet/login';
+export { BNET_LOGIN_PATH } from '../../shared/preview-sign-in.ts';
 
 export interface SignInPanelProps {
   client: ApiClient;
@@ -107,7 +107,9 @@ export function SignInPanel({
 
   return (
     <section className={SIGNED_OUT_CLASS}>
-      {bnetSignIn ? <ButtonLink href={BNET_LOGIN_PATH}>{t('signIn.bnetLink')}</ButtonLink> : null}
+      {bnetSignIn ? (
+        <ButtonLink href={bnetLoginHref(window.location.origin)}>{t('signIn.bnetLink')}</ButtonLink>
+      ) : null}
       {bnetFailed ? (
         <p role="alert" className={styles['alert']}>
           {t('signIn.bnetFailed')}

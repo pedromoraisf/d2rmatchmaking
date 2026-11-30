@@ -2,10 +2,12 @@
 // packages/design-system/tokens.css only. Everything else reads a custom property. Files that still hold raw values sit
 // in scripts/design/token-legacy.json, a list that can only shrink: each screen feature removes its files, and the phase
 // review reads it empty.
+import { execFileSync } from 'node:child_process';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 
 export const TOKENS_FILE = 'packages/design-system/tokens.css';
+export const LEGACY_FILE = 'scripts/design/token-legacy.json';
 
 const NAMED_COLOURS = (
   'aliceblue antiquewhite aqua aquamarine azure beige bisque black blanchedalmond blue blueviolet brown burlywood ' +
@@ -210,4 +212,20 @@ export function checkAgainstBase(legacy, base) {
     errors.push(`the legacy ceiling rose from ${base.ceiling} to ${legacy.ceiling}; it only goes down.`);
   }
   return errors;
+}
+
+/**
+ * The text of the legacy list on `ref`, or `null` when the ref is a commit that has no such file (the branch introduces
+ * the list). A ref that is missing or not fetched, and any other git error, throws: the caller fails the check. The two
+ * cases are told apart by asking git (`cat-file` for the commit, `ls-tree` for the file), never by an error message.
+ * @param {string} root
+ * @param {string} ref
+ * @returns {string | null}
+ */
+export function legacyListOnBase(root, ref) {
+  const git = (args) =>
+    execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  git(['cat-file', '-e', `${ref}^{commit}`]);
+  if (git(['ls-tree', '--name-only', ref, '--', LEGACY_FILE]).trim() === '') return null;
+  return git(['show', `${ref}:${LEGACY_FILE}`]);
 }

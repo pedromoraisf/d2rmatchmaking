@@ -46,6 +46,51 @@ export interface Config {
   readonly buildSha: string;
   /** Battle.net sign-in settings: defined only when both `BNET_CLIENT_ID` and `BNET_CLIENT_SECRET` are set (IDB-06). */
   readonly bnet: BnetSettings | undefined;
+  /** Preview sign-in (PSI-07): defined only when `PREVIEW_SIGN_IN_DOMAIN` is set, never in production. */
+  readonly previewSignIn: PreviewSignInSettings | undefined;
+}
+
+export interface PreviewSignInSettings {
+  /** `PREVIEW_SIGN_IN_DOMAIN`: the domain whose single-label subdomains a sign-in may return to, lower case, no scheme. */
+  readonly domain: string;
+  /** `PREVIEW_SIGN_IN_CODE_TTL_SECONDS`, 5 to 60, default 30 (PSI-06). */
+  readonly codeTtlSeconds: number;
+}
+
+export const MIN_PREVIEW_CODE_TTL_SECONDS = 5;
+export const MAX_PREVIEW_CODE_TTL_SECONDS = 60;
+export const DEFAULT_PREVIEW_CODE_TTL_SECONDS = 30;
+
+/** At least three labels: a public suffix such as `pages.dev` or `com` would let any site of that suffix be a preview. */
+const PREVIEW_DOMAIN = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.){2,}[a-z]{2,}$/;
+
+/** The preview sign-in settings (PSI-06, PSI-07): off when the domain is unset or empty, refused in production. */
+function previewSignInOf(env: Environment, environment: string): PreviewSignInSettings | undefined {
+  const domain = env['PREVIEW_SIGN_IN_DOMAIN'];
+  if (domain === undefined || domain === '') {
+    return undefined;
+  }
+  if (environment === 'production') {
+    throw new Error('PREVIEW_SIGN_IN_DOMAIN must not be set when D2RMM_ENV is production');
+  }
+  if (!PREVIEW_DOMAIN.test(domain)) {
+    throw new Error(
+      'PREVIEW_SIGN_IN_DOMAIN must be a lower case domain name of at least three labels, without a scheme',
+    );
+  }
+  const rawTtl = env['PREVIEW_SIGN_IN_CODE_TTL_SECONDS'];
+  const ttl = integer(
+    'PREVIEW_SIGN_IN_CODE_TTL_SECONDS',
+    rawTtl,
+    DEFAULT_PREVIEW_CODE_TTL_SECONDS,
+    MIN_PREVIEW_CODE_TTL_SECONDS,
+  );
+  if (ttl > MAX_PREVIEW_CODE_TTL_SECONDS) {
+    throw new Error(
+      `PREVIEW_SIGN_IN_CODE_TTL_SECONDS must be a whole number from ${MIN_PREVIEW_CODE_TTL_SECONDS} to ${MAX_PREVIEW_CODE_TTL_SECONDS}`,
+    );
+  }
+  return { domain, codeTtlSeconds: ttl };
 }
 
 /** The default of `ROOM_DROP_TOLERANCE_SECONDS` (LBR-08). */
@@ -227,6 +272,7 @@ export function loadConfig(env: Environment = process.env): Config {
   const bnetBaseUrl = bnetBaseUrlOf(env['BNET_OAUTH_BASE_URL']);
   return {
     bnet: bnetOf(env, bnetBaseUrl),
+    previewSignIn: previewSignInOf(env, rawEnvironment),
     databaseUrl: databaseUrl === '' ? undefined : databaseUrl,
     port: integer('PORT', env['PORT'], 8787, 0),
     host: env['HOST'] ?? '127.0.0.1',

@@ -139,4 +139,17 @@ describe('SignInPanel', () => {
     expect(onSignedOut).not.toHaveBeenCalled();
     expect(screen.getByText('Signed in as PlayerOne')).toBeTruthy();
   });
+
+  it('names the preview as the return address when the page is a preview, and nothing otherwise (PSI-09)', () => {
+    const real = window.location;
+    try {
+      vi.stubGlobal('location', { ...real, origin: 'https://feat-f3-demo.d2rmatchmaking.pages.dev' });
+      panel({ bnetSignIn: true });
+      expect(screen.getByRole('link', { name: 'Sign in with Battle.net' }).getAttribute('href')).toBe(
+        '/api/v1/auth/bnet/login?return=https%3A%2F%2Ffeat-f3-demo.d2rmatchmaking.pages.dev',
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });

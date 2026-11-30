@@ -14,6 +14,11 @@ export const ROUTE_LIMIT = 60;
 export const ROUTE_WINDOW_MS = 60 * 1000;
 /** Stream connections an account may open in a window, agent and site streams together (stream-budget SBG-06). */
 export const STREAM_LIMIT = 10;
+/**
+ * Preview sign-in starts and code exchanges a client address may make in a window, each apart. A person needs one of each;
+ * the budget is shared by everyone behind the Pages proxy, whose egress address the API sees (spec D-11).
+ */
+export const PREVIEW_SIGN_IN_LIMIT = 20;
 /** The span attribute naming the route group a limit refused (a bounded name, never a person; rule 10). */
 export const RATE_LIMIT_GROUP_ATTRIBUTE = 'd2r.rate_limit.group';
 
