@@ -29,6 +29,8 @@ pub mod reading_diagnostics;
 mod reading_pins;
 pub mod ready_check;
 pub mod remote_config;
+#[cfg(test)]
+mod resolution_matrix;
 pub mod runtime;
 pub mod screen_reader;
 pub mod secret;
