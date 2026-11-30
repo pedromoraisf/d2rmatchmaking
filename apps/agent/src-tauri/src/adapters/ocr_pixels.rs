@@ -179,21 +179,33 @@ pub fn base_scale(frame_height: u32) -> u32 {
     (3 * REFERENCE_HEIGHT).div_ceil(frame_height).min(6)
 }
 
-/// How many enlargements the reader asks of one region: `base`, `base + 1` and `base + 2`, each nearest and bilinear.
+/// How many enlargements the reader asks of one region on a frame of 1033 px or more: `base`, `base + 1` and `base + 2`, each
+/// nearest and bilinear. A shorter frame asks `SMALL_FRAME_VARIANT_COUNT` (see `variant_plan`).
 pub const VARIANT_COUNT: usize = 6;
 
+/// How many enlargements the reader asks on a frame under 1033 px: `base` and `base + 1`, each nearest and bilinear. The
+/// letters of a small frame need a larger factor, which makes each enlarged bitmap larger: with all six variants the engine
+/// reads about as many pixels as on a 1080 frame, twice what it read before ARR-01, and `ocr-variations` went over its
+/// 20-minute budget per print (CI of `7568ea0f`: `maintainer-select-difficulty.png` 21.9 min against 11 min). Four variants
+/// read about as many pixels as before, at the larger letter size.
+pub const SMALL_FRAME_VARIANT_COUNT: usize = 4;
+
 /// The enlargements the reader asks of a region of a frame `frame_height` px high, in order: `base` nearest, `base`
-/// bilinear, then `base + 1` and `base + 2` of both filters (ARR-01). For 1033 to 1080 px this is 3x, 4x and 5x, today's list.
-pub fn variant_plan(frame_height: u32) -> [(u32, Upscale); VARIANT_COUNT] {
+/// bilinear, then `base + 1` of both filters and, on a frame of 1033 px or more, `base + 2` of both (ARR-01). For 1033 to
+/// 1080 px this is 3x, 4x and 5x, today's list.
+pub fn variant_plan(frame_height: u32) -> Vec<(u32, Upscale)> {
     let base = base_scale(frame_height);
-    [
+    let mut plan = vec![
         (base, Upscale::Nearest),
         (base, Upscale::Bilinear),
         (base + 1, Upscale::Nearest),
         (base + 1, Upscale::Bilinear),
-        (base + 2, Upscale::Nearest),
-        (base + 2, Upscale::Bilinear),
-    ]
+    ];
+    if frame_height == 0 || frame_height >= REFERENCE_HEIGHT {
+        plan.push((base + 2, Upscale::Nearest));
+        plan.push((base + 2, Upscale::Bilinear));
+    }
+    plan
 }
 
 /// The scale a `width` x `height` crop is read at so that its enlarged bitmap stays within the engine's maximum image
@@ -250,8 +262,8 @@ mod tests {
     use d2rmm_agent_domain::vision::Region;
 
     use super::{
-        Upscale, base_scale, fit_scale, frame_region_of_boxes, nearest_bgra, scaled_bgra,
-        upscaled_bgra, variant_plan,
+        SMALL_FRAME_VARIANT_COUNT, Upscale, VARIANT_COUNT, base_scale, fit_scale,
+        frame_region_of_boxes, nearest_bgra, scaled_bgra, upscaled_bgra, variant_plan,
     };
 
     #[test]
@@ -290,6 +302,11 @@ mod tests {
         for height in [1033, 1045, 1050, 1056, 1080, 1440, 2160] {
             assert_eq!(variant_plan(height), today, "a frame {height} px high");
         }
+        assert_eq!(variant_plan(1080).len(), VARIANT_COUNT);
+    }
+
+    #[test]
+    fn a_frame_under_1033_asks_four_variants_at_the_larger_letter_size() {
         assert_eq!(
             variant_plan(720),
             [
@@ -297,10 +314,36 @@ mod tests {
                 (5, Upscale::Bilinear),
                 (6, Upscale::Nearest),
                 (6, Upscale::Bilinear),
-                (7, Upscale::Nearest),
-                (7, Upscale::Bilinear),
             ]
         );
+        for height in [720, 768, 800, 900, 990, 1032] {
+            assert_eq!(
+                variant_plan(height).len(),
+                SMALL_FRAME_VARIANT_COUNT,
+                "{height}"
+            );
+        }
+    }
+
+    /// The pixels the engine reads for a region at a menu height, relative to the same region at 1080 (3x, 4x, 5x, both
+    /// filters): the cost that took `ocr-variations` over its budget when it doubled.
+    #[test]
+    fn a_small_frame_costs_the_engine_about_what_a_1080_frame_does_and_no_more() {
+        let cost = |height: u32| {
+            let side = f64::from(height) / 1080.0;
+            variant_plan(height)
+                .iter()
+                .map(|(scale, _)| side * side * f64::from(*scale).powi(2))
+                .sum::<f64>()
+        };
+        let at_1080 = cost(1080);
+        for height in [720, 768, 800, 900, 990, 1032] {
+            assert!(
+                cost(height) <= at_1080 * 0.8,
+                "{height}: {:.2} of the 1080 cost",
+                cost(height) / at_1080
+            );
+        }
     }
 
     /// The enlarged size of a region at a menu height stays near the same region's at 1080 (the engine's time per look stays

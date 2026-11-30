@@ -64,7 +64,7 @@ impl WindowsOcr {
     /// scale and filter the reader was made with otherwise.
     fn plan(&self, image: &Rgba) -> Vec<(u32, Upscale)> {
         if self.follows_frame {
-            return variant_plan(image.height).to_vec();
+            return variant_plan(image.height);
         }
         std::iter::once((self.scale, self.filter))
             .chain(self.extra.iter().copied())

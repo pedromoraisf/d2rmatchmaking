@@ -45,7 +45,11 @@ base_scale(frame_height) = 3                                   when frame_height
 ```
 
 1033 to 1080 → 3 (today's value, so today's prints read exactly as today); 1050 → 3; 990 and 900 → 4; 800 → 4; 768 and
-720 → 5. The variants become `base`, `base + 1`, `base + 2`, each nearest and bilinear, in today's order. `fit_scale`
+720 → 5. The variants become `base`, `base + 1` and, on a frame of 1033 px or more, `base + 2`, each nearest and bilinear, in today's
+order. **Below 1033 px only four variants are asked** (`base` and `base + 1`): with all six the engine read about twice the
+pixels it read before, and the first CI run of `ocr-variations` (`7568ea0f`) put `maintainer-select-difficulty.png` at 21.9
+min against 11 min on the base, over the 20-minute budget per print; four variants read about as many pixels as before, at the
+larger letter size. The proof is the next `ocr-variations` run: its times, and its counts per height. `fit_scale`
 still lowers a factor that would pass the engine's maximum. `WindowsOcr::lines_at` and `read_at` take the frame height
 from the `Rgba` they already receive; no port changes.
 
