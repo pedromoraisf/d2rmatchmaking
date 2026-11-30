@@ -428,12 +428,14 @@ fn name_or_reason(readings: Option<&[String]>) -> Result<String, RejectReason> {
     if let Some(name) = read_name_readings(readings) {
         // The round glyph `o` of the game's small caps reads as `e`, `g`, `b` or `q` in some variants (`ocr-variations`, 64 wrong, all
         // of this one class): when a variant differs from the settled name only by one of these round glyphs for another, the
-        // majority cannot tell which spelling the screen shows, so the card is refused rather than settled.
-        let rival = readings
+        // majority cannot tell which spelling the screen shows when two or more readings dissent that way (one isolated variant
+        // follows the majority, as before), so the card is refused rather than settled.
+        let rivals = readings
             .iter()
             .filter_map(|read| read_name_line(read))
-            .any(|read| differs_by_one_round_glyph(&read, &name));
-        if rival {
+            .filter(|read| differs_by_one_round_glyph(read, &name))
+            .count();
+        if rivals >= 2 {
             return Err(RejectReason::NameDisagree);
         }
         return Ok(name);
@@ -1009,14 +1011,12 @@ mod tests {
     #[test]
     fn a_name_a_variant_misreads_by_a_round_glyph_is_refused_and_any_other_difference_settles_by_majority()
      {
-        // T13a pinned these settling by majority; T13b (rule 14): a dissent by one round glyph for another refuses the card.
+        // T13b (rule 14): two or more readings that dissent by one round glyph for another refuse the card.
         for names in [
-            ["vukaDao", "vukaDao", "vukaDag"],
-            ["vukaDao", "vukaDao", "vukaDab"],
-            ["vukaDao", "vukaDao", "vukaDae"],
-            ["vukaDao", "vukaDao", "vukaDaq"],
-            ["vukaDag", "vukaDag", "vukaDao"],
-            ["VUKADAO", "vukaDao", "vukaDae"],
+            vec!["vukaDao", "vukaDao", "vukaDao", "vukaDag", "vukaDab"],
+            vec!["vukaDao", "vukaDao", "vukaDao", "vukaDae", "vukaDae"],
+            vec!["vukaDag", "vukaDag", "vukaDag", "vukaDao", "vukaDae"],
+            vec!["VUKADAO", "vukaDao", "vukaDao", "vukaDae", "vukaDaq"],
         ] {
             assert_eq!(
                 card_named(&names).unwrap_err(),
@@ -1025,6 +1025,12 @@ mod tests {
             );
         }
         for (names, settled) in [
+            (["vukaDao", "vukaDao", "vukaDag"], "vukaDao"),
+            (["vukaDao", "vukaDao", "vukaDab"], "vukaDao"),
+            (["vukaDao", "vukaDao", "vukaDae"], "vukaDao"),
+            (["vukaDao", "vukaDao", "vukaDaq"], "vukaDao"),
+            (["vukaDag", "vukaDag", "vukaDao"], "vukaDag"),
+            (["VUKADAO", "vukaDao", "vukaDae"], "VUKADAO"),
             (["vukaDao", "vukaDao", "vukaDaz"], "vukaDao"),
             (["vukaDao", "vukaDao", "vukaDao"], "vukaDao"),
             (["vukaDao", "vukaDao", "VUKADAO"], "vukaDao"),

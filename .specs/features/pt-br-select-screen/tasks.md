@@ -142,6 +142,10 @@ the maintainer has confirmed the cards each shows (spec, Decision 3).
       Aim: the 19 extra wrong of the two pt-BR prints (and the 45 older ones of this class) become refusals. Acceptance (orchestrator): `ocr-real`
       19 old PASS; `ocr-variations` wrong at most 45 and correct at least 5727, with the table per print before and after. T13a's pins flip. —
       gate: `cargo nextest run -p d2rmm-agent-domain -p d2rmm-agent-core --lib`, CI
+- [x] T13c — **[R14]** the round-glyph rule refuses only when **two or more** readings dissent by one round glyph (`name_or_reason`); one
+      isolated variant follows the majority as before. Reason: T13b's first run left `ocr.variations.correct` at 5725 (floor 5727), the
+      refusals of isolated variants costing correct reads. Pins: 1 rival settles, 2 rivals refuse. Acceptance (orchestrator): correct at
+      least 5727, wrong at most 45, table per print. — gate: `cargo nextest run -p d2rmm-agent-domain -p d2rmm-agent-core --lib`, CI
 - [ ] T11 — **Waiting**: T10. **[R14]** The fix, in a separate commit: the words of `resources/lang/pt-BR.json` the prints show
       (level word, the observed classes and titles, popup and tab words), pinned by `language_pack.rs`'s test of the shipped
       file; and, only if Q1 says so, the list marker's tolerance (the same rule the HUD marker has, `begins_with`) or a
