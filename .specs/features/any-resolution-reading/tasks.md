@@ -84,7 +84,7 @@ and the lookup in T12. No task before T12 runs an acceptance gate, and the orche
 - [ ] T14 — (orchestrator) The per-height metrics in `.quality-baseline.json` from the first green run after T3 and
       T13; the maintainer answers the gate — gate: `pnpm quality:collect && pnpm quality:ratchet --context ocr` on the
       merged report
-- [ ] T15 — `domain/src/resolution_status.rs` and the 60-second rule in `core/src/view.rs`, with unit tests (proved
+- [x] T15 — `domain/src/resolution_status.rs` and the 60-second rule in `core/src/view.rs`, with unit tests (proved
       sizes, a menu size not proved, an unsupported size, the clock) — gate:
       `cargo nextest run -p d2rmm-agent-domain -p d2rmm-agent-core --lib`
 - [ ] T16 — The agent window's "not verified yet" line, English and pt-BR, with its Vitest — gate:

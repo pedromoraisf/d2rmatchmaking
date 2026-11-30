@@ -28,7 +28,10 @@ use crate::ports::{
     ApiError, ApiGateway, CaptureStatus, ConsentStore, FrameReader, FrameSource, ProcessSource,
     Rgba, TokenStore,
 };
-use crate::view::{CaptureView, DiagnosticsView, FieldDetailView, PartyLookView, RejectedSlot};
+use crate::view::{
+    CaptureView, DiagnosticsView, FieldDetailView, PartyLookView, RejectedSlot,
+    resolution_not_verified,
+};
 
 /// The interval between two looks at the game (CHR-03: at most once per second).
 pub const TICK: Duration = Duration::from_secs(1);
@@ -79,6 +82,7 @@ pub async fn tick<G: ApiGateway + Send + Sync>(
 ) {
     let Some(frame) = capture(ports) else {
         detail::set_look_failed(false);
+        device.hub.end_unrecognised_spell();
         show_nothing_read(device);
         let status = ports.frames.status();
         device.set_capture_report(report_of(status));
@@ -97,6 +101,7 @@ pub async fn tick<G: ApiGateway + Send + Sync>(
     device.set_capture_report(report_of(status));
     if content.blank {
         // A blank frame is never read: no OCR call is made for it, and the Party step does not see it (CAP-02, NFR-02).
+        device.hub.end_unrecognised_spell();
         show_nothing_read(device);
         device.hub.set_capture(CaptureView {
             reason: Some(NOTHING_SEEN),
@@ -113,6 +118,12 @@ pub async fn tick<G: ApiGateway + Send + Sync>(
     let config = device.config.borrow().clone();
     let reading = read_screen(ports, &frame, config.clone()).await;
     device.set_screen(reading.screen);
+    // The window says a resolution no real print has proved is not verified yet once nothing was recognised for a minute (ARR-08).
+    let unrecognised_for = device.hub.note_screen(
+        reading.screen != Screen::Unknown,
+        ports.party.read.clock.now_utc(),
+    );
+    let not_verified = resolution_not_verified(frame.width, frame.height, unrecognised_for);
     device.hold_game_search(game_search_of(ports, &frame, reading.screen, config.clone()).await);
     party::look(device, &ports.party, Arc::clone(&frame)).await;
     // Once the presence is confirmed, the Party panel is read again to tell a player who left for another game (ARL-08).
@@ -121,15 +132,18 @@ pub async fn tick<G: ApiGateway + Send + Sync>(
     automap_name::look(device, &ports.party, Arc::clone(&frame)).await;
     let chat_events = chat_step::look_named(device, &ports.party, Arc::clone(&frame)).await;
     chat_post::post(device, &ports.party.read, chat_events).await;
-    device.hub.set_capture(capture_of(
-        content,
-        ports.frames.window_size(),
-        device
-            .party_look_describes_screen()
-            .then(|| device.with_party(|progress| progress.last_look()))
-            .flatten(),
-        status,
-    ));
+    device.hub.set_capture(CaptureView {
+        resolution_not_verified: not_verified,
+        ..capture_of(
+            content,
+            ports.frames.window_size(),
+            device
+                .party_look_describes_screen()
+                .then(|| device.with_party(|progress| progress.last_look()))
+                .flatten(),
+            status,
+        )
+    });
     let mut diagnostics = diagnostics_of(&reading, &frame, previous_post(device));
     let FrameReading {
         screen: Screen::CharacterSelect,
@@ -252,6 +266,7 @@ fn capture_of(
         method: method_word(status),
         read_rate_percent: status.read_rate_percent,
         reason: None,
+        resolution_not_verified: false,
         brightness: content.brightness,
         blank: content.blank,
         window_width: window.map(|(width, _)| width),
@@ -281,6 +296,7 @@ fn unseen_capture(status: CaptureStatus, window: Option<(u32, u32)>) -> CaptureV
         method: method_word(status),
         read_rate_percent: status.read_rate_percent,
         reason: status.unusable.then_some(NOTHING_SEEN),
+        resolution_not_verified: false,
     }
 }
 
@@ -1108,6 +1124,68 @@ mod tests {
         assert_eq!(super::language_tags(&both), "en,pt-BR");
     }
 
+    fn frame_of_size(width: u32, height: u32) -> Option<Rgba> {
+        frame().map(|frame| Rgba {
+            width,
+            height,
+            ..frame
+        })
+    }
+
+    fn capture_notice(rig: &Rig) -> bool {
+        rig.device
+            .hub
+            .snapshot()
+            .capture
+            .expect("a look was taken")
+            .resolution_not_verified
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_menu_size_nothing_proved_says_so_after_a_minute_of_no_screen() {
+        let rig = rig(
+            true,
+            true,
+            frame_of_size(1440, 900),
+            FrameReading::without_cards(Screen::Unknown),
+        );
+        look(&rig, &mut None).await;
+        assert!(!capture_notice(&rig), "not at the first look");
+        tokio::time::advance(std::time::Duration::from_secs(59)).await;
+        look(&rig, &mut None).await;
+        assert!(!capture_notice(&rig), "not at 59 seconds");
+        tokio::time::advance(std::time::Duration::from_secs(2)).await;
+        look(&rig, &mut None).await;
+        assert!(capture_notice(&rig), "a full minute without a screen");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_recognised_screen_ends_the_minute_and_a_proved_size_never_says_it() {
+        let proved = rig(
+            true,
+            true,
+            frame_of_size(1920, 1080),
+            FrameReading::without_cards(Screen::Unknown),
+        );
+        look(&proved, &mut None).await;
+        tokio::time::advance(std::time::Duration::from_secs(120)).await;
+        look(&proved, &mut None).await;
+        assert!(!capture_notice(&proved), "a proved size says nothing");
+
+        let rig = rig(
+            true,
+            true,
+            frame_of_size(1440, 900),
+            FrameReading::without_cards(Screen::Unknown),
+        );
+        look(&rig, &mut None).await;
+        tokio::time::advance(std::time::Duration::from_secs(61)).await;
+        *rig.reader.reading.lock().expect("the reading lock") =
+            FrameReading::without_cards(Screen::InGame);
+        look(&rig, &mut None).await;
+        assert!(!capture_notice(&rig), "the screen was recognised");
+    }
+
     #[tokio::test]
     async fn a_failed_post_shows_the_error_kind_and_a_taken_one_shows_ok() {
         let rig = rig(true, true, frame(), selecting(vec![card("Sorc")]));
@@ -1342,6 +1420,7 @@ mod tests {
                 method: "graphics-capture",
                 read_rate_percent: 97,
                 reason: None,
+                resolution_not_verified: false,
             }
         );
     }

@@ -8,19 +8,22 @@ use d2rmm_agent_domain::hotkey::HotkeyChoice;
 use crate::ports::StateSink;
 use crate::view::{
     AgentView, CaptureView, Connectivity, DiagnosticsView, HotkeyFailure, HotkeyPress, PairingView,
-    RoomView, UpdateView,
+    RoomView, UnrecognisedSpell, UpdateView,
 };
 
 /// Owns the agent view and publishes every change through the state sink (AGS-34).
 pub struct Hub {
     sink: Arc<dyn StateSink + Send + Sync>,
     view: Mutex<AgentView>,
+    /// How long the screen has stayed unrecognised (ARR-08).
+    spell: Mutex<UnrecognisedSpell>,
 }
 
 impl Hub {
     pub(crate) fn new(sink: Arc<dyn StateSink + Send + Sync>) -> Self {
         Self {
             sink,
+            spell: Mutex::new(UnrecognisedSpell::default()),
             view: Mutex::new(AgentView {
                 pairing: PairingView::Requesting,
                 connectivity: Connectivity::Connected,
@@ -111,6 +114,21 @@ impl Hub {
         if !unchanged {
             self.change(|view| view.config_version = version);
         }
+    }
+
+    /// One look at the screen at `now`: how long it has stayed unrecognised (zero once it is recognised), for the resolution
+    /// notice (ARR-08).
+    pub fn note_screen(
+        &self,
+        recognised: bool,
+        now: chrono::DateTime<chrono::Utc>,
+    ) -> std::time::Duration {
+        lock(&self.spell).look(recognised, now)
+    }
+
+    /// The game gave no usable frame: the unrecognised spell ends.
+    pub fn end_unrecognised_spell(&self) {
+        lock(&self.spell).reset();
     }
 
     pub fn snapshot(&self) -> AgentView {
