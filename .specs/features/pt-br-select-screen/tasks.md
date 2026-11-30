@@ -146,6 +146,11 @@ the maintainer has confirmed the cards each shows (spec, Decision 3).
       isolated variant follows the majority as before. Reason: T13b's first run left `ocr.variations.correct` at 5725 (floor 5727), the
       refusals of isolated variants costing correct reads. Pins: 1 rival settles, 2 rivals refuse. Acceptance (orchestrator): correct at
       least 5727, wrong at most 45, table per print. — gate: `cargo nextest run -p d2rmm-agent-domain -p d2rmm-agent-core --lib`, CI
+- [x] T13d — **[R14]** intermediate round-glyph rule (`name_or_reason`): refuse when two or more readings dissent by one round glyph, **or** one
+      does and the settled spelling has at most two agreeing readings (leads by a single one); one dissent against three or more
+      agreeing readings follows the majority. Reason: T13c's run (`ee8273af`) gave correct 5767, wrong 46 (ceiling 45). Pins: 2 vs 1 refuses,
+      3 vs 1 settles, 3 vs 2 refuses. Acceptance (orchestrator): correct at least 5727, wrong at most 45, 19 old PASS, table per print.
+      Last attempt before the maintainer (rule 11). — gate: `cargo nextest run -p d2rmm-agent-domain -p d2rmm-agent-core --lib`, CI
 - [ ] T11 — **Waiting**: T10. **[R14]** The fix, in a separate commit: the words of `resources/lang/pt-BR.json` the prints show
       (level word, the observed classes and titles, popup and tab words), pinned by `language_pack.rs`'s test of the shipped
       file; and, only if Q1 says so, the list marker's tolerance (the same rule the HUD marker has, `begins_with`) or a

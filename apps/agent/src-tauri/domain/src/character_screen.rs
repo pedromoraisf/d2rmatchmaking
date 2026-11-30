@@ -428,14 +428,22 @@ fn name_or_reason(readings: Option<&[String]>) -> Result<String, RejectReason> {
     if let Some(name) = read_name_readings(readings) {
         // The round glyph `o` of the game's small caps reads as `e`, `g`, `b` or `q` in some variants (`ocr-variations`, 64 wrong, all
         // of this one class): when a variant differs from the settled name only by one of these round glyphs for another, the
-        // majority cannot tell which spelling the screen shows when two or more readings dissent that way (one isolated variant
-        // follows the majority, as before), so the card is refused rather than settled.
-        let rivals = readings
+        // majority cannot tell which spelling the screen shows when two or more readings dissent that way, or when one does and
+        // the settled spelling leads it by a single reading (one isolated variant among three or more agreeing readings follows
+        // the majority, as before), so the card is refused rather than settled.
+        let names: Vec<String> = readings
             .iter()
             .filter_map(|read| read_name_line(read))
+            .collect();
+        let rivals = names
+            .iter()
             .filter(|read| differs_by_one_round_glyph(read, &name))
             .count();
-        if rivals >= 2 {
+        let agreeing = names
+            .iter()
+            .filter(|read| read.to_uppercase() == name.to_uppercase())
+            .count();
+        if rivals >= 2 || (rivals == 1 && agreeing <= 2) {
             return Err(RejectReason::NameDisagree);
         }
         return Ok(name);
@@ -1011,8 +1019,16 @@ mod tests {
     #[test]
     fn a_name_a_variant_misreads_by_a_round_glyph_is_refused_and_any_other_difference_settles_by_majority()
      {
-        // T13b (rule 14): two or more readings that dissent by one round glyph for another refuse the card.
+        // T13b/T13c (rule 14): two or more readings that dissent by one round glyph for another refuse the card, and so does one
+        // dissent that the settled spelling leads by a single reading (two agreeing readings against one).
         for names in [
+            vec!["vukaDao", "vukaDao", "vukaDag"],
+            vec!["vukaDao", "vukaDao", "vukaDab"],
+            vec!["vukaDao", "vukaDao", "vukaDae"],
+            vec!["vukaDao", "vukaDao", "vukaDaq"],
+            vec!["vukaDag", "vukaDag", "vukaDao"],
+            vec!["VUKADAO", "vukaDao", "vukaDae"],
+            vec!["vukaDao", "vukaDao", "vukaDao", "vukaDag", "vukaDag"],
             vec!["vukaDao", "vukaDao", "vukaDao", "vukaDag", "vukaDab"],
             vec!["vukaDao", "vukaDao", "vukaDao", "vukaDae", "vukaDae"],
             vec!["vukaDag", "vukaDag", "vukaDag", "vukaDao", "vukaDae"],
@@ -1025,18 +1041,19 @@ mod tests {
             );
         }
         for (names, settled) in [
-            (["vukaDao", "vukaDao", "vukaDag"], "vukaDao"),
-            (["vukaDao", "vukaDao", "vukaDab"], "vukaDao"),
-            (["vukaDao", "vukaDao", "vukaDae"], "vukaDao"),
-            (["vukaDao", "vukaDao", "vukaDaq"], "vukaDao"),
-            (["vukaDag", "vukaDag", "vukaDao"], "vukaDag"),
-            (["VUKADAO", "vukaDao", "vukaDae"], "VUKADAO"),
-            (["vukaDao", "vukaDao", "vukaDaz"], "vukaDao"),
-            (["vukaDao", "vukaDao", "vukaDao"], "vukaDao"),
-            (["vukaDao", "vukaDao", "VUKADAO"], "vukaDao"),
-            (["vukaDao", "vukaDao", ""], "vukaDao"),
-            (["vukaDao", "vukaDao", "v ukaDao"], "vukaDao"),
-            (["vukVuka", "vukVuka", "vukVuko"], "vukVuka"),
+            (vec!["vukaDao", "vukaDao", "vukaDao", "vukaDag"], "vukaDao"),
+            (
+                vec!["vukaDao", "vukaDao", "vukaDao", "vukaDao", "vukaDae"],
+                "vukaDao",
+            ),
+            (vec!["vukaDag", "vukaDag", "vukaDag", "vukaDao"], "vukaDag"),
+            (vec!["VUKADAO", "vukaDao", "vukaDao", "vukaDae"], "VUKADAO"),
+            (vec!["vukaDao", "vukaDao", "vukaDaz"], "vukaDao"),
+            (vec!["vukaDao", "vukaDao", "vukaDao"], "vukaDao"),
+            (vec!["vukaDao", "vukaDao", "VUKADAO"], "vukaDao"),
+            (vec!["vukaDao", "vukaDao", ""], "vukaDao"),
+            (vec!["vukaDao", "vukaDao", "v ukaDao"], "vukaDao"),
+            (vec!["vukVuka", "vukVuka", "vukVuko"], "vukVuka"),
         ] {
             assert_eq!(
                 card_named(&names).expect("settles").name(),
