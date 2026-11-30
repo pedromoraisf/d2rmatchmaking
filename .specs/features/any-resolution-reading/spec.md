@@ -44,10 +44,12 @@ Step 1 — letter size and telemetry
   and height of each line (up to a fixed cap) and the time of each step.
 - **ARR-03** — WHEN the agent looks for a label THEN the span SHALL carry, for each label it expected, the closest
   known word as a fixed tag with its edit distance, and the shape of each line read (capitals as `A`, other letters as
-  `a`, digits as `9`); WHEN a reading is refused THEN the span SHALL carry the reason class of the refusal.
+  `a`, digits as `9`, other marks as `_`), in production only for a line matched against an expected label (text the game
+  writes) and, on staging and preview, for every line; WHEN a reading is refused THEN the span SHALL carry the reason class of the refusal.
 - **ARR-04** — Text that the game itself writes (labels, class names, titles, difficulty, the generated game name) SHALL
   be sent in both tiers, only when it equals a word of the vocabulary or the generated name. Text a player wrote
-  (character names, BattleTags, chat lines, other people's game names) and the raw text of a line SHALL be sent on
+  (character names, BattleTags, chat lines, other people's game names), the shape of a line that may hold such text
+  (Party and name lines, chat, card names) and the raw text of a line SHALL be sent on
   staging and preview only (ADR 037 item 1) and SHALL NOT leave the PC in production. No pixel or crop SHALL be sent in
   any tier (NFR-04).
 - **ARR-05** — WHEN a reading ends as an unknown screen or a refusal THEN its span SHALL be exported whatever the

@@ -17,6 +17,7 @@ pub mod hotkey;
 pub mod hud_track;
 pub mod language;
 pub mod layout;
+pub mod line_diagnosis;
 pub mod name_diff;
 pub mod observation_retry;
 pub mod other_game;

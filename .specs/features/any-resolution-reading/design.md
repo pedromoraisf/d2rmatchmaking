@@ -62,7 +62,9 @@ Three recorders, none inside a reading module:
    `TextReader` in the composition root (`src/`). For each call it opens a child span `agent.vision.ocr` with:
    `ocr.area` (the name of the layout region that equals the box asked, else `other`), `ocr.area.box`, `ocr.scale`,
    `ocr.filter`, `ocr.lines` (count), `ocr.line.boxes` and `ocr.line.heights` (first 40 lines), `ocr.line.shapes`
-   (`A`/`a`/`9`/`_`, the function `ocr-check` already has, moved to the domain), `ocr.nearest` (per line, the closest
+   (`A`/`a`/`9`/`_`, the pure domain function `line_diagnosis::shape`; one entry per line, `-` for a line not matched
+   against an expected label, so production carries the shape of game-written text only) and, in the full tier only,
+   `ocr.line.shapes.all` (the shape of every line), `ocr.nearest` (per line, the closest
    vocabulary word as a fixed tag and its distance: `create-new/2`), `ocr.words` (the lines that **equal** a vocabulary
    word or the generated game name, as text), `d2r.step.duration_ms`; and, in the full tier only, `d2r.ocr.text` (the
    raw lines). The adapter reports the factor it really used through a small addition to `ReadText`/`TextLine`'s
@@ -73,7 +75,10 @@ Three recorders, none inside a reading module:
    `ui.scale.guess` (`height / 1033`). `ui.scale.measured` arrives with step 3.
 
 **Tiers.** New keys in `ALLOWED_ATTRIBUTE_KEYS` (both tiers): every key above except `d2r.ocr.text`, which is already a
-`FULL_TIER_KEYS` entry. The sanitizer gives each new key a fixed shape (numbers, a closed word list, boxes as
+`FULL_TIER_KEYS` entry, and `ocr.line.shapes.all`, new in `FULL_TIER_KEYS`. A shape is sent in production only for a line
+matched against an expected label (game-written text); the shape of a line that may hold player-written text (Party and
+name lines, chat, card names, other people's game names) is staging and preview only, like raw text (ADR 037). The
+sanitizer and the source-rule test pin this per tier. The sanitizer gives each new key a fixed shape (numbers, a closed word list, boxes as
 `x,y,w,h`, shapes over the alphabet `Aa9_ `, tags over the vocabulary's tag list) and drops a value of any other shape,
 so a name cannot ride in a key meant for a tag. `ocr.words` is checked against the vocabulary and the generated-name
 pattern (`mm{activity}{difficulty}-{n}`, ADR 017) by the sanitizer itself, not trusted from the recorder.
@@ -82,8 +87,9 @@ pattern (`mm{activity}{difficulty}-{n}`, ADR 017) by the sanitizer itself, not t
 `vision.refusal`, up to 6 per minute per agent in production (a token bucket, pure, unit-tested); beyond it the 1% rule
 applies. The egress table of `docs/engineering/telemetry.md` is measured again in the pull request.
 
-**Privacy check for the security reviewer.** Shapes keep length and letter case of a name; with the fixed tag list
-they do not identify a person, and they are what `ocr-check` already prints in public CI logs. Boxes and sizes are
+**Privacy check for the security reviewer.** Shapes keep length and letter case; in production they are sent only for lines matched
+against an expected label (game-written text), so no player's name is shaped there. The shape of every line stays on
+staging and preview. Boxes and sizes are
 geometry. Raw text stays staging-only. No pixel, crop or hash of pixels is recorded.
 
 ## Step 2a — the drawn matrix (ARR-06)
