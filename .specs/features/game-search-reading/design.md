@@ -243,3 +243,64 @@ font reads. That is the prints' job (batch 3) and is why every requirement that 
 3. **Batch 3 — waits for the prints** (T15 to T19): the remote-config fields (also waits for #225), tuning of regions,
    words and thresholds against the real prints (`ocr-real` in CI), the password finding, the fields of the details, the
    ratchet numbers.
+
+## Corrections from the real prints (T16, 2026-11-30)
+
+The first `ocr-real` runs on the maintainer's 20 game-search prints (1920x1045 window, 1920x1080 full screen, English and
+Portuguese) showed that parts of this design were drawn from the spec and not from the game. They are corrected in stages, each
+with its own CI run; this section says what the prints showed and what each stage changes.
+
+| Drawn here                                                       | The prints show                                                                                                                                                                                   | Stage                                           |
+| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| The list sits at the centre; the header band is full width       | The list is at the right of the client (x 1195 to 1490 of 1920); the tab strip is at y 58 to 72, the list headings at y 215 to 233 and the right-hand panel's tabs below them                     | 1: the header band is a right-anchored box      |
+| The tab and the heading are lines of their own                   | The engine reads the small-caps glyphs (O drawn as a crossed circle, J as a bar) and adds stray marks: "Join Game" comes back as 13 characters                                                    | 1: tolerant match in the game-search matcher    |
+| The dialog is read when its button "OK" is seen in the list read | The button is read on none of the prints, and the message sits at the centre of the client, outside the list column. A modal answer also hides the header, so no marker is found while it is open | 2: the dialog's band is read on its own         |
+| A row is "Name n/8"                                              | The row's line is the name; the player count is a lone digit at x about 1455, between an icon and a status dot, and is read on none of the prints                                                 | 4: a narrow crop of the count column            |
+| The details panel repeats the selected game's name               | It shows Elapsed Time, Level Restrictions, Item Spacing and Description, and never the name                                                                                                       | 5: the details fields, tied by the selected row |
+
+**Read budget (stage 2).** A frame no marker places costs two reads on every second look (the header band, then the dialog's
+band), where it cost one: a modal answer hides the header, so the answer is looked for without the marker. Only the two named
+outcomes (full, does not exist) are an answer then, each as a phrase with at most one edit and a few stray characters; `Other`
+needs the screen. A placed screen costs what it cost. The read area stays smaller than the old list column (the two bands are
+about 160 000 and 80 000 pixels).
+
+The answer is keyed on the part of the sentence that is its own (`is full` / `está cheio`, `no longer available` / `mais disponível`; the real "missing" dialog says "This game is no longer available to join. Please try joining another game.", read from the masked words of the print), looked
+for inside a sentence of up to 40 letters, with one edit at most, because the prints show the "does not exist" message as two
+longer lines (33 and 16 characters) and nobody has the sentence at hand. Those parts are not remote-configurable.
+
+**Rows, stage 3 (names).** The list is a right-anchored box (x 1180 to 1500 at 1920x1045, from y 238): the names start at x 1199
+to 1231, the count is a lone digit at x about 1455 and the engine reads it as a line on none of the prints. A row is therefore a
+name alone (`GameRow::named`, count unknown) or a name with its count when a cell is read (`n` or `n/8`); the count's own read
+is stage 4. **Read budget (placed screen):** the dialog's button is never read, so the dialog's band is read on every look at
+the screen: a steady look at the list costs 3 reads (the tracked marker, the list, the dialog's band), 4 with a selected game
+(the details panel), 3 with the dialog (no details). The unplaced frame costs 2 on every second look, as stage 2 says. The
+drawn fixtures use the prints' own geometry: the list at the right, the row pitch of 27 px, the count as a lone digit.
+
+**Why the dialog's band is read on every look at the screen (ORQ019, accepted 2026-11-30).** The dialog's button "OK" is read on
+none of the prints, so no read of the list can tell that the dialog is there; and the dialog's answer decides what happens next
+in the join flow, so a look that misses it costs more than one more read. The span of a look (`agent.vision.game_search`)
+records how many reads the look asked of the engine (`game_search.reads`, a count), so the budget is observable in telemetry
+and not only in tests: 3 on a steady look at the list, 4 with a selected game, 3 with the dialog, 2 on an unplaced search look.
+
+**Agreement between variants (stage 3, after the ocr-real of 05da02dd).** The engine reads a small-caps name a little differently
+in each of its six variants, and puts the left edge of a name 1199 to 1209 from one variant to the next. So: the grid tolerance
+is 8 px of the reference (not 4); a row's name is the one most variants read (read twice or more and strictly more than any other,
+or the only one read); a count is kept only when every variant that read one agrees; the list is covered only when every
+variant of it is (one variant that sees an off-grid line is noise); a line of one or two letters or digits is a mark, not a row,
+and covers nothing. A row whose name no variant wins is refused (`Disagree`), never guessed.
+
+**Details (stage 5, decision of the orchestrator ORQ020).** The panel on the prints shows Elapsed Time, Level Restrictions, Item
+Spacing and Description and never the game's name, and it is empty when no game is selected. The tie "the details belong to the
+selected row" is by co-occurrence: the reading ties the details to the index of the one selected row when the panel shows at least
+two of the language's labels in the same frame (`details_filled`); two selected rows, or none, read no details. The drawn
+`game-search-selected` fixture follows the real layout (the panel shows the four fields and no name) and the acceptance step
+checks the fixture the same way: one marked row, the panel's labels, no name in the panel. The labels of the Portuguese panel are
+drafts until a print shows them (the diagnostics print the panel's words). The scenario's text is unchanged.
+
+**The count (stage 4, decision of the orchestrator ORQ020, 2026-11-30).** The count's digit is read as text on none of the prints,
+not even in a narrow crop of its own (the count column returned no line in any variant). GSR-02 reads a row only when its name
+and its count both read, so a name alone is **refused** (`Count`), and the list-top and list-scrolled prints fail until the count
+reads. The conservative path is to read the digit by its **pixels** (ADR 010 allows pixels): templates of the digits 1 to 8 in the
+list's font, measured from the prints through the diagnostics (the count cell printed as characters, a public number and no
+name), matched by correlation in the count column, refused when the best template does not beat the second by a margin. At most
+three rounds of `ocr-real`; if the agreement does not close, the numbers go to the orchestrator and the maintainer decides.

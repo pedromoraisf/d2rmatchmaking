@@ -13,13 +13,20 @@ use d2rmm_agent_core::screen_reader::ScreenReader;
 use d2rmm_agent_domain::anchors;
 use d2rmm_agent_domain::characters::{Class, Difficulty, Title};
 use d2rmm_agent_domain::game_name_match::{FieldRead, read_field, read_panel_field};
+use d2rmm_agent_domain::game_search::{self};
+use d2rmm_agent_domain::game_search_layout::{
+    GameSearchRegion, fragment_reach, game_search_region, grid_tolerance,
+};
 use d2rmm_agent_domain::language::LanguagePack;
 use d2rmm_agent_domain::layout::{PanelRegion, ScreenRegion, panel_region, screen_region};
 use d2rmm_agent_domain::name_diff::closest_reading_diff;
 use d2rmm_agent_domain::presence::Screen;
 use d2rmm_agent_domain::vision::{Region, TextLine};
 
-use crate::game_search_check::{check_game_search, expectations, game_search_print};
+use crate::game_search_check::{
+    bright_rows, check_game_search, count_lines, dialog_lines, digit_art, expectations,
+    game_search_print, layout_lines, row_lights,
+};
 
 /// The five screenshots the check reads, in the order it prints them: three Party frames, then the selection screen and its
 /// difficulty popup. `scripts/agent/ocr-check.mjs` names the same five files.
@@ -1605,6 +1612,118 @@ pub fn check_folder(
                     }
                 }
                 if let Some(print) = game_search_print(name) {
+                    // Where the engine sees lines on the print, as shapes and boxes: the way the regions and the words are
+                    // measured on the real prints, with no name in a public log (game-search-reading T16).
+                    println!("  gs frame {}x{}", image.width, image.height);
+                    let whole = Region {
+                        x: 0,
+                        y: 0,
+                        width: image.width,
+                        height: image.height,
+                    };
+                    let variants = reader.read_line_variants(&image, whole);
+                    println!("  gs {} variants of the whole frame", variants.len());
+                    for row in layout_lines(variants.first().map_or(&[][..], Vec::as_slice)) {
+                        println!("{row}");
+                    }
+                    // What the reader's own bands read of the print: the header band and the dialog's band, as the agent reads them.
+                    for (label, part) in [
+                        ("header", GameSearchRegion::HeaderBand),
+                        ("dialog", GameSearchRegion::AnswerDialog),
+                        ("list", GameSearchRegion::ListColumn),
+                        ("count", GameSearchRegion::CountColumn),
+                        ("details", GameSearchRegion::DetailsPanel),
+                    ] {
+                        if let Some(area) = game_search_region(part, image.width, image.height) {
+                            let seen = reader.read_line_variants(&image, area);
+                            println!(
+                                "  gs {label} band x={} y={} w={} h={}, {} variants",
+                                area.x,
+                                area.y,
+                                area.width,
+                                area.height,
+                                seen.len()
+                            );
+                            for (number, lines) in seen.iter().enumerate() {
+                                println!("  gs {label} variant {number}");
+                                let rows = match part {
+                                    GameSearchRegion::AnswerDialog
+                                    | GameSearchRegion::DetailsPanel => dialog_lines(lines),
+                                    GameSearchRegion::CountColumn => count_lines(lines),
+                                    _ => layout_lines(lines),
+                                };
+                                for row in rows {
+                                    println!("{row}");
+                                }
+                                if part == GameSearchRegion::ListColumn && number == 0 {
+                                    // The pixel rows of the list far lighter than the rest: the frame of the selected row.
+                                    for row in bright_rows(&image.pixels, image.width, image.height, area) {
+                                        println!("{row}");
+                                    }
+                                }
+                                if part == GameSearchRegion::CountColumn && number == 0 {
+                                    // The count's digit of each row as characters (it is not read as text): the shape to measure
+                                    // the digits' templates from. The rows are the names the list read, at the count column's x.
+                                    let list_lines = reader.read_line_variants(
+                                        &image,
+                                        game_search_region(
+                                            GameSearchRegion::ListColumn,
+                                            image.width,
+                                            image.height,
+                                        )
+                                        .unwrap_or(area),
+                                    );
+                                    let mut names: Vec<&TextLine> = list_lines
+                                        .get(3)
+                                        .map_or(Vec::new(), |lines| lines.iter().collect())
+                                        .into_iter()
+                                        .filter(|line| line.text.chars().filter(|c| c.is_alphanumeric()).count() > 2)
+                                        .collect();
+                                    names.sort_by_key(|line| line.region.y);
+                                    for line in names.into_iter().take(16) {
+                                        let cell = Region {
+                                            x: area.x,
+                                            y: line.region.y.saturating_sub(2),
+                                            width: area.width,
+                                            height: line.region.height + 6,
+                                        };
+                                        println!("  gs art y={}", line.region.y);
+                                        for row in digit_art(&image.pixels, image.width, image.height, cell) {
+                                            println!("{row}");
+                                        }
+                                    }
+                                }
+                                if part == GameSearchRegion::ListColumn && number == 3 {
+                                    // How light each row of one variant is, to find the mark of the selected row.
+                                    for row in row_lights(
+                                        &image.pixels,
+                                        image.width,
+                                        image.height,
+                                        area,
+                                        lines,
+                                    ) {
+                                        println!("{row}");
+                                    }
+                                }
+                                if part == GameSearchRegion::ListColumn {
+                                    // What the rows rule makes of this variant alone: counts, never a name.
+                                    let read = game_search::read_rows(
+                                        lines,
+                                        area,
+                                        None,
+                                        grid_tolerance(image.height),
+                                        fragment_reach(image.height),
+                                    );
+                                    let named = read.rows.iter().filter(|row| row.result.is_ok()).count();
+                                    println!(
+                                        "  gs list variant {number}: {named} rows read, {} refused, covered {}",
+                                        read.rows.len() - named,
+                                        read.covered
+                                    );
+                                }
+                            }
+                        }
+                    }
                     // A fresh reader per print: its first look searches the band, as the agent's first look does.
                     let reading = GameSearchReader::new(Arc::clone(&reader)).read(&image);
                     let counts = check_game_search(

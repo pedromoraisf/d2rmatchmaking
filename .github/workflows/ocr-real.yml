@@ -43,7 +43,7 @@ jobs:
           shopt -s nullglob
           present=false
           for zip in apps/agent/ocr-lab/real-prints.zip apps/agent/ocr-lab/real-prints-[1-9]*.zip; do
-            if [ -f "$zip" ]; then present=true; fi
+            if [ -f "$zip" ] && [[ "$zip" =~ /real-prints(-[1-9][0-9]*)?\.zip$ ]]; then present=true; fi
           done
           echo "present=$present" >> "$GITHUB_OUTPUT"
           if [ "$present" = false ]; then echo "No real-prints zip in apps/agent/ocr-lab yet; nothing to check."; fi
@@ -77,7 +77,7 @@ jobs:
         run: |
           shopt -s nullglob
           for zip in apps/agent/ocr-lab/real-prints.zip apps/agent/ocr-lab/real-prints-[1-9]*.zip; do
-            [ -f "$zip" ] || continue
+            [ -f "$zip" ] && [[ "$zip" =~ /real-prints(-[1-9][0-9]*)?\.zip$ ]] || continue
             "/c/Program Files/7-Zip/7z.exe" e -y -bso0 -bsp0 -p"$PW" -o"$RUNNER_TEMP/real-prints" "$zip"
           done
       - name: Read them with Windows OCR
@@ -123,7 +123,7 @@ jobs:
           shopt -s nullglob
           present=false
           for zip in apps/agent/ocr-lab/real-prints.zip apps/agent/ocr-lab/real-prints-[1-9]*.zip; do
-            if [ -f "$zip" ]; then present=true; fi
+            if [ -f "$zip" ] && [[ "$zip" =~ /real-prints(-[1-9][0-9]*)?\.zip$ ]]; then present=true; fi
           done
           echo "present=$present" >> "$GITHUB_OUTPUT"
           if [ "$present" = false ]; then echo "No real-prints zip in apps/agent/ocr-lab yet; nothing to measure."; fi
@@ -157,7 +157,7 @@ jobs:
         run: |
           shopt -s nullglob
           for zip in apps/agent/ocr-lab/real-prints.zip apps/agent/ocr-lab/real-prints-[1-9]*.zip; do
-            [ -f "$zip" ] || continue
+            [ -f "$zip" ] && [[ "$zip" =~ /real-prints(-[1-9][0-9]*)?\.zip$ ]] || continue
             "/c/Program Files/7-Zip/7z.exe" e -y -bso0 -bsp0 -p"$PW" -o"$RUNNER_TEMP/real-prints" "$zip"
           done
       - name: Read the variations with Windows OCR
@@ -212,7 +212,7 @@ jobs:
           shopt -s nullglob
           present=false
           for zip in apps/agent/ocr-lab/real-prints.zip apps/agent/ocr-lab/real-prints-[1-9]*.zip; do
-            if [ -f "$zip" ]; then present=true; fi
+            if [ -f "$zip" ] && [[ "$zip" =~ /real-prints(-[1-9][0-9]*)?\.zip$ ]]; then present=true; fi
           done
           echo "present=$present" >> "$GITHUB_OUTPUT"
           if [ "$present" = false ]; then echo "No real-prints zip in apps/agent/ocr-lab yet; nothing to measure."; fi

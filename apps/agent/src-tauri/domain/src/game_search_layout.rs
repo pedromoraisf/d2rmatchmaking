@@ -17,20 +17,34 @@ pub enum GameSearchRegion {
     ListColumn,
     /// The panel at the right that describes the selected game.
     DetailsPanel,
+    /// The strip at the right end of the list's rows where each row's player count sits as a lone digit (read on its own: the
+    /// engine seldom reads it as a line of the list's read).
+    CountColumn,
     /// Where the answer dialog's message sits: read only while its button was found in the list column.
     AnswerDialog,
 }
 
-/// The height of the header band in pixels of the reference client.
-const HEADER_HEIGHT: u32 = 200;
-
-/// The box of a part in the reference client. `HeaderBand` has no box: it takes the client's whole width.
-fn panel_box(region: GameSearchRegion) -> Option<PanelBox> {
+/// The box of a part in the reference client.
+fn panel_box(region: GameSearchRegion) -> PanelBox {
     match region {
-        GameSearchRegion::HeaderBand => None,
-        GameSearchRegion::ListColumn => Some(PanelBox::new(Anchor::Centre, -480, 210, 800, 600)),
-        GameSearchRegion::DetailsPanel => Some(PanelBox::new(Anchor::Right, 40, 210, 540, 400)),
-        GameSearchRegion::AnswerDialog => Some(PanelBox::new(Anchor::Centre, -300, 520, 600, 260)),
+        // Measured on the maintainer's prints (1920x1045 window and 1920x1080 full screen, both languages): the tab strip sits at
+        // y 58 to 72, the list's column headings at y 215 to 233 and the right-hand panel's tabs below them, between x 1195 and
+        // x 1740. The box is wider and taller than that on every side, so a few percent of error in the scale still holds them.
+        GameSearchRegion::HeaderBand => PanelBox::new(Anchor::Right, 150, 30, 600, 260),
+        // The list's rows, measured on the prints (OCR boxes, 1920x1045 window and 1920x1080 full screen): names start at x 1199 to
+        // 1231 and end by x 1330, the count's digit sits at x 1455 to 1466, the first row's text at y 240 (window) or 259 (full) and
+        // the last at y 585 to 604. The box starts under the column headings (their text ends at y 224 and 243) and ends above the
+        // Join Game button (y 641 and 675), between the left of the names and the right panel (x 1526 and up).
+        GameSearchRegion::ListColumn => PanelBox::new(Anchor::Right, 415, 232, 316, 388),
+        // The right-hand panel (Settings): its tabs at y 240 and its fields from y 276 to 560, between x 1526 and x 1710 (window) and
+        // 11 px further right on the full screen. A draft for the fields of the selected game (stage 5).
+        GameSearchRegion::DetailsPanel => PanelBox::new(Anchor::Right, 175, 235, 215, 360),
+        // The answer dialog's message, on the prints of the modal: "Game is full" is one line centred on the client at y 464 of the
+        // 1920x1045 window and y 488 of the full screen, 107 to 133 px wide; the "does not exist" message is two lines from x 727 to
+        // x 1189. The band holds both with room to spare.
+        GameSearchRegion::AnswerDialog => PanelBox::new(Anchor::Centre, -260, 420, 520, 150),
+        // The count's digit: x 1442 to 1468 (window and full screen alike, 26 px wide), between the name and the scrollbar.
+        GameSearchRegion::CountColumn => PanelBox::new(Anchor::Right, 425, 232, 60, 388),
     }
 }
 
@@ -39,19 +53,7 @@ pub fn game_search_region(region: GameSearchRegion, width: u32, height: u32) -> 
     if !supported_size(width, height) {
         return None;
     }
-    match panel_box(region) {
-        Some(panel) => panel.resolve(width, height),
-        None => {
-            let scale = f64::from(height) / f64::from(REFERENCE_HEIGHT);
-            let band = (f64::from(HEADER_HEIGHT) * scale).round() as u32;
-            Some(Region {
-                x: 0,
-                y: 0,
-                width,
-                height: band.min(height),
-            })
-        }
-    }
+    panel_box(region).resolve(width, height)
 }
 
 /// `game_search_region` with the configuration's list region (T15, GSR-08): the configured fractions of the client for the list
@@ -110,10 +112,17 @@ fn smaller_configured(built_in: Region, area: Option<Area>, width: u32, height: 
     }
 }
 
-/// How far a name cell's left edge may sit from the list's grid, in pixels of a client of this height: 4 px of the reference
-/// client, scaled, and never under 4.
+/// How far a name cell's left edge may sit from the list's grid, in pixels of a client of this height: 8 px of the reference
+/// client, scaled, and never under 6 (the engine places the same left edge at x 1199 to 1209 from one variant to the next).
 pub fn grid_tolerance(height: u32) -> u32 {
-    scaled(4, height).max(4)
+    scaled(8, height).max(6)
+}
+
+/// How far to the right of the list's grid a line may start and still be the rest of a name the engine cut: it dropped the first
+/// word of a row, or read an icon first (the prints show names starting 18 to 47 px right of the grid). 56 px of the reference
+/// client, scaled.
+pub fn fragment_reach(height: u32) -> u32 {
+    scaled(56, height)
 }
 
 /// How far around the found header marker the next look reads, in pixels of a client of this height (24 of the reference).
@@ -153,19 +162,19 @@ mod tests {
     fn every_part_is_measured_at_the_reference_client() {
         assert_eq!(
             at(GameSearchRegion::HeaderBand, 1033),
-            Some((0, 0, 1920, 200))
+            Some((1170, 30, 600, 260))
         );
         assert_eq!(
             at(GameSearchRegion::ListColumn, 1033),
-            Some((480, 210, 800, 600))
+            Some((1189, 232, 316, 388))
         );
         assert_eq!(
             at(GameSearchRegion::DetailsPanel, 1033),
-            Some((1340, 210, 540, 400))
+            Some((1530, 235, 215, 360))
         );
         assert_eq!(
             at(GameSearchRegion::AnswerDialog, 1033),
-            Some((660, 520, 600, 260))
+            Some((700, 420, 520, 150))
         );
     }
 
@@ -174,24 +183,24 @@ mod tests {
         let cases = [
             (
                 1045,
-                (0, 0, 1920, 202),
-                (474, 212, 809, 607),
-                (1334, 212, 546, 405),
-                (657, 526, 607, 263),
+                (1161, 30, 607, 263),
+                (1180, 235, 320, 393),
+                (1526, 238, 217, 364),
+                (697, 425, 526, 152),
             ),
             (
                 1056,
-                (0, 0, 1920, 204),
-                (469, 215, 818, 613),
-                (1327, 215, 552, 409),
-                (653, 532, 613, 266),
+                (1154, 31, 613, 266),
+                (1173, 237, 323, 397),
+                (1521, 240, 220, 368),
+                (694, 429, 532, 153),
             ),
             (
                 1080,
-                (0, 0, 1920, 209),
-                (458, 220, 836, 627),
-                (1313, 220, 565, 418),
-                (646, 544, 627, 272),
+                (1136, 31, 627, 272),
+                (1156, 243, 330, 406),
+                (1512, 246, 225, 376),
+                (688, 439, 544, 157),
             ),
         ];
         for (height, header, list, details, dialog) in cases {
@@ -218,30 +227,109 @@ mod tests {
         }
     }
 
+    /// The answer dialog's lines as the OCR engine's boxes `(x, y, width, height)` in the ocr-real log of 2026-11-30: "Game is full"
+    /// on the 1920x1045 window and the 1920x1080 full screen, and the two lines of the "does not exist" message on both.
+    const DIALOG_LINES: [(u32, u32, u32, u32, u32); 7] = [
+        (1045, 905, 464, 107, 12),
+        (1080, 905, 488, 108, 12),
+        (1045, 727, 454, 462, 12),
+        (1045, 822, 458, 270, 11),
+        (1045, 861, 477, 140, 11),
+        (1080, 728, 477, 364, 15),
+        (1080, 930, 500, 120, 8),
+    ];
+
     #[test]
-    fn the_dialog_lies_inside_the_list_column_and_the_parts_do_not_overlap_the_header() {
-        // 16:10 (1200 high) is left out of the beside-the-list check: the draft boxes meet there, and the prints settle it.
-        for height in [1033, 1045, 1056, 1080] {
-            let header =
-                game_search_region(GameSearchRegion::HeaderBand, 1920, height).expect("header");
+    fn the_dialog_band_holds_every_measured_message_line_with_room_to_spare() {
+        let room = 12;
+        for (height, x, y, width, line_height) in DIALOG_LINES {
+            let band =
+                game_search_region(GameSearchRegion::AnswerDialog, 1920, height).expect("dialog");
+            assert!(
+                x >= band.x + room
+                    && y >= band.y + room
+                    && x + width + room <= band.right()
+                    && y + line_height + room <= band.bottom(),
+                "{x},{y} {width}x{line_height} at {height} in {band:?}"
+            );
+        }
+    }
+
+    /// The list's lines as OCR boxes `(x, y, width, height)` in the ocr-real log: the first rows of the 1920x1045 window's top and
+    /// the last row, and the first rows of the 1920x1080 full screen.
+    const LIST_LINES: [(u32, u32, u32, u32, u32); 8] = [
+        (1045, 1200, 241, 100, 10),
+        (1045, 1200, 266, 114, 9),
+        (1045, 1231, 319, 79, 9),
+        (1045, 1201, 585, 36, 7),
+        (1045, 1457, 266, 12, 9),
+        (1080, 1206, 259, 100, 10),
+        (1080, 1206, 285, 92, 10),
+        (1080, 1218, 604, 36, 7),
+    ];
+
+    /// Lines of the print that are not rows: the column headings, the right-hand panel and the Join Game button.
+    const NOT_LIST_LINES: [(u32, u32, u32, u32, u32); 6] = [
+        (1045, 1196, 215, 85, 9),
+        (1045, 1426, 215, 55, 9),
+        (1045, 1538, 240, 63, 11),
+        (1045, 1458, 641, 54, 14),
+        (1080, 1437, 233, 55, 10),
+        (1080, 1552, 258, 63, 11),
+    ];
+
+    #[test]
+    fn the_list_box_holds_the_rows_and_leaves_out_the_headings_the_panel_and_the_button() {
+        for (height, x, y, width, line_height) in LIST_LINES {
             let list =
                 game_search_region(GameSearchRegion::ListColumn, 1920, height).expect("list");
-            let dialog =
-                game_search_region(GameSearchRegion::AnswerDialog, 1920, height).expect("dialog");
+            assert!(
+                x >= list.x + 8
+                    && y >= list.y + 2
+                    && x + width + 8 <= list.right()
+                    && y + line_height + 2 <= list.bottom(),
+                "{x},{y} {width}x{line_height} at {height} in {list:?}"
+            );
+        }
+        for (height, x, y, width, line_height) in NOT_LIST_LINES {
+            let list =
+                game_search_region(GameSearchRegion::ListColumn, 1920, height).expect("list");
+            let centre_x = x + width / 2;
+            let centre_y = y + line_height / 2;
+            let inside = list.x <= centre_x
+                && centre_x < list.right()
+                && list.y <= centre_y
+                && centre_y < list.bottom();
+            assert!(!inside, "{x},{y} at {height} is not a row: {list:?}");
+        }
+    }
+
+    #[test]
+    fn the_count_column_holds_the_digits_and_leaves_out_the_names_and_the_panel() {
+        // The count digits' OCR boxes (x, y, width, height) of the 1920x1080 print (x 1442, 26 wide), and of the window (x 1454, 5 wide).
+        for (height, x, width) in [(1080, 1442, 26), (1045, 1454, 5), (1045, 1447, 20)] {
+            let column =
+                game_search_region(GameSearchRegion::CountColumn, 1920, height).expect("column");
+            assert!(
+                x >= column.x && x + width <= column.right(),
+                "{x} {width} at {height} in {column:?}"
+            );
+            let list =
+                game_search_region(GameSearchRegion::ListColumn, 1920, height).expect("list");
+            assert!(column.right() <= list.right() && column.y == list.y);
+        }
+        // A name at its widest (x 1199 + 125) ends before the column starts.
+        let column = game_search_region(GameSearchRegion::CountColumn, 1920, 1045).expect("column");
+        assert!(1199 + 125 < column.x);
+    }
+
+    #[test]
+    fn the_details_panel_is_beside_the_list() {
+        for height in [1033, 1045, 1056, 1080] {
+            let list =
+                game_search_region(GameSearchRegion::ListColumn, 1920, height).expect("list");
             let details =
                 game_search_region(GameSearchRegion::DetailsPanel, 1920, height).expect("details");
-            assert!(
-                dialog.x >= list.x && dialog.right() <= list.right(),
-                "{height}"
-            );
-            assert!(
-                dialog.y >= list.y && dialog.bottom() <= list.bottom(),
-                "{height}"
-            );
-            assert!(
-                list.y >= header.bottom() && details.y >= header.bottom(),
-                "{height}"
-            );
             assert!(
                 details.x >= list.right(),
                 "the panel is beside the list at {height}"
@@ -249,13 +337,69 @@ mod tests {
         }
     }
 
+    /// The header labels the maintainer's prints show, as the OCR engine's boxes `(x, y, width, height)` read in the ocr-real log
+    /// of 2026-11-30 (`gs` lines): the tab strip, the list's column heading and the right-hand panel's tab, in both languages.
+    const WINDOW_LABELS: [(u32, u32, u32, u32); 7] = [
+        (1210, 59, 116, 10), // en "Create Game"
+        (1413, 58, 90, 14),  // en "Join Game"
+        (1617, 58, 60, 12),  // en "Ladder"
+        (1426, 215, 55, 9),  // en "Players", the list's heading
+        (1643, 241, 55, 9),  // en "Players", the right-hand panel's tab
+        (1427, 58, 62, 12),  // pt "Entrar"
+        (1594, 58, 105, 13), // pt "Competição"
+    ];
+
+    /// The same labels on the 1920x1080 full-screen prints.
+    const FULL_SCREEN_LABELS: [(u32, u32, u32, u32); 7] = [
+        (1218, 73, 116, 10),
+        (1425, 72, 90, 14),
+        (1634, 72, 60, 12),
+        (1437, 233, 55, 10),
+        (1660, 259, 55, 9),
+        (1439, 72, 62, 12),
+        (1610, 72, 105, 14),
+    ];
+
     #[test]
-    fn the_header_is_as_wide_as_the_client_and_the_rest_keep_the_centre_at_other_widths() {
-        let wide = game_search_region(GameSearchRegion::HeaderBand, 2160, 1080).expect("header");
-        assert_eq!((wide.x, wide.width), (0, 2160));
+    fn the_header_band_holds_every_measured_label_with_room_to_spare() {
+        // The band shrunk by this many pixels on each side still holds every label: a few percent of error in the scale
+        // (the full-screen print sits 3 % higher than the window's) moves a label by less than this.
+        let room = 12;
+        for (height, labels) in [(1045, WINDOW_LABELS), (1080, FULL_SCREEN_LABELS)] {
+            let band =
+                game_search_region(GameSearchRegion::HeaderBand, 1920, height).expect("band");
+            for (x, y, width, label_height) in labels {
+                assert!(
+                    x >= band.x + room
+                        && y >= band.y + room
+                        && x + width + room <= band.right()
+                        && y + label_height + room <= band.bottom(),
+                    "{x},{y} {width}x{label_height} at {height} in {band:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn the_header_keeps_the_right_edge_at_other_widths_and_scales_with_the_height() {
+        let narrow = game_search_region(GameSearchRegion::HeaderBand, 1728, 1080).expect("band");
+        let wide = game_search_region(GameSearchRegion::HeaderBand, 2160, 1080).expect("band");
+        assert_eq!(wide.right() - narrow.right(), 432, "the right edge moved");
+        assert_eq!(wide.width, narrow.width);
+        let small = game_search_region(GameSearchRegion::HeaderBand, 1280, 720).expect("band");
+        assert_eq!((small.width, small.height), (418, 181));
+        assert_eq!(
+            1280 - small.right(),
+            105,
+            "the same distance from the right edge"
+        );
         let list_1920 = game_search_region(GameSearchRegion::ListColumn, 1920, 1080).expect("list");
         let list_2160 = game_search_region(GameSearchRegion::ListColumn, 2160, 1080).expect("list");
-        assert_eq!(list_2160.x - list_1920.x, 120, "the centre moved 120 px");
+        assert_eq!(
+            list_2160.x - list_1920.x,
+            240,
+            "the right edge moved 240 px"
+        );
         assert_eq!(list_2160.width, list_1920.width);
     }
 
@@ -266,6 +410,7 @@ mod tests {
             GameSearchRegion::ListColumn,
             GameSearchRegion::DetailsPanel,
             GameSearchRegion::AnswerDialog,
+            GameSearchRegion::CountColumn,
         ] {
             assert_eq!(game_search_region(region, 1920, 700), None, "2.7:1");
             assert_eq!(
@@ -287,9 +432,9 @@ mod tests {
 
     #[test]
     fn tolerance_pad_and_selection_band_scale_with_the_height() {
-        assert_eq!(grid_tolerance(1033), 4);
-        assert_eq!(grid_tolerance(720), 4, "never under 4");
-        assert_eq!(grid_tolerance(2160), 8);
+        assert_eq!(grid_tolerance(1033), 8);
+        assert_eq!(grid_tolerance(720), 6, "never under 6");
+        assert_eq!(grid_tolerance(2160), 17);
         assert_eq!(track_pad(1033), 24);
         assert_eq!(track_pad(2066), 48);
         let name = Region {
@@ -355,14 +500,14 @@ mod tests {
 
     #[test]
     fn a_smaller_configured_region_inside_the_client_is_taken_in_pixels_of_the_client() {
-        // 1920x1056: 0.25 x 1920 = 480, 0.2 x 1056 = 211.2 -> 211, 0.3 x 1920 = 576, 0.4 x 1056 = 422.4 -> 422.
+        // 1920x1056: 0.62 x 1920 = 1190.4 -> 1190, 0.24 x 1056 = 253.4 -> 253, 0.15 x 1920 = 288, 0.3 x 1056 = 316.8 -> 317.
         assert_eq!(
-            list_with(Some(area(0.25, 0.2, 0.3, 0.4)), 1920, 1056),
+            list_with(Some(area(0.62, 0.24, 0.15, 0.3)), 1920, 1056),
             Some(Region {
-                x: 480,
-                y: 211,
-                width: 576,
-                height: 422
+                x: 1190,
+                y: 253,
+                width: 288,
+                height: 317
             })
         );
     }

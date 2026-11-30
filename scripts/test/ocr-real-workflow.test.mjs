@@ -236,6 +236,9 @@ test('each job finds the zips in the folder: the first one, the numbered ones, n
       'real-prints-x.zip',
       'prints.zip',
       'real-prints-2.zip.bak',
+      'real-prints-1abc.zip',
+      'real-prints-2.ZIP',
+      'REAL-PRINTS.zip',
     ]) {
       assert.equal(present([other]), 'present=false', `${name}: ${other} is not one of the zips`);
     }
@@ -258,6 +261,8 @@ test('the extract step opens every zip, one after the other, into the one folder
       'real-prints-2.zip',
       'notes.txt',
       'real-prints-02.zip',
+      'real-prints-1abc.zip',
+      'real-prints-2.ZIP',
     ];
     const run = runStep(script, files, { PW: 'hunter2', RUNNER_TEMP: '/tmp/runner' });
     assert.equal(run.status, 0, name);
