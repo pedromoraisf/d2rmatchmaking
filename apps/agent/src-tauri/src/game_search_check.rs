@@ -13,7 +13,7 @@ use d2rmm_agent_domain::game_search::{
     ENGLISH, GameSearchReading, JoinAnswer, PORTUGUESE, phrase_distance,
 };
 use d2rmm_agent_domain::vision::TextLine;
-use d2rmm_agent_domain::vocabulary::squash;
+use d2rmm_agent_domain::vocabulary::{edit_distance, squash};
 use serde_json::Value;
 
 /// The prefix of every game-search print, and the file that says what the prints show.
@@ -266,6 +266,144 @@ pub fn layout_lines(lines: &[TextLine]) -> Vec<String> {
         ));
     }
     out
+}
+
+/// The interface words of the game and the plain words of a message in English and Portuguese, the only ones a diagnostic line
+/// may print from a dialog's text. Every other word is masked, so a game's or a player's name never reaches the public log.
+const KNOWN_WORDS: &[&str] = &[
+    "game",
+    "join",
+    "joining",
+    "exist",
+    "exists",
+    "does",
+    "not",
+    "full",
+    "unable",
+    "failed",
+    "to",
+    "the",
+    "is",
+    "was",
+    "a",
+    "an",
+    "this",
+    "that",
+    "could",
+    "cannot",
+    "can",
+    "no",
+    "longer",
+    "found",
+    "you",
+    "are",
+    "trying",
+    "it",
+    "has",
+    "been",
+    "closed",
+    "ended",
+    "error",
+    "please",
+    "try",
+    "again",
+    "later",
+    "server",
+    "connection",
+    "lost",
+    "of",
+    "in",
+    "on",
+    "or",
+    "and",
+    "with",
+    "jogo",
+    "entrar",
+    "existe",
+    "nao",
+    "não",
+    "possivel",
+    "possível",
+    "cheio",
+    "está",
+    "esta",
+    "o",
+    "foi",
+    "ao",
+    "no",
+    "na",
+    "mais",
+    "esse",
+    "este",
+    "partida",
+    "sala",
+    "falhou",
+    "tentando",
+    "voce",
+    "você",
+    "de",
+    "do",
+    "da",
+    "em",
+    "um",
+    "uma",
+    "erro",
+    "tente",
+    "novamente",
+];
+
+/// A message's words with every one outside `KNOWN_WORDS` masked as `*N` (N the word's letters): a known word prints as the
+/// list's own spelling when the read is that word, or one edit from it when it has five letters or more, never as the read.
+pub fn masked_words(text: &str) -> String {
+    text.split_whitespace()
+        .map(|token| {
+            let letters: String = token.chars().filter(|c| c.is_alphabetic()).collect();
+            if letters.is_empty() {
+                return String::from("*0");
+            }
+            let folded = squash(&letters);
+            let known = KNOWN_WORDS
+                .iter()
+                .filter_map(|word| {
+                    let word_form = squash(word);
+                    let allowed = usize::from(word_form.chars().count() >= 5);
+                    let distance = edit_distance(&folded, &word_form);
+                    (distance <= allowed).then_some((distance, word))
+                })
+                .min_by_key(|(distance, _)| *distance)
+                .map(|(_, word)| word);
+            known.map_or_else(
+                || format!("*{}", letters.chars().count()),
+                |word| (*word).to_string(),
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// `layout_lines` for the text of a dialog: each line also says its words, masked by `masked_words`.
+pub fn dialog_lines(lines: &[TextLine]) -> Vec<String> {
+    let mut sorted: Vec<&TextLine> = lines
+        .iter()
+        .filter(|line| !line.text.trim().is_empty())
+        .collect();
+    sorted.sort_by_key(|line| (line.region.y, line.region.x));
+    sorted
+        .iter()
+        .take(LAYOUT_LINES_MAX)
+        .map(|line| {
+            let near = nearest_word(&line.text).map_or(String::new(), |tag| format!(" near={tag}"));
+            format!(
+                "  gs x={} y={} w={} h={} len={}{near} words={}",
+                line.region.x,
+                line.region.y,
+                line.region.width,
+                line.region.height,
+                line.text.chars().count(),
+                masked_words(&line.text)
+            )
+        })
+        .collect()
 }
 
 /// How many rows read differ from the row expected at their place: a name or a count that is not the expected one.
@@ -547,6 +685,40 @@ mod tests {
                 height: 20,
             },
         }
+    }
+
+    #[test]
+    fn a_dialog_line_prints_its_known_words_and_masks_every_other() {
+        assert_eq!(
+            masked_words("Unable to join Zorblax's game"),
+            "unable to join *8 game"
+        );
+        assert_eq!(masked_words("O jogo não existe"), "o jogo nao existe");
+        assert_eq!(masked_words("Game 7 SecretName"), "game *0 *10");
+        assert_eq!(
+            masked_words("exlst"),
+            "exist",
+            "one edit from a five-letter word"
+        );
+        assert_eq!(
+            masked_words("hot"),
+            "*3",
+            "three letters or fewer are exact"
+        );
+        assert_eq!(masked_words(""), "");
+        let line = TextLine {
+            text: "Join PlayerOne's room".to_string(),
+            region: d2rmm_agent_domain::vision::Region {
+                x: 1,
+                y: 2,
+                width: 3,
+                height: 4,
+            },
+        };
+        let out = dialog_lines(&[line]);
+        assert_eq!(out.len(), 1);
+        assert!(out[0].ends_with("words=join *10 *4"), "{}", out[0]);
+        assert!(!out[0].contains("Player"));
     }
 
     #[test]

@@ -20,7 +20,9 @@ use d2rmm_agent_domain::name_diff::closest_reading_diff;
 use d2rmm_agent_domain::presence::Screen;
 use d2rmm_agent_domain::vision::{Region, TextLine};
 
-use crate::game_search_check::{check_game_search, expectations, game_search_print, layout_lines};
+use crate::game_search_check::{
+    check_game_search, dialog_lines, expectations, game_search_print, layout_lines,
+};
 
 /// The five screenshots the check reads, in the order it prints them: three Party frames, then the selection screen and its
 /// difficulty popup. `scripts/agent/ocr-check.mjs` names the same five files.
@@ -1346,7 +1348,12 @@ pub fn check_folder(
                             );
                             for (number, lines) in seen.iter().enumerate() {
                                 println!("  gs {label} variant {number}");
-                                for row in layout_lines(lines) {
+                                let rows = if part == GameSearchRegion::AnswerDialog {
+                                    dialog_lines(lines)
+                                } else {
+                                    layout_lines(lines)
+                                };
+                                for row in rows {
                                     println!("{row}");
                                 }
                             }
