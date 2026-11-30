@@ -125,6 +125,13 @@ get`.** Pull the public images with an empty config (`DOCKER_CONFIG=<dir holding
   later, so another worker or the kernel can take one (`Address already in use` from wrangler or the API, four CI runs
   on 2026-11-19). A stack that loses the race restarts on new ports (`support/ports.ts`); never retry on the same port.
   Locally, the `@OBS-`/`@RTL-09` scenarios time out at 5 min when `grafana/otel-lgtm` is not pulled: pull it first.
+- **`/healthz` 200 does not prove the API on a port is yours.** When two workers are handed the same port, the one that
+  loses the bind is still starting (Node boots for a second) while the other's API answers `/healthz` 200 on it: the
+  wait returned ready, the process then died with `EADDRINUSE` unseen, and the worker's first reset went to a foreign API
+  and answered 403 (its secret was another's). The wait now also needs a control route to accept the stack's own secret
+  (`holdsControlSecret`), so a foreign API keeps it waiting until its own process exits and the stack restarts on new
+  ports. Why: acceptance job 141680618401 (`reset of http://127.0.0.1:40937 answered 403` on the first scenario of a
+  worker); reproduced as a unit test with a foreign server and a child that binds 400 ms late (the old wait resolved).
 - **`instrument.int.test.ts` failed in CI on two PRs in a row (#43, #44).** If it fails a third time, fix the wait on the
   fake OTLP backend instead of rerunning.
 
