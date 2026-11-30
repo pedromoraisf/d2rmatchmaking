@@ -1244,6 +1244,66 @@ fn reading_summary(reading: &FrameReading) -> String {
     )
 }
 
+/// The "Nv. N <class>" lines of the card column, per variant (pt-br-select-screen T9c: the popup cards are refused with
+/// `class-unread`, and how the class word was read decides why). Only a line whose first word is the pack's level word and whose
+/// second is a level is described. It prints the shape of the line (a letter as `a`, a digit as `9`), the level, whether the card
+/// parser settles it, and the edit distance of what follows the level to each class word of the pack: numbers and fixed words,
+/// never a letter of the read, so a character name joined to the line by the engine cannot reach the public log.
+pub fn level_line_diagnostics(reader: &dyn TextReader, image: &Rgba) -> Vec<String> {
+    use d2rmm_agent_domain::characters::Class;
+    use d2rmm_agent_domain::language::class_key;
+    use d2rmm_agent_domain::vocabulary::{edit_distance, squash};
+
+    let shipped = crate::language_pack::shipped();
+    let Some(brazilian) = shipped.fallback() else {
+        return Vec::new();
+    };
+    let Some(area) = screen_region(ScreenRegion::CardColumn, image.width, image.height) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for (index, lines) in reader.read_line_variants(image, area).iter().enumerate() {
+        for line in lines {
+            let mut words = line.text.split_whitespace();
+            let Some(level) = words
+                .next()
+                .filter(|word| brazilian.is_level_word(word))
+                .and_then(|_| words.next())
+                .and_then(anchors_read_level)
+            else {
+                continue;
+            };
+            let rest = squash(&words.collect::<Vec<_>>().join(" "));
+            let distances: Vec<String> = Class::ALL
+                .into_iter()
+                .filter_map(|class| {
+                    let word = brazilian.word(class_key(class))?;
+                    Some(format!("{class:?} {}", edit_distance(&rest, &squash(word))))
+                })
+                .collect();
+            let parsed =
+                d2rmm_agent_domain::character_screen::parse_level_and_class(&line.text, brazilian);
+            out.push(format!(
+                "  level line, variant {index}: y {} height {}: shape {}, level {level}, {}, class word {} letters, distance to [{}]",
+                line.region.y,
+                line.region.height,
+                shape_of(&line.text),
+                match parsed {
+                    Some((_, class)) => format!("settles {class:?}"),
+                    None => "does not settle".to_string(),
+                },
+                rest.chars().count(),
+                distances.join(", ")
+            ));
+        }
+    }
+    out
+}
+
+fn anchors_read_level(token: &str) -> Option<u8> {
+    d2rmm_agent_domain::character_screen::read_level(token)
+}
+
 /// The reader a print's verdict is read with: the shipped one (English words first, the Brazilian ones as fallback) for a print
 /// whose expectation is Portuguese, the plain English one for every other print, so the English gate is structurally what it was.
 fn screens_for_print<'a>(
@@ -1311,6 +1371,9 @@ pub fn check_folder(
                     .is_some_and(|expected| expected.language == PrintLanguage::Portuguese)
                 {
                     for line in select_marker_diagnostics(&*reader, &image) {
+                        println!("{line}");
+                    }
+                    for line in level_line_diagnostics(&*reader, &image) {
                         println!("{line}");
                     }
                 }
@@ -2509,5 +2572,39 @@ mod tests {
             ..shown
         };
         assert!(super::reading_summary(&none).ends_with("rejected []"));
+    }
+
+    #[test]
+    fn the_level_line_diagnostics_describe_a_level_line_and_print_no_letter_of_it() {
+        let mut lines = pt_select_lines();
+        lines.push(line("Nv. 88 M aga vukaDao", 300));
+        lines.push(line("Nv. 5 Mega", 320));
+        lines.push(line("Nv. OnlineBob", 340));
+        lines.push(line("Nv 88 Bob Smith", 360));
+        let text = super::level_line_diagnostics(&LinesReader(lines), &pt_frame()).join("\n");
+        assert!(
+            text.contains("shape aa. 99 aaaa, level 88, settles Sorceress, class word 4 letters"),
+            "{text}"
+        );
+        assert!(
+            text.contains("shape aa. 9 aaaa, level 5, settles Sorceress"),
+            "{text}"
+        );
+        assert!(text.contains("does not settle"), "{text}");
+        assert!(
+            text.contains("Sorceress 0"),
+            "an exact class word is at distance 0: {text}"
+        );
+        for private in [
+            "vukVuka",
+            "vukaDao",
+            "OnlineBob",
+            "Bob",
+            "Smith",
+            "Maga",
+            "Mega",
+        ] {
+            assert!(!text.contains(private), "{private}: {text}");
+        }
     }
 }

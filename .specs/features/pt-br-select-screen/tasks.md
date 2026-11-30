@@ -99,6 +99,10 @@ the maintainer has confirmed the cards each shows (spec, Decision 3).
       the popup read 0 of 2; Q5 the tab matches in 5 of 6 variants. `PT_CARDS` confirmed by the maintainer.
 - [x] T9b — the pt-BR verdict says what a failed reading reached, in fixed words and counts (screen, slots read, popup options,
       reject codes), never text. — gate: `cargo nextest run -p d2rmm-agent --lib ocr_check`
+- [x] T9c — second `ocr-real` run (46342164633, 5f72be3c): the list print reached Unknown; the popup print reached CharacterSelect,
+      2 slots read, 3 popup options, both cards rejected `class-unread`. The level lines of the card column now print per variant
+      as a shape, the level, whether the parser settles them and the edit distance to each class word, never a letter. — gate:
+      `cargo nextest run -p d2rmm-agent --lib ocr_check`
 - [ ] T10 — **Waiting**: T9. **[R14]** The pinning tests for the point the answers say must change (screen order in
       `read_screen`, the list-marker comparison, the boxes of `layout`, the file's words), written first and green on the
       unchanged code, with values measured on the prints or on drawn fixtures; never a change to a non-test line to kill a
