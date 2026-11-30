@@ -1306,6 +1306,46 @@ pub fn level_line_diagnostics(reader: &dyn TextReader, image: &Rgba) -> Vec<Stri
     out
 }
 
+/// The lines the engine returns in the card column of a selection print, per variant, with no text: the number of lines and,
+/// per line from the top, its box and the gap to the line above (any-resolution-reading, step 3). Also, per variant, the median
+/// height of the lines. These are the raw lines, before any anchor, so their heights give the reference line height of the
+/// measured layout (`design.md`, step 3) and their gaps the pitch of the cards. Geometry only: no text, no shape.
+pub fn card_column_diagnostics(reader: &dyn TextReader, image: &Rgba) -> Vec<String> {
+    let Some(area) = screen_region(ScreenRegion::CardColumn, image.width, image.height) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for (index, lines) in reader.read_line_variants(image, area).iter().enumerate() {
+        let mut ordered: Vec<&TextLine> = lines.iter().collect();
+        ordered.sort_by_key(|line| (line.region.y, line.region.x));
+        out.push(format!(
+            "  card column pass, variant {index}: {} lines",
+            ordered.len()
+        ));
+        let mut above: Option<u32> = None;
+        for line in &ordered {
+            out.push(format!(
+                "    x {} y {} width {} height {} gap {}",
+                line.region.x,
+                line.region.y,
+                line.region.width,
+                line.region.height,
+                above.map_or(0, |y| line.region.y.saturating_sub(y))
+            ));
+            above = Some(line.region.y);
+        }
+        let mut heights: Vec<u32> = ordered.iter().map(|line| line.region.height).collect();
+        heights.sort_unstable();
+        if let Some(median) = heights.get(heights.len() / 2) {
+            out.push(format!(
+                "  card column heights, variant {index}: median {median} over {} lines",
+                heights.len()
+            ));
+        }
+    }
+    out
+}
+
 /// The level field of each card the Brazilian words locate, as the card reader reads it (pt-br-select-screen T9d): the box of the
 /// located level line (its width against the card column's says whether it clips the class word) and, per variant read of that
 /// box padded as the reader pads it, the shape, the level and whether the card parser settles it. Numbers and shapes only.
@@ -1565,6 +1605,11 @@ pub fn check_folder(
                     _ => &english_screens,
                 };
                 println!("{}", anchor_line(name, &*reader, counts, &image));
+                if name.starts_with("maintainer-select") {
+                    for line in card_column_diagnostics(&*reader, &image) {
+                        println!("{line}");
+                    }
+                }
                 if select_expectation(name)
                     .is_some_and(|expected| expected.language == PrintLanguage::Portuguese)
                 {
@@ -2022,6 +2067,61 @@ mod tests {
         assert!(lines[4].ends_with("none [GRUPO]"), "{}", lines[4]);
         assert!(lines[5].ends_with("none [mmbaalm-99]"), "{}", lines[5]);
         assert!(!lines.join("\n").contains("Vuk"));
+    }
+
+    #[test]
+    fn the_card_column_diagnostics_print_the_boxes_the_gaps_and_the_median_height_and_never_a_text()
+    {
+        let image = Rgba {
+            width: 1920,
+            height: 1033,
+            pixels: Vec::new(),
+        };
+        let at = |text: &str, y: u32, height: u32| d2rmm_agent_domain::vision::TextLine {
+            text: text.to_string(),
+            region: Region {
+                x: 1576,
+                y,
+                width: 236,
+                height,
+            },
+        };
+        // Given out of order: the diagnostics sort by y. The names are made up and must not reach the output.
+        let reader = LinesReader(vec![
+            at("Level 11 Sorceress", 194, 10),
+            at("vukVuka", 82, 12),
+            at("Matriarch", 52, 11),
+            at("vukaDao", 172, 12),
+            at("Level 88 Sorceress", 104, 10),
+        ]);
+        let lines = super::card_column_diagnostics(&reader, &image);
+        assert_eq!(
+            lines,
+            [
+                "  card column pass, variant 0: 5 lines",
+                "    x 1576 y 52 width 236 height 11 gap 0",
+                "    x 1576 y 82 width 236 height 12 gap 30",
+                "    x 1576 y 104 width 236 height 10 gap 22",
+                "    x 1576 y 172 width 236 height 12 gap 68",
+                "    x 1576 y 194 width 236 height 10 gap 22",
+                "  card column heights, variant 0: median 11 over 5 lines",
+            ]
+        );
+        let text = lines.join("\n");
+        for secret in ["vukVuka", "vukaDao", "Matriarch", "Sorceress"] {
+            assert!(!text.contains(secret), "{secret}");
+        }
+    }
+
+    #[test]
+    fn the_card_column_diagnostics_of_a_blind_reader_say_no_lines_and_no_median() {
+        let image = Rgba {
+            width: 1920,
+            height: 1033,
+            pixels: Vec::new(),
+        };
+        let lines = super::card_column_diagnostics(&LinesReader(Vec::new()), &image);
+        assert_eq!(lines, ["  card column pass, variant 0: 0 lines"]);
     }
 
     #[test]
