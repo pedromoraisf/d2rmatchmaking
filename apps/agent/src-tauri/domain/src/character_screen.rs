@@ -45,7 +45,7 @@ impl Reading {
     /// b2 (pt-br-select-screen): the popup dims the card column, so its class, level and title may not read while its name
     /// does. A slot refused under the popup whose name is the name of exactly one card in `known` (cards read from a bright list
     /// frame earlier, in this session) takes that card's class, level and title, and the popup's difficulties when it is the selected
-    /// one. A name no bright list showed stays refused.
+    /// one and when the popup lights all three difficulties. A name no bright list showed stays refused.
     #[must_use]
     pub fn inherit_known(mut self, known: &[Card]) -> Self {
         for named in std::mem::take(&mut self.popup_names) {
@@ -56,6 +56,8 @@ impl Reading {
                 continue;
             };
             let card = match &named.difficulties {
+                // A popup that lights fewer than the three difficulties may only be a darker image: the card stays refused.
+                Some(difficulties) if difficulties.len() < 3 => continue,
                 Some(difficulties) => card
                     .clone()
                     .with_popup_difficulties(difficulties)
@@ -1095,6 +1097,26 @@ mod tests {
         let twice = popup.inherit_known(&known);
         assert_eq!(twice.cards.len(), 1, "only the unambiguous name inherits");
         assert_eq!(twice.rejected[0].slot, 0);
+    }
+
+    #[test]
+    fn a_selected_card_inherits_only_when_the_popup_shows_all_three_difficulties_lit() {
+        // ocr-variations of d31ba7dc: under tone and combo variations only Normal (or Normal and Nightmare) passed the
+        // brightness of an enabled label, and the inherited card read those difficulties: 33 wrong. A partial set may be
+        // the tone of the image, so the card stays refused (the bright list showed it already).
+        let popup = read_pt(&brazilian_screens(), &popup_with_unread_classes(), &[0]);
+        for partial in [vec![Normal], vec![Normal, Nightmare]] {
+            let mut dim = popup.clone();
+            dim.popup_names[0].difficulties = Some(partial.clone());
+            let reading = dim.inherit_known(&known_list());
+            assert_eq!(reading.cards.len(), 1, "{partial:?}: only the other slot");
+            assert_eq!(reading.rejected.len(), 1, "{partial:?}");
+            assert_eq!(reading.rejected[0].slot, 0);
+        }
+        let mut full = popup;
+        full.popup_names[0].difficulties = Some(vec![Normal, Nightmare, Hell]);
+        let reading = full.inherit_known(&known_list());
+        assert_eq!(reading.cards.len(), 2);
     }
 
     #[test]
