@@ -464,7 +464,14 @@ mod tests {
     }
 
     fn alone(json: &str) -> Option<GameSearchReading> {
-        let text = Arc::new(without_header(json));
+        let mut sidecar = without_header(json);
+        // The real "no longer available" sentence, as the print shows it, in place of the drawn placed-screen phrase.
+        for line in &mut sidecar.lines {
+            if line.text == "Game does not exist" {
+                line.text = "This game is no longer available to join.".to_string();
+            }
+        }
+        let text = Arc::new(sidecar);
         let frame = text.frame();
         GameSearchReader::new(Arc::clone(&text) as Arc<_>).read(&frame)
     }

@@ -264,6 +264,6 @@ outcomes (full, does not exist) are an answer then, each as a phrase with at mos
 needs the screen. A placed screen costs what it cost. The read area stays smaller than the old list column (the two bands are
 about 160 000 and 80 000 pixels).
 
-The answer is keyed on the part of the sentence that is its own (`is full` / `está cheio`, `does not exist` / `não existe`), looked
+The answer is keyed on the part of the sentence that is its own (`is full` / `está cheio`, `no longer available` / `mais disponível`; the real "missing" dialog says "This game is no longer available to join. Please try joining another game.", read from the masked words of the print), looked
 for inside a sentence of up to 40 letters, with one edit at most, because the prints show the "does not exist" message as two
 longer lines (33 and 16 characters) and nobody has the sentence at hand. Those parts are not remote-configurable.
