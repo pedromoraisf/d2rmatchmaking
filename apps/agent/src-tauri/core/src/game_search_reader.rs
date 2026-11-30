@@ -47,6 +47,8 @@ pub struct GameSearchReader {
     reader: Arc<dyn TextReader + Send + Sync>,
     tracked: Mutex<Option<Tracked>>,
     looks: AtomicUsize,
+    /// The reads of the engine so far: a look records how many it asked for (ADR 037, NFR-02).
+    reads: AtomicUsize,
 }
 
 impl GameSearchReader {
@@ -55,7 +57,14 @@ impl GameSearchReader {
             reader,
             tracked: Mutex::new(None),
             looks: AtomicUsize::new(0),
+            reads: AtomicUsize::new(0),
         }
+    }
+
+    /// One read of `area` by the engine, counted for the look's span.
+    fn variants(&self, frame: &Rgba, area: Region) -> Vec<Vec<TextLine>> {
+        self.reads.fetch_add(1, Ordering::Relaxed);
+        self.reader.read_line_variants(frame, area)
     }
 
     /// What the frame shows when it is the game-search screen; `None` when it is not, or when it cannot be told (an unsupported
@@ -71,12 +80,13 @@ impl GameSearchReader {
             return None;
         }
         let look = self.looks.fetch_add(1, Ordering::Relaxed);
+        let reads_before = self.reads.load(Ordering::Relaxed);
         let words_of = languages(config);
         let (marker, searched) = self.find_marker(frame, look, &words_of);
         let Some((_, language)) = marker else {
             // No marker: a modal answer hides the header, so on a look that searched, the dialog's band is read once (T16).
             return searched
-                .then(|| self.answer_alone(frame, &words_of))
+                .then(|| self.answer_alone(frame, &words_of, reads_before))
                 .flatten();
         };
         // The look's span carries counts and fixed words only: never a row, a name or a coordinate (GSR-12, ADR 037).
@@ -86,6 +96,7 @@ impl GameSearchReader {
             "game_search.rows_read" = tracing::field::Empty,
             "game_search.rows_refused" = tracing::field::Empty,
             "game_search.answer" = tracing::field::Empty,
+            "game_search.reads" = tracing::field::Empty,
         );
         let _entered = span.enter();
         let words = &words_of[language];
@@ -95,12 +106,12 @@ impl GameSearchReader {
             frame.height,
             &config.regions,
         )?;
-        let list_lines = self.reader.read_line_variants(frame, list);
+        let list_lines = self.variants(frame, list);
         // The dialog's band is read on every look at the screen: the real prints never read the dialog's button, so a button in
         // the list read cannot tell the dialog is there (T16).
         let dialog_area =
             game_search_region(GameSearchRegion::AnswerDialog, frame.width, frame.height)?;
-        let band = self.reader.read_line_variants(frame, dialog_area);
+        let band = self.variants(frame, dialog_area);
         let (open, answer) = answer_of(words, &band);
         let dialog = (open || answer.is_some()).then_some(dialog_area);
         let tolerance = grid_tolerance(frame.height);
@@ -131,6 +142,9 @@ impl GameSearchReader {
         span.record("game_search.rows_read", rows_read);
         span.record("game_search.rows_refused", rows_refused);
         span.record("game_search.answer", answer_word);
+        let reads =
+            u64::try_from(self.reads.load(Ordering::Relaxed) - reads_before).unwrap_or(u64::MAX);
+        span.record("game_search.reads", reads);
         Some(GameSearchReading {
             rows: rows.into_iter().map(|(_, game)| game).collect(),
             refused,
@@ -190,9 +204,10 @@ impl GameSearchReader {
         &self,
         frame: &Rgba,
         words: &[GameSearchWords<'_>; 2],
+        reads_before: usize,
     ) -> Option<GameSearchReading> {
         let area = game_search_region(GameSearchRegion::AnswerDialog, frame.width, frame.height)?;
-        let variants = self.reader.read_line_variants(frame, area);
+        let variants = self.variants(frame, area);
         let answers: Vec<JoinAnswer> = variants
             .iter()
             .filter_map(|lines| {
@@ -217,6 +232,7 @@ impl GameSearchReader {
             "game_search.rows_read" = tracing::field::Empty,
             "game_search.rows_refused" = tracing::field::Empty,
             "game_search.answer" = tracing::field::Empty,
+            "game_search.reads" = tracing::field::Empty,
         );
         let _entered = span.enter();
         let screen_word = "game_search";
@@ -227,6 +243,9 @@ impl GameSearchReader {
         span.record("game_search.rows_read", rows_read);
         span.record("game_search.rows_refused", rows_refused);
         span.record("game_search.answer", answer_word);
+        let reads =
+            u64::try_from(self.reads.load(Ordering::Relaxed) - reads_before).unwrap_or(u64::MAX);
+        span.record("game_search.reads", reads);
         Some(GameSearchReading {
             answer: Some(first),
             ..GameSearchReading::default()
@@ -241,7 +260,7 @@ impl GameSearchReader {
         first: usize,
         words: &[GameSearchWords<'_>; 2],
     ) -> Option<(Region, usize)> {
-        let variants = self.reader.read_line_variants(frame, area);
+        let variants = self.variants(frame, area);
         let order = [first, 1 - first];
         order.into_iter().find_map(|language| {
             game_search::find_marker(&words[language], &variants).map(|region| (region, language))
@@ -255,8 +274,7 @@ impl GameSearchReader {
         else {
             return false;
         };
-        self.reader
-            .read_line_variants(frame, area)
+        self.variants(frame, area)
             .iter()
             .any(|lines| game_search::tie_details(selected, &texts(lines)))
     }
@@ -824,6 +842,7 @@ mod tests {
                 ("vision.screen", "game_search"),
                 ("game_search.rows_read", "6"),
                 ("game_search.rows_refused", "0"),
+                ("game_search.reads", "4"),
                 ("game_search.answer", "none"),
             ])
         );
@@ -833,6 +852,7 @@ mod tests {
                 ("vision.screen", "game_search"),
                 ("game_search.rows_read", "5"),
                 ("game_search.rows_refused", "1"),
+                ("game_search.reads", "3"),
                 ("game_search.answer", "none"),
             ])
         );
@@ -842,6 +862,7 @@ mod tests {
                 ("vision.screen", "game_search"),
                 ("game_search.rows_read", "6"),
                 ("game_search.rows_refused", "0"),
+                ("game_search.reads", "3"),
                 ("game_search.answer", "full"),
             ])
         );

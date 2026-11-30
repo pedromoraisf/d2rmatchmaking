@@ -275,3 +275,9 @@ is stage 4. **Read budget (placed screen):** the dialog's button is never read, 
 the screen: a steady look at the list costs 3 reads (the tracked marker, the list, the dialog's band), 4 with a selected game
 (the details panel), 3 with the dialog (no details). The unplaced frame costs 2 on every second look, as stage 2 says. The
 drawn fixtures use the prints' own geometry: the list at the right, the row pitch of 27 px, the count as a lone digit.
+
+**Why the dialog's band is read on every look at the screen (ORQ019, accepted 2026-11-30).** The dialog's button "OK" is read on
+none of the prints, so no read of the list can tell that the dialog is there; and the dialog's answer decides what happens next
+in the join flow, so a look that misses it costs more than one more read. The span of a look (`agent.vision.game_search`)
+records how many reads the look asked of the engine (`game_search.reads`, a count), so the budget is observable in telemetry
+and not only in tests: 3 on a steady look at the list, 4 with a selected game, 3 with the dialog, 2 on an unplaced search look.
