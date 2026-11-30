@@ -87,6 +87,11 @@ export interface TestControlDeps {
   readonly relay: { sweep(): Promise<void>; quiesce(): Promise<void> };
   /** The scheduled database jobs (matcher, sweeps, site-closed drops): paused, and awaited, for the length of a reset. */
   readonly background: { pause(): Promise<void>; resume(): void };
+  /**
+   * The room list's window and snapshots read the database with joins that lock tables in the opposite order of the truncate
+   * (deadlock, 40P01): the reset pauses them, and waits for the read that is running, before it truncates.
+   */
+  readonly roomList: { pause(): Promise<void>; resume(): void };
   /** The pending site-closed drops: reset cancels them, after the streams close (QUE-14). */
   readonly siteClosedTimers: ClearableStore;
   /** The bus the redelivery publishes on: the one the relay and the consumers of this process share (AD-062). */
@@ -183,6 +188,7 @@ export function registerTestControls(app: FastifyInstance, deps: TestControlDeps
         step = 'quiesce';
         // The clock advance of the last scenario started jobs that outlive its step: stop them, and wait for the ones
         // that are writing, before the truncate (they would hold locks it queues behind: 40P01).
+        await deps.roomList.pause();
         await deps.background.pause();
         await deps.relay.quiesce();
         step = 'truncate';
@@ -208,6 +214,7 @@ export function registerTestControls(app: FastifyInstance, deps: TestControlDeps
         return reply.code(503).send(resetFailure(error, step));
       } finally {
         deps.background.resume();
+        deps.roomList.resume();
       }
       return reply.code(204).send(null);
     },

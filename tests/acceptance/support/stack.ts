@@ -18,7 +18,14 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import { POSTGRES_URL_ENV } from './global-setup.ts';
-import { freePort, onceAsync, PortInUseError, reportsAddressInUse, retryOnPortInUse } from './ports.ts';
+import {
+  freePort,
+  holdsControlSecret,
+  onceAsync,
+  PortInUseError,
+  reportsAddressInUse,
+  retryOnPortInUse,
+} from './ports.ts';
 import { BNET_CLIENT_ID, BNET_CLIENT_SECRET, FakeBattleNet } from './fake-battle-net.ts';
 
 /** The repository root: this file is in tests/acceptance/support. */
@@ -148,7 +155,7 @@ export interface Stack {
   close(): Promise<void>;
 }
 
-interface Managed {
+export interface Managed {
   readonly name: string;
   readonly child: ChildProcess;
   readonly output: () => string;
@@ -158,7 +165,7 @@ interface Managed {
  * Starts a child process in its own process group, so that closing the stack also stops the processes it spawns
  * (wrangler starts workerd). Only a minimal environment is passed: no secrets of the host reach the children.
  */
-function launch(
+export function launch(
   name: string,
   command: string,
   args: readonly string[],
@@ -182,8 +189,17 @@ function launch(
   return { name, child, output: () => captured };
 }
 
-/** Polls `url` until `ready(status)` holds; throws with the process output when the time runs out. */
-async function waitFor(managed: Managed, url: string, ready: (status: number) => boolean): Promise<void> {
+/**
+ * Polls `url` until `ready(status)` holds; throws with the process output when the time runs out. With `ours`, the status is
+ * not enough: the server must also prove it is this stack's process (`holdsControlSecret`), so another worker's API on a
+ * shared port never counts as ready while this stack's own process is still failing to bind it (a `PortInUseError` then).
+ */
+export async function waitFor(
+  managed: Managed,
+  url: string,
+  ready: (status: number) => boolean,
+  ours?: () => Promise<boolean>,
+): Promise<void> {
   const deadline = Date.now() + READY_TIMEOUT_MS;
   let lastError = 'no answer yet';
   while (Date.now() < deadline) {
@@ -194,9 +210,13 @@ async function waitFor(managed: Managed, url: string, ready: (status: number) =>
     try {
       const response = await fetch(url, { signal: AbortSignal.timeout(2_000) });
       if (ready(response.status)) {
-        return;
+        if (ours === undefined || (await ours())) {
+          return;
+        }
+        lastError = 'another process answers on this port';
+      } else {
+        lastError = `status ${response.status}`;
       }
-      lastError = `status ${response.status}`;
     } catch (error) {
       lastError = error instanceof Error ? error.message : String(error);
     }
@@ -245,6 +265,16 @@ async function createDatabase(adminUrl: string, name: string): Promise<string> {
   const database = new URL(adminUrl);
   database.pathname = `/${name}`;
   return database.toString();
+}
+
+/** Waits until the API process of this stack answers `/healthz` and proves it holds the stack's control secret. */
+function waitForApi(managed: Managed, api: string, secret: string): Promise<void> {
+  return waitFor(
+    managed,
+    `${api}/healthz`,
+    (status) => status === 200,
+    () => holdsControlSecret(api, CONTROL_HEADER, secret),
+  );
 }
 
 /** The environment of one API process. `telemetry` is set only for the traced stack: the API then exports to `otlpEndpoint`. */
@@ -451,7 +481,7 @@ async function startStackProcesses(workerIndex: number): Promise<Stack> {
       },
     );
     managed.push(staging);
-    await waitFor(staging, `${origins.stagingApi}/healthz`, (status) => status === 200);
+    await waitForApi(staging, origins.stagingApi, controlSecret);
 
     const plain = launch(
       'plain api',
@@ -463,7 +493,7 @@ async function startStackProcesses(workerIndex: number): Promise<Stack> {
       },
     );
     managed.push(plain);
-    await waitFor(plain, `${origins.plainApi}/healthz`, (status) => status === 200);
+    await waitForApi(plain, origins.plainApi, controlSecret);
 
     // Wrangler keeps its bundling temp files in `.wrangler/` under its working directory, and Pages finds the functions
     // under that same directory. The working directory is the private state directory, reached through a `functions`
@@ -525,7 +555,7 @@ async function startStackProcesses(workerIndex: number): Promise<Stack> {
       },
     );
     managed.push(server);
-    await waitFor(server, `${api}/healthz`, (status) => status === 200);
+    await waitForApi(server, api, controlSecret);
     return { api, site };
   };
 
@@ -798,7 +828,7 @@ async function startTracedProcesses(options: TracedStackOptions): Promise<Traced
       },
     );
     managed.push(api);
-    await waitFor(api, `${origins.api}/healthz`, (status) => status === 200);
+    await waitForApi(api, origins.api, controlSecret);
 
     const site = launchPages({
       name: 'traced site',
