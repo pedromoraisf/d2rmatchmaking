@@ -617,8 +617,9 @@ pub fn read_level(token: &str) -> Option<u8> {
 #[cfg(test)]
 mod tests {
     use super::{
-        ENABLED_LABEL_LUMA, Probes, Reading, Readings, is_enabled_label, is_gold, label_brightness,
-        luma, majority, parse_level_and_class, read_level, read_name, read_screen, read_title,
+        ENABLED_LABEL_LUMA, Probes, Reading, Readings, RejectReason, is_enabled_label, is_gold,
+        label_brightness, luma, majority, parse_level_and_class, read_level, read_name,
+        read_screen, read_title,
     };
     use crate::characters::{Class, Difficulty, Mode, Title};
     use crate::language::LanguagePack;
@@ -954,6 +955,52 @@ mod tests {
                 "{marker:?}"
             );
         }
+    }
+
+    fn readings(texts: &[&str]) -> Vec<String> {
+        texts.iter().map(|text| (*text).to_string()).collect()
+    }
+
+    /// A card of a known title and level whose name line was read as `names`, one reading per variant.
+    fn card_named(names: &[&str]) -> Result<crate::characters::Card, RejectReason> {
+        super::read_card(
+            &brazilian_screens(),
+            Some((
+                super::TitleSource::Found,
+                readings(&["Matriarca", "Matriarca", "Matriarca"]),
+            )),
+            Some(readings(names)),
+            Some(readings(&["Nv. 88 Maga", "Nv. 88 Maga", "Nv. 88 Maga"])),
+        )
+    }
+
+    // pt-br-select-screen T13a (rule 14): how a card's name settles before the round-glyph rule. The `o@6` class of the real prints
+    // (`ocr-variations`, 64 wrong): the last glyph `o` of "vukaDao" read as `g`, `b`, `e` or `q` by some variants.
+    #[test]
+    fn a_name_settles_by_majority_whatever_glyph_the_dissenting_variants_misread() {
+        for (names, settled) in [
+            (["vukaDao", "vukaDao", "vukaDag"], "vukaDao"),
+            (["vukaDao", "vukaDao", "vukaDab"], "vukaDao"),
+            (["vukaDao", "vukaDao", "vukaDae"], "vukaDao"),
+            (["vukaDao", "vukaDao", "vukaDaq"], "vukaDao"),
+            (["vukaDao", "vukaDao", "vukaDaz"], "vukaDao"),
+            (["vukaDag", "vukaDag", "vukaDao"], "vukaDag"),
+            (["vukaDao", "vukaDao", "vukaDao"], "vukaDao"),
+        ] {
+            assert_eq!(
+                card_named(&names).expect("settles").name(),
+                settled,
+                "{names:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn two_variants_that_differ_in_a_name_do_not_settle_before_the_rule_either() {
+        assert_eq!(
+            card_named(&["vukaDao", "vukaDag"]).unwrap_err(),
+            RejectReason::NameDisagree
+        );
     }
 
     #[test]

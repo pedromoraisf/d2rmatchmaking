@@ -134,6 +134,9 @@ the maintainer has confirmed the cards each shows (spec, Decision 3).
       lifted pass go; T11a and the diagnostics stay, the lift diagnostic now uses the `ocr-variations` lift. Adds the name field's counts under
       the dimmed popup (variants that read something, that settle, and the distance to the bright frame's name; never the name). —
       gate: `cargo nextest run -p d2rmm-agent-domain -p d2rmm-agent-core --lib && cargo nextest run -p d2rmm-agent --lib ocr_check`
+- [x] T13a — **[R14]** pins before the round-glyph rule: a card's name settles by majority whatever glyph the dissenting variants misread (the `o@6` class
+      of the real prints: the last `o` of a name read as `g`, `b`, `e` or `q`); two differing variants do not settle. Pass on the unchanged code. —
+      gate: `cargo nextest run -p d2rmm-agent-domain --lib character_screen`
 - [ ] T11 — **Waiting**: T10. **[R14]** The fix, in a separate commit: the words of `resources/lang/pt-BR.json` the prints show
       (level word, the observed classes and titles, popup and tab words), pinned by `language_pack.rs`'s test of the shipped
       file; and, only if Q1 says so, the list marker's tolerance (the same rule the HUD marker has, `begins_with`) or a
