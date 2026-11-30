@@ -219,7 +219,8 @@ mod tests {
     use d2rmm_agent_core::read_frame::read_game_name;
     use d2rmm_agent_domain::game_name_match::FieldRead;
 
-    use super::{WindowsOcr, comparison_readers};
+    use super::{EXTRA_VARIANTS, OCR_FILTER, OCR_SCALE, WindowsOcr, comparison_readers};
+    use crate::adapters::ocr_pixels::Upscale;
     use crate::ocr_check::{check_folder, check_party, decode_png};
 
     // What only the drawn-fixture OCR tests use (characters-reading T32).
@@ -239,6 +240,26 @@ mod tests {
     use d2rmm_agent_domain::layout::{ScreenRegion, screen_region};
     #[cfg(feature = "drawn-fixtures-ocr")]
     use d2rmm_agent_domain::presence::Screen;
+
+    /// ARR-01 (T1): today's enlargement, pinned before the factor follows the frame. The reader asks nearest 3x first, then
+    /// bilinear 3x, then 4x and 5x of both filters, in that order; frames of 1033 to 1080 px keep this exact list.
+    #[test]
+    fn the_reader_asks_nearest_3x_then_bilinear_3x_then_4x_and_5x_of_both() {
+        let asked: Vec<(u32, Upscale)> = std::iter::once((OCR_SCALE, OCR_FILTER))
+            .chain(EXTRA_VARIANTS)
+            .collect();
+        assert_eq!(
+            asked,
+            vec![
+                (3, Upscale::Nearest),
+                (3, Upscale::Bilinear),
+                (4, Upscale::Nearest),
+                (4, Upscale::Bilinear),
+                (5, Upscale::Nearest),
+                (5, Upscale::Bilinear),
+            ]
+        );
+    }
 
     /// The committed F0 reference image (AD-047), decoded to RGBA8.
     fn reference_image() -> Rgba {
