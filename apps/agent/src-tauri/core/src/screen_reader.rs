@@ -402,8 +402,8 @@ impl ScreenReader {
     }
 
     /// b2 (pt-br-select-screen): a card the popup dims out of reading but whose name reads takes the class, level and title of
-    /// the card of that name a bright list frame showed earlier; a bright list frame adds its cards to those remembered, and a game
-    /// or the automap forgets them.
+    /// the card of that name a bright list frame showed earlier; a bright list frame replaces the cards remembered with its own, and a
+    /// game or the automap forgets them.
     fn with_known_cards(
         &self,
         reading: d2rmm_agent_domain::character_screen::Reading,
@@ -420,9 +420,10 @@ impl ScreenReader {
                 if popup_open {
                     return reading.inherit_known(&known);
                 }
-                for card in &reading.cards {
-                    known.retain(|old| old.name().to_uppercase() != card.name().to_uppercase());
-                    known.push(card.clone());
+                // The list this frame shows replaces the one remembered (an account's list is not another's), with two cards of one
+                // name both kept, so `inherit_known` can refuse the ambiguity; a frame that settled no card keeps what was.
+                if !reading.cards.is_empty() {
+                    *known = reading.cards.clone();
                 }
                 let excess = known.len().saturating_sub(KNOWN_CARDS_MAX);
                 known.drain(..excess);
@@ -2958,14 +2959,17 @@ mod dim_tests {
         assert_eq!(levels, vec![88, 11]);
     }
 
-    // Pinned before the architecture review's fix: two cards of one name in a bright list were merged into one remembered card, so the
-    // ambiguity refusal of `inherit_known` was never reached and both popup slots took the same card.
+    // Architecture review of #250: two cards of one name in a bright list used to merge into one remembered card, so the ambiguity
+    // refusal of `inherit_known` was never reached and both popup slots took the same card.
     #[test]
-    fn two_cards_of_one_name_in_the_bright_list_are_merged_into_one_remembered_card_today() {
+    fn two_cards_of_one_name_in_the_bright_list_are_both_remembered_and_both_refused_under_the_popup()
+     {
         let screens = dimmed_names_reader_of("vukVuka");
         assert_eq!(screens.read(&frame(255)).cards.len(), 2);
-        assert_eq!(screens.known_cards.lock().expect("known").len(), 1);
-        assert_eq!(screens.read(&frame(70)).cards.len(), 2);
+        assert_eq!(screens.known_cards.lock().expect("known").len(), 2);
+        let under_popup = screens.read(&frame(70));
+        assert!(under_popup.cards.is_empty(), "{:?}", under_popup.cards);
+        assert_eq!(under_popup.rejected.len(), 2);
     }
 
     #[test]

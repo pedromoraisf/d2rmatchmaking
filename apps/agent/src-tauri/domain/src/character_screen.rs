@@ -31,7 +31,8 @@ pub struct Reading {
     pub popup_names: Vec<PopupName>,
 }
 
-/// A card slot refused under the open popup whose name line settles, and what the popup says of it.
+/// A card slot refused under the open popup whose name line settles, and what the popup says of it. The name is a character's: it
+/// is never logged, never put on a span and never shown in a diagnostic.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PopupName {
     pub slot: u8,
