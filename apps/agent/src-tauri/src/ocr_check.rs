@@ -1368,7 +1368,9 @@ pub fn lifted_diagnostics(
     screens: &ScreenReader,
     image: &Rgba,
 ) -> Vec<String> {
-    let Some(lifted) = d2rmm_agent_core::screen_reader::lift_column(image) else {
+    let lifted = screen_region(ScreenRegion::CardColumn, image.width, image.height)
+        .and_then(|column| crate::ocr_variations::popup_fields::lifted(image, column));
+    let Some(lifted) = lifted else {
         return vec!["  lifted column: not liftable (already readable or too dark)".to_string()];
     };
     let mut out = vec![format!(
@@ -1377,6 +1379,7 @@ pub fn lifted_diagnostics(
     )];
     out.extend(level_line_diagnostics(reader, &lifted));
     out.extend(level_field_diagnostics(reader, &lifted));
+    out.extend(name_field_diagnostics(reader, &lifted, "lifted"));
     let shipped = crate::language_pack::shipped();
     let Some(brazilian) = shipped.fallback() else {
         return out;
@@ -1421,6 +1424,68 @@ pub fn lifted_diagnostics(
                     None if text.trim().is_empty() => "blank".to_string(),
                     None => "no title of the pack".to_string(),
                 }
+            ));
+        }
+    }
+    out
+}
+
+/// The name field of each card the Brazilian words locate, under the dimmed popup (pt-br-select-screen T12d): per variant whether it
+/// read anything, how many letters, and its edit distance to the name the maintainer's print shows in that slot (`PT_CARDS`, the
+/// repository's own table), and how many variants agree on one name. Numbers only: no letter of a read is printed.
+pub fn name_field_diagnostics(reader: &dyn TextReader, image: &Rgba, label: &str) -> Vec<String> {
+    use d2rmm_agent_domain::vocabulary::edit_distance;
+
+    let shipped = crate::language_pack::shipped();
+    let Some(brazilian) = shipped.fallback() else {
+        return Vec::new();
+    };
+    let Some(column) = screen_region(ScreenRegion::CardColumn, image.width, image.height) else {
+        return Vec::new();
+    };
+    let variants = reader.read_line_variants(image, column);
+    let mut out = Vec::new();
+    for (slot, anchor) in anchors::find_cards_in_variants(brazilian, &variants, image.height)
+        .into_iter()
+        .enumerate()
+    {
+        let area = anchors::padded(
+            anchor.name,
+            anchors::line_pad(image.height),
+            image.width,
+            image.height,
+        );
+        let expected = PT_CARDS.get(slot).map(|card| card.0.to_uppercase());
+        let reads: Vec<String> = reader
+            .read_variants(image, area)
+            .iter()
+            .map(|read| {
+                read.text
+                    .split_whitespace()
+                    .collect::<String>()
+                    .to_uppercase()
+            })
+            .collect();
+        let something = reads.iter().filter(|read| !read.is_empty()).count();
+        let mut tallies: Vec<(&String, usize)> = Vec::new();
+        for read in reads.iter().filter(|read| !read.is_empty()) {
+            match tallies.iter_mut().find(|(seen, _)| *seen == read) {
+                Some((_, count)) => *count += 1,
+                None => tallies.push((read, 1)),
+            }
+        }
+        let agree = tallies.iter().map(|(_, count)| *count).max().unwrap_or(0);
+        out.push(format!(
+            "  {label} card {slot} name field: {} variants, {something} read something, {agree} agree on one name",
+            reads.len()
+        ));
+        for (index, read) in reads.iter().enumerate() {
+            let distance = expected.as_ref().map_or("none".to_string(), |name| {
+                edit_distance(read, name).to_string()
+            });
+            out.push(format!(
+                "    variant {index}: {} letters, distance {distance} to the expected name",
+                read.chars().count()
             ));
         }
     }
@@ -1507,6 +1572,9 @@ pub fn check_folder(
                         println!("{line}");
                     }
                     if select_expectation(name).is_some_and(|expected| expected.popup) {
+                        for line in name_field_diagnostics(&*reader, &image, "plain") {
+                            println!("{line}");
+                        }
                         for line in lifted_diagnostics(&*reader, &shipped_screens, &image) {
                             println!("{line}");
                         }
@@ -2781,6 +2849,17 @@ mod tests {
         );
         assert!(text.contains("card 0 title field"), "{text}");
         for private in ["vukVuka", "vukaDao", "Maga"] {
+            assert!(!text.contains(private), "{private}: {text}");
+        }
+    }
+
+    #[test]
+    fn the_name_field_diagnostics_are_numbers_and_never_a_letter_of_a_read() {
+        let reader = LinesReader(pt_select_lines());
+        let text = super::name_field_diagnostics(&reader, &pt_frame(), "plain").join("\n");
+        assert!(text.contains("plain card 0 name field:"), "{text}");
+        assert!(text.contains("distance"), "{text}");
+        for private in ["vukVuka", "VUKVUKA", "vukaDao", "VUKADAO"] {
             assert!(!text.contains(private), "{private}: {text}");
         }
     }

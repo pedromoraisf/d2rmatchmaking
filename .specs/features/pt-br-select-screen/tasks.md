@@ -118,7 +118,7 @@ the maintainer has confirmed the cards each shows (spec, Decision 3).
 - [x] T12a — **[R14]** pins before the dimmed-column change (b1, orchestrator's decision): a column the engine reads blank while dim gives a
       popup and no card today; the same text read bright gives its two cards. They pass on the unchanged code. — gate:
       `cargo nextest run -p d2rmm-agent-core --lib screen_reader`
-- [x] T12b — **[R14]** b1: a popup open over a card column that gave no card (or refused one) is read once more with the column lifted
+- [x] T12b — REVERTED (see T12d). **[R14]** b1: a popup open over a card column that gave no card (or refused one) is read once more with the column lifted
       (`screen_reader.rs`, the diagnostic lift of `ocr-variations` moved into the reader) and its cards are taken only under the new
       `Agreement::Unanimous` rule (`character_screen.rs`: every reading that read anything agrees on name, level, class and title; an unread
       title still refuses). Bright frames and popups whose cards were read take the path they took. T12a's pin flips; new pins for the
@@ -128,6 +128,12 @@ the maintainer has confirmed the cards each shows (spec, Decision 3).
       unchanged (class-unread on both cards, so the lifted pass did not take its cards). The lifted column's own reading, level lines and fields
       and the title line of each card now print per variant as shapes and fixed words, so the log shows what the lift reads and why it is
       refused. — gate: `cargo nextest run -p d2rmm-agent --lib ocr_check`
+- [x] T12d — b1 did not carry the pt popup print (`ocr-real` run 46351000223, e1b7daae): the lifted column reads both cards `title-unread` (no
+      variant of card 0's title line reads Matriarca) and card 0's class word is not read in 5 of 6 lifted line variants; the unlifted reading is
+      `class-unread` on both. T12b is taken back with `git revert` (no history rewritten): the domain's `Agreement` rule and the reader's second
+      lifted pass go; T11a and the diagnostics stay, the lift diagnostic now uses the `ocr-variations` lift. Adds the name field's counts under
+      the dimmed popup (variants that read something, that settle, and the distance to the bright frame's name; never the name). —
+      gate: `cargo nextest run -p d2rmm-agent-domain -p d2rmm-agent-core --lib && cargo nextest run -p d2rmm-agent --lib ocr_check`
 - [ ] T11 — **Waiting**: T10. **[R14]** The fix, in a separate commit: the words of `resources/lang/pt-BR.json` the prints show
       (level word, the observed classes and titles, popup and tab words), pinned by `language_pack.rs`'s test of the shipped
       file; and, only if Q1 says so, the list marker's tolerance (the same rule the HUD marker has, `begins_with`) or a
