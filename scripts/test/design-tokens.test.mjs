@@ -10,6 +10,7 @@ import {
   TOKENS_FILE,
   checkAgainstBase,
   checkAgainstLegacy,
+  legacyListOnBase,
   findInCss,
   findInScript,
   findRawValues,
@@ -176,4 +177,59 @@ test('a base list without a numeric ceiling or a files list fails instead of pas
     checkAgainstBase({ files: [] }, { ceiling: 3, files: [] })[0],
     /the legacy list has no numeric/,
   );
+});
+
+test('the legacy list on a base: a commit without the file introduces it; a missing ref or any git error fails', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'legacy-base-'));
+  const git = (...args) => execFileSync('git', args, { cwd: dir, encoding: 'utf8', stdio: 'pipe' });
+  try {
+    git('init', '-q', '-b', 'main');
+    git('config', 'user.email', 'test@example.com');
+    git('config', 'user.name', 'test');
+    git('config', 'commit.gpgsign', 'false');
+    writeFileSync(path.join(dir, 'readme.txt'), 'x');
+    git('add', '-A');
+    git('commit', '-q', '-m', 'without the list');
+    assert.equal(legacyListOnBase(dir, 'HEAD'), null);
+    mkdirSync(path.join(dir, 'scripts', 'design'), { recursive: true });
+    const list = JSON.stringify({ ceiling: 2, files: ['a.css', 'b.css'] });
+    writeFileSync(path.join(dir, 'scripts', 'design', 'token-legacy.json'), list);
+    git('add', '-A');
+    git('commit', '-q', '-m', 'with the list');
+    assert.equal(legacyListOnBase(dir, 'HEAD'), list);
+    assert.equal(legacyListOnBase(dir, 'HEAD~1'), null);
+    assert.throws(() => legacyListOnBase(dir, 'refs/remotes/origin/no-such-branch'));
+    assert.throws(() => legacyListOnBase(dir, 'HEAD:readme.txt'), 'a blob is not a base commit');
+    assert.throws(() => legacyListOnBase(path.join(dir, 'not-a-repo'), 'HEAD'));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('--base on a commit without the list prints the introduction line and still checks the ceiling and the tree', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'legacy-intro-'));
+  const git = (...args) => execFileSync('git', args, { cwd: dir, encoding: 'utf8', stdio: 'pipe' });
+  try {
+    git('init', '-q', '-b', 'main');
+    git('config', 'user.email', 'test@example.com');
+    git('config', 'user.name', 'test');
+    git('config', 'commit.gpgsign', 'false');
+    writeFileSync(path.join(dir, 'readme.txt'), 'x');
+    git('add', '-A');
+    git('commit', '-q', '-m', 'without the list');
+    const ref = git('rev-parse', 'HEAD').trim();
+    const run = (base) =>
+      spawnSync(process.execPath, [path.resolve('scripts/design/check-tokens.mjs'), '--base', base], {
+        cwd: path.resolve('.'),
+        encoding: 'utf8',
+        env: { ...process.env, GIT_DIR: path.join(dir, '.git') },
+      });
+    const introduced = run(ref);
+    assert.equal(introduced.status, 0, introduced.stderr);
+    assert.match(introduced.stdout, /has no legacy list yet: this branch introduces it/);
+    assert.match(introduced.stdout, /check-tokens: OK/);
+    assert.equal(run('refs/remotes/origin/no-such-branch').status, 1);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
