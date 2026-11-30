@@ -10,7 +10,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use d2rmm_agent_domain::anchors::{self, line_pad};
 use d2rmm_agent_domain::character_screen::{
-    BandRead, Probes, is_enabled_label, is_gold, label_brightness, luma, read_screen,
+    Agreement, BandRead, Probes, Reading, is_enabled_label, is_gold, label_brightness, luma,
+    read_screen_with,
 };
 use d2rmm_agent_domain::hud_track::{AUTOMAP_SEARCH_EVERY, LIST_SEARCH_EVERY, TrackRead, Tracker};
 use d2rmm_agent_domain::language::LanguagePack;
@@ -320,6 +321,65 @@ impl FrameReader for ScreenReader {
 }
 
 impl ScreenReader {
+    /// One reading of a frame: the text comes from `frame`, the pixels of the gold frame, the lit labels and the title ink from
+    /// `probe` (the frame as captured, when `frame` is a lifted copy of it). `agreement` is how a card's fields settle it. A lifted
+    /// pass reads the card column from the lifted copy and every other search area from the captured frame, without the trackers.
+    fn read_pass(
+        &self,
+        frame: &Rgba,
+        probe: &Rgba,
+        config: &Effective,
+        how: &Cell<Option<Search>>,
+        agreement: Agreement,
+    ) -> Reading {
+        let lifted = !std::ptr::eq(frame, probe);
+        let text = |region: ScreenRegion| -> Option<Vec<String>> {
+            let area = screen_region(region, frame.width, frame.height)?;
+            let readings = readings_of(self.reader.as_ref(), frame, area);
+            (!readings.is_empty()).then_some(readings)
+        };
+        // A found line is read again, once per variant: its box grown by a few pixels, so the strokes of the glyphs are in.
+        let field = |region: Region| -> Option<Vec<String>> {
+            let area = anchors::padded(region, line_pad(frame.height), frame.width, frame.height);
+            let readings = readings_of(self.reader.as_ref(), frame, area);
+            (!readings.is_empty()).then_some(readings)
+        };
+        let lines = |search: ScreenRegion| {
+            if !lifted {
+                return self.lines_of(frame, search, how, config);
+            }
+            let source = if search == ScreenRegion::CardColumn {
+                frame
+            } else {
+                probe
+            };
+            screen_region_with(search, frame.width, frame.height, &config.regions)
+                .map(|area| self.reader.read_line_variants(source, area))
+                .unwrap_or_default()
+        };
+        read_screen_with(
+            &self.language,
+            frame.height,
+            text,
+            lines,
+            field,
+            Probes {
+                selected: |name| is_selected(probe, name),
+                lit: |region| is_lit(probe, region),
+                // A title line no variant read: the card is untitled only when the band where it would be holds no ink;
+                // with ink, the band is read again like a title field (T13).
+                title_ink: |band, name| match read_band(probe, band, name) {
+                    InkRead::Ink => {
+                        BandRead::Ink(lines_of_variants(self.reader.as_ref(), frame, band))
+                    }
+                    InkRead::NoInk => BandRead::NoInk,
+                    InkRead::Unclear => BandRead::Unclear,
+                },
+            },
+            agreement,
+        )
+    }
+
     /// A frame read with this reader's own pack only.
     fn read_own(&self, frame: &Rgba, config: &Effective) -> FrameReading {
         if !supported_size(frame.width, frame.height) {
@@ -333,37 +393,25 @@ impl ScreenReader {
         );
         let _entered = span.enter();
         let how = Cell::new(None);
-        let text = |region: ScreenRegion| -> Option<Vec<String>> {
-            let area = screen_region(region, frame.width, frame.height)?;
-            let readings = readings_of(self.reader.as_ref(), frame, area);
-            (!readings.is_empty()).then_some(readings)
-        };
-        // A found line is read again, once per variant: its box grown by a few pixels, so the strokes of the glyphs are in.
-        let field = |region: Region| -> Option<Vec<String>> {
-            let area = anchors::padded(region, line_pad(frame.height), frame.width, frame.height);
-            let readings = readings_of(self.reader.as_ref(), frame, area);
-            (!readings.is_empty()).then_some(readings)
-        };
-        let reading = read_screen(
-            &self.language,
-            frame.height,
-            text,
-            |search| self.lines_of(frame, search, &how, config),
-            field,
-            Probes {
-                selected: |name| is_selected(frame, name),
-                lit: |region| is_lit(frame, region),
-                // A title line no variant read: the card is untitled only when the band where it would be holds no ink;
-                // with ink, the band is read again like a title field (T13).
-                title_ink: |band, name| match read_band(frame, band, name) {
-                    InkRead::Ink => {
-                        BandRead::Ink(lines_of_variants(self.reader.as_ref(), frame, band))
-                    }
-                    InkRead::NoInk => BandRead::NoInk,
-                    InkRead::Unclear => BandRead::Unclear,
-                },
-            },
-        );
+        let mut reading = self.read_pass(frame, frame, config, &how, Agreement::Majority);
+        // A popup that is open over a card column the engine could not read (the dimmed column of a pt-BR client: the cards
+        // read blank in most variants): the column is read once more with its brightness lifted, and its cards are taken only
+        // when every reading agrees on every field (pt-br-select-screen; the #104 lift was taken back for a majority that
+        // let a lifted misread settle). A bright frame, or a popup whose cards were read, takes the path above and no other.
+        if popup_without_cards(&reading)
+            && let Some(lifted) = lift_column(frame)
+        {
+            let second = self.read_pass(
+                &lifted,
+                frame,
+                config,
+                &Cell::new(None),
+                Agreement::Unanimous,
+            );
+            if lifted_cards_replace(&reading, &second) {
+                reading = second;
+            }
+        }
         let [screen_word, search_word, area_class] = vision_words(reading.screen, how.get());
         span.record("vision.screen", screen_word);
         span.record("vision.search", search_word);
@@ -376,6 +424,60 @@ impl ScreenReader {
             rejected: reading.rejected,
         }
     }
+}
+
+/// Whether a reading is a popup open over the card list with a card the read did not give: no card at all, or a slot refused.
+fn popup_without_cards(reading: &Reading) -> bool {
+    reading.screen == Screen::CharacterSelect
+        && reading.popup_options >= 2
+        && (reading.cards.is_empty() || !reading.rejected.is_empty())
+}
+
+/// Whether the lifted reading takes the place of the first: it read at least the cards the first did, refused none, and every
+/// slot it found is a card.
+fn lifted_cards_replace(first: &Reading, lifted: &Reading) -> bool {
+    lifted.screen == Screen::CharacterSelect
+        && lifted.rejected.is_empty()
+        && !lifted.cards.is_empty()
+        && lifted.cards.len() >= first.cards.len()
+        && usize::from(lifted.slots_read) == lifted.cards.len()
+}
+
+/// The brightest percent of the column reaches white and a column this bright already reads as it is.
+const READABLE_BRIGHTNESS: u8 = 200;
+/// A column darker than this has nothing to lift.
+const LIFTABLE_BRIGHTNESS: u8 = 24;
+
+/// A copy of `frame` with the brightness of the card column lifted so its brightest pixels reach white, or `None` when the column
+/// is already readable, has nothing to lift, or lies outside the frame (the same lift the `ocr-variations` diagnostic shows).
+fn lift_column(frame: &Rgba) -> Option<Rgba> {
+    let area = screen_region(ScreenRegion::CardColumn, frame.width, frame.height)?;
+    let rows = area.y..area.bottom().min(frame.height);
+    let columns = area.x..area.right().min(frame.width);
+    let at = |x: u32, y: u32| (y as usize * frame.width as usize + x as usize) * 4;
+    let lumas: Vec<u8> = rows
+        .clone()
+        .flat_map(|y| columns.clone().map(move |x| (x, y)))
+        .filter_map(|(x, y)| {
+            let pixel = frame.pixels.get(at(x, y)..at(x, y) + 3)?;
+            Some(luma(pixel[0], pixel[1], pixel[2]))
+        })
+        .collect();
+    let top = label_brightness(lumas)?;
+    if !(LIFTABLE_BRIGHTNESS..READABLE_BRIGHTNESS).contains(&top) {
+        return None;
+    }
+    let mut image = frame.clone();
+    for y in rows {
+        for x in columns.clone() {
+            let start = at(x, y);
+            for channel in image.pixels.get_mut(start..start + 3)? {
+                let value = u32::from(*channel) * 255 / u32::from(top);
+                *channel = u8::try_from(value.min(255)).unwrap_or(u8::MAX);
+            }
+        }
+    }
+    Some(image)
 }
 
 /// Whether the card whose name line is `name` shows the gold frame: any pixel of the band above its name (`selection_band`)
@@ -862,7 +964,17 @@ mod tests {
 
     /// A reader of the drawn pt-BR popup that reads nothing in the card column while the column's pixels are dim, and reads the
     /// sidecar once they are bright (what the engine does with the same text lifted).
-    struct DimColumn(Sidecar);
+    struct DimColumn(Sidecar, Noise);
+
+    /// What the engine does to the lifted column besides reading it.
+    #[derive(Clone, Copy, PartialEq)]
+    enum Noise {
+        None,
+        /// One variant reads the first card's name with a `g` for its `k` (a lifted misread).
+        OneVariantMisreadsTheName,
+        /// Every variant reads the title line blank.
+        TitleBlank,
+    }
 
     impl DimColumn {
         fn column(image: &Rgba) -> Region {
@@ -898,7 +1010,25 @@ mod tests {
                     })
                     .collect();
             }
-            self.0.read_variants(image, region)
+            let mut variants = self.0.read_variants(image, region);
+            match self.1 {
+                Noise::None => {}
+                Noise::OneVariantMisreadsTheName => {
+                    if let Some(first) = variants.first().cloned() {
+                        let mut other = first.clone();
+                        other.text = other.text.replace("vukVuka", "vukVuga");
+                        variants = vec![first.clone(), first, other];
+                    }
+                }
+                Noise::TitleBlank => {
+                    for variant in &mut variants {
+                        if variant.text.trim() == "Matriarca" {
+                            variant.text.clear();
+                        }
+                    }
+                }
+            }
+            variants
         }
 
         fn read_lines(&self, image: &Rgba, region: Region) -> Vec<TextLine> {
@@ -926,17 +1056,48 @@ mod tests {
     }
 
     fn read_dim_column(grey: u8) -> FrameReading {
+        read_dim_column_with(grey, Noise::None)
+    }
+
+    fn read_dim_column_with(grey: u8, noise: Noise) -> FrameReading {
         let sidecar = Sidecar::of(PT_POPUP_TITLED, 1920, 1080);
-        ScreenReader::new(Arc::new(DimColumn(sidecar)), shipped_from_file()).read(&flat_frame(grey))
+        ScreenReader::new(Arc::new(DimColumn(sidecar, noise)), shipped_from_file())
+            .read(&flat_frame(grey))
     }
 
     #[test]
-    fn a_dimmed_column_the_engine_reads_blank_gives_a_popup_and_no_card_today() {
-        let dim = read_dim_column(60);
-        assert_eq!(dim.screen, Screen::CharacterSelect);
-        assert_eq!(dim.popup_options, 3);
-        assert!(dim.cards.is_empty(), "{:?}", names(&dim));
-        assert_eq!(dim.slots_read, 0);
+    fn a_dimmed_column_the_engine_reads_blank_is_read_again_lifted_and_gives_its_cards() {
+        // T12a pinned "a popup and no card" here; T12b (b1) lifts the column when the popup is open and no card was read.
+        let lifted = read_dim_column(60);
+        assert_eq!(lifted.screen, Screen::CharacterSelect);
+        assert_eq!(lifted.popup_options, 3);
+        assert_eq!(names(&lifted), ["vukVuka", "vukaDao"]);
+        assert_eq!(lifted.cards[0].title(), Some(Title::Matriarch));
+    }
+
+    #[test]
+    fn a_column_too_dark_to_lift_and_a_column_already_bright_take_the_path_they_took() {
+        // Under the liftable floor (24) there is nothing to lift: popup, no card, as before the change.
+        let black = read_dim_column(10);
+        assert_eq!(black.screen, Screen::CharacterSelect);
+        assert!(black.cards.is_empty());
+    }
+
+    #[test]
+    fn a_lifted_card_is_taken_only_when_every_variant_agrees_on_it() {
+        // One variant reads the name with a misread: the majority would settle the card, the unanimous rule does not.
+        let misread = read_dim_column_with(60, Noise::OneVariantMisreadsTheName);
+        assert_eq!(misread.screen, Screen::CharacterSelect);
+        assert!(misread.cards.is_empty(), "{:?}", names(&misread));
+        // The same readings on a bright column take the majority path as they always did: two of three agree.
+        let bright = read_dim_column_with(230, Noise::OneVariantMisreadsTheName);
+        assert_eq!(names(&bright), ["vukVuka", "vukaDao"]);
+    }
+
+    #[test]
+    fn a_lifted_card_whose_title_reads_blank_is_refused_never_taken_as_untitled() {
+        let untitled = read_dim_column_with(60, Noise::TitleBlank);
+        assert!(untitled.cards.is_empty(), "{:?}", names(&untitled));
     }
 
     #[test]

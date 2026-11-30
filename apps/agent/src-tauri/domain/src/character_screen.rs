@@ -206,6 +206,44 @@ pub struct Probes<S, L, I> {
     pub title_ink: I,
 }
 
+/// How the readings of a card's fields settle it. `Majority` is the rule of every frame as it is read: the value two readings
+/// agree on and no rival matches. `Unanimous` is the stricter rule of a frame whose card column was lifted (pt-br-select-screen,
+/// the #104 note): a card is accepted only when every reading that read anything agrees on its name, its level and class and its
+/// title, so a lifted misread (`o` for `g`) can never settle by outnumbering the others.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Agreement {
+    Majority,
+    Unanimous,
+}
+
+/// `read_screen_with` under the `Majority` rule, the rule of every frame as it is read.
+pub fn read_screen<T, A, F, S, L, I>(
+    pack: &LanguagePack,
+    frame_height: u32,
+    text: T,
+    lines: A,
+    field: F,
+    probes: Probes<S, L, I>,
+) -> Reading
+where
+    T: FnMut(ScreenRegion) -> Readings,
+    A: FnMut(ScreenRegion) -> Vec<Vec<TextLine>>,
+    F: FnMut(Region) -> Readings,
+    S: FnMut(Region) -> bool,
+    L: FnMut(Region) -> bool,
+    I: FnMut(Region, Region) -> BandRead,
+{
+    read_screen_with(
+        pack,
+        frame_height,
+        text,
+        lines,
+        field,
+        probes,
+        Agreement::Majority,
+    )
+}
+
 /// Reads a character selection frame, anchored on what the screen shows (the full-screen incident, 0.1.3): the panels sit at
 /// other offsets in a full-screen client than in a maximized one, so the cards and the popup's options are found by the text
 /// of the lines read in their search areas (`anchors`), not at fixed offsets.
@@ -214,13 +252,14 @@ pub struct Probes<S, L, I> {
 /// search area (`ScreenRegion::PopupArea`, `ScreenRegion::CardColumn`) with where each sits; `field` returns the readings of
 /// a region found that way, one per OCR variant, and settles under the same agreement rules as before;
 /// the pixels it asks about are `probes`. `frame_height` scales the distances between lines.
-pub fn read_screen<T, A, F, S, L, I>(
+pub fn read_screen_with<T, A, F, S, L, I>(
     pack: &LanguagePack,
     frame_height: u32,
     mut text: T,
     mut lines: A,
     mut field: F,
     mut probes: Probes<S, L, I>,
+    agreement: Agreement,
 ) -> Reading
 where
     T: FnMut(ScreenRegion) -> Readings,
@@ -315,7 +354,7 @@ where
         if is_selected {
             popup_applied = true;
         }
-        let card = match read_card(pack, title, name, level) {
+        let card = match read_card(pack, title, name, level, agreement) {
             Ok(card) => card,
             Err(reason) => {
                 rejected.push(Rejection { slot, reason });
@@ -411,15 +450,66 @@ fn read_card(
     title: Option<(TitleSource, Vec<String>)>,
     name: Readings,
     level: Readings,
+    agreement: Agreement,
 ) -> Result<Card, RejectReason> {
+    let title_readings = title.clone();
+    let name_readings = name.clone();
+    let level_readings = level.clone();
     let title = title
         .as_ref()
         .and_then(|(source, readings)| read_title_readings(pack, *source, readings))
         .ok_or(RejectReason::TitleUnread)?;
     let name = name_or_reason(name.as_deref())?;
     let (level, class) = level_and_class(pack, level.as_deref())?;
+    if agreement == Agreement::Unanimous {
+        unanimous(
+            pack,
+            title_readings.as_ref(),
+            name_readings.as_deref(),
+            level_readings.as_deref(),
+            (&name, level, class, title),
+        )?;
+    }
     let mode = title.map_or(Mode::Softcore, Title::mode);
     Card::new(&name, class, level, mode, title).map_err(|_| RejectReason::CardInvalid)
+}
+
+/// The `Unanimous` check of a card the majority settled: every reading that read anything must say what the card says. A blank
+/// reading is the engine seeing nothing and counts for no value; any other reading that is a different name, level, class or
+/// title, or is no name, no level line or no title at all, refuses the card with the reason of its field.
+fn unanimous(
+    pack: &LanguagePack,
+    title: Option<&(TitleSource, Vec<String>)>,
+    name: Option<&[String]>,
+    level: Option<&[String]>,
+    settled: (&str, u8, Class, Option<Title>),
+) -> Result<(), RejectReason> {
+    let (card_name, card_level, card_class, card_title) = settled;
+    let read_something = |read: &&String| !read.trim().is_empty();
+    if let Some((_, readings)) = title {
+        for read in readings.iter().filter(read_something) {
+            if pack.read_title_word(read) != card_title || card_title.is_none() {
+                return Err(RejectReason::TitleUnread);
+            }
+        }
+    }
+    for read in name.unwrap_or_default().iter().filter(read_something) {
+        let same = read_name_line(read)
+            .is_some_and(|read| read.to_uppercase() == card_name.to_uppercase());
+        if !same {
+            return Err(RejectReason::NameDisagree);
+        }
+    }
+    for read in level.unwrap_or_default().iter().filter(read_something) {
+        if parse_level_and_class(read, pack) != Some((card_level, card_class)) {
+            return Err(if level_of(read, pack) == Some(card_level) {
+                RejectReason::ClassUnread
+            } else {
+                RejectReason::LevelUnread
+            });
+        }
+    }
+    Ok(())
 }
 
 /// The name a name line settles on, or why it does not.
@@ -617,8 +707,9 @@ pub fn read_level(token: &str) -> Option<u8> {
 #[cfg(test)]
 mod tests {
     use super::{
-        ENABLED_LABEL_LUMA, Probes, Reading, Readings, is_enabled_label, is_gold, label_brightness,
-        luma, majority, parse_level_and_class, read_level, read_name, read_screen, read_title,
+        ENABLED_LABEL_LUMA, Probes, Reading, Readings, RejectReason, is_enabled_label, is_gold,
+        label_brightness, luma, majority, parse_level_and_class, read_level, read_name,
+        read_screen, read_title,
     };
     use crate::characters::{Class, Difficulty, Mode, Title};
     use crate::language::LanguagePack;
@@ -953,6 +1044,99 @@ mod tests {
                 Screen::Unknown,
                 "{marker:?}"
             );
+        }
+    }
+
+    fn readings(texts: &[&str]) -> Vec<String> {
+        texts.iter().map(|text| (*text).to_string()).collect()
+    }
+
+    fn found(texts: &[&str]) -> Option<(super::TitleSource, Vec<String>)> {
+        Some((super::TitleSource::Found, readings(texts)))
+    }
+
+    #[test]
+    fn a_card_every_reading_agrees_on_is_accepted_under_both_rules_and_blank_readings_count_for_nothing()
+     {
+        let pack = brazilian_screens();
+        for agreement in [super::Agreement::Majority, super::Agreement::Unanimous] {
+            let card = super::read_card(
+                &pack,
+                found(&["Matriarca", "", "Matriarca", "Matriarca"]),
+                Some(readings(&["vukVuka", "", "VUKVUKA", "vukVuka"])),
+                Some(readings(&[
+                    "Nv. 88 Maga",
+                    "Nv. 88 Maga",
+                    "",
+                    "Nv. 88 M aga",
+                ])),
+                agreement,
+            )
+            .expect("every reading agrees");
+            assert_eq!(card.name(), "vukVuka");
+            assert_eq!(card.level(), 88);
+            assert_eq!(card.class(), Class::Sorceress);
+            assert_eq!(card.title(), Some(Title::Matriarch));
+        }
+    }
+
+    #[test]
+    fn a_card_the_majority_settles_but_one_reading_contradicts_is_refused_only_under_the_unanimous_rule()
+     {
+        let pack = brazilian_screens();
+        let call = |title: &[&str], name: &[&str], level: &[&str], agreement| {
+            super::read_card(
+                &pack,
+                found(title),
+                Some(readings(name)),
+                Some(readings(level)),
+                agreement,
+            )
+        };
+        let fine_title = ["Matriarca", "Matriarca", "Matriarca"];
+        let fine_name = ["vukVuka", "vukVuka", "vukVuka"];
+        let fine_level = ["Nv. 88 Maga", "Nv. 88 Maga", "Nv. 88 Maga"];
+        // One name reads as another name (the `g` read as `o` class): the majority settles it, the unanimous rule does not.
+        let name = ["vukVuka", "vukVuka", "vukVuga"];
+        assert!(call(&fine_title, &name, &fine_level, super::Agreement::Majority).is_ok());
+        assert_eq!(
+            call(&fine_title, &name, &fine_level, super::Agreement::Unanimous).unwrap_err(),
+            RejectReason::NameDisagree
+        );
+        // One level line reads another class.
+        let level = ["Nv. 88 Maga", "Nv. 88 Maga", "Nv. 88 Amazona"];
+        assert!(call(&fine_title, &fine_name, &level, super::Agreement::Majority).is_ok());
+        assert_eq!(
+            call(&fine_title, &fine_name, &level, super::Agreement::Unanimous).unwrap_err(),
+            RejectReason::ClassUnread
+        );
+        // One level line reads another level.
+        let level = ["Nv. 88 Maga", "Nv. 88 Maga", "Nv. 87 Maga"];
+        assert_eq!(
+            call(&fine_title, &fine_name, &level, super::Agreement::Unanimous).unwrap_err(),
+            RejectReason::LevelUnread
+        );
+        // One title reading is no title of the pack.
+        let title = ["Matriarca", "Matriarca", "xx"];
+        assert!(call(&title, &fine_name, &fine_level, super::Agreement::Majority).is_ok());
+        assert_eq!(
+            call(&title, &fine_name, &fine_level, super::Agreement::Unanimous).unwrap_err(),
+            RejectReason::TitleUnread
+        );
+    }
+
+    #[test]
+    fn an_unread_title_refuses_the_card_under_both_rules() {
+        let pack = brazilian_screens();
+        for agreement in [super::Agreement::Majority, super::Agreement::Unanimous] {
+            let refused = super::read_card(
+                &pack,
+                found(&["", "", "Matriarca", ""]),
+                Some(readings(&["vukVuka", "vukVuka"])),
+                Some(readings(&["Nv. 88 Maga", "Nv. 88 Maga"])),
+                agreement,
+            );
+            assert_eq!(refused.unwrap_err(), RejectReason::TitleUnread);
         }
     }
 
