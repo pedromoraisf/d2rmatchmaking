@@ -311,5 +311,6 @@ by normalised correlation anywhere in the count column, accepted at 0.80 and 0.0
 digit 8 was on no print and has no template, so a row that shows one is refused. The selected row is the one between the two far
 lighter pixel rows of its frame (mean luminance 164 to 171 against a median of 21 to 35, 25 to 26 px apart); its name sits about
 14 px to the right of the grid, so a row inside the one frame is exempt from the grid rules (never a cut name, never a cover). With
-that, 39 of the 41 prints of `ocr-real` pass and the two that did not were a selected row's indented name and the pt-BR popup print
-of the select screen. The diagnostics that printed the count cells and the rows' lightness are gone.
+that, 39 of the 41 prints of `ocr-real` passed at `3d66d846`; the two that did not were a selected row's indented name and the pt-BR
+popup print of the select screen. The first was fixed by the framed-row exemption: at `866c9c0f` and `14890a5f` 40 of the 41 pass (the 20
+game-search prints and the 19 old ones), and the one that fails is the pt-BR popup print of the select screen (#243, not this feature). The diagnostics that printed the count cells and the rows' lightness are gone.
