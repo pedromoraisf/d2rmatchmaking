@@ -15,7 +15,7 @@
     { "text": "5", "x": 1454, "y": 356, "width": 12, "height": 22 },
     { "text": "Drawn 06", "x": 1192, "y": 383, "width": 100, "height": 22 },
     { "text": "7", "x": 1454, "y": 383, "width": 12, "height": 22 },
-    { "text": "Select Difficulty", "x": 1243, "y": 288, "width": 110, "height": 22 },
-    { "text": "Normal", "x": 1243, "y": 342, "width": 60, "height": 22 }
+    { "text": "Select Difficulty", "x": 1322, "y": 288, "width": 110, "height": 22 },
+    { "text": "Normal", "x": 1322, "y": 342, "width": 60, "height": 22 }
   ]
 }

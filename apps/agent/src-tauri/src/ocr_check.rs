@@ -15,7 +15,7 @@ use d2rmm_agent_domain::characters::{Class, Difficulty, Title};
 use d2rmm_agent_domain::game_name_match::{FieldRead, read_field, read_panel_field};
 use d2rmm_agent_domain::game_search::{self};
 use d2rmm_agent_domain::game_search_layout::{
-    GameSearchRegion, game_search_region, grid_tolerance,
+    GameSearchRegion, fragment_reach, game_search_region, grid_tolerance,
 };
 use d2rmm_agent_domain::language::LanguagePack;
 use d2rmm_agent_domain::layout::{PanelRegion, ScreenRegion, panel_region, screen_region};
@@ -1367,6 +1367,7 @@ pub fn check_folder(
                                         area,
                                         None,
                                         grid_tolerance(image.height),
+                                        fragment_reach(image.height),
                                     );
                                     let named = read.rows.iter().filter(|row| row.result.is_ok()).count();
                                     println!(

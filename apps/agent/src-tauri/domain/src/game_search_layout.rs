@@ -32,7 +32,7 @@ fn panel_box(region: GameSearchRegion) -> PanelBox {
         // 1231 and end by x 1330, the count's digit sits at x 1455 to 1466, the first row's text at y 240 (window) or 259 (full) and
         // the last at y 585 to 604. The box starts under the column headings (their text ends at y 224 and 243) and ends above the
         // Join Game button (y 641 and 675), between the left of the names and the right panel (x 1526 and up).
-        GameSearchRegion::ListColumn => PanelBox::new(Anchor::Right, 415, 235, 316, 385),
+        GameSearchRegion::ListColumn => PanelBox::new(Anchor::Right, 415, 232, 316, 388),
         // The right-hand panel (Settings): its tabs at y 240 and its fields from y 276 to 560, between x 1526 and x 1710 (window) and
         // 11 px further right on the full screen. A draft for the fields of the selected game (stage 5).
         GameSearchRegion::DetailsPanel => PanelBox::new(Anchor::Right, 175, 235, 215, 360),
@@ -113,6 +113,13 @@ pub fn grid_tolerance(height: u32) -> u32 {
     scaled(4, height).max(4)
 }
 
+/// How far to the right of the list's grid a line may start and still be the rest of a name the engine cut: it dropped the first
+/// word of a row, or read an icon first (the prints show names starting 18 to 47 px right of the grid). 56 px of the reference
+/// client, scaled.
+pub fn fragment_reach(height: u32) -> u32 {
+    scaled(56, height)
+}
+
 /// How far around the found header marker the next look reads, in pixels of a client of this height (24 of the reference).
 pub fn track_pad(height: u32) -> u32 {
     scaled(24, height)
@@ -154,7 +161,7 @@ mod tests {
         );
         assert_eq!(
             at(GameSearchRegion::ListColumn, 1033),
-            Some((1189, 235, 316, 385))
+            Some((1189, 232, 316, 388))
         );
         assert_eq!(
             at(GameSearchRegion::DetailsPanel, 1033),
@@ -172,21 +179,21 @@ mod tests {
             (
                 1045,
                 (1161, 30, 607, 263),
-                (1180, 238, 320, 389),
+                (1180, 235, 320, 393),
                 (1526, 238, 217, 364),
                 (697, 425, 526, 152),
             ),
             (
                 1056,
                 (1154, 31, 613, 266),
-                (1173, 240, 323, 394),
+                (1173, 237, 323, 397),
                 (1521, 240, 220, 368),
                 (694, 429, 532, 153),
             ),
             (
                 1080,
                 (1136, 31, 627, 272),
-                (1156, 246, 330, 403),
+                (1156, 243, 330, 406),
                 (1512, 246, 225, 376),
                 (688, 439, 544, 157),
             ),

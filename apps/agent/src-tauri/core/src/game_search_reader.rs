@@ -13,8 +13,8 @@ use d2rmm_agent_domain::game_search::{
     self, ENGLISH, GameRow, GameSearchReading, GameSearchWords, JoinAnswer, PORTUGUESE, Refusal,
 };
 use d2rmm_agent_domain::game_search_layout::{
-    GameSearchRegion, game_search_region, game_search_region_with, grid_tolerance, selection_band,
-    track_pad,
+    GameSearchRegion, fragment_reach, game_search_region, game_search_region_with, grid_tolerance,
+    selection_band, track_pad,
 };
 use d2rmm_agent_domain::layout::supported_size;
 use d2rmm_agent_domain::remote_config::Effective;
@@ -115,10 +115,11 @@ impl GameSearchReader {
         let (open, answer) = answer_of(words, &band);
         let dialog = (open || answer.is_some()).then_some(dialog_area);
         let tolerance = grid_tolerance(frame.height);
+        let fragment = fragment_reach(frame.height);
         let column = game_search::agree(
             list_lines
                 .iter()
-                .map(|lines| game_search::read_rows(lines, list, dialog, tolerance))
+                .map(|lines| game_search::read_rows(lines, list, dialog, tolerance, fragment))
                 .collect(),
         );
         let mut rows: Vec<(Region, GameRow)> = Vec::new();

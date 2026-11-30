@@ -321,6 +321,7 @@ pub fn read_rows(
     column: Region,
     exclude: Option<Region>,
     tolerance: u32,
+    fragment: u32,
 ) -> ColumnRead {
     let mut kept: Vec<&TextLine> = lines
         .iter()
@@ -345,8 +346,15 @@ pub fn read_rows(
         .iter()
         .filter_map(|(_, members)| members.first().map(|line| line.region.x))
         .collect();
-    let covered =
-        grid_x(&lefts).is_some_and(|grid| lefts.iter().any(|left| left.abs_diff(grid) > tolerance));
+    let grid = grid_x(&lefts);
+    // A line that starts a little to the right of the grid is the rest of a name the engine cut (`fragment` px at most): its row is
+    // refused, the list is not covered. A line farther right, or to the left, is something drawn over the list.
+    let cut = |left: u32, grid: u32| left > grid + tolerance && left <= grid + fragment;
+    let covered = grid.is_some_and(|grid| {
+        lefts
+            .iter()
+            .any(|left| left.abs_diff(grid) > tolerance && !cut(*left, grid))
+    });
     if covered {
         return ColumnRead {
             rows: Vec::new(),
@@ -358,6 +366,12 @@ pub fn read_rows(
         .map(|(region, members)| {
             let result = if members.iter().any(|line| touches_edge(line.region, column)) {
                 Err(Refusal::Edge)
+            } else if grid.is_some_and(|grid| {
+                members
+                    .first()
+                    .is_some_and(|first| cut(first.region.x, grid))
+            }) {
+                Err(Refusal::Shape)
             } else {
                 match members.as_slice() {
                     [name] => parse_name(&name.text),
@@ -730,7 +744,7 @@ mod tests {
     }
 
     fn rows_of(lines: &[TextLine]) -> ColumnRead {
-        read_rows(lines, COLUMN, None, 4)
+        read_rows(lines, COLUMN, None, 4, 56)
     }
 
     #[test]
@@ -845,6 +859,55 @@ mod tests {
     }
 
     #[test]
+    fn a_name_the_engine_cut_to_the_right_is_a_refused_row_and_does_not_cover_the_list() {
+        // The real prints: names start at x 1199, and some rows come back starting 18 to 47 px to the right (the first word or an
+        // icon was dropped); the column here is the list's box of the 1920x1045 print.
+        let column = Region {
+            x: 1180,
+            y: 235,
+            width: 320,
+            height: 393,
+        };
+        let lines = vec![
+            line("Alpha one", 1199, 266, 114),
+            line("Bravo", 1231, 292, 62),
+            line("Charlie", 1217, 319, 22),
+            line("Delta", 1246, 345, 60),
+            line("Echo two", 1200, 373, 100),
+        ];
+        let read = read_rows(&lines, column, None, 4, 56);
+        assert!(!read.covered);
+        let results: Vec<Result<(), Refusal>> = read
+            .rows
+            .iter()
+            .map(|row| row.result.as_ref().map(|_| ()).map_err(|e| *e))
+            .collect();
+        assert_eq!(
+            results,
+            [
+                Ok(()),
+                Err(Refusal::Shape),
+                Err(Refusal::Shape),
+                Err(Refusal::Shape),
+                Ok(())
+            ]
+        );
+        // A line far to the right, or to the left, of the grid is something drawn over the list.
+        for x in [1199 + 120, 1185] {
+            let mut over = lines.clone();
+            over.push(line("Popup", x, 400, 80));
+            assert!(read_rows(&over, column, None, 4, 56).covered, "{x}");
+        }
+        // Just inside and just beyond the reach.
+        let mut edge = lines.clone();
+        edge.push(line("Reach", 1199 + 56, 400, 40));
+        assert!(!read_rows(&edge, column, None, 4, 56).covered);
+        let mut beyond = lines;
+        beyond.push(line("Beyond", 1199 + 57, 400, 40));
+        assert!(read_rows(&beyond, column, None, 4, 56).covered);
+    }
+
+    #[test]
     fn a_row_with_one_cell_is_a_name_alone_and_the_others_are_still_read() {
         let mut lines = Vec::new();
         lines.extend(cells("Drawn 01", "1/8", 235));
@@ -909,7 +972,19 @@ mod tests {
         lines.extend(cells("Drawn 02", "3/8", 276));
         lines.push(line("Drawn 03", 494, 317, 300));
         lines.push(line("4/8", 980, 317, 70));
-        assert!(rows_of(&lines).covered);
+        // Superseded by the real prints: a line a little to the right is a name the engine cut, a refused row, not a cover.
+        let read = rows_of(&lines);
+        assert!(!read.covered);
+        assert_eq!(read.rows[2].result, Err(Refusal::Shape));
+        // 57 px right and 5 px left of the grid are off it: something drawn over the list.
+        for x in [489 + 57, 484] {
+            let mut over = Vec::new();
+            over.extend(cells("Drawn 01", "1/8", 235));
+            over.extend(cells("Drawn 02", "3/8", 276));
+            over.push(line("Drawn 03", x, 317, 300));
+            over.push(line("4/8", 980, 317, 70));
+            assert!(rows_of(&over).covered, "{x}");
+        }
     }
 
     #[test]
@@ -924,7 +999,7 @@ mod tests {
         lines.extend(cells("Drawn 01", "1/8", 235));
         lines.push(line("Game is full", 705, 650, 500));
         lines.push(line("OK", 925, 760, 60));
-        let read = read_rows(&lines, COLUMN, Some(dialog), 4);
+        let read = read_rows(&lines, COLUMN, Some(dialog), 4, 56);
         assert_eq!(read.rows.len(), 1);
         assert!(!read.covered);
     }
