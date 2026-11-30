@@ -7,9 +7,11 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use d2rmm_agent_domain::capture_cascade::CascadeParams;
+use d2rmm_agent_domain::character_screen::Rejection;
 use d2rmm_agent_domain::characters::{Card, reconcile_names};
 use d2rmm_agent_domain::frame_content::{FrameContent, summarize};
 use d2rmm_agent_domain::game_search::GameSearchReading;
+use d2rmm_agent_domain::language::LanguagePack;
 use d2rmm_agent_domain::presence::game_running;
 use d2rmm_agent_domain::remote_config::Effective;
 
@@ -337,12 +339,19 @@ async fn read_screen<G>(
     let span = detail::characters_span();
     let started = std::time::Instant::now();
     let reader = Arc::clone(&ports.reader);
+    let frame_height = frame.height;
     let frame = Arc::clone(frame);
     let reading = tokio::task::spawn_blocking(move || reader.read_with(&frame, &config))
         .await
         .unwrap_or_else(|_| FrameReading::without_cards(Screen::Unknown));
     span.record("screen", tracing::field::debug(&reading.screen));
     span.record("cards", reading.cards.len());
+    // The decision (ARR-03): the language packs the reader holds, why a card was refused, and the scale the layout guessed.
+    span.record("vision.lang", language_tags(&ports.party.language));
+    if let Some(refusal) = refusal_class(&reading.rejected) {
+        span.record("vision.refusal", refusal);
+    }
+    span.record("ui.scale.guess", ui_scale_guess(frame_height));
     detail::record_duration(&span, started.elapsed());
     // The names on the selection screen: the full tier only (OBT-06).
     detail::record_names(
@@ -351,6 +360,36 @@ async fn read_screen<G>(
         reading.cards.iter().map(Card::name),
     );
     reading
+}
+
+/// The reference client height the layout's scale is measured against (`layout.rs`: boxes resolve by `height / 1033`).
+const LAYOUT_REFERENCE_HEIGHT: f64 = 1033.0;
+
+/// The scale the layout guesses for a frame `height` px high: `height / 1033`, to three decimals (ARR-03).
+fn ui_scale_guess(height: u32) -> f64 {
+    (f64::from(height) / LAYOUT_REFERENCE_HEIGHT * 1000.0).round() / 1000.0
+}
+
+/// The language tags of the pack the reader holds and of its fallback, comma-separated (`en`, `en,pt-BR`): the packs it tried,
+/// not the one that matched. A fixed set of tags, never a text read from the screen.
+fn language_tags(pack: &LanguagePack) -> String {
+    let mut tags = vec![pack.tag()];
+    if let Some(fallback) = pack.fallback() {
+        tags.push(fallback.tag());
+    }
+    tags.join(",")
+}
+
+/// The reasons a card slot was refused, each once and in alphabetical order, comma-separated (`level-unread,name-unread`); the
+/// codes `ocr-variations` prints. `None` when no slot was refused.
+fn refusal_class(rejected: &[Rejection]) -> Option<String> {
+    let mut codes: Vec<&str> = rejected
+        .iter()
+        .map(|rejection| rejection.reason.code())
+        .collect();
+    codes.sort_unstable();
+    codes.dedup();
+    (!codes.is_empty()).then(|| codes.join(","))
 }
 
 fn in_name_order(mut cards: Vec<Card>) -> Vec<Card> {
@@ -962,6 +1001,86 @@ mod tests {
             }
         );
         assert!(rig.gateway.calls().is_empty());
+    }
+
+    #[tokio::test]
+    async fn the_look_says_the_languages_the_refusals_and_the_scale_it_guessed() {
+        let reading = FrameReading {
+            screen: Screen::CharacterSelect,
+            cards: Vec::new(),
+            slots_read: 3,
+            popup_options: 0,
+            rejected: vec![
+                Rejection {
+                    slot: 0,
+                    reason: RejectReason::NameUnread,
+                },
+                Rejection {
+                    slot: 1,
+                    reason: RejectReason::LevelUnread,
+                },
+                Rejection {
+                    slot: 2,
+                    reason: RejectReason::NameUnread,
+                },
+            ],
+        };
+        let rig = rig(true, true, frame(), reading);
+        let probe = crate::event_probe::EventProbe::default();
+        let _guard = probe.install();
+
+        look(&rig, &mut None).await;
+
+        let span = probe
+            .spans()
+            .into_iter()
+            .find(|span| span.message == "agent.vision.read-characters")
+            .expect("the characters span");
+        assert_eq!(span.fields["vision.lang"], "\"en\"");
+        assert_eq!(
+            span.fields["vision.refusal"],
+            "\"level-unread,name-unread\""
+        );
+        assert_eq!(span.fields["ui.scale.guess"], "1.045");
+    }
+
+    #[tokio::test]
+    async fn a_look_with_no_refusal_carries_no_refusal_class() {
+        let rig = rig(true, true, frame(), selecting(vec![card("Sorc")]));
+        let probe = crate::event_probe::EventProbe::default();
+        let _guard = probe.install();
+
+        look(&rig, &mut None).await;
+
+        let span = probe
+            .spans()
+            .into_iter()
+            .find(|span| span.message == "agent.vision.read-characters")
+            .expect("the characters span");
+        assert!(!span.fields.contains_key("vision.refusal"));
+        assert!(span.fields.contains_key("vision.lang"));
+    }
+
+    #[test]
+    fn the_scale_guess_is_the_height_over_the_reference_height() {
+        assert_eq!(super::ui_scale_guess(1033), 1.0);
+        assert_eq!(super::ui_scale_guess(720), 0.697);
+        assert_eq!(super::ui_scale_guess(2160), 2.091);
+        assert_eq!(super::ui_scale_guess(0), 0.0);
+    }
+
+    #[test]
+    fn the_language_tags_name_the_pack_and_its_fallback() {
+        let english = LanguagePack::english();
+        assert_eq!(super::language_tags(&english), "en");
+        let both = english.with_fallback(
+            LanguagePack::from_words(
+                "pt-BR",
+                ["party", "gameName", "password"].map(|key| (key.to_string(), "x".to_string())),
+            )
+            .expect("a pack"),
+        );
+        assert_eq!(super::language_tags(&both), "en,pt-BR");
     }
 
     #[tokio::test]

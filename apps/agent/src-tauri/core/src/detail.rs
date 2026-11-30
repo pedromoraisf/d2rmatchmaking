@@ -49,6 +49,9 @@ pub fn characters_span() -> Span {
         cards = tracing::field::Empty,
         "d2r.ocr.names" = tracing::field::Empty,
         "d2r.step.duration_ms" = tracing::field::Empty,
+        "vision.lang" = tracing::field::Empty,
+        "vision.refusal" = tracing::field::Empty,
+        "ui.scale.guess" = tracing::field::Empty,
     )
 }
 
