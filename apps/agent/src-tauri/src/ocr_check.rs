@@ -1075,7 +1075,14 @@ fn verdict(
             Screen::CharacterSelect,
             expected.cards,
             show_reads,
-        )?;
+        )
+        .map_err(|error| {
+            if expected.language == PrintLanguage::Portuguese {
+                format!("{error}; {}", reading_summary(&reading))
+            } else {
+                error
+            }
+        })?;
         if !expected.popup {
             return Ok(());
         }
@@ -1218,6 +1225,23 @@ pub fn select_marker_diagnostics(reader: &dyn TextReader, image: &Rgba) -> Vec<S
         }
     }
     out
+}
+
+/// What a reading reached, in fixed words and counts only: the screen, the slots read, the popup options found and, per refused
+/// slot, the reason code. Never a name, a level or any text the screen showed (the CI log is public).
+fn reading_summary(reading: &FrameReading) -> String {
+    let rejected: Vec<String> = reading
+        .rejected
+        .iter()
+        .map(|rejection| format!("slot {}: {}", rejection.slot, rejection.reason.code()))
+        .collect();
+    format!(
+        "reached {:?}, {} slot(s) read, {} popup option(s), rejected [{}]",
+        reading.screen,
+        reading.slots_read,
+        reading.popup_options,
+        rejected.join(", ")
+    )
 }
 
 /// The reader a print's verdict is read with: the shipped one (English words first, the Brazilian ones as fallback) for a print
@@ -2454,5 +2478,36 @@ mod tests {
                 .join("\n");
         assert!(genuine.contains(": ONLINE OFFLINE"), "{genuine}");
         assert!(genuine.contains(": Criar novo"), "{genuine}");
+    }
+
+    #[test]
+    fn a_brazilian_failure_names_the_screen_the_counts_and_the_reject_codes_and_no_text() {
+        use d2rmm_agent_domain::character_screen::{RejectReason, Rejection};
+
+        let shown = FrameReading {
+            screen: Screen::CharacterSelect,
+            slots_read: 2,
+            popup_options: 3,
+            rejected: vec![
+                Rejection {
+                    slot: 0,
+                    reason: RejectReason::LevelUnread,
+                },
+                Rejection {
+                    slot: 1,
+                    reason: RejectReason::TitleUnread,
+                },
+            ],
+            cards: Vec::new(),
+        };
+        assert_eq!(
+            super::reading_summary(&shown),
+            "reached CharacterSelect, 2 slot(s) read, 3 popup option(s), rejected [slot 0: level-unread, slot 1: title-unread]"
+        );
+        let none = FrameReading {
+            rejected: Vec::new(),
+            ..shown
+        };
+        assert!(super::reading_summary(&none).ends_with("rejected []"));
     }
 }

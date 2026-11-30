@@ -92,6 +92,13 @@ the maintainer has confirmed the cards each shows (spec, Decision 3).
       `ocr-variations` correct, refused and wrong counts of the last green run on `phase/F3`. No reading code changes in this
       task. — gate: the CI job `ocr-real` on the branch, read with `gh run list` / `gh run view <id> --log` (REST); locally
       `cargo nextest run -p d2rmm-agent --lib ocr_check`
+- [x] T9 — first `ocr-real` run read (run 46340477248, #243, 283e917e). Before counts: 19 PASS, 22 FAIL (20 game-search of #242, 2 here). Answers: Q1 the engine reads the
+      button "Criar Novo" as "CRIAR Neve" (7 of 8 variants; "CRIAR" in the 8th), 2 edits from the file word, so the exact list-marker
+      match fails; Q2 the fixed `CreateNew` box holds it (1646,892 142x22 at 1920x1045); Q3 cards found 2 by their level lines, fields
+      unattempted while the screen is Unknown; Q4 popup options found 3 of 3, the title reads with noise in the middle, the cards under
+      the popup read 0 of 2; Q5 the tab matches in 5 of 6 variants. `PT_CARDS` confirmed by the maintainer.
+- [x] T9b — the pt-BR verdict says what a failed reading reached, in fixed words and counts (screen, slots read, popup options,
+      reject codes), never text. — gate: `cargo nextest run -p d2rmm-agent --lib ocr_check`
 - [ ] T10 — **Waiting**: T9. **[R14]** The pinning tests for the point the answers say must change (screen order in
       `read_screen`, the list-marker comparison, the boxes of `layout`, the file's words), written first and green on the
       unchanged code, with values measured on the prints or on drawn fixtures; never a change to a non-test line to kill a
