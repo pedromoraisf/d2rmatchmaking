@@ -134,7 +134,7 @@ export async function joinAs(
  * Moves the stack's clock by `ms`, in steps that keep every paired agent reporting: an agent with no heartbeat for 45
  * seconds is offline (FR-31), and the scenario's clock is the one the players' waits are measured on.
  */
-async function passTime(world: World, ms: number): Promise<void> {
+export async function passTime(world: World, ms: number): Promise<void> {
   let left = ms;
   while (left > 0) {
     const step = Math.min(HEARTBEAT_EVERY_MS, left);

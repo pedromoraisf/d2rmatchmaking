@@ -287,9 +287,60 @@ describe('the room stages in Postgres (lobby-rooms)', () => {
     expect(found?.gameName.value).toBe('mmbaalh-22');
     expect(found?.members.every((member) => !member.confirmed)).toBe(true);
     expect(await rooms.runsOf(room.id)).toEqual([
-      { run: 1, gameName: room.gameName.value },
-      { run: 2, gameName: 'mmbaalh-22' },
+      { run: 1, gameName: room.gameName.value, openedAt: NOW },
+      { run: 2, gameName: 'mmbaalh-22', openedAt: NOW },
     ]);
+  });
+
+  it('stores the reserved name of the next run, reads it back, and clears it when the room ends (RSC-27)', async () => {
+    const payload = match();
+    const opened = LobbyRoom.fromMatch(payload, 31, ids, NOW, 32);
+    if (!opened.ok) {
+      throw new Error('expected the room to open');
+    }
+    const room = opened.value.room;
+    await inTransaction((tx) => rooms.insert(tx, room));
+    expect((await rooms.findById(room.id))?.nextGameName?.value).toBe('mmbaalh-32');
+    const column = await database.pool.query('select next_game_number from lobby.rooms where id = $1', [
+      room.id,
+    ]);
+    expect(column.rows[0]).toEqual({ next_game_number: 32 });
+
+    const closed = room.close(room.hostAccountId);
+    if (!closed.ok) {
+      throw new Error('expected the room to close');
+    }
+    await save(closed.value.room);
+
+    expect((await rooms.findById(room.id))?.nextGameName).toBeNull();
+    const cleared = await database.pool.query('select next_game_number from lobby.rooms where id = $1', [
+      room.id,
+    ]);
+    expect(cleared.rows[0]).toEqual({ next_game_number: null });
+  });
+
+  it('reads a room stored with no reservation as holding none, and the next run keeps the reservation it was given', async () => {
+    const room = trio();
+    await inTransaction((tx) => rooms.insert(tx, room));
+    expect((await rooms.findById(room.id))?.nextGameName).toBeNull();
+    const [host, second, third] = room.members.map((member) => member.accountId) as [string, string, string];
+    let current = seen(changed(room.markAssignmentDelivered(host, NOW)), host);
+    current = seen(seen(current, second), third);
+    const name = GameName.of('baal', 'hell', 40);
+    const after = GameName.of('baal', 'hell', 41);
+    if (!name.ok || !after.ok) {
+      throw new Error('expected names');
+    }
+    const next = current.openNextRun(host, name.value, LATER, after.value);
+    if (!next.ok) {
+      throw new Error('expected a next run');
+    }
+
+    await save(next.value.room);
+
+    const found = await rooms.findById(room.id);
+    expect(found?.gameName.value).toBe('mmbaalh-40');
+    expect(found?.nextGameName?.value).toBe('mmbaalh-41');
   });
 
   it('keeps a member who left out of the room, passes the host role on and skips the room for them', async () => {
@@ -389,5 +440,195 @@ describe('the room stages in Postgres (lobby-rooms)', () => {
       [ended.id],
     );
     expect(row.rows[0]?.closed_at).toEqual(NOW);
+  });
+});
+
+describe('rooms opened from the list in Postgres (open-rooms)', () => {
+  function listed(overrides: Partial<Parameters<typeof LobbyRoom.open>[0]> = {}, n = 31): LobbyRoom {
+    const result = LobbyRoom.open(
+      {
+        hostAccountId: randomUUID(),
+        hostCharacterId: randomUUID(),
+        activity: 'baal',
+        difficulty: 'hell',
+        tags: ['teleporter', 'chill'],
+        region: 'americas',
+        ladder: 'sc-ladder',
+        era: 'lod',
+        ...overrides,
+      },
+      n,
+      ids,
+      NOW,
+    );
+    if (!result.ok) {
+      throw new Error('expected the room to open');
+    }
+    return result.value.room;
+  }
+
+  async function save(room: LobbyRoom): Promise<void> {
+    await inTransaction((tx) => rooms.save(tx, room));
+  }
+
+  function joined(room: LobbyRoom, accountId: string): LobbyRoom {
+    const result = room.join(accountId, randomUUID());
+    if (!result.ok) {
+      throw new Error(`expected a join: ${result.error}`);
+    }
+    return result.value.room;
+  }
+
+  it('stores and restores its tags, its source and its listing facts, its match being itself', async () => {
+    const room = listed();
+    await inTransaction((tx) => rooms.insert(tx, room));
+
+    const found = await rooms.findById(room.id);
+
+    expect(found?.tags).toEqual(['teleporter', 'chill']);
+    expect(found?.source).toBe('list');
+    expect(found?.listing).toEqual({ region: 'americas', ladder: 'sc-ladder', era: 'lod', capacity: 8 });
+    expect(found?.matchId).toBe(room.id);
+    expect(found?.gameName.value).toBe('mmbaalh-31');
+    expect((await rooms.findByMatchId(room.id))?.id).toBe(room.id);
+  });
+
+  it('restores a duel under its pvp activity and the game name mmpvp', async () => {
+    const room = listed({ activity: 'duel1v1', tags: [] }, 32);
+    await inTransaction((tx) => rooms.insert(tx, room));
+
+    const found = await rooms.findById(room.id);
+
+    expect(found?.mode).toBe('pvp');
+    expect(found?.gameName.value).toBe('mmpvph-32');
+    expect(found?.listing?.capacity).toBe(2);
+    expect(found?.tags).toEqual([]);
+  });
+
+  it('reads a room a match formed as a match room with no tag', async () => {
+    const room = formed(match(), 33);
+    await inTransaction((tx) => rooms.insert(tx, room));
+
+    const found = await rooms.findById(room.id);
+
+    expect(found?.source).toBe('match');
+    expect(found?.tags).toEqual([]);
+  });
+
+  it('persists a join as a new unconfirmed member after the host, and the room lists them', async () => {
+    const room = listed();
+    await inTransaction((tx) => rooms.insert(tx, room));
+    const bruno = randomUUID();
+
+    await save(joined(room, bruno));
+
+    const found = await rooms.findById(room.id);
+    expect(
+      found?.members.map((member) => [member.accountId, member.role, member.joinOrder, member.confirmed]),
+    ).toEqual([
+      [room.hostAccountId, 'host', 1, false],
+      [bruno, 'member', 2, false],
+    ]);
+    expect((await rooms.findNewestByAccount(bruno))?.id).toBe(room.id);
+  });
+
+  it('writes a joiner of an active room unconfirmed and keeps the others confirmed', async () => {
+    const room = listed();
+    await inTransaction((tx) => rooms.insert(tx, room));
+    const bruno = randomUUID();
+    const withBruno = joined(room, bruno);
+    await save(withBruno);
+    const hostSeen = Observation.of({
+      agentId: randomUUID(),
+      idempotencyKey: randomUUID(),
+      roomId: room.id,
+      accountId: room.hostAccountId,
+      type: 'GAME_NAME_SEEN',
+      run: 1,
+      value: room.gameName.value,
+      confidence: 0.9,
+      capturedAt: NOW,
+    });
+    if (!hostSeen.ok) throw new Error('observation');
+    const created = withBruno.observe(hostSeen.value);
+    if (created.outcome !== 'created') throw new Error('created');
+    await save(created.room);
+    const brunoSeen = Observation.of({
+      agentId: randomUUID(),
+      idempotencyKey: randomUUID(),
+      roomId: room.id,
+      accountId: bruno,
+      type: 'GAME_NAME_SEEN',
+      run: 1,
+      value: room.gameName.value,
+      confidence: 0.9,
+      capturedAt: NOW,
+    });
+    if (!brunoSeen.ok) throw new Error('observation');
+    const active = created.room.observe(brunoSeen.value);
+    if (active.outcome !== 'active') throw new Error('active');
+    await save(active.room);
+    const carla = randomUUID();
+
+    await save(joined(active.room, carla));
+
+    const found = await rooms.findById(room.id);
+    expect(found?.stage).toBe('active');
+    expect(found?.members.map((member) => member.confirmed)).toEqual([true, true, false]);
+  });
+
+  it('lets a member who left come back: the same row is present again with a new order', async () => {
+    const room = listed();
+    await inTransaction((tx) => rooms.insert(tx, room));
+    const bruno = randomUUID();
+    const withBruno = joined(room, bruno);
+    await save(withBruno);
+    const left = withBruno.leave(bruno);
+    if (!left.ok) throw new Error('leave');
+    await save(left.value.room);
+    expect(await rooms.findNewestByAccount(bruno)).toBeNull();
+
+    await save(joined(left.value.room, bruno));
+
+    const found = await rooms.findById(room.id);
+    expect(found?.members.map((member) => member.accountId)).toEqual([room.hostAccountId, bruno]);
+    const rows = await database.pool.query<{ left_at: Date | null }>(
+      'select left_at from lobby.members where room_id = $1 and account_id = $2',
+      [room.id, bruno],
+    );
+    expect(rows.rows).toHaveLength(1);
+    expect(rows.rows[0]?.left_at).toBeNull();
+  });
+
+  it('refuses a tag outside the set, a fourth tag and a bad source in the table itself', async () => {
+    const insertWith = (tags: string, source = 'list') =>
+      database.pool.query(
+        `insert into lobby.rooms (id, match_id, mode, activity, difficulty, host_account_id, stage, current_run, created_at, tags, source)
+         values ($1, $1, 'leveling', 'baal', 'hell', $2, 'formed', 1, now(), $3::text[], $4)`,
+        [randomUUID(), randomUUID(), tags, source],
+      );
+
+    await expect(insertWith('{meet me at the waypoint}')).rejects.toThrow();
+    await expect(insertWith('{teleporter,chill,fast-runs,no-leechers}')).rejects.toThrow();
+    await expect(insertWith('{chill}', 'elsewhere')).rejects.toThrow();
+    await expect(insertWith('{chill,teleporter,fast-runs}')).resolves.toBeDefined();
+  });
+
+  it('drops a stored tag that is no longer in the set when it reads the room', async () => {
+    const room = listed({ tags: ['chill'] });
+    await inTransaction((tx) => rooms.insert(tx, room));
+    const definition = await database.pool.query<{ def: string }>(
+      `select pg_get_constraintdef(oid) as def from pg_constraint where conname = 'rooms_tags_check'`,
+    );
+    const check = definition.rows[0]?.def;
+    if (check === undefined) throw new Error('the tags check has an unexpected name');
+    await database.pool.query('alter table lobby.rooms drop constraint rooms_tags_check');
+    try {
+      await database.pool.query(`update lobby.rooms set tags = '{chill,old-tag}' where id = $1`, [room.id]);
+      expect((await rooms.findById(room.id))?.tags).toEqual(['chill']);
+    } finally {
+      await database.pool.query(`update lobby.rooms set tags = '{chill}' where id = $1`, [room.id]);
+      await database.pool.query(`alter table lobby.rooms add constraint rooms_tags_check ${check}`);
+    }
   });
 });

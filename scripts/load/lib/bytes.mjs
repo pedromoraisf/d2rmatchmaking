@@ -74,3 +74,45 @@ export function perPlayerHourByEvent(byEvent, players, windowSeconds) {
     other: bytesPerPlayerHour(byEvent.other, players, windowSeconds),
   };
 }
+
+/**
+ * The "other" bytes of a step as what the journey measured of them (stream-budget SBG-01): the heads and the bodies of the
+ * HTTP answers by route group, and the stream overhead, which is the rest (keep-alive comments, the stream's response head and
+ * chunk framing). The parts add up to `other`, except that k6 sees an answer's head with one line per header name, so the
+ * measured parts can pass `other` by a few bytes: the overhead is then zero, never negative.
+ * @param {{ headers: Record<string, number>, bodies: Record<string, number> } | null | undefined} httpBytes
+ * @param {number} other
+ * @returns {{ httpHeaders: Record<string, number>, httpBodies: Record<string, number>, streamOverhead: number } | null}
+ */
+export function otherBreakdownOf(httpBytes, other) {
+  if (httpBytes === null || httpBytes === undefined) return null;
+  const sum = (counts) => Object.values(counts).reduce((total, bytes) => total + bytes, 0);
+  const httpHeaders = { ...httpBytes.headers };
+  const httpBodies = { ...httpBytes.bodies };
+  return {
+    httpHeaders,
+    httpBodies,
+    streamOverhead: Math.max(0, other - sum(httpHeaders) - sum(httpBodies)),
+  };
+}
+
+/**
+ * Each count of an `otherBreakdown` as bytes per player-hour.
+ * @param {{ httpHeaders: Record<string, number>, httpBodies: Record<string, number>, streamOverhead: number }} breakdown
+ * @param {number} players
+ * @param {number} windowSeconds
+ */
+export function perPlayerHourOfOther(breakdown, players, windowSeconds) {
+  const scale = (counts) =>
+    Object.fromEntries(
+      Object.entries(counts).map(([name, bytes]) => [
+        name,
+        bytesPerPlayerHour(bytes, players, windowSeconds),
+      ]),
+    );
+  return {
+    httpHeaders: scale(breakdown.httpHeaders),
+    httpBodies: scale(breakdown.httpBodies),
+    streamOverhead: bytesPerPlayerHour(breakdown.streamOverhead, players, windowSeconds),
+  };
+}

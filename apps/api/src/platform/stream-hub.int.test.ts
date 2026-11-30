@@ -1,5 +1,7 @@
 import Fastify, { type FastifyInstance } from 'fastify';
+import { get, type IncomingMessage } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { constants, createGunzip } from 'node:zlib';
 import { context, trace } from '@opentelemetry/api';
 import { AsyncLocalStorageContextManager } from '@opentelemetry/context-async-hooks';
 import {
@@ -483,6 +485,79 @@ describe('GET /v1/stream', () => {
 });
 
 /** The sum of `sse.connections` for one stream kind, read through the in-memory reader. */
+/** One raw request of the stream with the given headers: the answer's head and a way to read what arrives, byte for byte. */
+async function rawStream(
+  base: string,
+  headers: Record<string, string>,
+): Promise<{ response: IncomingMessage; wire: () => Buffer; close: () => void }> {
+  const received: Buffer[] = [];
+  const response = await new Promise<IncomingMessage>((resolve, reject) => {
+    const request = get(`${base}/v1/stream`, { headers }, resolve);
+    request.on('error', reject);
+  });
+  response.on('data', (chunk: Buffer) => received.push(chunk));
+  return { response, wire: () => Buffer.concat(received), close: () => response.destroy() };
+}
+
+async function waitUntil(done: () => boolean): Promise<void> {
+  for (let waited = 0; !done(); waited += 10) {
+    if (waited > 3000) throw new Error('nothing arrived within 3 s');
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+}
+
+describe('the compressed stream (stream-budget SBG-04)', () => {
+  it('answers gzip to a client that asks, and every event is readable the moment it is written', async () => {
+    const h = running();
+    const stream = await rawStream(h.base, { ...SITE_A, 'Accept-Encoding': 'gzip' });
+    expect(stream.response.headers['content-encoding']).toBe('gzip');
+    expect(stream.response.headers.vary).toBe('Accept-Encoding');
+    expect(stream.response.headers['cache-control']).toBe('no-store, no-transform');
+
+    const inflated: string[] = [];
+    const gunzip = createGunzip({ flush: constants.Z_SYNC_FLUSH, finishFlush: constants.Z_SYNC_FLUSH });
+    gunzip.on('data', (chunk: Buffer) => inflated.push(chunk.toString('utf8')));
+    let fed = 0;
+    for (const [id, room] of [
+      [1, 'room-1'],
+      [2, 'room-2'],
+    ] as const) {
+      await h.publishDurable(id, stageChanged(room, ['account-a']));
+      await waitUntil(() => stream.wire().length > fed);
+      gunzip.write(stream.wire().subarray(fed));
+      fed = stream.wire().length;
+      await waitUntil(() => inflated.join('').includes(`"roomId":"${room}"`));
+    }
+    stream.close();
+
+    const text = inflated.join('');
+    expect(text).toContain('event: room.stage_changed');
+    expect(text.indexOf('room-1')).toBeLessThan(text.indexOf('room-2'));
+  });
+
+  it('answers plain text to a client that does not ask, and to one that refuses gzip', async () => {
+    const h = running();
+    const asks = [{}, { 'Accept-Encoding': 'identity' }, { 'Accept-Encoding': 'gzip;q=0' }];
+    for (const [index, headers] of asks.entries()) {
+      const stream = await rawStream(h.base, { ...SITE_A, ...headers });
+      expect(stream.response.headers['content-encoding']).toBeUndefined();
+      await h.publishDurable(index + 1, stageChanged('room-1', ['account-a']));
+      await waitUntil(() => stream.wire().toString('utf8').includes('event: room.stage_changed'));
+      expect(stream.wire().toString('utf8')).toContain('"roomId":"room-1"');
+      stream.close();
+    }
+  });
+
+  it('compresses the keep-alive comment too, and an agent stream the same way', async () => {
+    const h = running();
+    const stream = await rawStream(h.base, { ...AGENT_A_HEADERS, 'Accept-Encoding': 'gzip' });
+    expect(stream.response.headers['content-encoding']).toBe('gzip');
+    h.clock.advance(25_000);
+    await waitUntil(() => stream.wire().length > 0);
+    stream.close();
+  });
+});
+
 async function sseConnections(kind: 'site' | 'agent'): Promise<number> {
   await metricReader.forceFlush();
   // The exporter keeps every export: the latest one holds the current sums of a cumulative instrument.
@@ -567,6 +642,7 @@ describe('the room list on the stream (room-list RLS-11, RLS-14, RLS-15)', () =>
     stage: 'created' as const,
     members: 3,
     capacity: 8,
+    tags: [],
   };
   const REGION_OF: Readonly<Record<string, 'americas' | 'europe' | 'asia'>> = {
     'account-a': 'americas',

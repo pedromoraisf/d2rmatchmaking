@@ -74,6 +74,7 @@ export async function run({
   );
   log.line('run.started', {
     bots: bots.map((bot) => bot.name),
+    scenario: plan.scenario,
     humanFirst: plan.humanFirst,
     minutes: plan.minutes,
   });
@@ -84,7 +85,12 @@ export async function run({
       await bot.start();
     }
     const [sentinel, ...others] = bots;
-    if (plan.humanFirst) {
+    if (plan.scenario === 'join-open-room') {
+      // The room is the human's: the bots look for it on the list and join it (open-rooms OPR-16).
+      for (const bot of bots) await bot.joinOpenRoom();
+    } else if (plan.scenario === 'host-open-room') {
+      await sentinel.hostOpenRoom();
+    } else if (plan.humanFirst) {
       await sentinel.join();
       // The API counts a bucket only for an account that holds a ticket, so the first bot waits and reads it (A1 of notes.md).
       while (!stop.signal.aborted) {
@@ -96,7 +102,7 @@ export async function run({
     } else {
       await sentinel.join();
     }
-    if (!stop.signal.aborted) {
+    if (!stop.signal.aborted && plan.scenario === 'queue') {
       for (const bot of others) await bot.join();
     }
     await Promise.race([

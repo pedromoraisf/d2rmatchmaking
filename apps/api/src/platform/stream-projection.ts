@@ -1,4 +1,4 @@
-import type { AgentStreamEvent, SiteStreamEvent } from '@d2rmm/contracts';
+import type { AgentStreamEvent, SiteMember, SiteStreamEvent } from '@d2rmm/contracts';
 import type { AgentsPort } from '../modules/agents/index.ts';
 import {
   err,
@@ -18,6 +18,30 @@ export type Delivery =
       readonly region: 'americas' | 'europe' | 'asia';
       readonly event: Extract<SiteStreamEvent, { type: 'rooms.snapshot' | 'rooms.changed' }>;
     };
+
+/** The stages whose site stage change lists the members (stream-budget SBG-02): `created` confirms the host with no other message,
+ * and `expired` is pinned with its members by stream-egress SEG-01. */
+const LISTS_MEMBERS: ReadonlySet<string> = new Set(['created', 'expired']);
+
+/**
+ * A member as the site's stream shows it (stream-budget SBG-03): the account, the join order, the role and the marks. The character
+ * and the team are not sent: nothing on the site reads them, and a character id is a new, incompressible id for each member.
+ */
+function siteMember(member: {
+  readonly accountId: string;
+  readonly joinOrder: number;
+  readonly role: 'host' | 'member';
+  readonly confirmed?: boolean;
+  readonly elsewhere?: boolean;
+}): SiteMember {
+  return {
+    accountId: member.accountId,
+    joinOrder: member.joinOrder,
+    role: member.role,
+    ...(member.confirmed === undefined ? {} : { confirmed: member.confirmed }),
+    ...(member.elsewhere === undefined ? {} : { elsewhere: member.elsewhere }),
+  };
+}
 
 export type CurrentAgentLookup = Pick<AgentsPort, 'currentAgentOf'>;
 
@@ -52,7 +76,7 @@ export async function projectStreamEvent(
         roomId: payload.roomId,
         run: payload.run,
         expectedGameName: payload.expectedGameName,
-        members: [...payload.members],
+        members: payload.members.map(siteMember),
       };
       // The agent's copy keeps the key with no members: it reads the room, the run and the name (stream-egress SEG-03).
       const agentData = { ...data, members: [] };
@@ -75,7 +99,14 @@ export async function projectStreamEvent(
     }
     case 'RoomStageChanged': {
       const { payload } = event;
-      const data = { roomId: payload.roomId, stage: payload.stage, members: [...payload.members] };
+      // The site's copy lists the members for two stages only: `created`, the one stage whose change alone confirms a member
+      // (the host who creates the room, LBR-03), and `expired`, which stream-egress SEG-01 pins with its members. Every other change of a mark has its own message (`room.assigned`, `room.run_opened`, `room.member_changed`).
+      // The key stays, empty, so a site from before the cut keeps reading it (stream-budget SBG-02).
+      const data = {
+        roomId: payload.roomId,
+        stage: payload.stage,
+        members: LISTS_MEMBERS.has(payload.stage) ? payload.members.map(siteMember) : [],
+      };
       // The agent's copy is the room and the stage: it reads nothing of the members (stream-egress SEG-01).
       const agentData = { roomId: payload.roomId, stage: payload.stage };
       // The agent holds an assignment only while the room lives: it needs to hear the end (ARL-01), and no other stage.
@@ -104,7 +135,7 @@ export async function projectStreamEvent(
         roomId: payload.roomId,
         run: payload.run,
         expectedGameName: payload.expectedGameName,
-        members: [...payload.members],
+        members: payload.members.map(siteMember),
       };
       // The agent's copy keeps the key with no members, as the assignment's does (stream-egress SEG-03).
       const agentData = { ...data, members: [] };
@@ -129,8 +160,9 @@ export async function projectStreamEvent(
       // A confirmation, a departure or a new host (LBR-04, LBR-07, LBR-08): the remaining members' sites, and the member
       // who left, who is no longer among the members.
       const { payload } = event;
+      const change = payload.change;
       const accountIds = payload.members.map((member) => member.accountId);
-      if (payload.change === 'left' && !accountIds.includes(payload.accountId)) {
+      if (change === 'left' && !accountIds.includes(payload.accountId)) {
         accountIds.push(payload.accountId);
       }
       return accountIds.map((accountId) => ({
@@ -140,9 +172,9 @@ export async function projectStreamEvent(
           type: 'room.member_changed' as const,
           data: {
             roomId: payload.roomId,
-            change: payload.change,
+            change,
             accountId: payload.accountId,
-            members: [...payload.members],
+            members: payload.members.map(siteMember),
           },
         },
       }));
@@ -234,7 +266,7 @@ export async function projectStreamEvent(
             type: 'rooms.changed',
             data: {
               seq: payload.seq,
-              added: [...payload.added],
+              added: payload.added.map((row) => ({ ...row, tags: [...row.tags] })),
               changed: [...payload.changed],
               removed: [...payload.removed],
             },

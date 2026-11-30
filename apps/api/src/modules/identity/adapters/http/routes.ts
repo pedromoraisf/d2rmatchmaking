@@ -1,6 +1,13 @@
 // The Identity HTTP routes (design.md § Identity module): test sign-in on staging, the Battle.net sign-in round trip,
 // sign-out and the signed-in player's account.
-import { ErrorResponse, MeResponse, TestLoginRequest } from '@d2rmm/contracts';
+import {
+  BnetLoginQuery,
+  ErrorResponse,
+  MeResponse,
+  PreviewSignInExchangeRequest,
+  SetRegionRequest,
+  TestLoginRequest,
+} from '@d2rmm/contracts';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
@@ -13,12 +20,16 @@ import {
   type CallbackFailure,
 } from '../../application/oauth-state.ts';
 import type { BattleNetOAuth } from '../../application/ports.ts';
+import { parseReturnOrigin } from '../../domain/preview-origin.ts';
 
 /** The session cookie: `__Host-` (host-only, Secure, Path=/, never a Domain attribute). Same name as platform/http. */
 export const SESSION_COOKIE_NAME = '__Host-d2rmm_session';
 
 /** The state cookie of one Battle.net sign-in: `__Host-`, and it lives as long as the state is valid (IDB-01). */
 export const OAUTH_COOKIE_NAME = '__Host-d2rmm_oauth';
+
+/** The binder cookie of a preview sign-in: set on the preview's own address, `__Host-`, ten minutes (PSI-01). */
+export const PREVIEW_BINDER_COOKIE_NAME = '__Host-d2rmm_psi';
 
 /** Seven days, in seconds: the session lifetime of the cookie (design.md § Identity module). */
 const SESSION_MAX_AGE_SECONDS = 7 * 24 * 60 * 60;
@@ -38,6 +49,9 @@ type Guard = (request: FastifyRequest, reply: FastifyReply) => Promise<FastifyRe
 export interface IdentityRouteGuards {
   readonly requireSession: Guard;
   readonly requireSameOrigin: Guard;
+  /** Preview sign-in starts and exchanges are limited per client address (spec threats table). */
+  readonly limitPreviewStart: Guard;
+  readonly limitPreviewExchange: Guard;
 }
 
 /** The Battle.net sign-in settings of the routes. */
@@ -48,12 +62,21 @@ export interface BattleNetRouteDeps {
   readonly oauth: BattleNetOAuth;
   /** `SITE_ORIGIN`: the callback URI and every redirect to the site are built from it. */
   readonly siteOrigin: string;
+  /** Preview sign-in (PSI-07): the allowed domain, from `main/`. Undefined: the mode is off and its routes answer 404. */
+  readonly previewDomain?: string | undefined;
 }
 
 export interface IdentityRouteDeps {
   readonly useCases: Pick<
     IdentityUseCases,
-    'signInTestAccount' | 'signInWithBattleNet' | 'signOut' | 'getMe'
+    | 'signInTestAccount'
+    | 'signInWithBattleNet'
+    | 'signOut'
+    | 'getMe'
+    | 'setRegion'
+    | 'startPreviewSignIn'
+    | 'completePreviewCallback'
+    | 'exchangePreviewCode'
   >;
   readonly guards: IdentityRouteGuards;
   /** Test sign-in exists only when staging endpoints are on (AWS-03): otherwise the route answers 404. */
@@ -76,6 +99,15 @@ function textOf(value: unknown): string | undefined {
 /** The query string as a record; anything else reads as no parameters. */
 function queryOf(value: unknown): Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value) ? { ...value } : {};
+}
+
+/**
+ * Runs a guard inside a handler and says whether it answered. A guard that answers returns the reply, and a Fastify reply
+ * is thenable: awaiting it yields nothing, so the answer is read from `reply.sent`, never from the awaited value.
+ */
+async function refusedBy(guard: Guard, request: FastifyRequest, reply: FastifyReply): Promise<boolean> {
+  await guard(request, reply);
+  return reply.sent;
 }
 
 /** A redirect the browser follows with GET, never cached: the callback and the login answer with one. */
@@ -115,27 +147,69 @@ export function identityRoutes(app: FastifyInstance, deps: IdentityRouteDeps): v
     );
   }
 
-  typed.get('/v1/auth/bnet/login', { schema: { response: { 404: ErrorResponse } } }, (_request, reply) =>
-    withRecordingSpan('identity.bnet-login', {}, async (span) => {
-      if (!deps.bnet.enabled) {
-        span.setAttribute('outcome', 'not-configured');
-        return reply.code(404).send({ error: 'not-found' });
-      }
-      const attempt = startOAuthAttempt(deps.random, deps.clock.now());
-      reply.setCookie(OAUTH_COOKIE_NAME, encodeOAuthAttempt(attempt), {
-        ...SECURE_COOKIE,
-        maxAge: OAUTH_MAX_AGE_SECONDS,
-      });
-      span.setAttribute('outcome', 'ok');
-      return redirectTo(
-        reply,
-        deps.bnet.oauth.authorizeUrl({
-          state: attempt.state,
-          codeChallenge: attempt.codeChallenge,
-          redirectUri: redirectUriOf(deps.bnet.siteOrigin),
-        }),
-      );
-    }),
+  typed.get(
+    '/v1/auth/bnet/login',
+    {
+      schema: {
+        querystring: BnetLoginQuery,
+        response: { 400: ErrorResponse, 404: ErrorResponse, 429: ErrorResponse },
+      },
+    },
+    (request, reply) =>
+      withRecordingSpan('identity.bnet-login', {}, async (span) => {
+        if (!deps.bnet.enabled) {
+          span.setAttribute('outcome', 'not-configured');
+          return reply.code(404).send({ error: 'not-found' });
+        }
+        // A return address other than the site's own is a preview's sign-in (PSI-01, PSI-08): answered only when the mode
+        // is on, limited per client address, validated against the allowed domain, and never redirected to.
+        const wanted = request.query.return;
+        if (wanted !== undefined && wanted !== deps.bnet.siteOrigin) {
+          span.setAttribute('mode', 'preview');
+          const start = deps.useCases.startPreviewSignIn;
+          if (deps.bnet.previewDomain === undefined || start === undefined) {
+            span.setAttribute('outcome', 'not-configured');
+            return reply.code(404).send({ error: 'not-found' });
+          }
+          if (await refusedBy(deps.guards.limitPreviewStart, request, reply)) {
+            span.setAttribute('outcome', 'rate-limited');
+            return reply;
+          }
+          const returnOrigin = parseReturnOrigin(wanted, deps.bnet.previewDomain);
+          if (!returnOrigin.ok) {
+            span.setAttribute('outcome', 'invalid-return');
+            return reply.code(400).send({ error: 'invalid-return' });
+          }
+          const started = await start({ returnOrigin: returnOrigin.value });
+          reply.setCookie(PREVIEW_BINDER_COOKIE_NAME, started.binder, {
+            ...SECURE_COOKIE,
+            maxAge: OAUTH_MAX_AGE_SECONDS,
+          });
+          span.setAttribute('outcome', 'ok');
+          return redirectTo(
+            reply,
+            deps.bnet.oauth.authorizeUrl({
+              state: started.state,
+              codeChallenge: started.codeChallenge,
+              redirectUri: redirectUriOf(deps.bnet.siteOrigin),
+            }),
+          );
+        }
+        const attempt = startOAuthAttempt(deps.random, deps.clock.now());
+        reply.setCookie(OAUTH_COOKIE_NAME, encodeOAuthAttempt(attempt), {
+          ...SECURE_COOKIE,
+          maxAge: OAUTH_MAX_AGE_SECONDS,
+        });
+        span.setAttribute('outcome', 'ok');
+        return redirectTo(
+          reply,
+          deps.bnet.oauth.authorizeUrl({
+            state: attempt.state,
+            codeChallenge: attempt.codeChallenge,
+            redirectUri: redirectUriOf(deps.bnet.siteOrigin),
+          }),
+        );
+      }),
   );
 
   // No querystring schema: a callback with a malformed parameter must still be refused with a redirect (IDB-04), not a
@@ -153,6 +227,33 @@ export function identityRoutes(app: FastifyInstance, deps: IdentityRouteDeps): v
         return redirectTo(reply, `${deps.bnet.siteOrigin}/?signin=failed`);
       };
       const query = queryOf(request.query);
+      // A state that names a stored preview attempt is a preview's sign-in: it goes back to the preview, never to the
+      // site, and never reads the browser's cookie (the cookie lives on the preview). Any other state is checked as before.
+      const completePreview = deps.useCases.completePreviewCallback;
+      if (deps.bnet.previewDomain !== undefined && completePreview !== undefined) {
+        const preview = await completePreview({
+          state: textOf(query['state']),
+          code: textOf(query['code']),
+          error: textOf(query['error']),
+          redirectUri: redirectUriOf(deps.bnet.siteOrigin),
+        }).catch((error: unknown) => {
+          span.recordException(error instanceof Error ? error : new Error(String(error)));
+          return undefined;
+        });
+        if (preview === undefined) {
+          return fail('sign-in-error');
+        }
+        if (preview.kind === 'failed') {
+          span.setAttribute('mode', 'preview');
+          span.setAttribute('outcome', 'preview-failed');
+          return redirectTo(reply, `${preview.returnOrigin}/?signin=failed`);
+        }
+        if (preview.kind === 'code') {
+          span.setAttribute('mode', 'preview');
+          span.setAttribute('outcome', 'ok');
+          return redirectTo(reply, `${preview.returnOrigin}/#preview-sign-in=${preview.code}`);
+        }
+      }
       const checked = checkCallback(
         request.cookies[OAUTH_COOKIE_NAME],
         { code: textOf(query['code']), state: textOf(query['state']), error: textOf(query['error']) },
@@ -186,6 +287,53 @@ export function identityRoutes(app: FastifyInstance, deps: IdentityRouteDeps): v
       span.setAttribute('outcome', 'ok');
       return redirectTo(reply, `${deps.bnet.siteOrigin}/`);
     }),
+  );
+
+  // The preview's code exchange (PSI-04, PSI-05). It is not behind `requireSameOrigin` (that compares with the site's own
+  // origin): the code is bound to the preview's address and the use case checks the request's `Origin` against it. One
+  // answer for every refusal, so nothing tells a caller why (spec D-07).
+  typed.post(
+    '/v1/auth/bnet/preview-exchange',
+    {
+      schema: {
+        body: PreviewSignInExchangeRequest,
+        response: { 200: MeResponse, 400: ErrorResponse, 404: ErrorResponse, 429: ErrorResponse },
+      },
+    },
+    (request, reply) =>
+      withRecordingSpan('identity.preview-exchange', {}, async (span) => {
+        const exchange = deps.useCases.exchangePreviewCode;
+        if (!deps.bnet.enabled || deps.bnet.previewDomain === undefined || exchange === undefined) {
+          span.setAttribute('outcome', 'not-configured');
+          return reply.code(404).send({ error: 'not-found' });
+        }
+        if (await refusedBy(deps.guards.limitPreviewExchange, request, reply)) {
+          span.setAttribute('outcome', 'rate-limited');
+          return reply;
+        }
+        reply.header('cache-control', 'no-store');
+        reply.clearCookie(PREVIEW_BINDER_COOKIE_NAME, SECURE_COOKIE);
+        const origin = request.headers.origin;
+        const exchanged = await exchange({
+          code: request.body.code,
+          origin: typeof origin === 'string' ? origin : undefined,
+          binder: request.cookies[PREVIEW_BINDER_COOKIE_NAME],
+        });
+        if (!exchanged.ok) {
+          span.setAttribute('outcome', exchanged.error);
+          return reply.code(400).send({ error: 'invalid-code' });
+        }
+        reply.setCookie(SESSION_COOKIE_NAME, exchanged.value.sessionToken, {
+          ...SECURE_COOKIE,
+          maxAge: SESSION_MAX_AGE_SECONDS,
+        });
+        span.setAttribute('outcome', 'ok');
+        return reply.code(200).send({
+          accountId: exchanged.value.accountId,
+          displayName: exchanged.value.displayName,
+          region: exchanged.value.region,
+        });
+      }),
   );
 
   // No body schema: an unauthenticated request must answer 401 before any body is validated. The body is ignored.
@@ -226,6 +374,34 @@ export function identityRoutes(app: FastifyInstance, deps: IdentityRouteDeps): v
         displayName: me.value.displayName,
         region: me.value.region,
       });
+    },
+  );
+
+  // The player's region, set from the profile (PRF-11). It changes the account's region and nothing else: a ticket or a room
+  // the player holds keeps its own. A value outside the three regions answers 400 and changes nothing.
+  typed.put(
+    '/v1/me/region',
+    {
+      preHandler: [deps.guards.requireSession, deps.guards.requireSameOrigin],
+      schema: {
+        body: SetRegionRequest,
+        response: { 204: z.null(), 400: ErrorResponse, 401: ErrorResponse, 403: ErrorResponse },
+      },
+    },
+    async (request, reply) => {
+      if (request.accountId === undefined) {
+        return reply.code(401).send({ error: 'unauthenticated' });
+      }
+      const stored = await deps.useCases.setRegion({
+        accountId: request.accountId,
+        region: request.body.region,
+      });
+      if (!stored.ok) {
+        return stored.error === 'not-found'
+          ? reply.code(401).send({ error: 'unauthenticated' })
+          : reply.code(400).send({ error: stored.error });
+      }
+      return reply.code(204).send(null);
     },
   );
 }

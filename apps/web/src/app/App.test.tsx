@@ -10,9 +10,10 @@ import { AGENT_PRESENCE_REREAD_MS, App } from './App.tsx';
 
 afterEach(cleanup);
 
-/** The stage the room panel marks as current in its stepper, or null when no room is shown. */
+/** The stage the room screen marks as current in its stepper, or null when no room screen is shown. */
 function currentStage(): string | null {
-  return document.querySelector('.stepper [aria-current="step"]')?.textContent ?? null;
+  const step = document.querySelector('ol[aria-label="Room stages"] [aria-current="step"]');
+  return step?.children[1]?.textContent ?? null;
 }
 
 const config = {
@@ -41,7 +42,9 @@ const room = {
   expectedGameName: 'mmbaalh-12',
   password: '',
   you: 'acc-1',
-  runs: [{ run: 1, gameName: 'mmbaalh-12' }],
+  runs: [{ run: 1, gameName: 'mmbaalh-12', openedAt: '2026-11-01T10:00:00.000Z' }],
+  nextGameName: 'mmbaalh-13',
+  openedAt: '2026-11-01T10:00:00.000Z',
   expiresAt: null,
   serverNow: '2026-11-01T10:00:00.000Z',
   members: [{ ...member, class: null, level: null }],
@@ -473,7 +476,8 @@ describe('App', () => {
       type: 'room.assigned',
       data: { roomId: '4821', run: 1, expectedGameName: 'mmbaalh-12', members: [member] },
     });
-    expect(await screen.findByText('Sorceress, level 90')).toBeTruthy();
+    expect(await screen.findByText('Level 90')).toBeTruthy();
+    expect(screen.getByText('Sorceress')).toBeTruthy();
     expect(screen.queryByText('Character not shown')).toBeNull();
     expect(currentStage()).toBe('Formed');
   });
@@ -508,7 +512,8 @@ describe('App', () => {
           type: 'room.member_changed',
           data: { roomId: '4821', change, accountId: 'acc-2', members: [member] },
         });
-        expect(await screen.findByText('Sorceress, level 90')).toBeTruthy();
+        expect(await screen.findByText('Level 90')).toBeTruthy();
+        expect(screen.getByText('Sorceress')).toBeTruthy();
         expect(reads()).toBe(before + 1);
       },
     );
@@ -528,7 +533,7 @@ describe('App', () => {
           members: [{ ...member, confirmed: true }],
         },
       });
-      expect(screen.getAllByText('Confirmed by the agent')).toHaveLength(1);
+      expect(screen.getAllByText('In game')).toHaveLength(1);
       expect(reads()).toBe(before);
       expect(screen.getByText('Character not shown')).toBeTruthy();
     });
@@ -559,7 +564,7 @@ describe('App', () => {
         members: [member, { ...guest, confirmed: true }],
       },
     });
-    expect(screen.getAllByText('Confirmed by the agent')).toHaveLength(1);
+    expect(screen.getAllByText('In game')).toHaveLength(1);
 
     await playEvent(stream, {
       type: 'room.run_opened',
@@ -608,7 +613,8 @@ describe('App', () => {
       data: { roomId: '4821', change: 'left', accountId: 'acc-1', members: [] },
     });
 
-    expect(screen.queryByText('mmbaalh-12')).toBeNull();
+    expect(screen.queryByText('mmbaalh-12', { selector: 'code' })).toBeNull();
+    expect(screen.getByText('You are no longer in this room')).toBeTruthy();
   });
 
   it('a newer room replaces the room on screen', async () => {
@@ -647,6 +653,26 @@ describe('App', () => {
     await vi.waitFor(() => expect(stream.seen.handlers).toBeDefined());
     act(() => {
       stream.seen.handlers?.onOpen();
+    });
+    await vi.waitFor(() =>
+      expect(calls.filter((call) => call.url === '/api/v1/me/room').length).toBe(before + 1),
+    );
+  });
+
+  it('reads its state again when a stream event does not parse, and says which one (SBG-09)', async () => {
+    const { fetch, calls } = routeFetch({
+      'GET /api/v1/config': () => jsonResponse(200, config),
+      'GET /api/v1/me': () => jsonResponse(200, player),
+      'GET /api/v1/agents/me': () => jsonResponse(200, { status: 'none' }),
+      'GET /api/v1/me/room': () => jsonResponse(200, room),
+    });
+    const stream = fakeStream();
+    renderInLanguage(<App client={createApiClient(fetch)} openStream={stream.openStream} />);
+    await screen.findByText('mmbaalh-12');
+    const before = calls.filter((call) => call.url === '/api/v1/me/room').length;
+    await vi.waitFor(() => expect(stream.seen.handlers).toBeDefined());
+    act(() => {
+      stream.seen.handlers?.onInvalid?.('room.member_changed');
     });
     await vi.waitFor(() =>
       expect(calls.filter((call) => call.url === '/api/v1/me/room').length).toBe(before + 1),
@@ -830,7 +856,8 @@ describe('App', () => {
     await vi.waitFor(() => expect(reads.reads()).toBe(2));
 
     await reads.release(jsonResponse(404));
-    expect(screen.queryByText('mmbaalh-12')).toBeNull();
+    expect(screen.queryByText('mmbaalh-12', { selector: 'code' })).toBeNull();
+    expect(screen.getByText('You are no longer in this room')).toBeTruthy();
     expect(currentStage()).toBeNull();
   });
 

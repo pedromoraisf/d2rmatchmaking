@@ -6,7 +6,9 @@ import {
   bytesPerMatch,
   bytesPerPlayerHour,
   matchesPerPlayerHour,
+  otherBreakdownOf,
   perPlayerHourByEvent,
+  perPlayerHourOfOther,
   withinEgressBudget,
 } from './bytes.mjs';
 import { EVENT_NAMES, STREAMS, kindOf } from './journey-state.mjs';
@@ -150,6 +152,7 @@ function stepOf(step) {
   const players = numberOf('players', step.players, 1);
   const windowSeconds = numberOf('windowSeconds', step.windowSeconds, Number.MIN_VALUE);
   const bytesReceived = numberOf('bytesReceived', step.bytesReceived, 0);
+  const streamWireRatio = streamWireRatioOf(step, bytesReceived);
   const iterations = numberOf('iterations', step.iterations, 0);
   const matches = matchesPerPlayerHour(iterations, players, windowSeconds);
   return {
@@ -164,7 +167,9 @@ function stepOf(step) {
     iterations,
     errorRatio: numberOf('errorRatio', step.errorRatio, 0),
     bytesReceived,
-    bytesByEvent: bytesByEventOf(step.bytesByEvent, bytesReceived),
+    bytesByEvent: bytesByEventOf(step.bytesByEvent, bytesReceived, streamWireRatio),
+    streamWireRatio,
+    otherBreakdown: otherBreakdownFrom(step, streamWireRatio),
     matchesPerPlayerHour: matches,
     bytesPerMatch: bytesPerMatch(bytesPerPlayerHour(bytesReceived, players, windowSeconds), matches),
     telemetryBytes: numberOf('telemetryBytes', step.telemetryBytes, 0),
@@ -188,7 +193,7 @@ function stepOf(step) {
  * journey does not know) and `other`, the rest of the metered bytes (HTTP bodies, headers, framing). A step file from before
  * this field gives null, so an older summary still builds.
  */
-function bytesByEventOf(value, total) {
+function bytesByEventOf(value, total, ratio = 1) {
   if (value === undefined || value === null) {
     return null;
   }
@@ -197,13 +202,69 @@ function bytesByEventOf(value, total) {
   for (const stream of STREAMS) {
     byEvent[stream] = {};
     for (const name of [...EVENT_NAMES, 'unlisted']) {
-      const bytes = numberOf(`bytesByEvent.${stream}.${name}`, value[stream]?.[name] ?? 0, 0);
+      const bytes = numberOf(`bytesByEvent.${stream}.${name}`, value[stream]?.[name] ?? 0, 0) * ratio;
       byEvent[stream][name] = bytes;
       counted += bytes;
     }
   }
   byEvent.other = Math.max(0, total - counted);
   return byEvent;
+}
+
+/** The bytes of the HTTP answers (heads and bodies) of a step, or null for a step file without them. */
+function httpTotalOf(step) {
+  if (step.httpBytes === undefined || step.httpBytes === null) {
+    return null;
+  }
+  let total = 0;
+  for (const part of ['headers', 'bodies']) {
+    for (const [group, bytes] of Object.entries(step.httpBytes[part] ?? {})) {
+      total += numberOf(`httpBytes.${part}.${group}`, bytes, 0);
+    }
+  }
+  return total;
+}
+
+/**
+ * How much of the streams' frames reached the wire (stream-budget SBG-04). The journey counts each frame as the API writes it
+ * (decoded), so a compressed stream makes the frames add up to more than the metered bytes. The metered bytes minus the HTTP
+ * answers are what the two streams cost on the wire; over the frames it is the ratio, 1 when the streams are plain (or when
+ * the step has no HTTP counts, where it cannot be told). Each event's bytes are its frames times the ratio, an estimate
+ * that treats every event type as compressing alike.
+ */
+function streamWireRatioOf(step, bytesReceived) {
+  const http = httpTotalOf(step);
+  const value = step.bytesByEvent;
+  if (http === null || value === undefined || value === null) {
+    return 1;
+  }
+  let frames = 0;
+  for (const stream of STREAMS) {
+    for (const name of [...EVENT_NAMES, 'unlisted']) {
+      frames += numberOf(`bytesByEvent.${stream}.${name}`, value[stream]?.[name] ?? 0, 0);
+    }
+  }
+  const wire = Math.max(0, bytesReceived - http);
+  return frames > wire ? wire / frames : 1;
+}
+
+/** The split of a step's "other" bytes (stream-budget SBG-01); null for a step file without the HTTP counts. */
+function otherBreakdownFrom(step, ratio) {
+  const byEvent = bytesByEventOf(step.bytesByEvent, step.bytesReceived, ratio);
+  if (byEvent === null || step.httpBytes === undefined || step.httpBytes === null) {
+    return null;
+  }
+  const counts = (name, value) => {
+    const found = {};
+    for (const [group, bytes] of Object.entries(value ?? {})) {
+      found[group] = numberOf(`httpBytes.${name}.${group}`, bytes, 0);
+    }
+    return found;
+  };
+  return otherBreakdownOf(
+    { headers: counts('headers', step.httpBytes.headers), bodies: counts('bodies', step.httpBytes.bodies) },
+    byEvent.other,
+  );
 }
 
 /** The steps up to the first failure, all passing: the prefix that counts for the highest passing step. */
@@ -232,6 +293,10 @@ function referenceNumbersOf(reference) {
       reference.bytesByEvent === null
         ? null
         : perPlayerHourByEvent(reference.bytesByEvent, REFERENCE_PLAYERS, reference.windowSeconds),
+    otherBreakdownPerPlayerHour:
+      reference.otherBreakdown === null
+        ? null
+        : perPlayerHourOfOther(reference.otherBreakdown, REFERENCE_PLAYERS, reference.windowSeconds),
     matchesPerPlayerHour: reference.matchesPerPlayerHour,
     bytesPerMatch: reference.bytesPerMatch,
     telemetry,
@@ -286,6 +351,7 @@ export function buildSummary({ profile, steps, limits, versions, commit, times, 
     maxConcurrentRooms: highest?.roomsCreated ?? 0,
     bytesPerPlayerHour: bph,
     bytesByEventPerPlayerHour: numbers?.bytesByEventPerPlayerHour ?? null,
+    otherBreakdownPerPlayerHour: numbers?.otherBreakdownPerPlayerHour ?? null,
     matchesPerPlayerHour: numbers?.matchesPerPlayerHour ?? null,
     bytesPerMatch: numbers?.bytesPerMatch ?? null,
     p95StateLatencyMs: numbers?.p95StateLatencyMs ?? null,

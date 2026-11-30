@@ -20,10 +20,11 @@ export interface LobbyRoomRepository {
   runsOf(roomId: string): Promise<readonly RoomRunRecord[]>;
 }
 
-/** One run of a room: its number and game name. */
+/** One run of a room: its number, game name and the instant it opened (`lobby.runs.opened_at`). */
 export interface RoomRunRecord {
   readonly run: number;
   readonly gameName: string;
+  readonly openedAt: Date;
 }
 
 /**
@@ -83,6 +84,10 @@ export interface RoomMetrics {
   finalStage(stage: 'closed' | 'expired', difficulty: GameDifficulty, mode: 'pvp' | 'leveling'): void;
   /** The seconds a room took from opening to its first `active` (`d2r.room.time_to_active`). */
   timeToActive(difficulty: GameDifficulty, mode: 'pvp' | 'leveling', seconds: number): void;
+  /** A room opened, from a match or from the room list (`d2r.rooms.opened`, open-rooms OPR-14). */
+  opened(source: 'match' | 'list'): void;
+  /** A join was refused for this reason (`d2r.rooms.join_refused`, open-rooms OPR-14). */
+  joinRefused(reason: string): void;
 }
 
 /** The rooms the list shows, read in one statement (room-list design.md § Data). Implemented over Postgres. */
@@ -109,4 +114,43 @@ export interface CharacterEligibility {
 export interface RoomListMetrics {
   /** `count` rooms were sent as `kind` in one window (`d2r.room_list.changes`). */
   changes(kind: 'added' | 'changed' | 'removed', count: number): void;
+}
+
+/** Why an account may not enter a room at all (INV-03, FR-31): the same three checks queueing makes, in the same order. */
+export type AccountRefusal = 'not-linked' | 'agent-offline' | 'site-not-open';
+
+/**
+ * What an account must be, to create or join a room, besides its character: a linked Battle.net account, an online paired
+ * agent and an open site stream (INV-03), and not in an open ready check (INV-04). Implemented in `main/` over Identity,
+ * Agents, the stream hub and Matchmaking, the three ports the queue uses.
+ */
+export interface RoomEntryChecks {
+  /** The first failing check in the order `not-linked`, `agent-offline`, `site-not-open`, or null when all pass. */
+  accountRefusal(accountId: string): Promise<AccountRefusal | null>;
+  /** Whether the account is a member of an open ready check. */
+  inReadyCheck(accountId: string): Promise<boolean>;
+}
+
+/** What Lobby Room may ask of the queue while it holds Matchmaking's lock (open-rooms OPR-04, INV-04). */
+export interface QueueTools {
+  /** Removes the account's waiting ticket, if it has one; a no-op otherwise. */
+  leaveQueueOf(accountId: string): Promise<void>;
+  /** Whether the account is a member of an open ready check. */
+  inReadyCheck(accountId: string): Promise<boolean>;
+}
+
+/**
+ * What creating or joining a room does to a quick-match ticket (INV-04 as revised). The work runs under Matchmaking's own lock,
+ * the one a queue join and the matcher run under, so a room and a ticket or a ready check of one account never exist together.
+ * Implemented in `main/` over Matchmaking.
+ */
+export interface QueueExit {
+  exclusive<T>(work: (queue: QueueTools) => Promise<T>): Promise<T>;
+}
+
+/** The instants an account created a room, for the creation limit (OPR-04). In memory, ADR 006. */
+export interface RoomCreationLimits {
+  /** The creations of the account the limit still counts; older ones may be forgotten. */
+  timestamps(accountId: string): Promise<readonly Date[]>;
+  record(accountId: string, at: Date): Promise<void>;
 }

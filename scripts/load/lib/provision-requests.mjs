@@ -14,6 +14,21 @@ const JSON_TYPE = 'application/json';
 /** The four routes of the provisioner, in the order a player meets them. The step row keys its timings by these names (LB-12). */
 export const PROVISION_ROUTES = Object.freeze(['test-login', 'pairing-codes', 'pair', 'claim']);
 
+/**
+ * The character every journey player registers with its agent and declares on the site (stream-budget T7b). The provisioner does
+ * it once per player, so the journey reads neither the list nor the account again: the site keeps its character list in its
+ * state and re-reads it only on `characters.updated` (`QueuePanel` takes it as a prop).
+ */
+export const JOURNEY_CHARACTER = Object.freeze({
+  name: 'Sorc',
+  class: 'sorceress',
+  level: 90,
+  hardcore: false,
+  unlockedDifficulties: Object.freeze(['normal', 'nightmare', 'hell']),
+});
+export const JOURNEY_DECLARATION = Object.freeze({ ladder: 'ladder', era: 'rotw' });
+const ID_PATTERN = /^[A-Za-z0-9-]{1,64}$/;
+
 /** The origin of the meter's published port, which must be `http://127.0.0.1:<port>`. */
 function originOf(base) {
   let url;
@@ -117,6 +132,82 @@ export function claimRequest({ base, version, address, claimSecret }) {
     },
     { claimSecret: String(claimSecret) },
   );
+}
+
+function cookieHeaderOf(cookie) {
+  if (typeof cookie !== 'string' || !cookie.startsWith(`${SESSION_COOKIE}=`)) {
+    throw new TypeError('a site call carries the session cookie');
+  }
+  return cookie;
+}
+
+function idOf(id) {
+  if (typeof id !== 'string' || !ID_PATTERN.test(id)) {
+    throw new TypeError('an id is letters, digits and dashes');
+  }
+  return id;
+}
+
+/** `POST /v1/me/characters`: the player's agent registers the journey's character. An agent route with the token. */
+export function characterRegisterRequest({ base, version, address, token }) {
+  if (typeof token !== 'string' || !TOKEN_PATTERN.test(token)) {
+    throw new TypeError('the register call carries the agent token');
+  }
+  return request(
+    base,
+    '/v1/me/characters',
+    'POST',
+    {
+      Authorization: `Bearer ${token}`,
+      'X-Agent-Version': versionOf(version),
+      'Content-Type': JSON_TYPE,
+      'X-Forwarded-For': addressOf(address),
+    },
+    { characters: [JOURNEY_CHARACTER] },
+  );
+}
+
+/** `GET /v1/me/characters`: the player's characters, read with the session cookie. */
+export function characterListRequest({ base, address, cookie }) {
+  return request(base, '/v1/me/characters', 'GET', {
+    Cookie: cookieHeaderOf(cookie),
+    'X-Forwarded-For': addressOf(address),
+  });
+}
+
+/** `PATCH /v1/me/characters/:id`: the player declares the ladder and the era of the character. A same-origin site call. */
+export function characterDeclareRequest({ base, origin, address, cookie, characterId }) {
+  return request(
+    base,
+    `/v1/me/characters/${idOf(characterId)}`,
+    'PATCH',
+    {
+      Origin: origin,
+      'Content-Type': JSON_TYPE,
+      Cookie: cookieHeaderOf(cookie),
+      'X-Forwarded-For': addressOf(address),
+    },
+    JOURNEY_DECLARATION,
+  );
+}
+
+/** `GET /v1/me`: the player's own account id, which tells a host from a member. */
+export function meRequest({ base, address, cookie }) {
+  return request(base, '/v1/me', 'GET', {
+    Cookie: cookieHeaderOf(cookie),
+    'X-Forwarded-For': addressOf(address),
+  });
+}
+
+/** The id of the player's first character in a `GET /v1/me/characters` answer. */
+export function characterIdFrom(body) {
+  const id = body?.characters?.[0]?.id;
+  return idOf(id);
+}
+
+/** The account id in a `GET /v1/me` answer. */
+export function accountIdFrom(body) {
+  return idOf(body?.accountId);
 }
 
 /**

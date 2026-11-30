@@ -109,18 +109,6 @@
                         "minLength": 1,
                         "maxLength": 64
                       },
-                      "characterId": {
-                        "anyOf": [
-                          {
-                            "type": "string",
-                            "minLength": 1,
-                            "maxLength": 64
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
                       "joinOrder": {
                         "type": "integer",
                         "minimum": 1,
@@ -133,13 +121,6 @@
                           "member"
                         ]
                       },
-                      "team": {
-                        "type": "string",
-                        "enum": [
-                          "a",
-                          "b"
-                        ]
-                      },
                       "confirmed": {
                         "type": "boolean"
                       },
@@ -149,7 +130,6 @@
                     },
                     "required": [
                       "accountId",
-                      "characterId",
                       "joinOrder",
                       "role"
                     ],
@@ -204,7 +184,6 @@
                   ]
                 },
                 "members": {
-                  "minItems": 1,
                   "type": "array",
                   "items": {
                     "type": "object",
@@ -213,18 +192,6 @@
                         "type": "string",
                         "minLength": 1,
                         "maxLength": 64
-                      },
-                      "characterId": {
-                        "anyOf": [
-                          {
-                            "type": "string",
-                            "minLength": 1,
-                            "maxLength": 64
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
                       },
                       "joinOrder": {
                         "type": "integer",
@@ -238,13 +205,6 @@
                           "member"
                         ]
                       },
-                      "team": {
-                        "type": "string",
-                        "enum": [
-                          "a",
-                          "b"
-                        ]
-                      },
                       "confirmed": {
                         "type": "boolean"
                       },
@@ -254,7 +214,6 @@
                     },
                     "required": [
                       "accountId",
-                      "characterId",
                       "joinOrder",
                       "role"
                     ],
@@ -679,18 +638,6 @@
                         "minLength": 1,
                         "maxLength": 64
                       },
-                      "characterId": {
-                        "anyOf": [
-                          {
-                            "type": "string",
-                            "minLength": 1,
-                            "maxLength": 64
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
                       "joinOrder": {
                         "type": "integer",
                         "minimum": 1,
@@ -703,13 +650,6 @@
                           "member"
                         ]
                       },
-                      "team": {
-                        "type": "string",
-                        "enum": [
-                          "a",
-                          "b"
-                        ]
-                      },
                       "confirmed": {
                         "type": "boolean"
                       },
@@ -719,7 +659,6 @@
                     },
                     "required": [
                       "accountId",
-                      "characterId",
                       "joinOrder",
                       "role"
                     ],
@@ -769,7 +708,8 @@
                     "left",
                     "host_changed",
                     "elsewhere",
-                    "returned"
+                    "returned",
+                    "joined"
                   ]
                 },
                 "accountId": {
@@ -787,18 +727,6 @@
                         "minLength": 1,
                         "maxLength": 64
                       },
-                      "characterId": {
-                        "anyOf": [
-                          {
-                            "type": "string",
-                            "minLength": 1,
-                            "maxLength": 64
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
                       "joinOrder": {
                         "type": "integer",
                         "minimum": 1,
@@ -811,13 +739,6 @@
                           "member"
                         ]
                       },
-                      "team": {
-                        "type": "string",
-                        "enum": [
-                          "a",
-                          "b"
-                        ]
-                      },
                       "confirmed": {
                         "type": "boolean"
                       },
@@ -827,7 +748,6 @@
                     },
                     "required": [
                       "accountId",
-                      "characterId",
                       "joinOrder",
                       "role"
                     ],
@@ -1537,6 +1457,21 @@
                         "type": "integer",
                         "minimum": 1,
                         "maximum": 8
+                      },
+                      "tags": {
+                        "maxItems": 3,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "enum": [
+                            "teleporter",
+                            "leechers-welcome",
+                            "no-leechers",
+                            "beginners-welcome",
+                            "fast-runs",
+                            "chill"
+                          ]
+                        }
                       }
                     },
                     "required": [
@@ -1550,7 +1485,8 @@
                       "era",
                       "stage",
                       "members",
-                      "capacity"
+                      "capacity",
+                      "tags"
                     ],
                     "additionalProperties": false
                   }
@@ -1675,6 +1611,21 @@
                         "type": "integer",
                         "minimum": 1,
                         "maximum": 8
+                      },
+                      "tags": {
+                        "maxItems": 3,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "enum": [
+                            "teleporter",
+                            "leechers-welcome",
+                            "no-leechers",
+                            "beginners-welcome",
+                            "fast-runs",
+                            "chill"
+                          ]
+                        }
                       }
                     },
                     "required": [
@@ -1688,7 +1639,8 @@
                       "era",
                       "stage",
                       "members",
-                      "capacity"
+                      "capacity",
+                      "tags"
                     ],
                     "additionalProperties": false
                   },

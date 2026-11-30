@@ -42,4 +42,18 @@ describe('translation files', () => {
   it('pt-BR translates the agent download action', () => {
     expect(ptBR.app.downloadAgent).toBe('Baixar o agente');
   });
+
+  // PRF-13: the design system's display type does the capitals; no profile string is typed in them.
+  it.each([
+    ['en', en],
+    ['pt-BR', ptBR],
+  ])('no %s profile string is typed in capitals', (_name, file) => {
+    for (const path of keyPaths(file.profile)) {
+      const value = path
+        .split('.')
+        .reduce<unknown>((node, key) => (node as Record<string, unknown>)[key], file.profile) as string;
+      const letters = value.replace(/\{\{[^}]*\}\}/g, '').replace(/[^\p{L}]/gu, '');
+      expect(letters.length > 3 && letters === letters.toUpperCase(), `profile.${path}`).toBe(false);
+    }
+  });
 });

@@ -27,6 +27,11 @@ export interface LayoutProps {
    * the navigation is the page's own anchors, and the content takes the full width with no status column.
    */
   landing?: boolean;
+  /**
+   * A page that takes the full width with no status column (the profile, PRF-01): the header keeps its usual brand and
+   * navigation, and the content is the page's own.
+   */
+  bare?: boolean;
   /** The status column's pairing steps, which are a framed panel of their own and so need no wrapper (SHM-08). */
   pairing?: ReactNode;
   /** Whether the status column carries the agent download (default true); the pairing steps carry it themselves (SHM-08). */
@@ -41,6 +46,7 @@ export function Layout({
   pairing = null,
   installerSigned = false,
   landing = false,
+  bare = false,
   showDownload = true,
 }: LayoutProps) {
   const { t } = useTranslation();
@@ -93,7 +99,7 @@ export function Layout({
           </div>
         }
       >
-        {landing ? (
+        {landing || bare ? (
           <div className={styles['landing']}>{children}</div>
         ) : (
           <div className="play">

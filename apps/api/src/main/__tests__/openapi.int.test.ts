@@ -10,7 +10,7 @@ import { NodeRandomSource, RandomUuidGenerator } from '../runtime.ts';
 
 /** Every route buildApp registers with staging on, in Fastify's route syntax (`:id`) and the document's (`{id}`). */
 const ROUTES: readonly {
-  readonly method: 'get' | 'post' | 'patch' | 'delete';
+  readonly method: 'get' | 'post' | 'put' | 'patch' | 'delete';
   readonly url: string;
   readonly path: string;
 }[] = [
@@ -19,8 +19,10 @@ const ROUTES: readonly {
   { method: 'post', url: '/v1/auth/test-login', path: '/v1/auth/test-login' },
   { method: 'get', url: '/v1/auth/bnet/login', path: '/v1/auth/bnet/login' },
   { method: 'get', url: '/v1/auth/bnet/callback', path: '/v1/auth/bnet/callback' },
+  { method: 'post', url: '/v1/auth/bnet/preview-exchange', path: '/v1/auth/bnet/preview-exchange' },
   { method: 'post', url: '/v1/auth/logout', path: '/v1/auth/logout' },
   { method: 'get', url: '/v1/me', path: '/v1/me' },
+  { method: 'put', url: '/v1/me/region', path: '/v1/me/region' },
   { method: 'post', url: '/v1/me/characters', path: '/v1/me/characters' },
   { method: 'get', url: '/v1/me/characters', path: '/v1/me/characters' },
   { method: 'patch', url: '/v1/me/characters/:id', path: '/v1/me/characters/{id}' },
@@ -38,6 +40,8 @@ const ROUTES: readonly {
   { method: 'post', url: '/v1/lobby-rooms/:id/close', path: '/v1/lobby-rooms/{id}/close' },
   { method: 'get', url: '/v1/me/room', path: '/v1/me/room' },
   { method: 'get', url: '/v1/rooms', path: '/v1/rooms' },
+  { method: 'post', url: '/v1/rooms', path: '/v1/rooms' },
+  { method: 'post', url: '/v1/rooms/:id/join', path: '/v1/rooms/{id}/join' },
   { method: 'post', url: '/v1/staging/match-formed', path: '/v1/staging/match-formed' },
   { method: 'post', url: '/v1/queue/tickets', path: '/v1/queue/tickets' },
   { method: 'get', url: '/v1/queue/tickets/me', path: '/v1/queue/tickets/me' },

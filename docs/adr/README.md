@@ -44,3 +44,4 @@ Format: Context · Decision · Alternatives · Consequences. Only the maintainer
 | [039](039-spotted-rooms-owner-and-data.md)              | Spotted rooms: owner and data model                                                             | Proposed                                 |
 | [040](040-sighting-privacy-and-consent.md)              | Privacy and consent of sightings                                                                | Proposed                                 |
 | [041](041-design-system-and-tokens.md)                  | Design system and tokens in `apps/web`                                                          | Accepted                                 |
+| [042](042-reading-at-any-game-resolution.md)            | The agent reads the game at every resolution the game offers                                    | Accepted                                 |

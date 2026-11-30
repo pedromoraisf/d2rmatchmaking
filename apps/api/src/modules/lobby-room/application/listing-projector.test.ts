@@ -57,6 +57,8 @@ async function setup(
   options: {
     failReads?: { count: number };
     failPublish?: { count: number; region?: 'americas' | 'europe' | 'asia' };
+    /** Holds every read of a room until the test opens the gate (a read of the database that is still running). */
+    gate?: { promise: Promise<void> };
   } = {},
 ) {
   const clock = new FakeClock(START);
@@ -68,7 +70,8 @@ async function setup(
   const metrics: RoomListMetrics = { changes: (kind, count) => changes.push([kind, count]) };
   const projector = createListingProjector({
     rooms: {
-      findById: (id) => {
+      findById: async (id) => {
+        await options.gate?.promise;
         if (options.failReads !== undefined && options.failReads.count > 0) {
           options.failReads.count -= 1;
           return Promise.reject(new Error('database down'));
@@ -109,7 +112,7 @@ async function setup(
   };
   // The projector reads the rooms listed at start before anything else; the test adds its rooms after that.
   await projector.settled();
-  return { projector, store, published, changes, errors, advance };
+  return { projector, store, published, changes, errors, advance, clock };
 }
 
 describe('the window (RLS-12, D-10)', () => {
@@ -215,6 +218,7 @@ describe('what an event carries (RLS-13)', () => {
       stage: 'formed',
       members: 7,
       capacity: 8,
+      tags: [],
     });
 
     const observed = room.markAssignmentDelivered('account-1', START)?.room ?? room;
@@ -462,5 +466,190 @@ describe('a window that fails loses nothing (architecture review of #225)', () =
       ['americas', 1],
       ['europe', 1],
     ]);
+  });
+});
+
+describe('rooms opened from the list (open-rooms OPR-05, OPR-12)', () => {
+  function opened(id: string, activity: 'baal' | 'duel1v1' = 'baal'): LobbyRoom {
+    const result = LobbyRoom.open(
+      {
+        hostAccountId: 'account-1',
+        hostCharacterId: 'character-1',
+        activity,
+        difficulty: 'hell',
+        tags: ['teleporter', 'chill'],
+        region: 'americas',
+        ladder: 'sc-ladder',
+        era: 'lod',
+      },
+      12,
+      { next: () => id },
+      START,
+    );
+    if (!result.ok) {
+      throw new Error('expected the room to open');
+    }
+    return result.value.room;
+  }
+
+  function joined(room: LobbyRoom, accountId: string): LobbyRoom {
+    const result = room.join(accountId, `${accountId}-character`);
+    if (!result.ok) {
+      throw new Error('expected the join');
+    }
+    return result.value.room;
+  }
+
+  it('lists a new room whole, with its tags, and counts a join as a change', async () => {
+    const { projector, store, published, advance } = await setup();
+    const room = opened('room-1');
+    store.set(room.id, room);
+    projector.markDirty(room.id);
+    await advance(LISTING_WINDOW_MS);
+    expect(published[0]?.added).toEqual([
+      expect.objectContaining({
+        id: 'room-1',
+        members: 1,
+        capacity: 8,
+        stage: 'formed',
+        tags: ['teleporter', 'chill'],
+      }),
+    ]);
+
+    store.set(room.id, joined(room, 'account-2'));
+    projector.markDirty(room.id);
+    await advance(LISTING_WINDOW_MS);
+    expect(published[1]).toMatchObject({
+      added: [],
+      changed: [{ id: 'room-1', members: 2, stage: 'formed' }],
+      removed: [],
+    });
+  });
+
+  it('takes a duel off the list when its last slot is taken and puts it back, whole, when the slot reopens', async () => {
+    const { projector, store, published, advance } = await setup();
+    const room = opened('room-1', 'duel1v1');
+    store.set(room.id, room);
+    projector.markDirty(room.id);
+    await advance(LISTING_WINDOW_MS);
+
+    const full = joined(room, 'account-2');
+    store.set(room.id, full);
+    projector.markDirty(room.id);
+    await advance(LISTING_WINDOW_MS);
+    expect(published[1]).toMatchObject({
+      added: [],
+      changed: [],
+      removed: [{ id: 'room-1', reason: 'full' }],
+    });
+
+    store.set(room.id, without(full, 'account-2'));
+    projector.markDirty(room.id);
+    await advance(LISTING_WINDOW_MS);
+    expect(published[2]?.added).toEqual([
+      expect.objectContaining({ id: 'room-1', members: 1, capacity: 2, tags: ['teleporter', 'chill'] }),
+    ]);
+    expect(published[2]?.removed).toEqual([]);
+  });
+
+  it('sends nothing for a slot taken and freed inside one window', async () => {
+    const { projector, store, published, advance } = await setup();
+    const room = opened('room-1', 'duel1v1');
+    store.set(room.id, room);
+    projector.markDirty(room.id);
+    await advance(LISTING_WINDOW_MS);
+
+    const full = joined(room, 'account-2');
+    store.set(room.id, full);
+    projector.markDirty(room.id);
+    store.set(room.id, without(full, 'account-2'));
+    projector.markDirty(room.id);
+    await advance(LISTING_WINDOW_MS);
+
+    expect(published).toHaveLength(1);
+  });
+
+  it('counts a host who leaves as a change of the count only, the role being no part of a row', async () => {
+    const { projector, store, published, advance } = await setup();
+    const room = joined(opened('room-1'), 'account-2');
+    store.set(room.id, room);
+    projector.markDirty(room.id);
+    await advance(LISTING_WINDOW_MS);
+
+    store.set(room.id, without(room, 'account-1'));
+    projector.markDirty(room.id);
+    await advance(LISTING_WINDOW_MS);
+
+    expect(published[1]).toMatchObject({ added: [], changed: [{ id: 'room-1', members: 1 }], removed: [] });
+  });
+});
+
+describe('the acceptance reset stops the projector before it truncates (40P01)', () => {
+  const gateOf = (): { promise: Promise<void>; open: () => void } => {
+    let open = (): void => undefined;
+    const promise = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    return { promise, open };
+  };
+
+  it('pause cancels the window that waits: nothing is read or sent while paused, and resume sends it', async () => {
+    const { projector, store, published, advance } = await setup();
+    const room = without(open('room-1'), 'account-8');
+    store.set(room.id, room);
+    projector.markDirty(room.id);
+
+    await projector.pause();
+    await advance(LISTING_WINDOW_MS * 3);
+    expect(published).toEqual([]);
+
+    // A change that comes while paused (the relay's sweep at the end of reset) waits for resume.
+    projector.markDirty(room.id);
+    await advance(LISTING_WINDOW_MS * 3);
+    expect(published).toEqual([]);
+
+    projector.resume();
+    await advance(LISTING_WINDOW_MS);
+    expect(published).toHaveLength(1);
+    expect(published[0]?.added.map((row) => row.id)).toEqual(['room-1']);
+  });
+
+  it('pause waits for a window that is reading the database and resolves only when it has ended', async () => {
+    const gate = gateOf();
+    const { projector, store, published, clock } = await setup([], { gate });
+    const room = without(open('room-1'), 'account-8');
+    store.set(room.id, room);
+    projector.markDirty(room.id);
+    clock.advance(LISTING_WINDOW_MS);
+
+    let paused = false;
+    const pausing = projector.pause().then(() => {
+      paused = true;
+    });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(paused, 'the read is still running').toBe(false);
+
+    gate.open();
+    await pausing;
+    expect(paused).toBe(true);
+    expect(published, 'the window that was reading finished before pause returned').toHaveLength(1);
+  });
+
+  it('a snapshot asked while paused waits for resume, so no read of the list runs during the truncate', async () => {
+    const { projector, store } = await setup();
+    const room = without(open('room-1'), 'account-8');
+    store.set(room.id, room);
+    await projector.pause();
+    let answered = false;
+    const snapshot = projector.snapshot('americas').then((value) => {
+      answered = true;
+      return value;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(answered).toBe(false);
+
+    projector.resume();
+    expect((await snapshot).rooms.map((listing) => listing.id)).toEqual(['room-1']);
   });
 });

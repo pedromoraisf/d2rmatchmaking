@@ -8,8 +8,7 @@ table is the only place `pnpm phase:status` reads dependencies from, so this fea
 it until both have merged.
 
 Split off from `room-list` (its Part B). Its requirements, sources, decisions and design notes moved here unchanged; its
-scenarios wait in `acceptance.draft.feature` until the steps are written, because a feature's `acceptance.feature` reaches the
-phase branch together with its steps (lessons).
+scenarios are in `acceptance.feature` with their steps (`tests/acceptance/steps/room-list-screen.steps.ts`).
 
 ## Problem
 
@@ -38,6 +37,8 @@ approved identity (ADR 041, canvas artboard 03 `Rooms.dc.html`).
 - **RLU-05** — WHEN no room matches THEN the screen SHALL show the empty state with its two calls, "Create a room" and
   "Quick match", which here are entry points the `open-rooms` and `quick-match` features connect; until they merge the
   two buttons are disabled with their reason shown.
+  Revised by `open-rooms-screen`, 2026-11-29: "Create a room" is connected there, so it is enabled and opens the room form; only
+  "Quick match" stays disabled with its reason until `quick-match` merges, and the scenario says so in two steps.
 - **RLU-06** — The screen SHALL follow the stream: the snapshot replaces the list, each `rooms.changed` applies only when
   its `seq` is higher than the snapshot's, and a reconnect takes a new snapshot.
 - **RLU-07** — Every string of the screen SHALL exist in English and pt-BR.
@@ -57,10 +58,7 @@ approved identity (ADR 041, canvas artboard 03 `Rooms.dc.html`).
 | RLU-07 | NFR-12; AGENTS.md rule 9                                                           |
 | RLU-08 | NFR-13; ADR 041; brief exit criterion "Identity and design system"                 |
 
-## Requirements to prove
-
-The `## Requirement Traceability` table, and the `acceptance.feature` it needs, arrive with the steps in this feature's last
-batch (`specs:check` asks for scenarios once the table exists).
+## Requirement Traceability
 
 | Requirement ID | Story              | Proof                                                                    |
 | -------------- | ------------------ | ------------------------------------------------------------------------ |
@@ -80,7 +78,7 @@ batch (`specs:check` asks for scenarios once the table exists).
 - **D-07 Rows have no tags, host or age yet.** Tags are `open-rooms'`, the host and the age are not in FR-25; adding a
   field later is additive.
 - **D-09 The list stream is opt-in per stream (`rooms=1`)** (`room-list`): the site opens its stream with it while the list screen is
-  shown and reopens it without when the player leaves for the room or in-game screen, resuming by `Last-Event-ID`.
+  shown and reopens it without when the player leaves for the room or in-game screen. A new `EventSource` sends no `Last-Event-ID`, so a reopen takes a new snapshot, and `onOpen` calls `refreshSite()` to read what the gap may have missed.
 
 ## Design notes
 

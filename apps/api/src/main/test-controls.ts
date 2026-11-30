@@ -65,6 +65,10 @@ export interface TestControlDeps {
     readonly queue: ClearableStore;
     /** The joins attempted per account (QUE-18): a scenario starts with no attempt counted. */
     readonly joins: ClearableStore;
+    /** The rooms created per account (open-rooms OPR-04): a scenario starts with none counted. */
+    readonly roomCreations: ClearableStore;
+    /** The route limiter's windows: a scenario starts with none counted (preview sign-in, 20 a minute). */
+    readonly routeLimits: ClearableStore;
     /** The open ready checks (RDY-09): a scenario starts with none open. */
     readonly readyChecks: ClearableStore;
     /** The served remote configuration: reset puts the committed document back; the control replaces it. */
@@ -83,6 +87,11 @@ export interface TestControlDeps {
   readonly relay: { sweep(): Promise<void>; quiesce(): Promise<void> };
   /** The scheduled database jobs (matcher, sweeps, site-closed drops): paused, and awaited, for the length of a reset. */
   readonly background: { pause(): Promise<void>; resume(): void };
+  /**
+   * The room list's window and snapshots read the database with joins that lock tables in the opposite order of the truncate
+   * (deadlock, 40P01): the reset pauses them, and waits for the read that is running, before it truncates.
+   */
+  readonly roomList: { pause(): Promise<void>; resume(): void };
   /** The pending site-closed drops: reset cancels them, after the streams close (QUE-14). */
   readonly siteClosedTimers: ClearableStore;
   /** The bus the redelivery publishes on: the one the relay and the consumers of this process share (AD-062). */
@@ -107,6 +116,7 @@ export function stopLeftoverWork(deps: Pick<TestControlDeps, 'hub' | 'siteClosed
 
 /** Every table of the API, truncated in one statement by reset (design.md § Data Models). */
 const TABLES = [
+  'identity.preview_sign_ins',
   'identity.sessions',
   'identity.accounts',
   'agents.pairing_codes',
@@ -178,6 +188,7 @@ export function registerTestControls(app: FastifyInstance, deps: TestControlDeps
         step = 'quiesce';
         // The clock advance of the last scenario started jobs that outlive its step: stop them, and wait for the ones
         // that are writing, before the truncate (they would hold locks it queues behind: 40P01).
+        await deps.roomList.pause();
         await deps.background.pause();
         await deps.relay.quiesce();
         step = 'truncate';
@@ -190,6 +201,8 @@ export function registerTestControls(app: FastifyInstance, deps: TestControlDeps
         deps.stores.tokenCache.clear();
         deps.stores.queue.clear();
         deps.stores.joins.clear();
+        deps.stores.roomCreations.clear();
+        deps.stores.routeLimits.clear();
         deps.stores.readyChecks.clear();
         deps.stores.agentConfig.reset();
         step = 'sweep';
@@ -201,6 +214,7 @@ export function registerTestControls(app: FastifyInstance, deps: TestControlDeps
         return reply.code(503).send(resetFailure(error, step));
       } finally {
         deps.background.resume();
+        deps.roomList.resume();
       }
       return reply.code(204).send(null);
     },

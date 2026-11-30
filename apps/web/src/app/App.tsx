@@ -14,22 +14,31 @@ import { AgentPill } from '../features/agents/AgentPill.tsx';
 import { PairingSteps } from '../features/agents/PairingSteps.tsx';
 import { PresencePanel } from '../features/agents/PresencePanel.tsx';
 import { HomePage } from '../features/home/HomePage.tsx';
+import { ProfilePage } from '../features/profile/ProfilePage.tsx';
+import { isProfilePath } from '../shared/profile-path.ts';
 import { CharacterList } from '../features/identity/CharacterList.tsx';
 import { BNET_LOGIN_PATH, SignInPanel } from '../features/identity/SignInPanel.tsx';
-import { type RoomShown, RoomPanel } from '../features/lobby-room/RoomPanel.tsx';
+import { RoomArea } from '../features/lobby-room/RoomArea.tsx';
+import type { RoomShown } from '../features/lobby-room/room-shown.ts';
 import { QueuePanel } from '../features/matchmaking/QueuePanel.tsx';
 import { ReadyCheckOverlay } from '../features/matchmaking/ReadyCheckOverlay.tsx';
 import { SearchingPanel } from '../features/matchmaking/SearchingPanel.tsx';
 import { StartTestMatchButton } from '../features/lobby-room/StartTestMatchButton.tsx';
-import { type ApiClient, createApiClient } from '../shared/api-client.ts';
-import { setSiteJourney, tracingFetcher } from '../shared/telemetry.ts';
+import { type ApiClient, type ApiResult, createApiClient } from '../shared/api-client.ts';
+import { setSiteJourney, tracedAction, tracingFetcher } from '../shared/telemetry.ts';
 import { currentTier, subscribeTier } from '../shared/telemetry-tier.ts';
+import {
+  applyRoomListEvent,
+  EMPTY_ROOM_LIST,
+  type RoomListState,
+} from '../features/room-list/room-list-state.ts';
+import { RoomListScreen } from '../features/room-list/RoomListScreen.tsx';
 import { openSiteStream, type StreamOpener } from '../shared/stream.ts';
 import { AGENT_DOWNLOAD_URL, Layout } from './Layout.tsx';
 import { readWhenAwake, type WakeOptions } from './wake-retry.ts';
 import { clearSignInFailure, signInFailedIn } from './sign-in-failure.ts';
 import { CODE_SIGNING_PATH, REPOSITORY_URL } from './signing-policy.ts';
-import { applyStreamEvent, shownRoom, type SiteNotice } from './site-state.ts';
+import { applyStreamEvent, mergeRoomRead, shownRoom, type SiteNotice } from './site-state.ts';
 
 export interface AppProps {
   client?: ApiClient;
@@ -38,6 +47,8 @@ export interface AppProps {
   openStream?: StreamOpener;
   /** Whether the latest installer is code-signed (AGR-09), read once in main.tsx and passed to every frame. */
   installerSigned?: boolean;
+  /** The exchange of a preview's sign-in code, started once in main.tsx before the page read anything (PSI-09). */
+  previewSignIn?: Promise<ApiResult<MeResponse>> | null;
 }
 
 interface Ready {
@@ -64,7 +75,8 @@ const defaultClient = createApiClient(tracingFetcher((url, init) => fetch(url, i
  */
 export const AGENT_PRESENCE_REREAD_MS = 300_000;
 
-const defaultOpenStream: StreamOpener = (handlers) => openSiteStream(handlers);
+const defaultOpenStream: StreamOpener = (handlers, options) =>
+  openSiteStream(handlers, (url) => new EventSource(url), options);
 
 // A 401 on /v1/me is the signed-out view, not a failure (AWS-03, AWS-04).
 async function loadBoot(client: ApiClient, wake: WakeOptions): Promise<Boot> {
@@ -115,6 +127,7 @@ export function App({
   openStream = defaultOpenStream,
   sleep,
   installerSigned = false,
+  previewSignIn = null,
 }: AppProps) {
   const { t } = useTranslation();
   const [boot, setBoot] = useState<Boot>({ status: 'loading' });
@@ -141,14 +154,24 @@ export function App({
   }, [journeyAccount, journeyName, journeyRoom, journeyTicket, journeyCheck, tier]);
 
   // The Battle.net callback's failure flag is read once, on the first render, and then removed from the address bar.
-  const [signInFailed] = useState(() => signInFailedIn(window.location.search));
+  const [callbackFailed] = useState(() => signInFailedIn(window.location.search));
+  // A preview's code that the API refused ends like a refused callback: the same message, still signed out (PSI-09).
+  const [exchangeFailed, setExchangeFailed] = useState(false);
+  const signInFailed = callbackFailed || exchangeFailed;
   useEffect(() => {
     clearSignInFailure(window.location, window.history);
   }, []);
 
+  // The list of open rooms comes from the stream only (RLU-06); it is shown while the player is in no room, and the stream
+  // carries it (`rooms=1`) only then (D-09). Leaving the list drops it, and the next open brings a new snapshot.
+  const [roomList, setRoomList] = useState<RoomListState>(EMPTY_ROOM_LIST);
+  const listShown = signedIn && boot.status === 'ready' && boot.room === null;
+
   // Stream events applied so far. A read that an event overtook may answer older than that event, so its answer is
   // ignored and the site reads again.
   const streamEvents = useRef(0);
+  // True while the read that an unparseable event asked for is under way: a burst of such events reads once (SBG-09).
+  const rereadingInvalid = useRef(false);
 
   // The characters are read again on every `characters.updated` (CHR-12). Only the latest read may update the list, so
   // a slow answer to an older read never shows over a newer one. A failed read keeps what is on screen.
@@ -174,27 +197,19 @@ export function App({
     }
   }, [client]);
 
-  // A room the stream announces lists its members without class and level (events carry neither, LBR-12): the marks are
-  // read from the room itself and merged in, leaving the stage and everything else the events set untouched.
-  const refreshRoomMarks = useCallback(
+  // A room the stream announces carries neither its expiry, the server's time, its activity nor its members' class and level
+  // (events carry none, LBR-12, RSC-07): the room is read again and the read is merged into what the events built, so a
+  // stage or run the events already reached is never rolled back by an older read.
+  const refreshRoom = useCallback(
     async (roomId: string) => {
       const read = await client.myRoom();
       if (!read.ok || read.value.roomId !== roomId) {
         return;
       }
-      const marks = new Map(read.value.members.map((member) => [member.accountId, member]));
+      const view = shownRoom(read.value);
       setBoot((current) =>
         current.status === 'ready' && current.room?.roomId === roomId
-          ? {
-              ...current,
-              room: {
-                ...current.room,
-                members: current.room.members.map((member) => {
-                  const mark = marks.get(member.accountId);
-                  return mark === undefined ? member : { ...member, class: mark.class, level: mark.level };
-                }),
-              },
-            }
+          ? { ...current, room: mergeRoomRead(current.room, view) }
           : current,
       );
     },
@@ -239,43 +254,74 @@ export function App({
       random: Math.random,
       ...(sleep === undefined ? {} : { sleep }),
     };
-    void loadBoot(client, wake).then((next) => {
-      if (current) {
-        setBoot(next);
-      }
-    });
+    const exchanged = previewSignIn === null ? Promise.resolve(null) : previewSignIn;
+    void exchanged
+      .then((result) => {
+        if (current && result !== null && !result.ok) {
+          setExchangeFailed(true);
+        }
+        return loadBoot(client, wake);
+      })
+      .then((next) => {
+        if (current) {
+          setBoot(next);
+        }
+      });
     return () => {
       current = false;
     };
-  }, [client, sleep]);
+  }, [client, sleep, previewSignIn]);
 
   // One stream per signed-in site. Every open re-reads the state, so an event lost in a reconnect is never stale.
   useEffect(() => {
     if (!signedIn) {
       return undefined;
     }
-    return openStream({
-      onOpen: () => {
-        void refreshSite();
+    const closeStream = openStream(
+      {
+        onOpen: () => {
+          void refreshSite();
+        },
+        // An event the site cannot parse (the room list's two included) is one the API and the site disagree on (a deploy in
+        // between): the state is read again, as on an open, and a span names the event's type, never its data (SBG-09). A burst of
+        // them reads once at a time.
+        onInvalid: (type) => {
+          void tracedAction(`web.stream.invalid-event.${type}`, () => undefined);
+          if (!rereadingInvalid.current) {
+            rereadingInvalid.current = true;
+            void refreshSite().finally(() => {
+              rereadingInvalid.current = false;
+            });
+          }
+        },
+        onEvent: (event) => {
+          streamEvents.current += 1;
+          setRoomList((current) => applyRoomListEvent(current, event));
+          setBoot((current) => (current.status === 'ready' ? applyStreamEvent(current, event) : current));
+          if (event.type === 'characters.updated') {
+            void refreshCharacters();
+          }
+          if (
+            event.type === 'room.assigned' ||
+            (event.type === 'room.stage_changed' &&
+              (event.data.stage === 'formed' || event.data.stage === 'awaiting_host')) ||
+            event.type === 'room.run_opened' ||
+            (event.type === 'room.member_changed' &&
+              event.data.change !== 'confirmed' &&
+              event.data.change !== 'elsewhere' &&
+              event.data.change !== 'returned')
+          ) {
+            void refreshRoom(event.data.roomId);
+          }
+        },
       },
-      onEvent: (event) => {
-        streamEvents.current += 1;
-        setBoot((current) => (current.status === 'ready' ? applyStreamEvent(current, event) : current));
-        if (event.type === 'characters.updated') {
-          void refreshCharacters();
-        }
-        if (
-          event.type === 'room.assigned' ||
-          (event.type === 'room.member_changed' &&
-            event.data.change !== 'confirmed' &&
-            event.data.change !== 'elsewhere' &&
-            event.data.change !== 'returned')
-        ) {
-          void refreshRoomMarks(event.data.roomId);
-        }
-      },
-    });
-  }, [signedIn, openStream, refreshSite, refreshCharacters, refreshRoomMarks]);
+      { rooms: listShown },
+    );
+    return () => {
+      closeStream();
+      setRoomList(EMPTY_ROOM_LIST);
+    };
+  }, [signedIn, listShown, openStream, refreshSite, refreshCharacters, refreshRoom]);
 
   // The agent is read again while it shows online (ARL-06, SEG-05). The API marks an agent offline 45 s after its last
   // heartbeat and says so once, as a transient event that is never replayed; a browser keeps a half-dead event stream open
@@ -377,6 +423,44 @@ export function App({
       </Layout>
     );
   }
+  // The profile (PRF-01): the signed-in player's account, agent, characters and preferences on one page.
+  if (isProfilePath(window.location.pathname)) {
+    return (
+      <Layout installerSigned={installerSigned} bare agent={<AgentPill agent={agent} />} account={account}>
+        <ProfilePage
+          session={session}
+          client={client}
+          agent={agent}
+          pairing={
+            <PairingSteps
+              client={client}
+              paired={false}
+              downloadUrl={AGENT_DOWNLOAD_URL}
+              installerSigned={installerSigned}
+              onPaired={() => void refreshSite()}
+            />
+          }
+          onRevoked={() => void refreshSite()}
+          characters={boot.characters}
+          onDeclared={() => void refreshCharacters()}
+          onRegionChanged={(region) => {
+            setBoot((current) =>
+              current.status === 'ready' && current.session !== null
+                ? { ...current, session: { ...current.session, region } }
+                : current,
+            );
+          }}
+          onSignedOut={() => {
+            setBoot((current) =>
+              current.status === 'ready'
+                ? { ...current, session: null, agent: null, room: null, pairedNotice: false }
+                : current,
+            );
+          }}
+        />
+      </Layout>
+    );
+  }
   return (
     <Layout
       installerSigned={installerSigned}
@@ -419,14 +503,20 @@ export function App({
       {session !== null && readyCheck !== null ? (
         <ReadyCheckOverlay key={readyCheck.id} readyCheck={readyCheck} client={client} />
       ) : null}
-      {session !== null && room !== null ? (
-        <RoomPanel
-          key={room.roomId}
-          room={room}
-          you={session.accountId}
-          client={client}
-          onActed={() => void refreshSite()}
+      {listShown ? (
+        <RoomListScreen
+          list={roomList}
+          characters={boot.characters}
+          entry={{
+            client,
+            agentOnline: agentShownOnline,
+            inRoom: room !== null,
+            onEntered: () => void refreshSite(),
+          }}
         />
+      ) : null}
+      {session !== null ? (
+        <RoomArea room={room} you={session.accountId} client={client} onActed={() => void refreshSite()} />
       ) : null}
       {session !== null && queue !== null ? (
         <SearchingPanel
@@ -444,12 +534,7 @@ export function App({
           characters={boot.characters}
           client={client}
           notice={queueNotice}
-          onJoined={(ticket) => {
-            setBoot((current) =>
-              current.status === 'ready' ? { ...current, queue: ticket, queueNotice: null } : current,
-            );
-            void refreshQueue();
-          }}
+          onJoined={() => refreshQueue()}
         />
       ) : null}
       {session !== null ? (

@@ -125,9 +125,7 @@
   },
   "room": {
     "heading": "Sua sala",
-    "gameName": "Nome do jogo",
     "noPassword": "Sem senha",
-    "stage": "Etapa",
     "stagesLabel": "Etapas da sala",
     "stages": {
       "formed": "Formada",
@@ -141,35 +139,130 @@
     "copied": "Nome do jogo copiado.",
     "copyFailed": "Não foi possível copiar. O nome do jogo está selecionado: pressione Ctrl+C.",
     "stepsLabel": "O que fazer",
-    "steps": {
-      "hostCreate": "Você cria um jogo público chamado {{name}} sem senha.",
-      "hostParty": "No jogo, abra o painel Party e clique no olho para o agente conseguir ler o nome.",
-      "memberWait": "O anfitrião cria um jogo público chamado {{name}} sem senha.",
-      "memberJoin": "Entre nesse jogo pela Lista de Jogos.",
-      "memberParty": "Depois de entrar, abra o painel Party e clique no olho para o agente conseguir ler o nome.",
+    "run": "Corrida {{run}}",
+    "leave": "Sair da sala",
+    "close": "Fechar sala",
+    "actionFailed": "A ação não foi concluída. Tente de novo.",
+    "context": "{{activity}} · {{difficulty}}",
+    "activities": {
+      "pvp": "PvP",
+      "baal": "Baal",
+      "chaos": "Chaos",
+      "cows": "Cows",
+      "tz": "Zona de Terror",
+      "heralds": "Heralds"
+    },
+    "level": "Nível {{level}}",
+    "screenLabel": "Sala",
+    "headline": {
+      "host": {
+        "formed": "Seu grupo está formado",
+        "awaiting_host": "Crie o jogo",
+        "created": "Jogo criado. Grupo entrando.",
+        "active": "Todos estão dentro. Boa caçada."
+      },
+      "member": {
+        "formed": "Seu grupo está formado",
+        "awaiting_host": "Aguardando o anfitrião",
+        "created": "Você está na sala. Entre no jogo.",
+        "active": "Todos estão dentro. Boa caçada."
+      }
+    },
+    "stateLabels": {
+      "reached": "Concluída",
+      "current": "Etapa atual",
+      "upcoming": "A seguir"
+    },
+    "gameNameCard": "Nome do jogo desta corrida",
+    "countdown": {
+      "label": "Tempo restante para criar o jogo",
+      "value": "{{time}}"
+    },
+    "stepsHost": {
+      "create": "Você é o anfitrião. Crie um jogo público chamado {{name}} sem senha.",
+      "party": "No jogo, abra o painel Party e clique no olho para o agente conseguir ler o nome.",
       "expiry": "Se o jogo não for criado em 3 minutos, a sala expira e todos são liberados."
     },
-    "membersLabel": "Membros",
-    "host": "Anfitrião",
-    "you": "Você",
-    "classLevel": "{{characterClass}}, nível {{level}}",
-    "unknownCharacter": "Personagem não exibido",
-    "presence": {
-      "waiting": "Aguardando",
-      "confirmed": "Confirmado pelo agente",
-      "elsewhere": "Em outro jogo"
+    "stepsMember": {
+      "join": "O anfitrião cria um jogo público chamado {{name}} sem senha. Entre nele pela Lista de Jogos.",
+      "party": "Depois de entrar, abra o painel Party e clique no olho para o agente conseguir ler o nome.",
+      "update": "Esta tela se atualiza sozinha assim que o agente vir você no jogo."
     },
-    "runsLabel": "Corridas",
-    "run": "Corrida {{run}}",
-    "runCurrent": "atual",
-    "leave": "Sair da sala",
-    "nextRun": "Próxima corrida",
-    "close": "Fechar sala",
-    "dismiss": "Dispensar",
-    "actionFailed": "A ação não foi concluída. Tente de novo.",
-    "ended": {
-      "closed": "O anfitrião fechou a sala. Você já pode entrar em uma fila de novo.",
-      "expired": "A sala expirou porque o jogo não foi criado a tempo. Você já pode entrar em uma fila de novo."
+    "party": {
+      "heading": "Grupo",
+      "count": "{{inGame}} / {{total}} no jogo",
+      "agentNote": "A presença é confirmada pelo agente de cada jogador.",
+      "slotNote": "Uma vaga livre aparece na lista de salas quando alguém sai.",
+      "presence": {
+        "waiting": "Aguardando",
+        "inGame": "No jogo",
+        "elsewhere": "Em outro jogo"
+      },
+      "hostMark": "Anfitrião",
+      "youMark": "Você",
+      "unknown": "Personagem não exibido"
+    },
+    "closeDialog": {
+      "title": "Fechar a sala?",
+      "body": "Fechar a sala libera todos que estão nela. O jogo que você criou continua aberto no D2R, mas o grupo é liberado.",
+      "confirm": "Fechar sala",
+      "cancel": "Manter a sala aberta"
+    },
+    "inGame": {
+      "label": "No jogo",
+      "run": "Corrida {{run}}",
+      "clockLabel": "Tempo desde que esta corrida foi aberta",
+      "currentGame": "Jogo atual",
+      "agentConfirmed": "Confirmado pelo seu agente",
+      "agentWaiting": "Aguardando seu agente ver o novo jogo",
+      "agentNote": "O agente lê o nome do jogo no painel Party. Nada mais da sua tela é capturado.",
+      "next": {
+        "heading": "Próxima corrida",
+        "hostLine": "Inicie quando o grupo estiver pronto para seguir.",
+        "memberLine": "O anfitrião inicia a próxima corrida.",
+        "none": "O nome do próximo jogo ainda não está pronto.",
+        "start": "Iniciar próxima corrida"
+      },
+      "runsHeading": "Corridas",
+      "runsLabel": "Histórico de corridas",
+      "roomAge": "Sala aberta há {{time}}",
+      "now": "Agora",
+      "duration": "{{time}}"
+    },
+    "announce": {
+      "stage": "A sala agora está: {{stage}}.",
+      "presenceIn": "Um jogador agora está no jogo.",
+      "runOpened": "A corrida {{run}} foi aberta. O nome do jogo é {{name}}.",
+      "newHost": "A sala tem um novo anfitrião: {{characterClass}}, nível {{level}}.",
+      "youHost": "Você agora é o anfitrião.",
+      "newHostUnknown": "A sala tem um novo anfitrião."
+    },
+    "hostSteps": "Você é o anfitrião",
+    "ending": {
+      "back": "Voltar às salas abertas",
+      "runsHeading": "Corridas desta sala",
+      "expired": {
+        "title": "A sala expirou",
+        "body": "O jogo não foi criado em 3 minutos. Todos foram liberados e podem entrar em uma fila ou em outra sala."
+      },
+      "closed": {
+        "title": "A sala foi fechada",
+        "body": "O anfitrião fechou a sala. Todos foram liberados e podem entrar em uma fila ou em outra sala."
+      },
+      "left": {
+        "title": "Você saiu da sala",
+        "body": "Sua vaga reabre na lista de salas enquanto a sala tiver espaço para ela."
+      },
+      "removed": {
+        "title": "Você não está mais nesta sala",
+        "body": "O servidor removeu você da sala. Sua vaga reabre na lista de salas enquanto a sala tiver espaço para ela."
+      }
+    },
+    "history": {
+      "run": "Corrida",
+      "gameName": "Nome do jogo",
+      "time": "Tempo",
+      "empty": "Nenhuma corrida ainda."
     }
   },
   "testMatch": {
@@ -390,6 +483,197 @@
       "text": "Entre com a Battle.net, escolha um personagem e entre numa sala em menos de um minuto.",
       "signIn": "Entre para começar",
       "getAgent": "Pegar o agente"
+    }
+  },
+  "roomList": {
+    "heading": "Salas abertas",
+    "summary": "{{rooms}} salas · {{players}} jogadores dentro",
+    "tableLabel": "Lista de salas",
+    "columns": {
+      "room": "Sala",
+      "stage": "Etapa",
+      "party": "Grupo",
+      "status": "Situação",
+      "join": "Entrar"
+    },
+    "partyLabel": "{{members}} de {{capacity}} jogadores",
+    "party": "{{members}} / {{capacity}}",
+    "origin": {
+      "platform": "Sala D2RMM",
+      "spotted": "Vista no jogo"
+    },
+    "activities": {
+      "baal": "Baal",
+      "chaos": "Chaos",
+      "cows": "Vacas",
+      "tz": "Zona de Terror",
+      "heralds": "Arautos",
+      "duel1v1": "Duelo 1v1",
+      "duel2v2": "Duelo 2v2",
+      "arena6": "Arena 6"
+    },
+    "filters": {
+      "label": "Filtros",
+      "clear": "Limpar",
+      "origin": "Origem",
+      "originAll": "Todas",
+      "activity": "Atividade",
+      "activityAll": "Todas as atividades",
+      "difficulty": "Dificuldade",
+      "difficultyAll": "Todas as dificuldades",
+      "ladder": "Ladder",
+      "ladderAll": "Ladder e sem ladder",
+      "core": "Modo",
+      "coreAll": "Softcore e hardcore",
+      "freeSlot": "Só salas com vaga livre",
+      "joinable": "Só salas em que meu personagem pode entrar",
+      "character": "Jogar como",
+      "characterOption": "{{name}}, {{characterClass}}, nível {{level}}",
+      "noCharacter": "Nenhum personagem lido ainda: abra o jogo com o agente rodando para ver em quais salas você cabe."
+    },
+    "status": {
+      "full": "Cheia",
+      "notJoinable": "Não aceita entrada agora",
+      "fits": "Seu personagem se encaixa",
+      "doesNotFit": "Seu personagem não se encaixa: {{reasons}}"
+    },
+    "reasons": {
+      "undeclared-character": "Declare a escada e a era para entrar na fila com este personagem",
+      "difficulty-locked": "esta dificuldade está bloqueada",
+      "below-floor": "nível baixo demais",
+      "ladder-mismatch": "outra ladder ou outro modo",
+      "era-mismatch": "outra era"
+    },
+    "empty": {
+      "title": "Nenhuma sala combina com estes filtros",
+      "body": "Abra uma você mesmo e ela aparece aqui para todos, ou use a partida rápida e montamos o grupo com estes filtros.",
+      "create": "Criar sala",
+      "quick": "Partida rápida",
+      "soon": "Ainda indisponível: abre com as funções de criar sala e partida rápida.",
+      "soonQuick": "Partida rápida ainda indisponível: abre com a função de partida rápida."
+    },
+    "waiting": "Aguardando a lista…",
+    "tags": "Etiquetas"
+  },
+  "profile": {
+    "title": "Perfil",
+    "account": {
+      "heading": "Conta",
+      "signedInWith": "Conectado com a Battle.net",
+      "signOut": "Sair",
+      "failed": "Não foi possível sair. Tente de novo."
+    },
+    "agent": {
+      "heading": "Agente de desktop",
+      "none": "Nenhum agente pareado",
+      "offline": "Offline",
+      "gameClosed": "Online · jogo fechado",
+      "gameOpen": "Online · jogo aberto",
+      "lastSeen": "Visto pela última vez {{time}}",
+      "neverSeen": "Ainda não visto",
+      "readOnly": "Somente leitura. O agente apenas observa a janela do jogo.",
+      "pairAnother": "Parear outro PC",
+      "pairNote": "O novo PC toma o lugar do atual. Este PC deixa de confirmar sua presença quando o código for aceito.",
+      "pairCancel": "Manter este PC",
+      "revoke": {
+        "button": "Revogar agente",
+        "title": "Revogar este agente?",
+        "body": "Este PC deixa de confirmar sua presença.",
+        "confirm": "Revogar",
+        "cancel": "Cancelar"
+      }
+    },
+    "characters": {
+      "heading": "Seus personagens",
+      "intro": "O agente lê nome, classe e nível no jogo. O resto você declara uma vez.",
+      "empty": "Entre em um jogo com ele uma vez. O agente o vê e ele aparece aqui.",
+      "ready": "Pronto para a fila",
+      "undeclared": "Declare a escada e a era para entrar na fila com este personagem",
+      "save": "Salvar"
+    },
+    "preferences": {
+      "heading": "Preferências",
+      "language": {
+        "label": "Idioma",
+        "help": "O idioma deste site. O agente segue o idioma de exibição do Windows.",
+        "en": "English",
+        "ptBR": "Português (Brasil)"
+      },
+      "hotkey": {
+        "label": "Atalho para aceitar",
+        "help": "Definido no agente, em Opções do agente, no menu da bandeja. O padrão é {{hotkey}}."
+      },
+      "region": {
+        "label": "Região",
+        "help": "A lista de salas e o quick match usam a sua região.",
+        "americas": "Américas",
+        "europe": "Europa",
+        "asia": "Ásia",
+        "failed": "Não foi possível salvar a região. Tente de novo."
+      }
+    }
+  },
+  "roomEntry": {
+    "refusals": {
+      "invalid-tags": "Essas etiquetas não são permitidas. Escolha até três da lista.",
+      "unsupported-difficulty": "Essa dificuldade não está disponível para essa atividade.",
+      "too-many-rooms": "Você abriu salas demais. Espere alguns minutos e tente de novo.",
+      "not-linked": "Vincule uma conta Battle.net para abrir ou entrar em uma sala.",
+      "agent-offline": "Seu agente está offline. Abra-o neste PC e tente de novo.",
+      "site-not-open": "Mantenha este site aberto para abrir ou entrar em uma sala.",
+      "not-your-character": "Esse personagem não está na sua conta. Escolha outro.",
+      "undeclared-character": "Declare antes o ladder e a era deste personagem.",
+      "difficulty-locked": "Esta dificuldade está bloqueada neste personagem.",
+      "below-floor": "Este personagem está abaixo do nível desta dificuldade.",
+      "already-in-room": "Você já está em uma sala.",
+      "in-ready-check": "Você está em uma confirmação de partida. Responda a ela primeiro.",
+      "room-not-found": "Esta sala não está mais na lista.",
+      "room-full": "Esta sala está cheia.",
+      "room-not-joinable": "Esta sala não aceita entradas agora.",
+      "room-closed": "Esta sala foi fechada.",
+      "not-fit": "Este personagem não se encaixa nesta sala."
+    },
+    "failed": "Não foi possível falar com a sala. Tente de novo.",
+    "create": {
+      "title": "Criar uma sala",
+      "character": "Personagem",
+      "characterFacts": "{{name}}, {{characterClass}}: {{ladder}}, {{core}}, {{era}}",
+      "activity": "Atividade",
+      "difficulty": "Dificuldade",
+      "tags": "Etiquetas (até {{max}})",
+      "cancel": "Cancelar",
+      "submit": "Criar",
+      "reasons": {
+        "noCharacter": "Leia um personagem primeiro: abra a tela de seleção de personagem com o agente em execução.",
+        "undeclared": "Declare o ladder e a era no seu perfil",
+        "agentOffline": "Seu agente está offline",
+        "inRoom": "Você já está em uma sala"
+      }
+    },
+    "tags": {
+      "teleporter": "Teleporte",
+      "leechers-welcome": "Leechers bem-vindos",
+      "no-leechers": "Sem leechers",
+      "beginners-welcome": "Iniciantes bem-vindos",
+      "fast-runs": "Runs rápidas",
+      "chill": "Tranquilo"
+    },
+    "join": {
+      "action": "Entrar",
+      "label": "Entrar em {{room}}",
+      "reasons": {
+        "full": "Cheia",
+        "started": "Já começou",
+        "notJoinable": "Não aceita entradas agora",
+        "noCharacter": "Leia um personagem primeiro",
+        "inRoom": "Você já está em uma sala",
+        "agentOffline": "Seu agente está offline",
+        "undeclared-character": "Declare o ladder e a era no seu perfil",
+        "difficulty-locked": "Dificuldade bloqueada no seu personagem",
+        "below-floor": "O nível do seu personagem é baixo demais",
+        "ladder-mismatch": "Outro ladder",
+        "era-mismatch": "Outra era"
+      }
     }
   }
 }

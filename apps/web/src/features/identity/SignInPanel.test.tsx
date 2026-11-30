@@ -111,6 +111,9 @@ describe('SignInPanel', () => {
     const onSignedOut = vi.fn();
     panel({ client: createApiClient(fetch), session: me, onSignedOut });
     const user = userEvent.setup();
+    // The profile chip (PRF-01) is the first stop; the button is the second.
+    await user.tab();
+    expect(document.activeElement).toBe(screen.getByRole('link', { name: /Signed in as/ }));
     await user.tab();
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Sign out' }));
     await user.keyboard('{Enter}');
@@ -135,5 +138,18 @@ describe('SignInPanel', () => {
     expect((await screen.findByRole('alert')).textContent).toBe('Something went wrong. Try again.');
     expect(onSignedOut).not.toHaveBeenCalled();
     expect(screen.getByText('Signed in as PlayerOne')).toBeTruthy();
+  });
+
+  it('names the preview as the return address when the page is a preview, and nothing otherwise (PSI-09)', () => {
+    const real = window.location;
+    try {
+      vi.stubGlobal('location', { ...real, origin: 'https://feat-f3-demo.d2rmatchmaking.pages.dev' });
+      panel({ bnetSignIn: true });
+      expect(screen.getByRole('link', { name: 'Sign in with Battle.net' }).getAttribute('href')).toBe(
+        '/api/v1/auth/bnet/login?return=https%3A%2F%2Ffeat-f3-demo.d2rmatchmaking.pages.dev',
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

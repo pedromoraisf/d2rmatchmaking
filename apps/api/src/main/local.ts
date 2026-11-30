@@ -51,6 +51,7 @@ export async function startLocal(
         trustProxyHops: config.trustProxyHops,
         roomDropToleranceSeconds: config.roomDropToleranceSeconds,
         bnet: config.bnet,
+        previewSignIn: config.previewSignIn,
         buildSha: config.buildSha,
       },
       clock,
@@ -71,6 +72,7 @@ export async function startLocal(
         siteClosedTimers: built.siteClosedTimers,
         relay: built.relay,
         background: built.background,
+        roomList: built.roomList,
         bus: built.bus,
       });
     }

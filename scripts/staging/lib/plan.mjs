@@ -16,6 +16,9 @@ const ACTIVITIES = ['baal', 'chaos', 'cows', 'tz', 'heralds'];
 const BOT_ROLES = ['bo', 'killer', 'leech'];
 const RULES = ['gm', 'bm'];
 const HOST_POLICIES = ['bot-reports', 'bot-silent'];
+// What the bots do: queue for a match (F1), join a room the maintainer opened from the list, or open one the maintainer joins
+// (open-rooms OPR-16).
+const SCENARIOS = ['queue', 'join-open-room', 'host-open-room'];
 // The difficulty's level floor (QUE-03); the bots' characters are level 90, above every floor.
 const LEVEL_FLOOR = { normal: 10, nightmare: 40, hell: 70 };
 const TAG_PATTERN = /^[a-z0-9]{2}$/;
@@ -80,8 +83,11 @@ export function buildPlan(input, tag) {
   const ladder = oneOf('ladder', input.ladder, LADDERS);
   const era = oneOf('era', input.era, ERAS);
   const hardcore = flag('hardcore', input.hardcore, false);
+  const scenario = oneOf('scenario', input.scenario, SCENARIOS, 'queue');
   const size = GROUP_SIZE[mode];
-  const bots = whole('bots', input.bots, 1, Math.min(MAX_BOTS, size - 1), Math.min(MAX_BOTS, size - 1));
+  // One bot opens the room the maintainer joins; any other scenario fills what the group still needs.
+  const most = scenario === 'host-open-room' ? 1 : Math.min(MAX_BOTS, size - 1);
+  const bots = whole('bots', input.bots, 1, most, most);
   const minutes = whole('minutes', input.minutes, 1, MAX_MINUTES, DEFAULT_MINUTES);
   const humanFirst = flag('human_first', input.human_first, true);
   const hostPolicy = oneOf('host_policy', input.host_policy, HOST_POLICIES, 'bot-reports');
@@ -111,5 +117,7 @@ export function buildPlan(input, tag) {
     },
     declaration: { ladder, era },
   }));
-  return { tag, size, bots: members, queue, minutes, humanFirst, hostPolicy };
+  // The room the bots join or open: a leveling activity, or the 1v1 duel (the room list's name for the PvP format of two).
+  const room = { activity: mode === 'pvp' ? 'duel1v1' : queue.activity, difficulty };
+  return { tag, scenario, size, bots: members, queue, room, minutes, humanFirst, hostPolicy };
 }

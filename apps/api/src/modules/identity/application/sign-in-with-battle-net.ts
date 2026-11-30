@@ -83,7 +83,7 @@ export function createSignInWithBattleNet(deps: SignInWithBattleNetDeps) {
 }
 
 /** The account of a Battle.net `sub`: found (with a changed BattleTag stored) or created on the first sign-in. */
-async function accountForSignIn(
+export async function accountForSignIn(
   deps: SignInWithBattleNetDeps,
   sub: string,
   battletag: string,

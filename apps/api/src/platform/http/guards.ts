@@ -3,7 +3,7 @@ import { AgentVersion, type AgentsPort } from '../../modules/agents/index.ts';
 import type { IdentityPort } from '../../modules/identity/index.ts';
 import type { Cancel, Clock, Scheduler } from '../../shared-kernel/index.ts';
 import { RelayLimiter } from './relay-limiter.ts';
-import { createRouteLimit } from './route-limit.ts';
+import { createRouteLimit, PREVIEW_SIGN_IN_LIMIT, STREAM_LIMIT } from './route-limit.ts';
 
 declare module 'fastify' {
   interface FastifyRequest {
@@ -44,6 +44,16 @@ export interface Guards {
   readonly limitAgentStatus: Guard;
   /** After the guard of a ready-check route: 60 requests a minute per account, agent or site alike (UPK-03). */
   readonly limitReadyCheck: Guard;
+  /** After the session guard of `GET /v1/rooms`: 60 reads a minute per account (stream-budget SBG-06). */
+  readonly limitRoomList: Guard;
+  /** After the stream's own authentication: 10 connections a minute for each account's site streams and for each agent's (SBG-06). */
+  readonly limitStream: Guard;
+  /** Before a preview sign-in starts: 20 a minute per client address (PSI-06 sweep guard, spec threats). */
+  readonly limitPreviewStart: Guard;
+  /** Before a preview sign-in code is exchanged: 20 a minute per client address. */
+  readonly limitPreviewExchange: Guard;
+  /** The route limiter's windows, which the acceptance reset empties so a scenario starts with none counted. */
+  readonly routeLimits: { clear(): void };
   /** Sweeps the route limiter's stale keys every 30 s until the returned function is called. `main/` starts it (UPK-02, UPK-03). */
   watchRouteLimits(scheduler: Scheduler): Cancel;
 }
@@ -128,6 +138,9 @@ export function createGuards(deps: GuardDeps): Guards {
   const accountOf = (request: FastifyRequest): string | undefined =>
     request.agentAccountId ?? request.accountId;
 
+  /** The client address the API sees. Behind the Pages proxy that is the proxy's egress address, so the limit is coarse. */
+  const ipOf = (request: FastifyRequest): string | undefined => request.ip;
+
   /** One agent lookup through the bucket: a miss asks the gate first. `throttled` when the gate refused. */
   async function lookupAgent(
     token: string,
@@ -163,6 +176,30 @@ export function createGuards(deps: GuardDeps): Guards {
   return {
     limitAgentStatus: createRouteLimit(routeLimiter, deps.clock, 'agent-status', accountOf),
     limitReadyCheck: createRouteLimit(routeLimiter, deps.clock, 'ready-check', accountOf),
+    limitRoomList: createRouteLimit(routeLimiter, deps.clock, 'room-list', accountOf),
+    limitPreviewStart: createRouteLimit(
+      routeLimiter,
+      deps.clock,
+      'preview-start',
+      ipOf,
+      PREVIEW_SIGN_IN_LIMIT,
+    ),
+    limitPreviewExchange: createRouteLimit(
+      routeLimiter,
+      deps.clock,
+      'preview-exchange',
+      ipOf,
+      PREVIEW_SIGN_IN_LIMIT,
+    ),
+    limitStream: createRouteLimit(
+      routeLimiter,
+      deps.clock,
+      'stream',
+      // A site stream counts for its account, an agent stream for its agent: the agent guard knows the agent, not the account.
+      (request) => (request.agentId === undefined ? request.accountId : `agent:${request.agentId}`),
+      STREAM_LIMIT,
+    ),
+    routeLimits: { clear: () => routeLimiter.clear() },
     watchRouteLimits: (scheduler) => routeLimiter.watch(scheduler),
 
     /** Every agent route: no header, a value that is not a semantic version, or one below the minimum → 426 (AWS-12). */

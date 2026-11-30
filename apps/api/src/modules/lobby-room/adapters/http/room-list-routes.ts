@@ -9,7 +9,7 @@ type Guard = (request: FastifyRequest, reply: FastifyReply) => Promise<FastifyRe
 
 export interface RoomListRouteDeps {
   readonly useCases: Pick<RoomListUseCases, 'listRooms'>;
-  readonly guards: { readonly requireSession: Guard };
+  readonly guards: { readonly requireSession: Guard; readonly limitRoomList: Guard };
 }
 
 /** The status each refusal answers: no account 401, a character that is not the player's 404, `joinable` with none 400. */
@@ -29,7 +29,7 @@ export function roomListRoutes(app: FastifyInstance, deps: RoomListRouteDeps): v
   typed.get(
     '/v1/rooms',
     {
-      preHandler: [deps.guards.requireSession],
+      preHandler: [deps.guards.requireSession, deps.guards.limitRoomList],
       schema: {
         querystring: RoomListQuery,
         response: { 200: RoomListResponse, 400: ErrorResponse, 401: ErrorResponse, 404: ErrorResponse },
