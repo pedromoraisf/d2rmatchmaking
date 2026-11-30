@@ -76,7 +76,7 @@ and the lookup in T12. No task before T12 runs an acceptance gate, and the orche
 - [x] T11 — A `core` test reads all 64 through the sidecar reader: the screen of each and the cards of each `select`.
       A fixture that does not read is reported in the task's return, not fixed by editing a reading module — gate:
       `cargo nextest run -p d2rmm-agent-core --lib`
-- [ ] T12 — The headless agent's fixture lookup learns `fixtures/resolutions` — gate:
+- [x] T12 — The headless agent's fixture lookup learns `fixtures/resolutions` — gate:
       `pnpm test:acceptance --grep @ARR-06 && pnpm acceptance:check`
 - [ ] T13 — `supported_by_height` in the variations report and one log line per height
       (`src/ocr_variations/report.rs`), summed by `scripts/agent/ocr-variations-shards.mjs merge`; unit tests of both

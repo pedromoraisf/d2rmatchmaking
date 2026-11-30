@@ -107,11 +107,16 @@ export const GAME_SEARCH_FIXTURE_DIR = path.join(repoRoot, 'apps', 'agent', 'fix
 /** The per-mode screens (`xtask draw-fixture screens`, screen-recognition): in-game and automap at window and full screen. */
 export const SCREEN_FIXTURE_DIR = path.join(repoRoot, 'apps', 'agent', 'fixtures', 'screens');
 
+/** The drawn resolution matrix (`xtask draw-fixture resolutions`, any-resolution-reading): a screen at each size of the video menu. */
+export const RESOLUTION_FIXTURE_DIR = path.join(repoRoot, 'apps', 'agent', 'fixtures', 'resolutions');
+
 /**
  * A screen fixture's picture and its sidecar, by the fixture's name (`select-titles`, `in-game`, `in-game-window`…): a
  * character screen when `characters/` has it, a game-search screen when `game-search/` has it, else a per-mode screen.
  */
 export function characterFixture(name: string): { png: string; sidecar: string } {
+  const resolution = path.join(RESOLUTION_FIXTURE_DIR, `${name}.png`);
+  if (existsSync(resolution)) return { png: resolution, sidecar: `${resolution}.json` };
   const drawn = path.join(CHARACTER_FIXTURE_DIR, `${name}.png`);
   const gameSearch = path.join(GAME_SEARCH_FIXTURE_DIR, `${name}.png`);
   const png = existsSync(drawn)
