@@ -52,6 +52,39 @@ pub fn characters_span() -> Span {
     )
 }
 
+/// The span of one call of the OCR engine (`agent.vision.ocr`, ARR-02, ARR-03): a child of the look that asked for it. It
+/// declares the staging-only `d2r.ocr.text` and `ocr.line.shapes.all` here, so no other module names them (OBT-10).
+pub fn ocr_span() -> Span {
+    tracing::info_span!(
+        "agent.vision.ocr",
+        "ocr.area" = tracing::field::Empty,
+        "ocr.area.box" = tracing::field::Empty,
+        "ocr.scale" = tracing::field::Empty,
+        "ocr.filter" = tracing::field::Empty,
+        "ocr.lines" = tracing::field::Empty,
+        "ocr.line.boxes" = tracing::field::Empty,
+        "ocr.line.heights" = tracing::field::Empty,
+        "ocr.line.shapes" = tracing::field::Empty,
+        "ocr.line.shapes.all" = tracing::field::Empty,
+        "ocr.nearest" = tracing::field::Empty,
+        "ocr.words" = tracing::field::Empty,
+        "d2r.step.duration_ms" = tracing::field::Empty,
+        "d2r.ocr.text" = tracing::field::Empty,
+    )
+}
+
+/// Records on `span` what only the full tier carries: the shape of every line and the raw text of the lines. `full` is the
+/// tier of the process (`full_tier()`); in production nothing is recorded and the values are not even built (`build` is not
+/// called).
+pub fn record_ocr_full(span: &Span, full: bool, build: impl FnOnce() -> (String, String)) {
+    if !full {
+        return;
+    }
+    let (shapes_all, text) = build();
+    span.record("ocr.line.shapes.all", shapes_all);
+    span.record("d2r.ocr.text", text);
+}
+
 /// Records the ids and game data of an observation on `span`: the room, the run, the generated game name and the read's
 /// confidence. All four are allowed in both tiers. The span declares the fields as `tracing::field::Empty`.
 pub fn record_observation(span: &Span, room: &str, run: u64, game_name: &str, confidence: f64) {

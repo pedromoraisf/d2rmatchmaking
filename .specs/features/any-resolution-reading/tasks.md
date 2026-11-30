@@ -54,7 +54,7 @@ and the lookup in T12. No task before T12 runs an acceptance gate, and the orche
 - [x] T5 — Line shapes and nearest-word tags as pure domain functions in a new module (not a reading module): the
       shape of `ocr-check` moved and reused; tests that no letter or digit survives a shape and that a tag is always
       one of the fixed list — gate: `cargo nextest run -p d2rmm-agent-domain --lib`
-- [ ] T6 — `DiagnosingReader` (`core/src/reading_diagnostics.rs`): the `agent.vision.ocr` child span of design "Step
+- [x] T6 — `DiagnosingReader` (`core/src/reading_diagnostics.rs`): the `agent.vision.ocr` child span of design "Step
       1b" item 2, with the 40-line cap; wired in the composition root; tests with a fake reader and the in-memory
       exporter, including that the wrapped reader's results are returned unchanged — gate:
       `cargo nextest run -p d2rmm-agent-core --lib && cargo clippy --all-targets -- -D warnings`

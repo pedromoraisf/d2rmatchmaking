@@ -24,6 +24,7 @@ pub mod party;
 pub mod ports;
 pub mod post_observation;
 pub mod read_frame;
+pub mod reading_diagnostics;
 #[cfg(test)]
 mod reading_pins;
 pub mod ready_check;

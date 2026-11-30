@@ -164,6 +164,20 @@ impl TextReader for WindowsOcr {
             .unwrap_or_default()
     }
 
+    /// The factor and filter of each variant of a read of `image`, in reading order (ARR-02), before the engine's size limit.
+    fn enlargements(&self, image: &Rgba) -> Vec<(u32, &'static str)> {
+        self.plan(image)
+            .into_iter()
+            .map(|(scale, filter)| {
+                let word = match filter {
+                    Upscale::Nearest => "nearest",
+                    Upscale::Bilinear => "bilinear",
+                };
+                (scale, word)
+            })
+            .collect()
+    }
+
     /// The lines of the region read at the frame's first variant, then at each extra one; a variant that fails is left out.
     fn read_line_variants(&self, image: &Rgba, region: Region) -> Vec<Vec<TextLine>> {
         self.plan(image)

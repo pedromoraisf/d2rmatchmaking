@@ -5,6 +5,8 @@
 //! nothing else; a tag is one of a closed list; a word is the vocabulary's own spelling, never the read text. No I/O.
 
 use crate::language::{LanguagePack, same_label};
+use crate::layout::{PanelRegion, ScreenRegion, panel_region, screen_region};
+use crate::vision::Region;
 use crate::vocabulary::{edit_distance, squash, threshold};
 
 /// The tags a line can be closest to: each is the fixed name of one word of the language pack (the pack's key in kebab
@@ -151,11 +153,81 @@ pub fn public_text(text: &str, pack: &LanguagePack) -> Option<String> {
     vocabulary_word(trimmed, pack)
 }
 
+/// The fixed word of `ocr.area` when the box asked is none of the layout's.
+pub const OTHER_AREA: &str = "other";
+
+/// The screen regions an area is named after.
+const SCREEN_AREAS: [(&str, ScreenRegion); 11] = [
+    ("create-new", ScreenRegion::CreateNew),
+    ("life", ScreenRegion::Life),
+    ("area-difficulty", ScreenRegion::AreaDifficulty),
+    ("card-column", ScreenRegion::CardColumn),
+    ("popup-area", ScreenRegion::PopupArea),
+    ("hud-band", ScreenRegion::HudBand),
+    ("automap-area", ScreenRegion::AutomapArea),
+    ("automap-name", ScreenRegion::AutomapName),
+    ("chat-area", ScreenRegion::ChatArea),
+    ("create-new-area", ScreenRegion::CreateNewArea),
+    ("select-difficulty", ScreenRegion::SelectDifficulty),
+];
+
+/// The Party panel's regions an area is named after.
+const PANEL_AREAS: [(&str, PanelRegion); 2] = [
+    ("party-panel", PanelRegion::PartyPanel),
+    ("party-fixed", PanelRegion::PartyFixed),
+];
+
+/// Every name `area_name` can return.
+pub fn area_names() -> impl Iterator<Item = &'static str> {
+    SCREEN_AREAS
+        .iter()
+        .map(|(name, _)| *name)
+        .chain(PANEL_AREAS.iter().map(|(name, _)| *name))
+        .chain(std::iter::once(OTHER_AREA))
+}
+
+/// The name of the layout region that is exactly `asked` in a client of `width` x `height`, else `other`: which area of the
+/// layout a read searched, as a fixed word (ARR-02).
+pub fn area_name(asked: Region, width: u32, height: u32) -> &'static str {
+    SCREEN_AREAS
+        .iter()
+        .find(|(_, region)| screen_region(*region, width, height) == Some(asked))
+        .map(|(name, _)| *name)
+        .or_else(|| {
+            PANEL_AREAS
+                .iter()
+                .find(|(_, region)| panel_region(*region, width, height) == Some(asked))
+                .map(|(name, _)| *name)
+        })
+        .unwrap_or(OTHER_AREA)
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
-        TAGS, is_generated_name, nearest_tag, public_text, shape, tag_names, vocabulary_word,
+        OTHER_AREA, TAGS, area_name, area_names, is_generated_name, nearest_tag, public_text,
+        shape, tag_names, vocabulary_word,
     };
+    use crate::layout::{ScreenRegion, screen_region};
+    use crate::vision::Region;
+
+    #[test]
+    fn the_box_of_a_layout_region_is_named_and_any_other_box_is_other() {
+        let create_new = screen_region(ScreenRegion::CreateNewArea, 1920, 1080).expect("resolves");
+        assert_eq!(area_name(create_new, 1920, 1080), "create-new-area");
+        let card_column = screen_region(ScreenRegion::CardColumn, 1280, 720).expect("resolves");
+        assert_eq!(area_name(card_column, 1280, 720), "card-column");
+        let elsewhere = Region {
+            x: 3,
+            y: 5,
+            width: 7,
+            height: 11,
+        };
+        assert_eq!(area_name(elsewhere, 1920, 1080), OTHER_AREA);
+        assert!(area_names().any(|name| name == "other"));
+        assert!(area_names().any(|name| name == "party-panel"));
+    }
+
     use crate::language::LanguagePack;
 
     #[test]

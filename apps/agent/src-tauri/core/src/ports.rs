@@ -128,6 +128,13 @@ pub trait TextReader {
     fn read_line_variants(&self, image: &Rgba, region: Region) -> Vec<Vec<TextLine>> {
         vec![self.read_lines(image, region)]
     }
+
+    /// The enlargement each variant of a read of `image` asks for, in the order `read_variants` reads them: the factor and the
+    /// filter as a fixed word (`nearest` or `bilinear`). The telemetry reports it (ARR-02); the engine's size limit may lower
+    /// a factor further. A reader with no enlargement says none.
+    fn enlargements(&self, _image: &Rgba) -> Vec<(u32, &'static str)> {
+        Vec::new()
+    }
 }
 
 /// Captures the client area of the D2R game window in memory (CHR-03). `None` when no game window is found or it is
