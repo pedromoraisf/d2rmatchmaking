@@ -265,6 +265,12 @@ impl Report {
                 counts.correct, counts.refused, counts.wrong
             ));
         }
+        for (height, counts) in self.supported_by_height() {
+            lines.push(format!(
+                "  scale-{height}: {} correct, {} refused, {} wrong (singles, unsupported-size left out)",
+                counts.correct, counts.refused, counts.wrong
+            ));
+        }
         let all = self.supported_counts(None);
         lines.push(format!(
             "Supported totals: {} variations, {} correct, {} refused, {} wrong.",
@@ -306,6 +312,31 @@ impl Report {
             }
         }
         counts
+    }
+
+    /// The counts of the `scale` family's single variations by height, over the prints the totals hold (the game-search prints
+    /// are left out, as in `supported_counts`) and without the unsupported-size refusals: `scale-720` is height 720 (ARR-07).
+    /// Every height of the family appears, with zeros when none of its variations was supported, so the shards of one run all
+    /// carry the same heights. Singles only: a combination's counts move with the seed's draws.
+    pub fn supported_by_height(&self) -> BTreeMap<u32, Counts> {
+        let mut heights: BTreeMap<u32, Counts> = BTreeMap::new();
+        for result in &self.results {
+            if result.family != "scale" || game_search_print(&result.screenshot).is_some() {
+                continue;
+            }
+            let Some(height) = result
+                .id
+                .strip_prefix("scale-")
+                .and_then(|height| height.parse::<u32>().ok())
+            else {
+                continue;
+            };
+            let counts = heights.entry(height).or_default();
+            if result.verdict.reason != UNSUPPORTED_SIZE.reason {
+                counts.add(result.verdict.outcome);
+            }
+        }
+        heights
     }
 
     /// The counts of the game-search prints' variations, without the unsupported-size refusals (game-search-reading GSR-11).
@@ -588,6 +619,10 @@ impl Report {
             "refused": all.refused,
             "wrong": all.wrong,
         });
+        let mut supported_by_height = serde_json::Map::new();
+        for (height, counts) in self.supported_by_height() {
+            supported_by_height.insert(format!("scale-{height}"), counts_json(counts));
+        }
         let game_search_counts = self.game_search_counts();
         let game_search = json!({
             "variations": game_search_counts.total(),
@@ -651,6 +686,7 @@ impl Report {
             },
             "totals": counts_json(self.totals(None)),
             "supported": supported,
+            "supported_by_height": supported_by_height,
             "gameSearch": game_search,
             "totals_by_screenshot": totals,
             "families": families,
@@ -1251,6 +1287,106 @@ mod tests {
         assert!(
             text.contains("| refused | reason | 3 | 0 | 0 | 0 | 0 | 0 | 3 | 2 | 1 | 1 | 0 | 2 |"),
             "{text}"
+        );
+    }
+
+    /// ARR-07: the `scale` family's singles are counted by height, apart from the combinations and the game-search prints.
+    #[test]
+    fn the_scale_singles_are_counted_by_height_and_logged_one_line_each() {
+        let scale = |screenshot: &str, height: u32, outcome, reason: &'static str| VariantResult {
+            id: format!("scale-{height}"),
+            verdict: Verdict {
+                outcome,
+                reason: reason.into(),
+            },
+            ..result(screenshot, "x", "scale", outcome)
+        };
+        let select = "maintainer-select-screen.png";
+        let party = "maintainer-party-masked.png";
+        let game = "maintainer-gamesearch-en-window-list-top.png";
+        let combo = VariantResult {
+            id: "combo-1".to_string(),
+            ..result(select, "x", COMBO_FAMILY, Outcome::Correct)
+        };
+        let report = Report {
+            results: vec![
+                scale(select, 720, Outcome::Correct, "fine"),
+                scale(party, 720, Outcome::Wrong, "field"),
+                scale(select, 1080, Outcome::Refused, "no-card"),
+                scale(party, 1080, Outcome::Refused, "unsupported-size"),
+                scale(game, 720, Outcome::Correct, "read"),
+                combo,
+            ],
+            ..Report::default()
+        };
+        let heights = report.supported_by_height();
+        assert_eq!(
+            heights.keys().copied().collect::<Vec<_>>(),
+            [720, 1080],
+            "numeric order, the game-search print and the combination left out"
+        );
+        assert_eq!(
+            (
+                heights[&720].correct,
+                heights[&720].refused,
+                heights[&720].wrong
+            ),
+            (1, 0, 1)
+        );
+        assert_eq!(
+            (
+                heights[&1080].correct,
+                heights[&1080].refused,
+                heights[&1080].wrong
+            ),
+            (0, 1, 0),
+            "the unsupported-size variation is left out"
+        );
+        let value = report.json();
+        assert_eq!(
+            value["supported_by_height"],
+            json!({
+                "scale-720": {"correct": 1, "refused": 0, "wrong": 1},
+                "scale-1080": {"correct": 0, "refused": 1, "wrong": 0},
+            })
+        );
+        let log = report.log_lines().join("\n");
+        assert!(
+            log.contains(
+                "  scale-720: 1 correct, 0 refused, 1 wrong (singles, unsupported-size left out)"
+            ),
+            "{log}"
+        );
+        assert!(
+            log.contains(
+                "  scale-1080: 0 correct, 1 refused, 0 wrong (singles, unsupported-size left out)"
+            ),
+            "{log}"
+        );
+    }
+
+    /// A height whose variations were all unsupported still appears, with zeros, so every shard carries the same heights.
+    #[test]
+    fn a_height_with_only_unsupported_variations_appears_with_zeros() {
+        let report = Report {
+            results: vec![VariantResult {
+                id: "scale-2160".to_string(),
+                verdict: Verdict {
+                    outcome: Outcome::Refused,
+                    reason: "unsupported-size".into(),
+                },
+                ..result(
+                    "maintainer-select-screen.png",
+                    "x",
+                    "scale",
+                    Outcome::Refused,
+                )
+            }],
+            ..Report::default()
+        };
+        assert_eq!(
+            report.json()["supported_by_height"],
+            json!({"scale-2160": {"correct": 0, "refused": 0, "wrong": 0}})
         );
     }
 

@@ -118,6 +118,23 @@ export function mergeShards(partials, count) {
     }
   }
 
+  // The scale family's counts by height (ARR-07): every shard carries the same heights or none does; they add up per height.
+  const withHeights = ordered.filter((partial) => partial.supported_by_height !== undefined);
+  if (withHeights.length !== 0 && withHeights.length !== ordered.length) {
+    const lacking = ordered
+      .filter((partial) => partial.supported_by_height === undefined)
+      .map((partial) => partial.shard.index);
+    throw new Error(`shard(s) ${lacking.join(', ')} of ${count} carry no supported_by_height`);
+  }
+  const heightKeys = (partial) => Object.keys(partial.supported_by_height).sort().join(',');
+  for (const partial of withHeights) {
+    if (heightKeys(partial) !== heightKeys(withHeights[0])) {
+      throw new Error(
+        `shard ${partial.shard.index}/${count} has other heights in supported_by_height than shard ${withHeights[0].shard.index}`,
+      );
+    }
+  }
+
   const merged = {
     seed: ordered[0].seed,
     combos: ordered[0].combos,
@@ -137,6 +154,13 @@ export function mergeShards(partials, count) {
       merged.gameSearch ??= { variations: 0, correct: 0, refused: 0, wrong: 0 };
       merged.gameSearch.variations += partial.gameSearch.variations;
       addCounts(merged.gameSearch, partial.gameSearch);
+    }
+    if (partial.supported_by_height) {
+      merged.supported_by_height ??= {};
+      for (const [height, counts] of Object.entries(partial.supported_by_height)) {
+        merged.supported_by_height[height] ??= { correct: 0, refused: 0, wrong: 0 };
+        addCounts(merged.supported_by_height[height], counts);
+      }
     }
     Object.assign(merged.totals_by_screenshot, partial.totals_by_screenshot);
     Object.assign(merged.elapsed_seconds, partial.elapsed_seconds);
@@ -198,6 +222,13 @@ function main(argv) {
       `merged ${partials.length} shards: ${merged.supported.variations} supported variations, ` +
         `${merged.supported.correct} correct, ${merged.supported.refused} refused, ${merged.supported.wrong} wrong.`,
     );
+    // One line per height of the scale family, in numeric order, for the log of the run.
+    const heights = Object.entries(merged.supported_by_height ?? {}).sort(
+      (a, b) => Number(a[0].replace('scale-', '')) - Number(b[0].replace('scale-', '')),
+    );
+    for (const [height, counts] of heights) {
+      console.log(`  ${height}: ${counts.correct} correct, ${counts.refused} refused, ${counts.wrong} wrong`);
+    }
     for (const [name, counts] of Object.entries(merged.refusal_reasons.by_screenshot)) {
       const line = formatRefusals(counts);
       if (line !== null) console.log(`  ${name}: ${line}`);

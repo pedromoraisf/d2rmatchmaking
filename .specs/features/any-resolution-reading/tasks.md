@@ -78,7 +78,7 @@ and the lookup in T12. No task before T12 runs an acceptance gate, and the orche
       `cargo nextest run -p d2rmm-agent-core --lib`
 - [x] T12 — The headless agent's fixture lookup learns `fixtures/resolutions` — gate:
       `pnpm test:acceptance --grep @ARR-06 && pnpm acceptance:check`
-- [ ] T13 — `supported_by_height` in the variations report and one log line per height
+- [x] T13 — `supported_by_height` in the variations report and one log line per height
       (`src/ocr_variations/report.rs`), summed by `scripts/agent/ocr-variations-shards.mjs merge`; unit tests of both
       — gate: `cargo nextest run -p d2rmm-agent --lib && pnpm test:harness`
 - [ ] T14 — (orchestrator) The per-height metrics in `.quality-baseline.json` from the first green run after T3 and

@@ -32,6 +32,21 @@ const COUNTS = {
   'e.png': [0, 0, 3],
 };
 
+/** The counts by height of the scale family over some prints, by hand: height 720 holds the prints' own counts, 1080 their mirror. */
+function byHeight(names) {
+  const sum = { correct: 0, refused: 0, wrong: 0 };
+  for (const name of names) {
+    const [correct, refused, wrong] = COUNTS[name];
+    sum.correct += correct;
+    sum.refused += refused;
+    sum.wrong += wrong;
+  }
+  return {
+    'scale-720': { ...sum },
+    'scale-1080': { correct: sum.wrong, refused: sum.correct, wrong: sum.refused },
+  };
+}
+
 function unsharded() {
   const totals = { correct: 0, refused: 0, wrong: 0 };
   const variants = [];
@@ -71,6 +86,7 @@ function unsharded() {
     combos: 3,
     totals,
     supported: { variations: 15, ...totals },
+    supported_by_height: byHeight(FOLDER),
     totals_by_screenshot: byPrint,
     families,
     elapsed_seconds: Object.fromEntries(FOLDER.map((name, n) => [name, 60 * (n + 1)])),
@@ -93,6 +109,7 @@ function partial(index, count) {
     combos: 3,
     totals,
     supported: { variations: totals.correct + totals.refused + totals.wrong, ...totals },
+    supported_by_height: byHeight(assigned),
     totals_by_screenshot: pick(whole.totals_by_screenshot),
     families: Object.fromEntries(Object.entries(whole.families).map(([family, per]) => [family, pick(per)])),
     elapsed_seconds: pick(whole.elapsed_seconds),
@@ -120,6 +137,44 @@ test('the merged totals are the sum of the shards, and the ratchet pointers read
   assert.equal(merged.supported.wrong, sum('wrong'));
   assert.equal(merged.supported.correct, 6);
   assert.equal(merged.supported.wrong, 5);
+});
+
+test('the counts by height of the scale family add up per height', () => {
+  const merged = mergeShards(all(3), 3);
+  assert.deepEqual(merged.supported_by_height, byHeight(FOLDER));
+  assert.deepEqual(merged.supported_by_height['scale-720'], { correct: 6, refused: 4, wrong: 5 });
+});
+
+test('a merge of shards that carry no counts by height carries none', () => {
+  const partials = all(2);
+  for (const one of partials) delete one.supported_by_height;
+  assert.equal('supported_by_height' in mergeShards(partials, 2), false);
+});
+
+test('shards that disagree on the heights fail the merge', () => {
+  const lacking = all(3);
+  delete lacking[1].supported_by_height;
+  assert.throws(() => mergeShards(lacking, 3), /shard\(s\) 2 of 3 carry no supported_by_height/);
+  const other = all(3);
+  other[2].supported_by_height['scale-900'] = { correct: 0, refused: 0, wrong: 0 };
+  assert.throws(
+    () => mergeShards(other, 3),
+    /shard 3\/3 has other heights in supported_by_height than shard 1/,
+  );
+});
+
+test('the merge command prints one line per height in numeric order', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'heights-'));
+  for (const one of all(2)) writeFileSync(path.join(dir, `p${one.shard.index}.json`), JSON.stringify(one));
+  const out = path.join(dir, 'merged.json');
+  const run = spawnSync('node', [script, 'merge', '--dir', dir, '--count', '2', '--out', out], {
+    encoding: 'utf8',
+  });
+  assert.equal(run.status, 0, run.stderr);
+  const lines = run.stdout.trim().split('\n');
+  assert.match(lines[0], /^merged 2 shards: /);
+  assert.equal(lines[1], '  scale-720: 6 correct, 4 refused, 5 wrong');
+  assert.equal(lines[2], '  scale-1080: 5 correct, 6 refused, 4 wrong');
 });
 
 test('a missing shard fails the merge', () => {
