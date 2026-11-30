@@ -10,6 +10,7 @@ use xtask::character_fixture::draw_character_fixtures;
 use xtask::chat_fixture::draw_chat_fixtures;
 use xtask::fixture::{draw_party_fixtures, fixture_path, render_png};
 use xtask::fullscreen_fixture::draw_fullscreen_fixtures;
+use xtask::resolutions_fixture::draw_resolution_fixtures;
 use xtask::screen_fixture::draw_screen_fixtures;
 use xtask::{generate, generate_schema_module, generated_path, schema_dir, schema_module_path};
 
@@ -43,6 +44,13 @@ fn draw_party() -> Result<(), Box<dyn Error>> {
 
 fn draw_characters() -> Result<(), Box<dyn Error>> {
     for path in draw_character_fixtures()? {
+        println!("wrote {}", path.display());
+    }
+    Ok(())
+}
+
+fn draw_resolutions() -> Result<(), Box<dyn Error>> {
+    for path in draw_resolution_fixtures()? {
         println!("wrote {}", path.display());
     }
     Ok(())
@@ -121,6 +129,13 @@ fn main() -> ExitCode {
                     ExitCode::FAILURE
                 }
             },
+            Some("resolutions") => match draw_resolutions() {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(error) => {
+                    eprintln!("xtask draw-fixture resolutions: {error}");
+                    ExitCode::FAILURE
+                }
+            },
             Some("screens") => match draw_screens() {
                 Ok(()) => ExitCode::SUCCESS,
                 Err(error) => {
@@ -151,14 +166,14 @@ fn main() -> ExitCode {
             },
             Some(_) => {
                 eprintln!(
-                    "usage: cargo run -p xtask -- draw-fixture [party | characters | fullscreen | screens | game-search | automap-name | chat]"
+                    "usage: cargo run -p xtask -- draw-fixture [party | characters | fullscreen | screens | resolutions | game-search | automap-name | chat]"
                 );
                 ExitCode::from(2)
             }
         },
         _ => {
             eprintln!(
-                "usage: cargo run -p xtask -- contracts | draw-fixture [party | characters | fullscreen | screens | game-search | automap-name | chat]"
+                "usage: cargo run -p xtask -- contracts | draw-fixture [party | characters | fullscreen | screens | resolutions | game-search | automap-name | chat]"
             );
             ExitCode::from(2)
         }

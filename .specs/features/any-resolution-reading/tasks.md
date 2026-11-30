@@ -70,7 +70,7 @@ and the lookup in T12. No task before T12 runs an acceptance gate, and the orche
 
 ## Batch 3 — the proof matrix (ARR-06 to ARR-08)
 
-- [ ] T10 — `xtask draw-fixture resolutions`: the 64 fixtures and sidecars of design "Step 2a" (sidecar `width`,
+- [x] T10 — `xtask draw-fixture resolutions`: the 64 fixtures and sidecars of design "Step 2a" (sidecar `width`,
       absent = 1920; `1440x900` at the print's positions); `scripts/check-images.mjs` accepts the folder — gate:
       `cargo run -p xtask -- draw-fixture resolutions && git diff --exit-code apps/agent/fixtures && node scripts/check-images.mjs`
 - [ ] T11 — A `core` test reads all 64 through the sidecar reader: the screen of each and the cards of each `select`.
