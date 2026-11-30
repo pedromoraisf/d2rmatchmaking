@@ -360,7 +360,7 @@ mod tests {
         let mut sidecar = SidecarText::of(SELECTED);
         sidecar
             .lines
-            .retain(|line| line.region.x < 1300 || line.region.y > 300);
+            .retain(|line| !(line.region.x >= 1300 && line.text == "Drawn 03"));
         let text = Arc::new(sidecar);
         let reading = GameSearchReader::new(Arc::clone(&text) as Arc<_>)
             .read(&text.frame())

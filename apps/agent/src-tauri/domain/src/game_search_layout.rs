@@ -21,16 +21,16 @@ pub enum GameSearchRegion {
     AnswerDialog,
 }
 
-/// The height of the header band in pixels of the reference client.
-const HEADER_HEIGHT: u32 = 200;
-
-/// The box of a part in the reference client. `HeaderBand` has no box: it takes the client's whole width.
-fn panel_box(region: GameSearchRegion) -> Option<PanelBox> {
+/// The box of a part in the reference client.
+fn panel_box(region: GameSearchRegion) -> PanelBox {
     match region {
-        GameSearchRegion::HeaderBand => None,
-        GameSearchRegion::ListColumn => Some(PanelBox::new(Anchor::Centre, -480, 210, 800, 600)),
-        GameSearchRegion::DetailsPanel => Some(PanelBox::new(Anchor::Right, 40, 210, 540, 400)),
-        GameSearchRegion::AnswerDialog => Some(PanelBox::new(Anchor::Centre, -300, 520, 600, 260)),
+        // Measured on the maintainer's prints (1920x1045 window and 1920x1080 full screen, both languages): the tab strip sits at
+        // y 58 to 72, the list's column headings at y 215 to 233 and the right-hand panel's tabs below them, between x 1195 and
+        // x 1740. The box is wider and taller than that on every side, so a few percent of error in the scale still holds them.
+        GameSearchRegion::HeaderBand => PanelBox::new(Anchor::Right, 150, 30, 600, 260),
+        GameSearchRegion::ListColumn => PanelBox::new(Anchor::Centre, -480, 210, 800, 600),
+        GameSearchRegion::DetailsPanel => PanelBox::new(Anchor::Right, 40, 210, 540, 400),
+        GameSearchRegion::AnswerDialog => PanelBox::new(Anchor::Centre, -300, 520, 600, 260),
     }
 }
 
@@ -39,19 +39,7 @@ pub fn game_search_region(region: GameSearchRegion, width: u32, height: u32) -> 
     if !supported_size(width, height) {
         return None;
     }
-    match panel_box(region) {
-        Some(panel) => panel.resolve(width, height),
-        None => {
-            let scale = f64::from(height) / f64::from(REFERENCE_HEIGHT);
-            let band = (f64::from(HEADER_HEIGHT) * scale).round() as u32;
-            Some(Region {
-                x: 0,
-                y: 0,
-                width,
-                height: band.min(height),
-            })
-        }
-    }
+    panel_box(region).resolve(width, height)
 }
 
 /// `game_search_region` with the configuration's list region (T15, GSR-08): the configured fractions of the client for the list
@@ -153,7 +141,7 @@ mod tests {
     fn every_part_is_measured_at_the_reference_client() {
         assert_eq!(
             at(GameSearchRegion::HeaderBand, 1033),
-            Some((0, 0, 1920, 200))
+            Some((1170, 30, 600, 260))
         );
         assert_eq!(
             at(GameSearchRegion::ListColumn, 1033),
@@ -174,21 +162,21 @@ mod tests {
         let cases = [
             (
                 1045,
-                (0, 0, 1920, 202),
+                (1161, 30, 607, 263),
                 (474, 212, 809, 607),
                 (1334, 212, 546, 405),
                 (657, 526, 607, 263),
             ),
             (
                 1056,
-                (0, 0, 1920, 204),
+                (1154, 31, 613, 266),
                 (469, 215, 818, 613),
                 (1327, 215, 552, 409),
                 (653, 532, 613, 266),
             ),
             (
                 1080,
-                (0, 0, 1920, 209),
+                (1136, 31, 627, 272),
                 (458, 220, 836, 627),
                 (1313, 220, 565, 418),
                 (646, 544, 627, 272),
@@ -219,7 +207,7 @@ mod tests {
     }
 
     #[test]
-    fn the_dialog_lies_inside_the_list_column_and_the_parts_do_not_overlap_the_header() {
+    fn the_dialog_lies_inside_the_list_column_and_the_details_are_beside_it() {
         // 16:10 (1200 high) is left out of the beside-the-list check: the draft boxes meet there, and the prints settle it.
         for height in [1033, 1045, 1056, 1080] {
             let header =
@@ -238,10 +226,7 @@ mod tests {
                 dialog.y >= list.y && dialog.bottom() <= list.bottom(),
                 "{height}"
             );
-            assert!(
-                list.y >= header.bottom() && details.y >= header.bottom(),
-                "{height}"
-            );
+            let _ = header;
             assert!(
                 details.x >= list.right(),
                 "the panel is beside the list at {height}"
@@ -249,10 +234,62 @@ mod tests {
         }
     }
 
+    /// The header labels the maintainer's prints show, as the OCR engine's boxes `(x, y, width, height)` read in the ocr-real log
+    /// of 2026-11-30 (`gs` lines): the tab strip, the list's column heading and the right-hand panel's tab, in both languages.
+    const WINDOW_LABELS: [(u32, u32, u32, u32); 7] = [
+        (1210, 59, 116, 10), // en "Create Game"
+        (1413, 58, 90, 14),  // en "Join Game"
+        (1617, 58, 60, 12),  // en "Ladder"
+        (1426, 215, 55, 9),  // en "Players", the list's heading
+        (1643, 241, 55, 9),  // en "Players", the right-hand panel's tab
+        (1427, 58, 62, 12),  // pt "Entrar"
+        (1594, 58, 105, 13), // pt "Competição"
+    ];
+
+    /// The same labels on the 1920x1080 full-screen prints.
+    const FULL_SCREEN_LABELS: [(u32, u32, u32, u32); 7] = [
+        (1218, 73, 116, 10),
+        (1425, 72, 90, 14),
+        (1634, 72, 60, 12),
+        (1437, 233, 55, 10),
+        (1660, 259, 55, 9),
+        (1439, 72, 62, 12),
+        (1610, 72, 105, 14),
+    ];
+
     #[test]
-    fn the_header_is_as_wide_as_the_client_and_the_rest_keep_the_centre_at_other_widths() {
-        let wide = game_search_region(GameSearchRegion::HeaderBand, 2160, 1080).expect("header");
-        assert_eq!((wide.x, wide.width), (0, 2160));
+    fn the_header_band_holds_every_measured_label_with_room_to_spare() {
+        // The band shrunk by this many pixels on each side still holds every label: a few percent of error in the scale
+        // (the full-screen print sits 3 % higher than the window's) moves a label by less than this.
+        let room = 12;
+        for (height, labels) in [(1045, WINDOW_LABELS), (1080, FULL_SCREEN_LABELS)] {
+            let band =
+                game_search_region(GameSearchRegion::HeaderBand, 1920, height).expect("band");
+            for (x, y, width, label_height) in labels {
+                assert!(
+                    x >= band.x + room
+                        && y >= band.y + room
+                        && x + width + room <= band.right()
+                        && y + label_height + room <= band.bottom(),
+                    "{x},{y} {width}x{label_height} at {height} in {band:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn the_header_keeps_the_right_edge_at_other_widths_and_scales_with_the_height() {
+        let narrow = game_search_region(GameSearchRegion::HeaderBand, 1728, 1080).expect("band");
+        let wide = game_search_region(GameSearchRegion::HeaderBand, 2160, 1080).expect("band");
+        assert_eq!(wide.right() - narrow.right(), 432, "the right edge moved");
+        assert_eq!(wide.width, narrow.width);
+        let small = game_search_region(GameSearchRegion::HeaderBand, 1280, 720).expect("band");
+        assert_eq!((small.width, small.height), (418, 181));
+        assert_eq!(
+            1280 - small.right(),
+            105,
+            "the same distance from the right edge"
+        );
         let list_1920 = game_search_region(GameSearchRegion::ListColumn, 1920, 1080).expect("list");
         let list_2160 = game_search_region(GameSearchRegion::ListColumn, 2160, 1080).expect("list");
         assert_eq!(list_2160.x - list_1920.x, 120, "the centre moved 120 px");

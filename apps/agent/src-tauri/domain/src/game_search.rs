@@ -177,7 +177,7 @@ pub const ENGLISH: GameSearchWords<'static> = GameSearchWords {
 };
 
 pub const PORTUGUESE: GameSearchWords<'static> = GameSearchWords {
-    tab: "Entrar em jogo",
+    tab: "Entrar",
     players_heading: "Jogadores",
     dialog_ok: "OK",
     answer_missing: "O jogo não existe",
@@ -382,16 +382,59 @@ pub fn agree(reads: Vec<ColumnRead>) -> ColumnRead {
     }
 }
 
+/// The letters a header line may hold beyond the word it carries: the engine reads the frame around a tab or a heading as
+/// stray marks (the real prints give 13 characters for the 8 letters of "Join Game"), and a line this much longer is another text.
+const HEADER_JUNK: usize = 6;
+
+/// The comparison form of a header word: the glyphs the game draws for the letter O (`ɵ`, `⊖`, `Θ`, zero) read as `O`, and the
+/// ones it draws for `J` and `I` (`|`, `J`, `j`) as `I`, since the engine cannot tell them apart in the small-caps font. Only the
+/// game-search matcher folds this way; the other screens' words are compared as they were.
+fn header_form(text: &str) -> String {
+    let folded: String = text
+        .chars()
+        .map(|c| match c {
+            'ɵ' | 'Ɵ' | '⊖' | 'Θ' | 'θ' => 'O',
+            '|' | 'J' | 'j' => 'I',
+            other => other,
+        })
+        .collect();
+    squash(&folded)
+}
+
+/// Whether a header line carries the word: the line is the word, or the word with at most `HEADER_JUNK` stray letters around
+/// it, within the word's own threshold (`vocabulary::threshold`) in some stretch of the line of the word's length, one less or
+/// one more.
+fn carries(read: &str, word: &str) -> bool {
+    let read: Vec<char> = header_form(read).chars().collect();
+    let word = header_form(word);
+    let length = word.chars().count();
+    if length == 0 || read.len() > length + HEADER_JUNK || read.len() + 1 < length {
+        return false;
+    }
+    let allowed = threshold(length);
+    (length.saturating_sub(1)..=length + 1).any(|size| {
+        size > 0
+            && read.windows(size).any(|stretch| {
+                let stretch: String = stretch.iter().collect();
+                edit_distance(&stretch, &word) <= allowed
+            })
+    })
+}
+
 /// Where the screen's header marker sits in a variant's lines: the tab's word and the count column's heading, each on its own
-/// line, in any of the variants. One without the other is not the screen (GSR-01).
+/// line (a line that carries both words is neither), in any of the variants. One without the other is not the screen (GSR-01).
+/// The heading nearest the top is the one used: the right-hand panel repeats the word as a tab below the list's heading.
 pub fn find_marker(words: &GameSearchWords, variants: &[Vec<TextLine>]) -> Option<Region> {
     variants.iter().find_map(|lines| {
-        let tab = lines
-            .iter()
-            .find(|line| same_label(&line.text, words.tab))?;
+        let tab = lines.iter().find(|line| {
+            carries(&line.text, words.tab) && !carries(&line.text, words.players_heading)
+        })?;
         let heading = lines
             .iter()
-            .find(|line| same_label(&line.text, words.players_heading))?;
+            .filter(|line| {
+                carries(&line.text, words.players_heading) && !carries(&line.text, words.tab)
+            })
+            .min_by_key(|line| line.region.y)?;
         Some(union(tab.region, heading.region))
     })
 }
@@ -805,11 +848,90 @@ mod tests {
         assert_eq!((found.x, found.y), (716, 72));
         assert_eq!((found.right(), found.bottom()), (1092, 186));
         let portuguese = vec![vec![
-            line("Entrar em jogo", 716, 72, 174),
+            line("Entrar", 716, 72, 174),
             line("Jogadores", 980, 164, 112),
         ]];
         assert!(find_marker(&PORTUGUESE, &portuguese).is_some());
         assert!(find_marker(&ENGLISH, &portuguese).is_none());
+    }
+
+    #[test]
+    fn the_marker_reads_the_small_caps_glyphs_and_a_few_stray_letters_round_a_word() {
+        // The real prints give 13 characters for the 8 letters of "Join Game" and draw O as a crossed circle and J as a bar:
+        // these lines are drawn with those traits (the maintainer's prints never leave the archive).
+        for tab in [
+            "Join Game",
+            "|ɵin Game",
+            "Ioin Game ⊕",
+            "JOIN GAME |I",
+            "Jo1n Game",
+            "xx Join Game xx",
+        ] {
+            let lines = vec![vec![
+                line(tab, 1413, 58, 90),
+                line("Players", 1426, 215, 55),
+            ]];
+            assert!(find_marker(&ENGLISH, &lines).is_some(), "{tab}");
+        }
+        for heading in ["Players", "Playerz", "PIayers", "Players 8", "~ Players"] {
+            let lines = vec![vec![
+                line("Join Game", 1413, 58, 90),
+                line(heading, 1426, 215, 55),
+            ]];
+            assert!(find_marker(&ENGLISH, &lines).is_some(), "{heading}");
+        }
+        let portuguese = vec![vec![
+            line("Entrar ·", 1427, 58, 62),
+            line("Jogadores", 1437, 233, 55),
+        ]];
+        assert!(find_marker(&PORTUGUESE, &portuguese).is_some());
+    }
+
+    #[test]
+    fn the_marker_refuses_lines_that_are_other_texts_or_both_words_at_once() {
+        let heading = line("Players", 1426, 215, 55);
+        for tab in [
+            "Create Game",
+            "Ladder",
+            "Game Name",
+            "Join",
+            "Joint Games Played Today",
+            "Jon Gam",
+        ] {
+            let lines = vec![vec![line(tab, 1413, 58, 90), heading.clone()]];
+            assert!(find_marker(&ENGLISH, &lines).is_none(), "{tab}");
+        }
+        let both = vec![vec![line("Join Game  Players", 1413, 58, 90)]];
+        assert!(find_marker(&ENGLISH, &both).is_none());
+        let twice = vec![vec![
+            line("Players", 1643, 241, 55),
+            line("Players", 1426, 215, 55),
+        ]];
+        assert!(
+            find_marker(&ENGLISH, &twice).is_none(),
+            "two headings and no tab"
+        );
+        let english_tab_pt = vec![vec![
+            line("Entrar", 1427, 58, 62),
+            line("Players", 1426, 215, 55),
+        ]];
+        assert!(find_marker(&ENGLISH, &english_tab_pt).is_none());
+        assert!(find_marker(&PORTUGUESE, &english_tab_pt).is_none());
+    }
+
+    #[test]
+    fn the_heading_nearest_the_top_is_the_one_the_marker_spans() {
+        let lines = vec![vec![
+            line("Join Game", 1413, 58, 90),
+            line("Players", 1643, 241, 55),
+            line("Players", 1426, 215, 55),
+        ]];
+        let found = find_marker(&ENGLISH, &lines).expect("the marker");
+        assert_eq!(
+            found.bottom(),
+            215 + 22,
+            "down to the list's heading, not the panel's tab"
+        );
     }
 
     #[test]
@@ -944,7 +1066,7 @@ mod tests {
         assert_eq!(
             words_of(&PORTUGUESE),
             [
-                "Entrar em jogo",
+                "Entrar",
                 "Jogadores",
                 "OK",
                 "O jogo não existe",
