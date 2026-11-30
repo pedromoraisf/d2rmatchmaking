@@ -48,6 +48,15 @@ impl Reading {
     /// one and when the popup lights all three difficulties. A name no bright list showed stays refused.
     #[must_use]
     pub fn inherit_known(mut self, known: &[Card]) -> Self {
+        // The slots of the cards read on their own, in slot order: an inherited card goes to its slot's place.
+        let mut slots: Vec<u8> = (0..self.slots_read)
+            .filter(|slot| {
+                !self
+                    .rejected
+                    .iter()
+                    .any(|rejection| rejection.slot == *slot)
+            })
+            .collect();
         for named in std::mem::take(&mut self.popup_names) {
             let mut same = known
                 .iter()
@@ -66,7 +75,9 @@ impl Reading {
             };
             self.rejected
                 .retain(|rejection| rejection.slot != named.slot);
-            self.cards.push(card);
+            let place = slots.partition_point(|slot| *slot < named.slot);
+            slots.insert(place, named.slot);
+            self.cards.insert(place.min(self.cards.len()), card);
         }
         self
     }
@@ -1117,6 +1128,22 @@ mod tests {
         full.popup_names[0].difficulties = Some(vec![Normal, Nightmare, Hell]);
         let reading = full.inherit_known(&known_list());
         assert_eq!(reading.cards.len(), 2);
+    }
+
+    #[test]
+    fn an_inherited_card_takes_its_slot_place_among_the_cards_read_directly() {
+        // ocr-variations of 8ac36735: slot 0 was refused under the popup and inherited, slot 1 read on its own; the
+        // inherited card was pushed last, so the first card of the reading was the slot-1 card (Normal only) and the check
+        // of the selected card's difficulties read 32 wrong. The cards stay in slot order.
+        let popup = read_pt(&brazilian_screens(), &popup_with_unread_classes(), &[0]);
+        let known = known_list();
+        let mut only_second = popup.clone();
+        only_second.cards = vec![known[1].clone()];
+        only_second.rejected.retain(|rejection| rejection.slot == 0);
+        only_second.popup_names.retain(|named| named.slot == 0);
+        let reading = only_second.inherit_known(&known);
+        let names: Vec<&str> = reading.cards.iter().map(|card| card.name()).collect();
+        assert_eq!(names, vec![known[0].name(), known[1].name()]);
     }
 
     #[test]
