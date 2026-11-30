@@ -316,8 +316,10 @@ step, in three steps:
 3. Layout measured on the frame, after `game-search-reading` (#242) and `pt-br-select-screen` (#243) merge (rule 14 in
    full).
 
-The maintainer adds one real print per resolution (selection screen and in game) to the encrypted zip.
+No new real prints: the proof against the game is field telemetry (share of frames recognised or refused per resolution and mode, in Grafana); a resolution with no field data is "not proved".
 
 **Approved**: 2026-11-30 - user: "Aprovo tudo" (answering four items: accept ADR 042; add this feature to F3 with steps
 1 and 2 now and step 3 after #242 and #243; one real print per resolution in the encrypted zip; player-written text in
 telemetry on staging/preview only, as ADR 037 says)
+
+**Correction (2026-11-30)**: in the design session the maintainer answered the prints question with "Não quero adicionar mais nenhum print. Você já tem todo o insumo possível para resolver o problema. Aprova o resto." That later, specific answer replaces the "one real print per resolution" item above; the rest of the approval stands.
