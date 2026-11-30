@@ -2911,8 +2911,18 @@ mod dim_tests {
     // pt-br-select-screen T14 (rule 14, b2): a list read bright, then the popup over it with only the names readable: both cards
     // are taken from the list by their names; with no bright list before, both stay refused.
     fn dimmed_names_reader() -> ScreenReader {
+        dimmed_names_reader_of("vukaDao")
+    }
+
+    /// The same, the second card named `second` (the first is "vukVuka").
+    fn dimmed_names_reader_of(second: &str) -> ScreenReader {
         let create_new = screen_region(ScreenRegion::CreateNew, 1920, 1080).expect("create new");
         let mut lines = scene();
+        for line in &mut lines {
+            if line.text == "vukaDao" {
+                line.text = second.to_string();
+            }
+        }
         lines.push(line(
             "Create New",
             create_new.x,
@@ -2924,7 +2934,7 @@ mod dim_tests {
             &[
                 ("vukVuka", "vukVuka"),
                 ("Level 88 Sorceress", "Level 88 Zzzzzz"),
-                ("vukaDao", "vukaDao"),
+                (second, second),
                 ("Level 11 Sorceress", "Level 11 Zzzzzz"),
             ],
         )
@@ -2946,6 +2956,16 @@ mod dim_tests {
         assert!(under_popup.rejected.is_empty());
         let levels: Vec<u8> = under_popup.cards.iter().map(|card| card.level()).collect();
         assert_eq!(levels, vec![88, 11]);
+    }
+
+    // Pinned before the architecture review's fix: two cards of one name in a bright list were merged into one remembered card, so the
+    // ambiguity refusal of `inherit_known` was never reached and both popup slots took the same card.
+    #[test]
+    fn two_cards_of_one_name_in_the_bright_list_are_merged_into_one_remembered_card_today() {
+        let screens = dimmed_names_reader_of("vukVuka");
+        assert_eq!(screens.read(&frame(255)).cards.len(), 2);
+        assert_eq!(screens.known_cards.lock().expect("known").len(), 1);
+        assert_eq!(screens.read(&frame(70)).cards.len(), 2);
     }
 
     #[test]
