@@ -108,3 +108,24 @@ fn the_folder_holds_the_64_pictures_and_their_sidecars_and_nothing_else() {
     expected.sort();
     assert_eq!(files, expected);
 }
+
+/// The agent drops a frame whose sampled pixels are uniform as a blank capture (`frame_content::summarize`, one pixel in 31). A
+/// drawn screen too sparse to be sampled would read as `Unknown` in the headless agent for a reason that has nothing to do with
+/// its words (pt-br-select-screen), so every fixture of the matrix must hold enough ink to not be blank.
+#[test]
+fn no_fixture_of_the_matrix_is_blank_to_the_agent() {
+    let mut blank = Vec::new();
+    for fixture in resolution_fixtures() {
+        let sidecar = resolution_sidecar(&fixture).expect("a sidecar");
+        let png = render_resolution_png(&sidecar).expect("renders");
+        let mut decoder = png::Decoder::new(std::io::Cursor::new(png))
+            .read_info()
+            .expect("a PNG");
+        let mut pixels = vec![0; decoder.output_buffer_size().expect("a size")];
+        decoder.next_frame(&mut pixels).expect("a frame");
+        if d2rmm_agent_domain::frame_content::summarize(&pixels).blank {
+            blank.push(fixture.stem());
+        }
+    }
+    assert!(blank.is_empty(), "blank to the agent: {blank:?}");
+}
