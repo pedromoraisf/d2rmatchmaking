@@ -116,11 +116,10 @@ impl<R: TextReader> DiagnosingReader<R> {
         if span.is_disabled() {
             return span;
         }
-        let asked = self.inner.enlargements(image);
-        let asked = if all_variants {
-            &asked[..]
+        let asked: Vec<(u32, &'static str)> = if all_variants {
+            self.inner.enlargements(image)
         } else {
-            &asked[..asked.len().min(1)]
+            self.inner.single_enlargement(image).into_iter().collect()
         };
         span.record("ocr.area", area_name(region, image.width, image.height));
         span.record(
@@ -248,6 +247,10 @@ impl<R: TextReader> TextReader for DiagnosingReader<R> {
     fn enlargements(&self, image: &Rgba) -> Vec<(u32, &'static str)> {
         self.inner.enlargements(image)
     }
+
+    fn single_enlargement(&self, image: &Rgba) -> Option<(u32, &'static str)> {
+        self.inner.single_enlargement(image)
+    }
 }
 
 #[cfg(test)]
@@ -307,7 +310,11 @@ mod tests {
         }
 
         fn enlargements(&self, _image: &Rgba) -> Vec<(u32, &'static str)> {
-            vec![(5, "nearest"), (5, "bilinear"), (6, "nearest")]
+            vec![(3, "nearest"), (3, "bilinear"), (4, "nearest")]
+        }
+
+        fn single_enlargement(&self, _image: &Rgba) -> Option<(u32, &'static str)> {
+            Some((5, "nearest"))
         }
     }
 
@@ -372,7 +379,10 @@ mod tests {
         let fields = ocr_span(&probe).fields;
         assert_eq!(fields["ocr.area"], "\"other\"");
         assert_eq!(fields["ocr.area.box"], "\"1500,90,300,400\"");
-        assert_eq!(fields["ocr.scale"], "\"5\"", "a single read asks the first");
+        assert_eq!(
+            fields["ocr.scale"], "\"5\"",
+            "a single read says its own factor, not the first variant's"
+        );
         assert_eq!(fields["ocr.filter"], "\"nearest\"");
         assert_eq!(fields["ocr.lines"], "3");
         assert_eq!(
@@ -390,7 +400,7 @@ mod tests {
         let _guard = probe.install();
         wrapped.read_variants(&frame(), area());
         let fields = ocr_span(&probe).fields;
-        assert_eq!(fields["ocr.scale"], "\"5,5,6\"");
+        assert_eq!(fields["ocr.scale"], "\"3,3,4\"");
         assert_eq!(fields["ocr.filter"], "\"nearest,bilinear,nearest\"");
     }
 

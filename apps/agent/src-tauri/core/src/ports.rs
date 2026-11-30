@@ -135,6 +135,13 @@ pub trait TextReader {
     fn enlargements(&self, _image: &Rgba) -> Vec<(u32, &'static str)> {
         Vec::new()
     }
+
+    /// The enlargement of a single reading of `image` (`read`, `read_lines`): by default the first of `enlargements`. A reader
+    /// whose single reading is not its first variant (the Windows reader reads a small frame's single readings at a larger
+    /// factor) says so.
+    fn single_enlargement(&self, image: &Rgba) -> Option<(u32, &'static str)> {
+        self.enlargements(image).first().copied()
+    }
 }
 
 /// Captures the client area of the D2R game window in memory (CHR-03). `None` when no game window is found or it is

@@ -11,7 +11,8 @@ use windows::Media::Ocr::OcrEngine;
 use windows::Storage::Streams::DataWriter;
 
 use crate::adapters::ocr_pixels::{
-    Upscale, fit_scale, frame_region_of_boxes, padded_region, upscaled_bgra, variant_plan,
+    Upscale, fit_scale, frame_region_of_boxes, padded_region, single_variant, upscaled_bgra,
+    variant_plan,
 };
 
 /// The scale a region is read at: bilinear, 3×, so the Party panel's text (about 12 px high) reaches the size the
@@ -42,17 +43,17 @@ pub struct WindowsOcr {
     filter: Upscale,
     /// The other ways `read_variants` reads a region besides `scale` and `filter`.
     extra: Vec<(u32, Upscale)>,
-    /// True for the agent's reader: the factors follow the frame's height (`variant_plan`, ARR-01) and `scale`, `filter` and
-    /// `extra` are the values of a 1033 to 1080 px frame. False for the `ocr-check` comparison readers, which read at the
-    /// one scale they were made with.
+    /// True for the agent's reader: a single reading (`read`, `read_lines`) is at the factor of the frame's height
+    /// (`single_variant`, ARR-01) and the variants are `variant_plan`, the same six at every height. False for the `ocr-check`
+    /// comparison readers, which read at the one scale they were made with.
     follows_frame: bool,
     /// `OcrEngine::MaxImageDimension()`, read once: no enlarged bitmap is wider or taller than this (T17).
     max_dimension: u32,
 }
 
 impl WindowsOcr {
-    /// The agent's reader: nearest 3x with the extra variants on a frame of 1033 px or more, and a factor that grows as the
-    /// frame gets shorter (ARR-01).
+    /// The agent's reader: the legacy six variants (3x, 4x, 5x, nearest and bilinear) at every height, and for a single reading
+    /// a factor that grows as the frame gets shorter (ARR-01).
     pub fn new() -> Result<Self, ReadError> {
         let mut ocr = Self::with_upscale(OCR_SCALE, OCR_FILTER)?;
         ocr.extra = EXTRA_VARIANTS.to_vec();
@@ -60,19 +61,23 @@ impl WindowsOcr {
         Ok(ocr)
     }
 
-    /// The first variant of a read of `image`, then the extra ones: the frame's own list for the agent's reader, the one
-    /// scale and filter the reader was made with otherwise.
+    /// The variants of a read of `image`, in order: `variant_plan` for the agent's reader, the one scale and filter the reader
+    /// was made with, then its extras, otherwise.
     fn plan(&self, image: &Rgba) -> Vec<(u32, Upscale)> {
         if self.follows_frame {
-            return variant_plan(image.height);
+            return variant_plan();
         }
         std::iter::once((self.scale, self.filter))
             .chain(self.extra.iter().copied())
             .collect()
     }
 
-    /// The first variant of `plan`: what `read` and `read_lines` ask for.
+    /// What `read` and `read_lines` ask for: the agent's reader reads at the larger factor of a small frame (ARR-01), the
+    /// others at the one scale they were made with. The variants (`plan`) keep their own order.
     fn first(&self, image: &Rgba) -> (u32, Upscale) {
+        if self.follows_frame {
+            return single_variant(image.height);
+        }
         self.plan(image)[0]
     }
 
@@ -166,19 +171,17 @@ impl TextReader for WindowsOcr {
 
     /// The factor and filter of each variant of a read of `image`, in reading order (ARR-02), before the engine's size limit.
     fn enlargements(&self, image: &Rgba) -> Vec<(u32, &'static str)> {
-        self.plan(image)
-            .into_iter()
-            .map(|(scale, filter)| {
-                let word = match filter {
-                    Upscale::Nearest => "nearest",
-                    Upscale::Bilinear => "bilinear",
-                };
-                (scale, word)
-            })
-            .collect()
+        self.plan(image).into_iter().map(fixed_word).collect()
     }
 
-    /// The lines of the region read at the frame's first variant, then at each extra one; a variant that fails is left out.
+    /// The factor and filter of a single reading of `image` (ARR-02), before the engine's size limit.
+    fn single_enlargement(&self, image: &Rgba) -> Option<(u32, &'static str)> {
+        Some(fixed_word(self.first(image)))
+    }
+
+    /// The lines of the region read at each variant, in the legacy order (3x nearest first, whatever the frame's height: the
+    /// cards' boxes come from the first variant that found them, `anchors::find_cards_in_variants`); a variant that fails is
+    /// left out.
     fn read_line_variants(&self, image: &Rgba, region: Region) -> Vec<Vec<TextLine>> {
         self.plan(image)
             .into_iter()
@@ -186,13 +189,22 @@ impl TextReader for WindowsOcr {
             .collect()
     }
 
-    /// The region read at the frame's first variant, then each extra one; a variant that fails is left out.
+    /// The region read at each variant, in the legacy order; a variant that fails is left out.
     fn read_variants(&self, image: &Rgba, region: Region) -> Vec<ReadText> {
         self.plan(image)
             .into_iter()
             .filter_map(|(scale, filter)| self.read_at(image, region, scale, filter).ok())
             .collect()
     }
+}
+
+/// A scale and filter as the telemetry spells them: the factor and the filter's fixed word.
+fn fixed_word((scale, filter): (u32, Upscale)) -> (u32, &'static str) {
+    let word = match filter {
+        Upscale::Nearest => "nearest",
+        Upscale::Bilinear => "bilinear",
+    };
+    (scale, word)
 }
 
 /// The readings `ocr-check` prints for every region, labelled: nearest and bilinear, at 2× to 5× (T14, T21). They only
