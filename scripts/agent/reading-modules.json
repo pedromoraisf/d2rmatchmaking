@@ -19,6 +19,7 @@
     "core/src/screen_reader.rs",
     "domain/src/chat.rs",
     "core/src/automap_name.rs",
-    "core/src/chat_step.rs"
+    "core/src/chat_step.rs",
+    "domain/src/ui_scale.rs"
   ]
 }
