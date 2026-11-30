@@ -180,3 +180,14 @@ the maintainer has confirmed the cards each shows (spec, Decision 3).
 
 T1 → T2 → T3 → (T4, T5 in parallel) → T6 → T7; the push of Part 1 ends with a compact report. T8 is the maintainer's;
 T9 → T10 → T11 → T12 follow it, T13 last.
+
+## Part 3 — the popup print (decision 6, b2)
+
+- [x] T14 — **[R14]** b2 (maintainer, "6. b2 recomendado", phase `decisions.md`): under the open difficulty popup a card refused for its
+      class, level or title but whose name settles takes those fields, and the popup's difficulties when it is the selected card, from the
+      card of the same name (one only, compared in upper case) that a bright list frame showed earlier in the session; no such card keeps it
+      refused. `character_screen.rs` (`Reading::popup_names`, `inherit_known`; `read_screen` only records the names), `screen_reader.rs`
+      (the list cards are remembered, forgotten on a game or the automap), `ocr_check` and `ocr_variations` (a popup print is read after
+      its session's list print; each variation sees that list's cards and no card an earlier variation settled). Pins first (`4bdbac63`),
+      flipped here. Acceptance (orchestrator): `ocr-real` `maintainer-select-pt-difficulty.png` PASS and the other 40 as before;
+      `ocr-variations` correct at least 5761, wrong at most 40. — gate: `cargo nextest run -p d2rmm-agent-domain -p d2rmm-agent-core --lib`, CI

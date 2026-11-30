@@ -26,6 +26,47 @@ pub struct Reading {
     pub popup_options: u8,
     /// The slots that held text but settled no card, each with the field that refused it. Local diagnostics only.
     pub rejected: Vec<Rejection>,
+    /// The refused slots of a frame with the popup open whose name settles alone (pt-br-select-screen b2): the name the dimmed
+    /// card still shows, for `Reading::inherit_known`. Empty when the popup is closed.
+    pub popup_names: Vec<PopupName>,
+}
+
+/// A card slot refused under the open popup whose name line settles, and what the popup says of it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PopupName {
+    pub slot: u8,
+    pub name: String,
+    /// The difficulties the popup shows enabled, when this is the selected card and the popup's labels read.
+    pub difficulties: Option<Vec<Difficulty>>,
+}
+
+impl Reading {
+    /// b2 (pt-br-select-screen): the popup dims the card column, so its class, level and title may not read while its name
+    /// does. A slot refused under the popup whose name is the name of exactly one card in `known` (cards read from a bright list
+    /// frame earlier, in this session) takes that card's class, level and title, and the popup's difficulties when it is the selected
+    /// one. A name no bright list showed stays refused.
+    #[must_use]
+    pub fn inherit_known(mut self, known: &[Card]) -> Self {
+        for named in std::mem::take(&mut self.popup_names) {
+            let mut same = known
+                .iter()
+                .filter(|card| card.name().to_uppercase() == named.name.to_uppercase());
+            let (Some(card), None) = (same.next(), same.next()) else {
+                continue;
+            };
+            let card = match &named.difficulties {
+                Some(difficulties) => card
+                    .clone()
+                    .with_popup_difficulties(difficulties)
+                    .unwrap_or_else(|_| card.clone()),
+                None => card.clone(),
+            };
+            self.rejected
+                .retain(|rejection| rejection.slot != named.slot);
+            self.cards.push(card);
+        }
+        self
+    }
 }
 
 /// Why a card slot with text settled no card (CHR-06). A short code, never any text the screen showed.
@@ -75,6 +116,7 @@ impl Reading {
             slots_read: 0,
             popup_options: 0,
             rejected: Vec::new(),
+            popup_names: Vec::new(),
         }
     }
 }
@@ -274,9 +316,11 @@ where
     if !list && !popup_title && popup.is_none() {
         return Reading::without_cards(Screen::Unknown);
     }
+    let popup_open = popup.is_some();
     let enabled = popup.filter(|difficulties| !difficulties.is_empty());
     let mut cards = Vec::new();
     let mut rejected = Vec::new();
+    let mut popup_names = Vec::new();
     let mut slots_read = 0;
     let mut popup_applied = false;
     let column = lines(ScreenRegion::CardColumn);
@@ -315,10 +359,18 @@ where
         if is_selected {
             popup_applied = true;
         }
+        let settled_name = popup_open.then(|| name_or_reason(name.as_deref()));
         let card = match read_card(pack, title, name, level) {
             Ok(card) => card,
             Err(reason) => {
                 rejected.push(Rejection { slot, reason });
+                if let Some(Ok(name)) = settled_name {
+                    popup_names.push(PopupName {
+                        slot,
+                        name,
+                        difficulties: enabled.clone().filter(|_| is_selected),
+                    });
+                }
                 continue;
             }
         };
@@ -337,6 +389,7 @@ where
         slots_read,
         popup_options,
         rejected,
+        popup_names,
     }
 }
 
@@ -956,10 +1009,11 @@ mod tests {
         pairs
     }
 
-    // pt-br-select-screen T14 (rule 14): the behaviour at the point b2 changes, pinned before the change. Under the open popup a
-    // card whose class does not read is refused whole, even though its name settles, and nothing is inherited from a list read earlier.
+    // pt-br-select-screen T14 (rule 14, b2): the popup frame itself still refuses a card whose class does not read; what changed
+    // is that it now says which refused slots have a name that settles, for `inherit_known`.
     #[test]
-    fn under_the_popup_a_card_whose_class_is_unread_is_refused_whole_today() {
+    fn under_the_popup_a_card_whose_class_is_unread_is_refused_and_its_name_is_kept_for_inheritance()
+     {
         let reading = read_pt(&brazilian_screens(), &popup_with_unread_classes(), &[0]);
         assert_eq!(reading.screen, Screen::CharacterSelect);
         assert_eq!(reading.popup_options, 3);
@@ -976,6 +1030,83 @@ mod tests {
                 (1, RejectReason::ClassUnread)
             ]
         );
+        let named: Vec<_> = reading
+            .popup_names
+            .iter()
+            .map(|n| (n.slot, n.name.as_str(), n.difficulties.clone()))
+            .collect();
+        assert_eq!(
+            named,
+            vec![
+                (0, "vukVuka", Some(vec![Normal, Nightmare, Hell])),
+                (1, "vukaDao", None)
+            ]
+        );
+    }
+
+    #[test]
+    fn a_closed_popup_keeps_no_name_for_inheritance() {
+        let reading = read_pt(&brazilian_screens(), &list_with_marker("Criar novo"), &[0]);
+        assert!(reading.popup_names.is_empty());
+    }
+
+    fn known_list() -> Vec<crate::characters::Card> {
+        read_pt(&brazilian_screens(), &list_with_marker("Criar novo"), &[0]).cards
+    }
+
+    #[test]
+    fn a_card_refused_under_the_popup_inherits_the_card_of_its_name_from_a_bright_list() {
+        let popup = read_pt(&brazilian_screens(), &popup_with_unread_classes(), &[0]);
+        let reading = popup.inherit_known(&known_list());
+        assert!(reading.rejected.is_empty(), "{:?}", reading.rejected);
+        assert_eq!(reading.cards.len(), 2);
+        let matriarca = &reading.cards[0];
+        assert_eq!(
+            (matriarca.name(), matriarca.class(), matriarca.level()),
+            ("vukVuka", Class::Sorceress, 88)
+        );
+        assert_eq!(matriarca.title(), Some(Title::Matriarch));
+        assert_eq!(
+            matriarca.unlocked_difficulties(),
+            vec![Normal, Nightmare, Hell]
+        );
+        let untitled = &reading.cards[1];
+        assert_eq!(
+            (untitled.name(), untitled.level(), untitled.title()),
+            ("vukaDao", 11, None)
+        );
+        assert_eq!(untitled.unlocked_difficulties(), vec![Normal]);
+    }
+
+    #[test]
+    fn a_name_no_bright_list_showed_stays_refused_and_so_does_an_ambiguous_one() {
+        let popup = read_pt(&brazilian_screens(), &popup_with_unread_classes(), &[0]);
+        let none = popup.clone().inherit_known(&[]);
+        assert!(none.cards.is_empty());
+        assert_eq!(none.rejected.len(), 2);
+        let mut known = known_list();
+        let only_first = popup.clone().inherit_known(&known[..1]);
+        assert_eq!(only_first.cards.len(), 1);
+        assert_eq!(only_first.rejected.len(), 1);
+        assert_eq!(only_first.rejected[0].slot, 1);
+        // two known cards of one name settle neither of them
+        known.push(known[0].clone());
+        let twice = popup.inherit_known(&known);
+        assert_eq!(twice.cards.len(), 1, "only the unambiguous name inherits");
+        assert_eq!(twice.rejected[0].slot, 0);
+    }
+
+    #[test]
+    fn the_name_is_compared_in_upper_case() {
+        let mut pairs = popup_with_unread_classes();
+        for pair in &mut pairs {
+            if pair.0 == ScreenRegion::CardName(0) {
+                pair.1 = "VUKVUKA";
+            }
+        }
+        let popup = read_pt(&brazilian_screens(), &pairs, &[0]);
+        let reading = popup.inherit_known(&known_list());
+        assert!(reading.rejected.is_empty());
     }
 
     /// The list of `lista()` without the popup, with the marker the engine read.
