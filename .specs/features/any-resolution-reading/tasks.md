@@ -41,7 +41,7 @@ and the lookup in T12. No task before T12 runs an acceptance gate, and the orche
 - [x] T2 — `base_scale(frame_height)` in `ocr_pixels.rs` (design "Step 1a"), pure, with unit tests at 720, 768, 800,
       900, 990, 1032, 1033, 1045, 1050, 1056, 1080, 1440 and 2160, and a test that the enlarged area of a region at
       each menu height is within 25% of the same region's at 1080 — gate: `cargo nextest run -p d2rmm-agent --lib`
-- [ ] T3 — `WindowsOcr` reads at `base_scale(frame.height)` and its two next factors; T1's test still passes unchanged
+- [x] T3 — `WindowsOcr` reads at `base_scale(frame.height)` and its two next factors; T1's test still passes unchanged
       for a 1033 to 1080 frame — gate:
       `cargo clippy --all-targets -- -D warnings && cargo nextest run -p d2rmm-agent --lib`; then push: the
       orchestrator reads `ocr-real` (19 PASS) and the `ocr-variations` counts

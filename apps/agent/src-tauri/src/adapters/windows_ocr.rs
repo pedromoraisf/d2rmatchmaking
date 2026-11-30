@@ -11,7 +11,7 @@ use windows::Media::Ocr::OcrEngine;
 use windows::Storage::Streams::DataWriter;
 
 use crate::adapters::ocr_pixels::{
-    Upscale, fit_scale, frame_region_of_boxes, padded_region, upscaled_bgra,
+    Upscale, fit_scale, frame_region_of_boxes, padded_region, upscaled_bgra, variant_plan,
 };
 
 /// The scale a region is read at: bilinear, 3×, so the Party panel's text (about 12 px high) reaches the size the
@@ -42,16 +42,38 @@ pub struct WindowsOcr {
     filter: Upscale,
     /// The other ways `read_variants` reads a region besides `scale` and `filter`.
     extra: Vec<(u32, Upscale)>,
+    /// True for the agent's reader: the factors follow the frame's height (`variant_plan`, ARR-01) and `scale`, `filter` and
+    /// `extra` are the values of a 1033 to 1080 px frame. False for the `ocr-check` comparison readers, which read at the
+    /// one scale they were made with.
+    follows_frame: bool,
     /// `OcrEngine::MaxImageDimension()`, read once: no enlarged bitmap is wider or taller than this (T17).
     max_dimension: u32,
 }
 
 impl WindowsOcr {
-    /// The agent's reader: nearest 3x, with the extra variants for `read_variants`.
+    /// The agent's reader: nearest 3x with the extra variants on a frame of 1033 px or more, and a factor that grows as the
+    /// frame gets shorter (ARR-01).
     pub fn new() -> Result<Self, ReadError> {
         let mut ocr = Self::with_upscale(OCR_SCALE, OCR_FILTER)?;
         ocr.extra = EXTRA_VARIANTS.to_vec();
+        ocr.follows_frame = true;
         Ok(ocr)
+    }
+
+    /// The first variant of a read of `image`, then the extra ones: the frame's own list for the agent's reader, the one
+    /// scale and filter the reader was made with otherwise.
+    fn plan(&self, image: &Rgba) -> Vec<(u32, Upscale)> {
+        if self.follows_frame {
+            return variant_plan(image.height).to_vec();
+        }
+        std::iter::once((self.scale, self.filter))
+            .chain(self.extra.iter().copied())
+            .collect()
+    }
+
+    /// The first variant of `plan`: what `read` and `read_lines` ask for.
+    fn first(&self, image: &Rgba) -> (u32, Upscale) {
+        self.plan(image)[0]
     }
 
     /// The engine reading at another scale and filter: the `ocr-check` comparison only; the agent uses `new`.
@@ -67,6 +89,7 @@ impl WindowsOcr {
             scale,
             filter,
             extra: Vec::new(),
+            follows_frame: false,
             max_dimension,
         })
     }
@@ -131,26 +154,28 @@ impl WindowsOcr {
 
 impl TextReader for WindowsOcr {
     fn read(&self, image: &Rgba, region: Region) -> Result<ReadText, ReadError> {
-        self.read_at(image, region, self.scale, self.filter)
+        let (scale, filter) = self.first(image);
+        self.read_at(image, region, scale, filter)
     }
 
     fn read_lines(&self, image: &Rgba, region: Region) -> Vec<TextLine> {
-        self.lines_at(image, region, self.scale, self.filter)
+        let (scale, filter) = self.first(image);
+        self.lines_at(image, region, scale, filter)
             .unwrap_or_default()
     }
 
-    /// The lines of the region read nearest 3x first, then at each extra variant; a variant that fails is left out.
+    /// The lines of the region read at the frame's first variant, then at each extra one; a variant that fails is left out.
     fn read_line_variants(&self, image: &Rgba, region: Region) -> Vec<Vec<TextLine>> {
-        std::iter::once((self.scale, self.filter))
-            .chain(self.extra.iter().copied())
+        self.plan(image)
+            .into_iter()
             .filter_map(|(scale, filter)| self.lines_at(image, region, scale, filter).ok())
             .collect()
     }
 
-    /// The region read nearest 3x first, then each extra variant; a variant that fails is left out.
+    /// The region read at the frame's first variant, then each extra one; a variant that fails is left out.
     fn read_variants(&self, image: &Rgba, region: Region) -> Vec<ReadText> {
-        std::iter::once((self.scale, self.filter))
-            .chain(self.extra.iter().copied())
+        self.plan(image)
+            .into_iter()
             .filter_map(|(scale, filter)| self.read_at(image, region, scale, filter).ok())
             .collect()
     }
