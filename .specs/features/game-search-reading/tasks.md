@@ -124,7 +124,7 @@ existing prints only), and the before and after counts of GSR-13 go into the des
       proof), `adapters/src/remote_config.rs`; the reader takes the overrides through `Effective`. Not started until the
       orchestrator says #225 is merged; never edit `packages/contracts` before — gate:
       `pnpm test && pnpm contracts:openapi && git diff --exit-code && cd apps/agent/src-tauri && cargo nextest run -p d2rmm-agent-domain -p d2rmm-agent-core -p d2rmm-agent-adapters --lib`
-- [ ] T16 — **Waits for the prints.** Tune against the real prints, in CI only: the header words, the list column, the row
+- [ ] T16 — **In stages on the prints (design.md, "Corrections from the real prints"): 1 header and marker (done), 2 dialog band, 3 row names, 4 count crop, 5 details.** Tune against the real prints, in CI only: the header words, the list column, the row
       shape and the count's form, the selection mark, the dialog's phrases, in English and pt-BR, window and full screen;
       each change to a draft word or box is a change to data or to a new module, never to an existing reading module. The
       worker pushes and the orchestrator reads `ocr-real` — gate: `ocr-real` green on every print, in CI

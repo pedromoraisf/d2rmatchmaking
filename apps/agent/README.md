@@ -87,9 +87,9 @@ pvp`, the difficulty codes `n m h`, the dash and the digits 0 to 9): seven files
 
 ### In CI (recommended)
 
-The five screenshots live in the repository as one AES-256 encrypted zip, `apps/agent/ocr-lab/real-prints.zip`
-(`apps/agent/ocr-lab/README.md`: the exception, its limits, how to replace it). On every pull request that changes the
-agent, the `ocr-real` workflow opens it on a Windows runner with the repository secret `OCR_PRINTS_PASSWORD`, runs
+The screenshots live in the repository as AES-256 encrypted zips, `apps/agent/ocr-lab/real-prints.zip` and the numbered
+`real-prints-<n>.zip` that came after it (`apps/agent/ocr-lab/README.md`: the exception, its limits, how to replace or add one).
+On every pull request that changes the agent, the `ocr-real` workflow opens them on a Windows runner with the repository secret `OCR_PRINTS_PASSWORD`, runs
 `ocr-check.exe` on it and deletes the extracted files. Read its log in the pull request's checks: PASS or FAIL per file,
 the diagnostics for every region, and the job's status is the tool's exit code. Fork pull requests do not run it.
 
