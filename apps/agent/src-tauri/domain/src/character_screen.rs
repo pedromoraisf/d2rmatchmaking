@@ -899,6 +899,46 @@ mod tests {
         assert_eq!(untitled.unlocked_difficulties(), vec![Normal]);
     }
 
+    /// The list of `lista()` without the popup, with the marker the engine read.
+    fn list_with_marker(marker: &'static str) -> Vec<(ScreenRegion, &'static str)> {
+        let mut pairs: Vec<(ScreenRegion, &'static str)> = lista()
+            .into_iter()
+            .filter(|(region, _)| {
+                !matches!(
+                    region,
+                    ScreenRegion::SelectDifficulty
+                        | ScreenRegion::PopupNormal
+                        | ScreenRegion::PopupNightmare
+                        | ScreenRegion::PopupHell
+                )
+            })
+            .collect();
+        pairs[0] = (ScreenRegion::CreateNew, marker);
+        pairs
+    }
+
+    #[test]
+    fn the_pt_br_list_is_recognised_by_its_marker_word_and_not_by_the_real_misread_before_the_change()
+     {
+        // Pin (rule 14, pt-br-select-screen T10): the maintainer's print reads the button "Criar Novo" as "CRIAR Neve" (ocr-real,
+        // 2026-11-30, 7 of 8 variants) and as "CRIAR" (the eighth); today neither is the marker, so the list reads Unknown.
+        let pack = brazilian_screens();
+        for marker in ["Criar novo", "CRIAR NOVO", "Criar Novo"] {
+            assert_eq!(
+                read_pt(&pack, &list_with_marker(marker), &[0]).screen,
+                Screen::CharacterSelect,
+                "{marker}"
+            );
+        }
+        for marker in ["CRIAR Neve", "CRIAR", "Neve", ""] {
+            assert_eq!(
+                read_pt(&pack, &list_with_marker(marker), &[0]).screen,
+                Screen::Unknown,
+                "{marker:?}"
+            );
+        }
+    }
+
     #[test]
     fn the_nv_prefix_of_a_pt_br_card_is_data_the_card_parser_reads_like_the_english_level_word() {
         // "Nv." is not a word: its comparison form is "NV". It works as data because the reader squashes the pack word and
