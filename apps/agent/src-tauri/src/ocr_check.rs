@@ -19,7 +19,7 @@ use d2rmm_agent_domain::name_diff::closest_reading_diff;
 use d2rmm_agent_domain::presence::Screen;
 use d2rmm_agent_domain::vision::{Region, TextLine};
 
-use crate::game_search_check::{check_game_search, expectations, game_search_print};
+use crate::game_search_check::{check_game_search, expectations, game_search_print, layout_lines};
 
 /// The five screenshots the check reads, in the order it prints them: three Party frames, then the selection screen and its
 /// difficulty popup. `scripts/agent/ocr-check.mjs` names the same five files.
@@ -1314,6 +1314,20 @@ pub fn check_folder(
                     }
                 }
                 if let Some(print) = game_search_print(name) {
+                    // Where the engine sees lines on the print, as shapes and boxes: the way the regions and the words are
+                    // measured on the real prints, with no name in a public log (game-search-reading T16).
+                    println!("  gs frame {}x{}", image.width, image.height);
+                    let whole = Region {
+                        x: 0,
+                        y: 0,
+                        width: image.width,
+                        height: image.height,
+                    };
+                    let variants = reader.read_line_variants(&image, whole);
+                    println!("  gs {} variants of the whole frame", variants.len());
+                    for row in layout_lines(variants.first().map_or(&[][..], Vec::as_slice)) {
+                        println!("{row}");
+                    }
                     // A fresh reader per print: its first look searches the band, as the agent's first look does.
                     let reading = GameSearchReader::new(Arc::clone(&reader)).read(&image);
                     let counts = check_game_search(

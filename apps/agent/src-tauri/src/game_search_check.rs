@@ -9,7 +9,9 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use d2rmm_agent_domain::game_search::{GameSearchReading, JoinAnswer};
+use d2rmm_agent_domain::game_search::{ENGLISH, GameSearchReading, JoinAnswer, PORTUGUESE};
+use d2rmm_agent_domain::vision::TextLine;
+use d2rmm_agent_domain::vocabulary::{edit_distance, squash, threshold};
 use serde_json::Value;
 
 /// The prefix of every game-search print, and the file that says what the prints show.
@@ -192,6 +194,104 @@ pub fn check_game_search(
         }
     }
     Ok(counts.line())
+}
+
+/// The most lines a print's layout diagnostics lists.
+pub const LAYOUT_LINES_MAX: usize = 60;
+
+/// The longest shape a diagnostic line prints, in characters.
+const SHAPE_MAX: usize = 48;
+
+/// The shape of a text as a diagnostic may print it: capitals as `A`, other letters as `a`, digits as `9`, spaces as `_`, a few
+/// punctuation marks as they are (`/ : . - , # % ( ) + [ ]`), anything else as `?`. **No letter or digit of the text survives**, so
+/// the public Actions log learns the form of a line (`Aaaa_Aaaa`, `9/9`) and never a game name or a player's name.
+pub fn shape_of(text: &str) -> String {
+    text.chars()
+        .take(SHAPE_MAX)
+        .map(|c| {
+            if c.is_ascii_digit() {
+                '9'
+            } else if c.is_uppercase() {
+                'A'
+            } else if c.is_alphabetic() {
+                'a'
+            } else if c.is_whitespace() {
+                '_'
+            } else if "/:.-,#%()+[]".contains(c) {
+                c
+            } else {
+                '?'
+            }
+        })
+        .collect()
+}
+
+/// The closest of the screen's known words to a line, as a fixed tag with its edit distance (`tab-en/0`), when it is near enough
+/// to be worth saying: exactly the word when it has three letters or fewer, within its threshold plus one otherwise. Only the tag
+/// and the distance leave: never the text.
+pub fn nearest_word(text: &str) -> Option<String> {
+    let read = squash(text);
+    if read.is_empty() {
+        return None;
+    }
+    let mut best: Option<(usize, String)> = None;
+    for (language, words) in [("en", &ENGLISH), ("pt", &PORTUGUESE)] {
+        let known: [(&str, &str); 5] = [
+            ("tab", words.tab),
+            ("players", words.players_heading),
+            ("ok", words.dialog_ok),
+            ("missing", words.answer_missing),
+            ("full", words.answer_full),
+        ];
+        for (tag, word) in known {
+            let word = squash(word);
+            let distance = edit_distance(&read, &word);
+            let length = word.chars().count();
+            let near = if length <= 3 {
+                0
+            } else {
+                threshold(length) + 1
+            };
+            if distance <= near && best.as_ref().is_none_or(|(d, _)| distance < *d) {
+                best = Some((distance, format!("{tag}-{language}/{distance}")));
+            }
+        }
+    }
+    best.map(|(_, tag)| tag)
+}
+
+/// What the engine reads of a print, as lines a public log may hold (game-search-reading T16): where each sits in the client, its
+/// size, its shape and the closest known word. Top to bottom, at most `LAYOUT_LINES_MAX`, with the count of those left out.
+/// This is how the regions and the words are measured on the real prints without a single name leaving the archive.
+pub fn layout_lines(lines: &[TextLine]) -> Vec<String> {
+    let mut sorted: Vec<&TextLine> = lines
+        .iter()
+        .filter(|line| !line.text.trim().is_empty())
+        .collect();
+    sorted.sort_by_key(|line| (line.region.y, line.region.x));
+    let mut out: Vec<String> = sorted
+        .iter()
+        .take(LAYOUT_LINES_MAX)
+        .map(|line| {
+            let near = nearest_word(&line.text).map_or(String::new(), |tag| format!(" near={tag}"));
+            format!(
+                "  gs x={} y={} w={} h={} len={} shape={}{near}",
+                line.region.x,
+                line.region.y,
+                line.region.width,
+                line.region.height,
+                line.text.chars().count(),
+                shape_of(&line.text)
+            )
+        })
+        .collect();
+    if sorted.len() > LAYOUT_LINES_MAX {
+        out.push(format!(
+            "  gs … {} more lines",
+            sorted.len() - LAYOUT_LINES_MAX
+        ));
+    }
+    out
 }
 
 /// How many rows read differ from the row expected at their place: a name or a count that is not the expected one.
@@ -459,5 +559,97 @@ mod tests {
             .line(),
             "rows 6, refused 0"
         );
+    }
+
+    // --- The layout diagnostics (T16): shapes and boxes, never a name ---
+
+    fn line(text: &str, x: u32, y: u32) -> TextLine {
+        TextLine {
+            text: text.to_string(),
+            region: d2rmm_agent_domain::vision::Region {
+                x,
+                y,
+                width: 100,
+                height: 20,
+            },
+        }
+    }
+
+    #[test]
+    fn a_shape_keeps_the_form_of_a_text_and_none_of_its_letters_or_digits() {
+        assert_eq!(shape_of("Join Game"), "Aaaa_Aaaa");
+        assert_eq!(shape_of("3/8"), "9/9");
+        assert_eq!(shape_of("Nome do jogo: 12"), "Aaaa_aa_aaaa:_99");
+        assert_eq!(shape_of("Entrar em jogo ã"), "Aaaaaa_aa_aaaa_a");
+        assert_eq!(shape_of("A*B"), "A?A");
+        for secret in [
+            "SecretGame 42",
+            "Zé's room #7",
+            "ÁÉÍ óúç",
+            "xXx_dragon_xXx",
+            "Diablo99",
+        ] {
+            let shape = shape_of(secret);
+            assert!(
+                shape.chars().all(|c| "Aa9_/:.-,#%()+[]?".contains(c)),
+                "{secret:?} -> {shape:?}"
+            );
+            assert!(!shape.contains("ecret") && !shape.contains('4') && !shape.contains('7'));
+        }
+        assert_eq!(shape_of(&"a".repeat(200)).chars().count(), SHAPE_MAX);
+        assert_eq!(shape_of(""), "");
+    }
+
+    #[test]
+    fn the_nearest_word_is_a_fixed_tag_with_a_distance_and_only_when_near() {
+        assert_eq!(nearest_word("Join Game").as_deref(), Some("tab-en/0"));
+        assert_eq!(nearest_word("JOIN GAME").as_deref(), Some("tab-en/0"));
+        assert_eq!(nearest_word("Jogadores").as_deref(), Some("players-pt/0"));
+        assert_eq!(nearest_word("Playerz").as_deref(), Some("players-en/1"));
+        assert_eq!(nearest_word("Game is full").as_deref(), Some("full-en/0"));
+        assert_eq!(
+            nearest_word("O jogo está cheio").as_deref(),
+            Some("full-pt/0")
+        );
+        assert_eq!(nearest_word("OK").as_deref(), Some("ok-en/0"));
+        assert_eq!(nearest_word("Drawn 01"), None);
+        assert_eq!(nearest_word("SomeoneElsesGameName"), None);
+        assert_eq!(nearest_word(""), None);
+    }
+
+    #[test]
+    fn the_layout_lists_each_line_top_to_bottom_with_its_box_and_no_text() {
+        let lines = [
+            line("Players", 980, 164),
+            line("SecretGame 7", 489, 235),
+            line("Join Game", 716, 72),
+            line("3/8", 980, 235),
+            line("  ", 5, 5),
+        ];
+        let out = layout_lines(&lines);
+        assert_eq!(
+            out,
+            [
+                "  gs x=716 y=72 w=100 h=20 len=9 shape=Aaaa_Aaaa near=tab-en/0",
+                "  gs x=980 y=164 w=100 h=20 len=7 shape=Aaaaaaa near=players-en/0",
+                "  gs x=489 y=235 w=100 h=20 len=12 shape=AaaaaaAaaa_9",
+                "  gs x=980 y=235 w=100 h=20 len=3 shape=9/9",
+            ]
+        );
+        assert!(
+            out.iter()
+                .all(|row| !row.contains("Secret") && !row.contains("Join"))
+        );
+    }
+
+    #[test]
+    fn the_layout_stops_at_the_cap_and_says_how_many_it_left_out() {
+        let lines: Vec<TextLine> = (0..LAYOUT_LINES_MAX + 5)
+            .map(|n| line("x", 0, u32::try_from(n).expect("fits")))
+            .collect();
+        let out = layout_lines(&lines);
+        assert_eq!(out.len(), LAYOUT_LINES_MAX + 1);
+        assert_eq!(out.last().map(String::as_str), Some("  gs … 5 more lines"));
+        assert!(layout_lines(&[]).is_empty());
     }
 }
