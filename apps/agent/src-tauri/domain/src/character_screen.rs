@@ -942,6 +942,42 @@ mod tests {
         assert_eq!(untitled.unlocked_difficulties(), vec![Normal]);
     }
 
+    /// `lista()` as the pt-BR popup print reads it (`maintainer-select-pt-difficulty.png`): the popup is open, the names read, and
+    /// the class of the dimmed level lines does not.
+    fn popup_with_unread_classes() -> Vec<(ScreenRegion, &'static str)> {
+        let mut pairs = lista();
+        for pair in &mut pairs {
+            match pair.0 {
+                ScreenRegion::CardLevel(0) => pair.1 = "Nv. 88 Zzzzzz",
+                ScreenRegion::CardLevel(1) => pair.1 = "Nv. 11 Zzzzzz",
+                _ => {}
+            }
+        }
+        pairs
+    }
+
+    // pt-br-select-screen T14 (rule 14): the behaviour at the point b2 changes, pinned before the change. Under the open popup a
+    // card whose class does not read is refused whole, even though its name settles, and nothing is inherited from a list read earlier.
+    #[test]
+    fn under_the_popup_a_card_whose_class_is_unread_is_refused_whole_today() {
+        let reading = read_pt(&brazilian_screens(), &popup_with_unread_classes(), &[0]);
+        assert_eq!(reading.screen, Screen::CharacterSelect);
+        assert_eq!(reading.popup_options, 3);
+        assert!(reading.cards.is_empty());
+        let reasons: Vec<_> = reading
+            .rejected
+            .iter()
+            .map(|r| (r.slot, r.reason))
+            .collect();
+        assert_eq!(
+            reasons,
+            vec![
+                (0, RejectReason::ClassUnread),
+                (1, RejectReason::ClassUnread)
+            ]
+        );
+    }
+
     /// The list of `lista()` without the popup, with the marker the engine read.
     fn list_with_marker(marker: &'static str) -> Vec<(ScreenRegion, &'static str)> {
         let mut pairs: Vec<(ScreenRegion, &'static str)> = lista()

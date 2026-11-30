@@ -2682,15 +2682,40 @@ mod dim_tests {
     /// A reader of a scene whose lines read only where the frame is bright; every area asked is recorded.
     struct Dimmed {
         lines: Vec<TextLine>,
+        /// The lines that still read where the frame is dim, each as the engine reads it there: the name lines under the popup read
+        /// whole, the class of the level lines does not (`ocr-real` 2026-11-30).
+        dim_readable: Vec<(String, String)>,
         asked: Mutex<Vec<Region>>,
     }
 
     impl Dimmed {
         fn new(lines: Vec<TextLine>) -> Arc<Self> {
+            Self::with_dim_readable(lines, &[])
+        }
+
+        fn with_dim_readable(lines: Vec<TextLine>, dim_readable: &[(&str, &str)]) -> Arc<Self> {
             Arc::new(Self {
                 lines,
+                dim_readable: dim_readable
+                    .iter()
+                    .map(|(bright, dim)| ((*bright).to_string(), (*dim).to_string()))
+                    .collect(),
                 asked: Mutex::new(Vec::new()),
             })
+        }
+
+        /// The line as the engine reads it on this frame, or `None` when it reads nothing there.
+        fn seen(&self, image: &Rgba, line: &TextLine) -> Option<TextLine> {
+            if Self::bright(image, line.region) {
+                return Some(line.clone());
+            }
+            self.dim_readable
+                .iter()
+                .find(|(bright, _)| *bright == line.text)
+                .map(|(_, dim)| TextLine {
+                    text: dim.clone(),
+                    region: line.region,
+                })
         }
 
         fn take_asked(&self) -> Vec<Region> {
@@ -2716,7 +2741,8 @@ mod dim_tests {
         fn read(&self, image: &Rgba, region: Region) -> Result<ReadText, ReadError> {
             self.lines
                 .iter()
-                .find(|line| Self::inside(region, line) && Self::bright(image, line.region))
+                .filter(|line| Self::inside(region, line))
+                .find_map(|line| self.seen(image, line))
                 .map(|line| ReadText {
                     text: line.text.clone(),
                     confidence: 1.0,
@@ -2728,8 +2754,8 @@ mod dim_tests {
             self.asked.lock().expect("asked").push(region);
             self.lines
                 .iter()
-                .filter(|line| Self::inside(region, line) && Self::bright(image, line.region))
-                .cloned()
+                .filter(|line| Self::inside(region, line))
+                .filter_map(|line| self.seen(image, line))
                 .collect()
         }
     }
@@ -2805,6 +2831,31 @@ mod dim_tests {
         assert_eq!(reading.screen, Screen::CharacterSelect);
         assert_eq!((reading.cards.len(), reading.slots_read), (0, 0));
         assert_eq!(reading.popup_options, 3);
+    }
+
+    // pt-br-select-screen T14 (rule 14): pinned before b2. A list read bright, then the popup over it with only the names readable:
+    // the second look settles no card, whatever the first one read.
+    #[test]
+    fn a_popup_whose_dimmed_cards_read_only_their_names_refuses_both_cards_after_a_bright_list_today()
+     {
+        let reader = Dimmed::with_dim_readable(
+            scene(),
+            &[
+                ("vukVuka", "vukVuka"),
+                ("Level 88 Sorceress", "Level 88 Zzzzzz"),
+                ("vukaDao", "vukaDao"),
+                ("Level 11 Sorceress", "Level 11 Zzzzzz"),
+            ],
+        );
+        let screens = ScreenReader::new(
+            Arc::clone(&reader) as Arc<dyn TextReader + Send + Sync>,
+            Arc::new(LanguagePack::english()),
+        );
+        assert_eq!(screens.read(&frame(255)).cards.len(), 2);
+        let under_popup = screens.read(&frame(70));
+        assert_eq!(under_popup.screen, Screen::CharacterSelect);
+        assert!(under_popup.cards.is_empty());
+        assert_eq!(under_popup.rejected.len(), 2);
     }
 }
 
