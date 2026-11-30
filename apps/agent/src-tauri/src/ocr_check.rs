@@ -1360,6 +1360,73 @@ pub fn level_field_diagnostics(reader: &dyn TextReader, image: &Rgba) -> Vec<Str
     out
 }
 
+/// What the lifted card column reads (pt-br-select-screen T12b): the reading of the lifted frame as a frame of its own, its level
+/// lines and fields, and the title line of each located card per variant, as shapes and fixed words only. Empty text when the
+/// column is not liftable.
+pub fn lifted_diagnostics(
+    reader: &dyn TextReader,
+    screens: &ScreenReader,
+    image: &Rgba,
+) -> Vec<String> {
+    let Some(lifted) = d2rmm_agent_core::screen_reader::lift_column(image) else {
+        return vec!["  lifted column: not liftable (already readable or too dark)".to_string()];
+    };
+    let mut out = vec![format!(
+        "  lifted column, read as a frame: {}",
+        reading_summary(&screens.read(&lifted))
+    )];
+    out.extend(level_line_diagnostics(reader, &lifted));
+    out.extend(level_field_diagnostics(reader, &lifted));
+    let shipped = crate::language_pack::shipped();
+    let Some(brazilian) = shipped.fallback() else {
+        return out;
+    };
+    let Some(column) = screen_region(ScreenRegion::CardColumn, lifted.width, lifted.height) else {
+        return out;
+    };
+    let variants = reader.read_line_variants(&lifted, column);
+    for (slot, anchor) in anchors::find_cards_in_variants(brazilian, &variants, lifted.height)
+        .into_iter()
+        .enumerate()
+    {
+        let Some(region) = anchor.title.known() else {
+            out.push(format!(
+                "  card {slot} title line: none found ({:?})",
+                anchor.title
+            ));
+            continue;
+        };
+        let area = anchors::padded(
+            region,
+            anchors::line_pad(lifted.height),
+            lifted.width,
+            lifted.height,
+        );
+        out.push(format!(
+            "  card {slot} title field: box {}x{}",
+            region.width, region.height
+        ));
+        for (index, read) in reader.read_variants(&lifted, area).iter().enumerate() {
+            let text = read
+                .text
+                .lines()
+                .map(str::trim)
+                .collect::<Vec<_>>()
+                .join(" ");
+            out.push(format!(
+                "    variant {index}: shape {}, {}",
+                shape_of(&text),
+                match brazilian.read_title_word(&text) {
+                    Some(title) => format!("reads {title:?}"),
+                    None if text.trim().is_empty() => "blank".to_string(),
+                    None => "no title of the pack".to_string(),
+                }
+            ));
+        }
+    }
+    out
+}
+
 fn anchors_read_level(token: &str) -> Option<u8> {
     d2rmm_agent_domain::character_screen::read_level(token)
 }
@@ -1438,6 +1505,11 @@ pub fn check_folder(
                     }
                     for line in level_field_diagnostics(&*reader, &image) {
                         println!("{line}");
+                    }
+                    if select_expectation(name).is_some_and(|expected| expected.popup) {
+                        for line in lifted_diagnostics(&*reader, &shipped_screens, &image) {
+                            println!("{line}");
+                        }
                     }
                 }
                 if name.starts_with("maintainer-party") {
@@ -2681,6 +2753,34 @@ mod tests {
         );
         assert!(text.contains("card 1 level field:"), "{text}");
         for private in ["vukVuka", "vukaDao", "Maga", "Nv."] {
+            assert!(!text.contains(private), "{private}: {text}");
+        }
+    }
+
+    #[test]
+    fn the_lifted_diagnostics_say_when_the_column_cannot_be_lifted_and_print_no_name_when_it_can() {
+        use d2rmm_agent_core::screen_reader::ScreenReader;
+
+        let reader: Arc<dyn TextReader + Send + Sync> = Arc::new(LinesReader(pt_select_lines()));
+        let screens = ScreenReader::new(
+            Arc::clone(&reader),
+            Arc::new(crate::language_pack::shipped()),
+        );
+        let none = super::lifted_diagnostics(&*reader, &screens, &pt_frame());
+        assert_eq!(none.len(), 1);
+        assert!(none[0].contains("not liftable"), "{none:?}");
+        let dim = Rgba {
+            width: 1920,
+            height: 1080,
+            pixels: vec![60; 1920 * 1080 * 4],
+        };
+        let text = super::lifted_diagnostics(&*reader, &screens, &dim).join("\n");
+        assert!(
+            text.contains("lifted column, read as a frame: reached"),
+            "{text}"
+        );
+        assert!(text.contains("card 0 title field"), "{text}");
+        for private in ["vukVuka", "vukaDao", "Maga"] {
             assert!(!text.contains(private), "{private}: {text}");
         }
     }

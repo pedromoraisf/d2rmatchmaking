@@ -124,6 +124,10 @@ the maintainer has confirmed the cards each shows (spec, Decision 3).
       title still refuses). Bright frames and popups whose cards were read take the path they took. T12a's pin flips; new pins for the
       lifted path, a column too dark to lift, a lifted misread, a blank lifted title, and the domain rule. Real-print proof: CI. — gate:
       `cargo nextest run -p d2rmm-agent-domain -p d2rmm-agent-core --lib`
+- [x] T12c — fourth `ocr-real` run (46349348004, 60164276): `maintainer-select-pt-screen.png` PASS (T11a), the 19 older prints PASS, the pt popup print
+      unchanged (class-unread on both cards, so the lifted pass did not take its cards). The lifted column's own reading, level lines and fields
+      and the title line of each card now print per variant as shapes and fixed words, so the log shows what the lift reads and why it is
+      refused. — gate: `cargo nextest run -p d2rmm-agent --lib ocr_check`
 - [ ] T11 — **Waiting**: T10. **[R14]** The fix, in a separate commit: the words of `resources/lang/pt-BR.json` the prints show
       (level word, the observed classes and titles, popup and tab words), pinned by `language_pack.rs`'s test of the shipped
       file; and, only if Q1 says so, the list marker's tolerance (the same rule the HUD marker has, `begins_with`) or a

@@ -450,7 +450,7 @@ const LIFTABLE_BRIGHTNESS: u8 = 24;
 
 /// A copy of `frame` with the brightness of the card column lifted so its brightest pixels reach white, or `None` when the column
 /// is already readable, has nothing to lift, or lies outside the frame (the same lift the `ocr-variations` diagnostic shows).
-fn lift_column(frame: &Rgba) -> Option<Rgba> {
+pub fn lift_column(frame: &Rgba) -> Option<Rgba> {
     let area = screen_region(ScreenRegion::CardColumn, frame.width, frame.height)?;
     let rows = area.y..area.bottom().min(frame.height);
     let columns = area.x..area.right().min(frame.width);
