@@ -3,7 +3,7 @@
 This folder holds the maintainer's real Diablo II: Resurrected screenshots that the OCR check reads
 (`apps/agent/README.md`, "The Party panel check"), in **AES-256 encrypted zips** and nothing else but this README: `real-prints.zip`
 (the first five screenshots and the generated-name frames, `maintainer-party-<gamename>.png`) and, for what came later,
-`real-prints-2.zip`, `real-prints-3.zip`… (`real-prints-<n>.zip`, `n` from 2, no leading zero, no subfolder of this folder).
+`real-prints-2.zip`, `real-prints-3.zip`… (`real-prints-<n>.zip`, `n` a whole number from 1 with no leading zero, in lower case, no subfolder of this folder; the first one the maintainer adds is `real-prints-2.zip`, because `real-prints.zip` is the first).
 GitHub refuses a file over 100 MB, so new prints go in zips of their own and the first one stays untouched. Every zip has
 the same password, the repository secret `OCR_PRINTS_PASSWORD`, never written anywhere in the repository.
 

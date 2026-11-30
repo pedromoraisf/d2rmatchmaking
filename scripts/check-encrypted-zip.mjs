@@ -14,8 +14,8 @@ import { pathToFileURL } from 'node:url';
 
 export const LAB_DIR = 'apps/agent/ocr-lab/';
 const README = /^README(\.md)?$/i;
-/** The zips the lab folder may hold: the first one and the numbered ones that came after it. */
-export const ZIP_NAME = /^real-prints(-[1-9]\d*)?\.zip$/i;
+/** The zips the lab folder may hold: the first one and the numbered ones that came after it. Case counts: the workflow's globs do. */
+export const ZIP_NAME = /^real-prints(-[1-9]\d*)?\.zip$/;
 const EOCD = 0x06054b50;
 const CENTRAL = 0x02014b50;
 const LOCAL = 0x04034b50;

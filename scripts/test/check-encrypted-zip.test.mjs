@@ -122,7 +122,7 @@ test('the first zip and the numbered ones are the zips of the folder, nothing el
     'real-prints-1.zip',
     'real-prints-2.zip',
     'real-prints-10.zip',
-    'real-prints-99.ZIP',
+    'real-prints-99.zip',
   ]) {
     assert.match(name, ZIP_NAME, name);
   }
@@ -135,6 +135,10 @@ test('the first zip and the numbered ones are the zips of the folder, nothing el
     'prints.zip',
     'real-prints.zip.bak',
     'real-prints-2.7z',
+    'real-prints-1abc.zip',
+    'real-prints-2.ZIP',
+    'REAL-PRINTS.zip',
+    'Real-Prints-2.zip',
     'old-real-prints.zip',
   ]) {
     assert.doesNotMatch(name, ZIP_NAME, name);
