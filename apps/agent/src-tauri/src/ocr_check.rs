@@ -1300,6 +1300,66 @@ pub fn level_line_diagnostics(reader: &dyn TextReader, image: &Rgba) -> Vec<Stri
     out
 }
 
+/// The level field of each card the Brazilian words locate, as the card reader reads it (pt-br-select-screen T9d): the box of the
+/// located level line (its width against the card column's says whether it clips the class word) and, per variant read of that
+/// box padded as the reader pads it, the shape, the level and whether the card parser settles it. Numbers and shapes only.
+pub fn level_field_diagnostics(reader: &dyn TextReader, image: &Rgba) -> Vec<String> {
+    use d2rmm_agent_domain::character_screen::parse_level_and_class;
+
+    let shipped = crate::language_pack::shipped();
+    let Some(brazilian) = shipped.fallback() else {
+        return Vec::new();
+    };
+    let Some(column) = screen_region(ScreenRegion::CardColumn, image.width, image.height) else {
+        return Vec::new();
+    };
+    let variants = reader.read_line_variants(image, column);
+    let mut out = Vec::new();
+    for (slot, anchor) in anchors::find_cards_in_variants(brazilian, &variants, image.height)
+        .into_iter()
+        .enumerate()
+    {
+        let area = anchors::padded(
+            anchor.level,
+            anchors::line_pad(image.height),
+            image.width,
+            image.height,
+        );
+        out.push(format!(
+            "  card {slot} level field: box {}x{} at {},{} (column {} wide), padded {}x{}",
+            anchor.level.width,
+            anchor.level.height,
+            anchor.level.x,
+            anchor.level.y,
+            column.width,
+            area.width,
+            area.height
+        ));
+        for (index, read) in reader.read_variants(image, area).iter().enumerate() {
+            let text = read
+                .text
+                .lines()
+                .map(str::trim)
+                .collect::<Vec<_>>()
+                .join(" ");
+            let level = text
+                .split_whitespace()
+                .nth(1)
+                .and_then(anchors_read_level)
+                .map_or("none".to_string(), |level| level.to_string());
+            let settled = match parse_level_and_class(&text, brazilian) {
+                Some((_, class)) => format!("settles {class:?}"),
+                None => "does not settle".to_string(),
+            };
+            out.push(format!(
+                "    variant {index}: shape {}, level {level}, {settled}",
+                shape_of(&text)
+            ));
+        }
+    }
+    out
+}
+
 fn anchors_read_level(token: &str) -> Option<u8> {
     d2rmm_agent_domain::character_screen::read_level(token)
 }
@@ -1374,6 +1434,9 @@ pub fn check_folder(
                         println!("{line}");
                     }
                     for line in level_line_diagnostics(&*reader, &image) {
+                        println!("{line}");
+                    }
+                    for line in level_field_diagnostics(&*reader, &image) {
                         println!("{line}");
                     }
                 }
@@ -2604,6 +2667,20 @@ mod tests {
             "Maga",
             "Mega",
         ] {
+            assert!(!text.contains(private), "{private}: {text}");
+        }
+    }
+
+    #[test]
+    fn the_level_field_diagnostics_describe_each_located_card_and_print_no_letter() {
+        let reader = LinesReader(pt_select_lines());
+        let text = super::level_field_diagnostics(&reader, &pt_frame()).join("\n");
+        assert!(
+            text.contains("card 0 level field: box 200x16 at 1560,"),
+            "{text}"
+        );
+        assert!(text.contains("card 1 level field:"), "{text}");
+        for private in ["vukVuka", "vukaDao", "Maga", "Nv."] {
             assert!(!text.contains(private), "{private}: {text}");
         }
     }

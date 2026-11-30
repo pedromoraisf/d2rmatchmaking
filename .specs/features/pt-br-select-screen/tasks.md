@@ -103,6 +103,9 @@ the maintainer has confirmed the cards each shows (spec, Decision 3).
       2 slots read, 3 popup options, both cards rejected `class-unread`. The level lines of the card column now print per variant
       as a shape, the level, whether the parser settles them and the edit distance to each class word, never a letter. — gate:
       `cargo nextest run -p d2rmm-agent --lib ocr_check`
+- [x] T9d — third `ocr-real` run (46344767713, 8eaeec05) shows the popup cards' level lines settle in the lines pass but 2 of 6 variants
+      drop the class word; the card reader's own field reads are what refuse them. The located level box and each variant's read of it
+      now print as shape, level and whether the parser settles it. — gate: `cargo nextest run -p d2rmm-agent --lib ocr_check`
 - [x] T10 — **Waiting**: T9. **[R14]** The pinning tests for the point the answers say must change (screen order in
       `read_screen`, the list-marker comparison, the boxes of `layout`, the file's words), written first and green on the
       unchanged code, with values measured on the prints or on drawn fixtures; never a change to a non-test line to kill a
