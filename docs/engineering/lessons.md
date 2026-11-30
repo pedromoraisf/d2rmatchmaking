@@ -99,6 +99,14 @@ get`.** Pull the public images with an empty config (`DOCKER_CONFIG=<dir holding
   its next statement queues behind the truncate: Postgres ends that as a deadlock (40P01) after its 1 s timeout, and the
   API answers 503. Why: CI run 45038986776, one 1.0 s `reset ... answered 503` on SNM-03 that did not repeat locally
   (376 passed); the artifact was not readable, so the cause is inferred from the 1.0 s and the order of the reset.
+- **A read deadlocks with the reset's truncate too, not only a write.** A statement that joins several tables takes their
+  locks in its own order, the truncate takes them in the order of its list, and the two meet in a deadlock (40P01, 1 s,
+  503). The room list's window (`listing-projector`) reads `lobby.rooms`, `lobby.runs` and `lobby.members` one second
+  after any room event, outside `BackgroundWork`, so a window left by the last scenario met the next scenario's reset.
+  Anything that reads or writes by itself must be paused by the reset (`roomList.pause()`), and a new reader or timer
+  needs its own line there. Why: acceptance job 141614607377 (`reset ... answered 503 ... 40P01` on SNM-03); the artifact
+  could not be downloaded, so the cause was proved on the database: `listLive` against the reset's truncate, 300 races,
+  5 deadlocks and no other error. The first lesson above blamed streams and timers only; this reader was the one left.
 - **Never key a cargo-mutants `exclude_re` on a line number.** Match the file, the mutation text and the function
   (`anchors\.rs:\d+:\d+: replace … in find_cards_in_variants`). Why: lines moved in `anchors.rs` and `layout.rs` and
   three excluded equivalent mutants came back as nightly survivors (nightly 45037822441, #167).
