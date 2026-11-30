@@ -217,3 +217,6 @@ get`.** Pull the public images with an empty config (`DOCKER_CONFIG=<dir holding
 - **Never `await` a Fastify guard that may have answered: `FastifyReply` is thenable.** Check `reply.sent` after the
   guard instead. Why: in preview-sign-in T5 an awaited guard resolved to `undefined` and the handler went on after a
   refusal; a route test caught it.
+- **Keep a Markdown list item's code span on one line.** Prettier is not idempotent on a list item whose code span
+  wraps: each run moves the break, so the format check fails on a file it just wrote. Why: F3 docs commits
+  (2026-11-30) went red on `prettier --check` after `prettier --write`.
