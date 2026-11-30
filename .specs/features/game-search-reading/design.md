@@ -281,3 +281,10 @@ none of the prints, so no read of the list can tell that the dialog is there; an
 in the join flow, so a look that misses it costs more than one more read. The span of a look (`agent.vision.game_search`)
 records how many reads the look asked of the engine (`game_search.reads`, a count), so the budget is observable in telemetry
 and not only in tests: 3 on a steady look at the list, 4 with a selected game, 3 with the dialog, 2 on an unplaced search look.
+
+**Agreement between variants (stage 3, after the ocr-real of 05da02dd).** The engine reads a small-caps name a little differently
+in each of its six variants, and puts the left edge of a name 1199 to 1209 from one variant to the next. So: the grid tolerance
+is 8 px of the reference (not 4); a row's name is the one most variants read (read twice or more and strictly more than any other,
+or the only one read); a count is kept only when every variant that read one agrees; the list is covered only when every
+variant of it is (one variant that sees an off-grid line is noise); a line of one or two letters or digits is a mark, not a row,
+and covers nothing. A row whose name no variant wins is refused (`Disagree`), never guessed.

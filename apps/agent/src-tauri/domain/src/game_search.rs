@@ -278,6 +278,9 @@ pub struct ColumnRead {
     pub covered: bool,
 }
 
+/// A line with this many letters or digits, or fewer, is a mark and not a name.
+const TINY_LINE: usize = 2;
+
 fn centre_in(area: Region, region: Region) -> bool {
     let x = region.middle_x();
     let y = region.middle_y();
@@ -342,6 +345,13 @@ pub fn read_rows(
     for (_, members) in &mut groups {
         members.sort_by_key(|line| line.region.x);
     }
+    // A row of marks only (one or two letters or digits: the rest of a name the engine cut, a count read without its name) is no
+    // row and covers nothing.
+    groups.retain(|(_, members)| {
+        members
+            .iter()
+            .any(|line| line.text.chars().filter(|c| c.is_alphanumeric()).count() > TINY_LINE)
+    });
     let lefts: Vec<u32> = groups
         .iter()
         .filter_map(|(_, members)| members.first().map(|line| line.region.x))
@@ -396,18 +406,21 @@ fn grid_x(lefts: &[u32]) -> Option<u32> {
     })
 }
 
-/// The rows every variant of the engine's reading agrees on. A row is read when some variant read it and none read a different
-/// one; two different values are `Disagree`; a row no variant read is refused with the first reason. A reading that is covered
-/// in any variant is covered.
+/// The rows the variants of the engine's reading agree on. The engine reads a small-caps name a little differently in each
+/// variant, so a row's name is the one **most** variants read: a name read by one variant alone is read when no other variant
+/// read a different one; of several different names, one read by two variants or more and by strictly more than any other is
+/// the name, and otherwise the row is `Disagree`. A count is kept only when every variant that read one agrees with it. A row no
+/// variant read is refused with the first reason. The list is covered when every variant of it is: one variant that sees an
+/// off-grid line is a noisy reading, not a popup over the list.
 pub fn agree(reads: Vec<ColumnRead>) -> ColumnRead {
-    if reads.iter().any(|read| read.covered) {
+    if !reads.is_empty() && reads.iter().all(|read| read.covered) {
         return ColumnRead {
             rows: Vec::new(),
             covered: true,
         };
     }
     let mut merged: Vec<(Region, Vec<Result<GameRow, Refusal>>)> = Vec::new();
-    for read in reads {
+    for read in reads.into_iter().filter(|read| !read.covered) {
         for row in read.rows {
             match merged
                 .iter_mut()
@@ -422,14 +435,29 @@ pub fn agree(reads: Vec<ColumnRead>) -> ColumnRead {
     let rows = merged
         .into_iter()
         .map(|(region, results)| {
-            let mut values = results.iter().filter_map(|result| result.as_ref().ok());
-            let result = match values.next() {
-                None => Err(results
+            let read: Vec<&GameRow> = results
+                .iter()
+                .filter_map(|result| result.as_ref().ok())
+                .collect();
+            let result = match most_read_name(&read) {
+                Err(Refusal::Shape) if read.is_empty() => Err(results
                     .first()
                     .and_then(|result| result.as_ref().err().copied())
                     .unwrap_or(Refusal::Shape)),
-                Some(first) if values.all(|other| other == first) => Ok(first.clone()),
-                Some(_) => Err(Refusal::Disagree),
+                Err(reason) => Err(reason),
+                Ok(name) => {
+                    let counts: Vec<u8> = read
+                        .iter()
+                        .filter(|row| row.name() == name)
+                        .filter_map(|row| row.players())
+                        .collect();
+                    Ok(match counts.split_first() {
+                        Some((first, rest)) if rest.iter().all(|other| other == first) => {
+                            GameRow::new(name.to_string(), *first)
+                        }
+                        _ => GameRow::named(name.to_string()),
+                    })
+                }
             };
             ReadRow { region, result }
         })
@@ -437,6 +465,25 @@ pub fn agree(reads: Vec<ColumnRead>) -> ColumnRead {
     ColumnRead {
         rows,
         covered: false,
+    }
+}
+
+/// The name most of the variants read: the only one, or one read at least twice and strictly more often than any other.
+/// `Shape` with nothing read, `Disagree` when no name wins.
+fn most_read_name<'a>(read: &[&'a GameRow]) -> Result<&'a str, Refusal> {
+    let mut votes: Vec<(&str, usize)> = Vec::new();
+    for row in read {
+        match votes.iter_mut().find(|(name, _)| *name == row.name()) {
+            Some((_, count)) => *count += 1,
+            None => votes.push((row.name(), 1)),
+        }
+    }
+    votes.sort_by_key(|(_, count)| std::cmp::Reverse(*count));
+    match votes.as_slice() {
+        [] => Err(Refusal::Shape),
+        [(name, _)] => Ok(name),
+        [(name, top), (_, second), ..] if *top >= 2 && top > second => Ok(name),
+        _ => Err(Refusal::Disagree),
     }
 }
 
@@ -859,6 +906,39 @@ mod tests {
     }
 
     #[test]
+    fn marks_without_a_name_are_no_row_and_cover_nothing() {
+        let column = Region {
+            x: 1180,
+            y: 235,
+            width: 320,
+            height: 393,
+        };
+        // The real pt-window print: a two-letter remnant 89 px right of the grid, a lone digit on its own baseline.
+        let lines = vec![
+            line("Alpha one", 1199, 266, 114),
+            line("ab", 1288, 451, 15),
+            line("3", 1454, 400, 5),
+            line("Echo two", 1200, 373, 100),
+        ];
+        let read = read_rows(&lines, column, None, 8, 56);
+        assert!(!read.covered);
+        assert_eq!(read.rows.len(), 2);
+        // A three-letter line far off the grid is still something drawn over the list.
+        let mut over = lines.clone();
+        over.push(line("abc", 1288, 451, 15));
+        assert!(read_rows(&over, column, None, 8, 56).covered);
+        // A name on the same baseline as its count keeps the row.
+        let mut with_count = lines;
+        with_count.push(line("4", 1454, 373, 5));
+        let read = read_rows(&with_count, column, None, 8, 56);
+        assert_eq!(read.rows.len(), 2);
+        assert_eq!(
+            read.rows[1].result.as_ref().map(GameRow::players),
+            Ok(Some(4))
+        );
+    }
+
+    #[test]
     fn a_name_the_engine_cut_to_the_right_is_a_refused_row_and_does_not_cover_the_list() {
         // The real prints: names start at x 1199, and some rows come back starting 18 to 47 px to the right (the first word or an
         // icon was dropped); the column here is the list's box of the 1920x1045 print.
@@ -1028,11 +1108,42 @@ mod tests {
     }
 
     #[test]
-    fn variants_that_read_different_counts_for_a_row_refuse_it() {
+    fn variants_that_read_different_counts_for_a_row_keep_the_name_and_drop_the_count() {
+        // Superseded by the real prints: the name is what the variants vote on; a count they do not agree on is not kept.
         let one = rows_of(&cells("Drawn 01", "3/8", 235));
         let other = rows_of(&cells("Drawn 01", "5/8", 235));
         let merged = agree(vec![one, other]);
-        assert_eq!(merged.rows[0].result, Err(Refusal::Disagree));
+        let row = merged.rows[0].result.as_ref().expect("the name agrees");
+        assert_eq!((row.name(), row.players()), ("Drawn 01", None));
+    }
+
+    #[test]
+    fn the_name_most_variants_read_wins_when_read_twice_and_more_than_any_other() {
+        let read = |name: &str| rows_of(&cells(name, "3/8", 235));
+        let winner = agree(vec![read("Drawn 01"), read("Drawn 0l"), read("Drawn 01")]);
+        assert_eq!(
+            winner.rows[0].result.as_ref().map(GameRow::name),
+            Ok("Drawn 01")
+        );
+        // Two against two, or all different, or one against one: no name wins.
+        for votes in [
+            vec!["Aaa", "Bbb", "Aaa", "Bbb"],
+            vec!["Aaa", "Bbb", "Ccc"],
+            vec!["Aaa", "Bbb"],
+        ] {
+            let reads = votes.iter().map(|name| read(name)).collect();
+            assert_eq!(
+                agree(reads).rows[0].result,
+                Err(Refusal::Disagree),
+                "{votes:?}"
+            );
+        }
+        // A name alone, read by one variant while the others read nothing of the row, is the name.
+        let alone = agree(vec![read("Drawn 01"), ColumnRead::default()]);
+        assert_eq!(
+            alone.rows[0].result.as_ref().map(GameRow::name),
+            Ok("Drawn 01")
+        );
     }
 
     #[test]
@@ -1047,13 +1158,13 @@ mod tests {
 
     #[test]
     fn a_row_every_variant_refuses_keeps_the_first_reason() {
-        let one = rows_of(&[line("7", 489, 235, 300)]);
+        let one = rows_of(&[line("777", 489, 235, 300)]);
         let other = rows_of(&cells("Drawn 01", "9/8", 235));
         assert_eq!(agree(vec![one, other]).rows[0].result, Err(Refusal::Shape));
     }
 
     #[test]
-    fn a_cover_seen_by_any_variant_covers_the_reading() {
+    fn a_cover_seen_by_every_variant_covers_the_reading_and_one_noisy_variant_does_not() {
         let fine = rows_of(&cells("Drawn 01", "3/8", 235));
         let mut covered_lines = Vec::new();
         covered_lines.extend(cells("Drawn 01", "3/8", 235));
@@ -1061,7 +1172,11 @@ mod tests {
         covered_lines.push(line("Popup", 700, 317, 100));
         let covered = rows_of(&covered_lines);
         assert!(covered.covered);
-        let merged = agree(vec![fine, covered]);
+        // Superseded by the real prints: one variant that sees an off-grid line is noise, the others still read the rows.
+        let one_noisy = agree(vec![fine.clone(), covered.clone()]);
+        assert!(!one_noisy.covered);
+        assert_eq!(one_noisy.rows.len(), 1);
+        let merged = agree(vec![covered.clone(), covered]);
         assert!(merged.covered && merged.rows.is_empty());
     }
 

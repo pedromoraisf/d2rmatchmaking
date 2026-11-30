@@ -107,10 +107,10 @@ fn smaller_configured(built_in: Region, area: Option<Area>, width: u32, height: 
     }
 }
 
-/// How far a name cell's left edge may sit from the list's grid, in pixels of a client of this height: 4 px of the reference
-/// client, scaled, and never under 4.
+/// How far a name cell's left edge may sit from the list's grid, in pixels of a client of this height: 8 px of the reference
+/// client, scaled, and never under 6 (the engine places the same left edge at x 1199 to 1209 from one variant to the next).
 pub fn grid_tolerance(height: u32) -> u32 {
-    scaled(4, height).max(4)
+    scaled(8, height).max(6)
 }
 
 /// How far to the right of the list's grid a line may start and still be the rest of a name the engine cut: it dropped the first
@@ -407,9 +407,9 @@ mod tests {
 
     #[test]
     fn tolerance_pad_and_selection_band_scale_with_the_height() {
-        assert_eq!(grid_tolerance(1033), 4);
-        assert_eq!(grid_tolerance(720), 4, "never under 4");
-        assert_eq!(grid_tolerance(2160), 8);
+        assert_eq!(grid_tolerance(1033), 8);
+        assert_eq!(grid_tolerance(720), 6, "never under 6");
+        assert_eq!(grid_tolerance(2160), 17);
         assert_eq!(track_pad(1033), 24);
         assert_eq!(track_pad(2066), 48);
         let name = Region {
