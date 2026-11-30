@@ -1,12 +1,15 @@
-// The ready check (RDY-08, prototype "ready check"): a modal over the site shell with a countdown ring, the members by
-// position and class mark, Accept and Decline. Accept takes the focus when the check opens and Enter accepts; Escape does
-// nothing, so a stray key never declines (RDY-08). Declining has no penalty; not answering gives a 5-minute wait.
-import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from 'react';
-import './ready-check.css';
+// The ready check (RDY-08, canvas artboard 04): a modal over the blurred screen with the countdown ring, the members by position
+// and class mark, Accept and Decline. It exists only for quick match (QMT-06). Accept takes the focus when the check opens and
+// Enter accepts; Escape does nothing, so a stray key never declines (RDY-08). Declining has no penalty; not answering gives a
+// 5-minute wait.
+import { useMemo, useState, type CSSProperties } from 'react';
+import { Button, Dialog } from '@d2rmm/design-system';
 import type { ReadyCheckView } from '@d2rmm/contracts';
 import { Trans, useTranslation } from 'react-i18next';
 import type { ApiClient } from '../../shared/api-client.ts';
 import { classKey, classMark, difficultyKey } from '../../shared/labels.ts';
+import styles from './ReadyCheckOverlay.module.css';
+import { useClock } from './use-clock.ts';
 import { AGENT_HOTKEY } from '../../shared/agent-hotkey.ts';
 
 /** The time members have to answer (RDY-01): the ring starts full at this many seconds. */
@@ -14,38 +17,31 @@ export const READY_CHECK_SECONDS = 60;
 
 export { AGENT_HOTKEY };
 
+const ACCEPT = 'accept' as const;
+const GHOST = 'ghost' as const;
+
 /** Whole seconds left before the deadline, never negative. */
 export function secondsUntil(deadline: string, now: number): number {
   return Math.max(0, Math.ceil((Date.parse(deadline) - now) / 1000));
 }
 
+/** Nothing: a ready check is answered, never dismissed (RDY-08). */
+const keepOpen = () => undefined;
+
 export function ReadyCheckOverlay({
   readyCheck,
   client,
+  onDeclined,
 }: {
   readonly readyCheck: ReadyCheckView;
   readonly client: ApiClient;
+  /** Called when the player pressed Decline and the API took it, so the notice that follows can say "you declined". */
+  readonly onDeclined?: () => void;
 }) {
   const { t } = useTranslation();
-  const titleId = useId();
-  const acceptRef = useRef<HTMLButtonElement>(null);
-  const [clock, setClock] = useState(() => Date.now());
+  const clock = useClock(250);
   const [sending, setSending] = useState(false);
   const [failed, setFailed] = useState(false);
-
-  // The focus goes to Accept as the check opens (RDY-08). The parent renders one overlay per check, so it is set once.
-  useEffect(() => {
-    acceptRef.current?.focus();
-  }, []);
-
-  useEffect(() => {
-    const clock = setInterval(() => {
-      setClock(Date.now());
-    }, 250);
-    return () => {
-      clearInterval(clock);
-    };
-  }, []);
 
   // The countdown runs on the server's clock (RDY-11): the offset is read when this view arrives, so a browser clock that
   // is wrong by hours still counts the minute the server gave.
@@ -64,85 +60,86 @@ export function ReadyCheckOverlay({
     setSending(false);
     if (!result.ok) {
       setFailed(true);
+    } else if (kind === 'decline') {
+      onDeclined?.();
     }
   }
+
+  const accept = () => answer('accept');
+  const decline = () => answer('decline');
 
   // The ring's fill is the share of the minute left; the stylesheet reads it as the custom property `--p`.
   const ring = { '--p': Math.max(0, (left / READY_CHECK_SECONDS) * 100) } as CSSProperties;
 
   return (
-    <div className="rc-overlay">
-      <section className="rc" role="dialog" aria-modal="true" aria-labelledby={titleId}>
-        <div className="rc-sub">
+    <Dialog
+      open
+      onClose={keepOpen}
+      title={t('readyCheck.heading')}
+      className={styles['overlay'] ?? ''}
+      footer={
+        <>
+          <Button variant={ACCEPT} onClick={() => void accept()} disabled={sending || answered}>
+            {t('readyCheck.accept')}
+          </Button>
+          <Button variant={GHOST} onClick={() => void decline()} disabled={sending || answered}>
+            {t('readyCheck.decline')}
+          </Button>
+        </>
+      }
+    >
+      <div className={styles['body']}>
+        <p className={styles['sub']}>
           {t('readyCheck.subtitle', { difficulty: t(difficultyKey(readyCheck.difficulty)) })}
-        </div>
-        <h2 id={titleId} className="rc-title">
-          {t('readyCheck.heading')}
-        </h2>
-        <div className="rc-ring" style={ring}>
-          <span aria-hidden="true">{left}</span>
+        </p>
+        <div className={styles['ring']} style={ring}>
+          <span className={styles['count']} aria-hidden="true">
+            {left}
+          </span>
           <span className="sr-only">{t('readyCheck.secondsLeft', { seconds: left })}</span>
         </div>
-        <ul className="rc-members" aria-label={t('readyCheck.membersLabel')}>
+        <ul className={styles['members']} aria-label={t('readyCheck.membersLabel')}>
           {readyCheck.members.map((member) => {
             const cls = t(classKey(member.class));
             return (
               <li
                 key={member.position}
-                className={member.accepted ? 'rc-member yes' : 'rc-member'}
+                className={styles['member']}
+                data-accepted={member.accepted ? 'true' : 'false'}
                 aria-label={t('readyCheck.memberLabel', {
                   position: member.position,
                   characterClass: cls,
                   level: member.level,
                 })}
               >
-                <span className="av" aria-hidden="true">
+                <span className={styles['mark']} aria-hidden="true">
                   {classMark(member.class)}
                 </span>
-                <span className="rc-member-text" aria-hidden="true">
+                <span className={styles['who']} aria-hidden="true">
                   <span>{cls}</span>
-                  <span className="muted">
+                  <span className={styles['state']}>
                     {t(member.accepted ? 'readyCheck.accepted' : 'readyCheck.waiting')}
                   </span>
                 </span>
-                {member.you ? <span className="you">{t('readyCheck.you')}</span> : null}
+                {member.you ? <span className={styles['you']}>{t('readyCheck.you')}</span> : null}
               </li>
             );
           })}
         </ul>
-        <div className="rc-acts">
-          <button
-            ref={acceptRef}
-            type="button"
-            className="btn-blood"
-            onClick={() => void answer('accept')}
-            disabled={sending || answered}
-          >
-            {t('readyCheck.accept')}
-          </button>
-          <button
-            type="button"
-            className="btn bad"
-            onClick={() => void answer('decline')}
-            disabled={sending || answered}
-          >
-            {t('readyCheck.decline')}
-          </button>
-        </div>
         {failed ? (
-          <p role="alert" className="note">
+          <p role="alert" className={styles['note']}>
             {t('readyCheck.answerFailed')}
           </p>
         ) : null}
-        <p className="rc-notes muted">
+        <p className={styles['note']}>
           <Trans
             i18nKey="readyCheck.hotkeyHint"
             values={{ hotkey: AGENT_HOTKEY }}
-            components={{ kbd: <kbd /> }}
+            components={{ kbd: <kbd className={styles['key']} /> }}
           />
         </p>
-        <p className="rc-notes muted">{t('readyCheck.penaltyNotice')}</p>
-      </section>
-    </div>
+        <p className={styles['note']}>{t('readyCheck.penaltyNotice')}</p>
+      </div>
+    </Dialog>
   );
 }

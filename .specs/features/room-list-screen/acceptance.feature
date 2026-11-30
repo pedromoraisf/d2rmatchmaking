@@ -59,7 +59,7 @@ Feature: The room list screen shows the open rooms of a player's region, live
     When Ana looks at the list
     Then she sees the empty state with "Create a room" and "Quick match"
     And "Create a room" is enabled and opens the room form
-    And "Quick match" is disabled with the reason shown until its feature exists
+    And "Quick match" is enabled and opens the quick match step
 
   @RLU-06 @FR-25 @NFR-01 @web
   Scenario: The list follows the stream

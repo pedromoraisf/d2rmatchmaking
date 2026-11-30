@@ -3,14 +3,26 @@ import type {
   AgentView,
   SiteMember,
   QueueTicketView,
+  ReadyCheckResolved,
   ReadyCheckView,
   RoomView,
   SiteStreamEvent,
 } from '@d2rmm/contracts';
 import type { RoomMemberShown, RoomShown } from '../features/lobby-room/room-shown.ts';
 
-/** The reason a queue ticket left the queue on its own, shown to the player (QUE-14); null when nothing is shown. */
-export type SiteNotice = 'agent-offline' | 'agent-revoked' | 'site-closed' | null;
+/**
+ * Why a queue ticket left the queue, as the page may tell the player (QUE-14, QMT-05); null when nothing is shown. `left-by-player`
+ * is the stream's answer for the player's own leave and for joining or creating a room (INV-04): the page tells them apart by
+ * whether it asked for the leave itself.
+ */
+export type SiteNotice = 'agent-offline' | 'agent-revoked' | 'site-closed' | 'left-by-player' | null;
+
+/** How the last ready check ended, as the stream said it, and whether the player had accepted by then (QMT-07). */
+export interface ReadyOutcome {
+  readonly id: string;
+  readonly outcome: ReadyCheckResolved['outcome'];
+  readonly acceptedByYou: boolean;
+}
 
 interface SiteView {
   agent: AgentView | null;
@@ -23,6 +35,8 @@ interface SiteView {
   queueNotice?: SiteNotice;
   /** The open ready check the player is in, or null (RDY-01 … RDY-03). */
   readyCheck?: ReadyCheckView | null;
+  /** How the last ready check ended, until the player dismisses it or the next check opens (QMT-07). */
+  readyOutcome?: ReadyOutcome | null;
 }
 
 /** The room the API read, as the panel shows it. */
@@ -177,20 +191,27 @@ export function applyStreamEvent<S extends SiteView>(state: S, event: SiteStream
       if (data.status === 'waiting') {
         return { ...state, queue: data, queueNotice: null };
       }
-      // A player's own leave and a match are not news to the player; the other reasons are (QUE-14).
-      const notice =
-        data.reason === 'agent-offline' || data.reason === 'agent-revoked' || data.reason === 'site-closed'
-          ? data.reason
-          : null;
+      // A match is not news to the player; the other reasons are (QUE-14, QMT-05).
+      const notice = data.reason === 'matched' ? null : data.reason;
       return { ...state, queue: null, queueNotice: notice };
     }
     // The check opens for the group (RDY-01); an acceptance replaces its view (RDY-02); its end clears it (RDY-03 … RDY-05).
     case 'ready_check.started':
-      return { ...state, readyCheck: event.data };
+      return { ...state, readyCheck: event.data, readyOutcome: null };
     case 'ready_check.updated':
       return state.readyCheck?.id === event.data.id ? { ...state, readyCheck: event.data } : state;
     case 'ready_check.resolved':
-      return state.readyCheck?.id === event.data.id ? { ...state, readyCheck: null } : state;
+      return state.readyCheck?.id === event.data.id
+        ? {
+            ...state,
+            readyCheck: null,
+            readyOutcome: {
+              id: event.data.id,
+              outcome: event.data.outcome,
+              acceptedByYou: state.readyCheck.members.some((member) => member.you && member.accepted),
+            },
+          }
+        : state;
     // The room list's events (room-list RLS-11, RLS-12) arrive only on a stream opened with `rooms=1`, which no screen opens
     // yet: the list screen (room-list-screen) reads them. Until then they change nothing.
     case 'rooms.snapshot':

@@ -178,4 +178,51 @@ describe('ReadyCheckOverlay (RDY-08)', () => {
     await waitFor(() => expect(onAnswer).toHaveBeenCalledTimes(1));
     expect(calls).toHaveLength(1);
   });
+
+  it('tells the page the player declined only when the API took the answer', async () => {
+    const onDeclined = vi.fn();
+    const taken = routeFetch({ 'POST /api/v1/ready-checks/rc-1/decline': () => jsonResponse(204) });
+    renderInLanguage(
+      <ReadyCheckOverlay
+        readyCheck={check()}
+        client={createApiClient(taken.fetch)}
+        onDeclined={onDeclined}
+      />,
+    );
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Decline' }));
+    await waitFor(() => expect(onDeclined).toHaveBeenCalledOnce());
+    cleanup();
+
+    const refused = vi.fn();
+    const late = routeFetch({
+      'POST /api/v1/ready-checks/rc-1/decline': () => jsonResponse(409, { error: 'ready-check-ended' }),
+    });
+    renderInLanguage(
+      <ReadyCheckOverlay readyCheck={check()} client={createApiClient(late.fetch)} onDeclined={refused} />,
+    );
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Decline' }));
+    await screen.findByRole('alert');
+    expect(refused).not.toHaveBeenCalled();
+  });
+
+  it('is a modal dialog that keeps the focus inside while it is open', async () => {
+    renderInLanguage(
+      <ReadyCheckOverlay readyCheck={check()} client={createApiClient(routeFetch({}).fetch)} />,
+    );
+    expect(screen.getByRole('dialog', { name: 'Ready check' }).getAttribute('aria-modal')).toBe('true');
+    const user = userEvent.setup();
+    await user.tab();
+    expect(screen.getByRole('button', { name: 'Decline' })).toBe(document.activeElement);
+    await user.tab();
+    expect(screen.getByRole('button', { name: 'Accept' })).toBe(document.activeElement);
+  });
+
+  it('is in Portuguese for a pt-BR browser', () => {
+    renderInLanguage(
+      <ReadyCheckOverlay readyCheck={check()} client={createApiClient(routeFetch({}).fetch)} />,
+      ['pt-BR'],
+    );
+    expect(screen.getByRole('dialog', { name: 'Confirmação de partida' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Aceitar' })).toBeTruthy();
+  });
 });

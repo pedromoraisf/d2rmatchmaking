@@ -1,9 +1,5 @@
 {
   "comment": "Files that still hold raw colours or font names (DSY-03). This list only shrinks: a screen feature removes its files when it moves onto the tokens; the phase review reads it empty. `ceiling` is the length it may never exceed.",
-  "ceiling": 3,
-  "files": [
-    "apps/web/src/app/theme.css",
-    "apps/web/src/features/matchmaking/queue.css",
-    "apps/web/src/features/matchmaking/ready-check.css"
-  ]
+  "ceiling": 1,
+  "files": ["apps/web/src/app/theme.css"]
 }
