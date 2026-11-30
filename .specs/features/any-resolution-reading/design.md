@@ -162,6 +162,58 @@ boxes of ARR-02 in hand:
 - Pinning tests first on today's 1920 prints and fixtures (R14.1); the PR carries `ocr-real` and the `ocr-variations`
   counts, total and per height, before and after (R14.2).
 
+### Design note of step 3 (draft for T17, ORQ021 to review)
+
+**What this note rests on.** The "field boxes of ARR-02" exist only after the agent ships and is played, so they cannot be
+in hand now. This draft uses what the repository and CI already measure: the layout constants and comments of the reading
+modules (measured by the maintainer on the real prints of 2026-11-10 and 2026-11-21), and the line geometry `ocr-real`
+prints for the real prints (run 46368383257, job 141679283282, head `bcd8fdd6`; heights 1033 and 1045, plus 1080 in the
+layout comments). The field telemetry of ARR-02 is the check **afterwards**, per resolution, and may move the numbers below.
+
+**Values measured today (all in pixels of a 1920-wide client).**
+
+| What                                  | 1033 client                                                                                | Source                                                                                                              |
+| ------------------------------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
+| Card slot pitch                       | 90 px (`CARD_PITCH`), first card at y 46                                                   | `layout.rs`, prints of 2026-11-10                                                                                   |
+| Title, name and level lines of a card | y 52, 82, 104; boxes 236 x 18 (measured from the cards `ocr-real` finds)                   | `ocr-real` log, `maintainer-select-screen.png`: "card 0 title line: at 1576,52 size 236x18" and the two lines after |
+| Distance between a card's lines       | title to name 31, name to level 23, level to next card's name 69 (1080 client)             | `anchors.rs`, measured on the real full-screen prints                                                               |
+| "Create New" label                    | 140 x 22 at (1650, 882)                                                                    | `ocr-real` log, same print                                                                                          |
+| Party panel text lines                | 94 lines (every OCR variant of one print): heights 6 to 17, median 11, middle half 9 to 11 | `ocr-real` log, `maintainer-party-mmbaalh-19.png`                                                                   |
+| Automap name line                     | 11 to 15 px high, 155 to 166 px wide, y 34 to 35 (1033), y 46 to 47 (1045)                 | `layout.rs` comment, `ocr-real` on the English and Portuguese prints                                                |
+| Offsets from a label (`anchors.rs`)   | field 30 left, 156 wide, 38 high; panel 60 left, 75 up, 280 right, 75 down; `line_pad` 3   | `anchors.rs`, scaled with `height / 1033`                                                                           |
+
+Not measured yet: the **height of the lines of the card column as the engine returns them**. `ocr-real` prints the cards'
+boxes after the anchors resolved them, not the raw lines. The first task of step 3 is therefore a measurement, outside every
+reading module: `ocr-check` prints, for each real selection print, the raw lines found in the card column (box height and
+the gap between neighbours; counts and geometry, no text). Its output in the next `ocr-real` run gives the reference line
+height; until then the draft uses the card geometry above.
+
+**The measured scale (`domain/src/ui_scale.rs`, new, a reading module).**
+
+1. _Reference line height_ `H0`: the median height of the card-column lines on the real selection prints at 1033 (to be
+   printed by the measurement above; the card boxes give 18 as the layout's, which is a box, not a glyph height).
+2. _From line heights:_ `scale_h = median(found line heights) / H0`, over at least 3 lines, taken in the card column
+   (or the Party panel lines with their own reference).
+3. _From the card pitch:_ when two cards are found, `scale_p = (name2.y - name1.y) / 90`. The pitch is integer exact to about
+   one pixel in 90 (about 1%), against a spread of single lines of one print (6 to 17 px, the middle half 9 to 11 around a
+   median of 11, from the Party print above), so the pitch is the sharper of the two.
+4. _Agreement:_ the two disagree when `|scale_h / scale_p - 1| > TOLERANCE`. **Proposed `TOLERANCE` = 15%**: above the
+   about 10% of the middle half of single lines around their median (measured on that print), and below the 20% that lies
+   between a 900 and a 1080 high client, so a frame whose lines do not fit the pitch (another screen, a text in another size)
+   is refused instead of read at a wrong scale. To be pinned by T19 on the drawn matrix (every menu size must pass with no
+   loss) and on shifted layouts (a 10% shift must pass, a 25% one must be refused); a value measured there replaces it.
+5. _Refusal:_ fewer than 3 lines and fewer than 2 cards, or a disagreement: `None`, the reading says unknown (ARR-10).
+
+**Where it is used.** `anchors.rs` (the gold band above a name, the title band, the field under a label, `line_pad`),
+`layout.rs` (label-relative boxes) and `screen_reader.rs` take `scale = measured.unwrap_or(height / 1033)` for what depends
+on a label; the search areas keep `height / 1033`, the guess, because they must contain the text before it is measured.
+`ui.scale.measured` joins `ui.scale.guess` on the span, so the field data shows how far the guess was.
+
+**Rule 14 plan.** `ui_scale.rs` is added to `reading-modules.json` (the maintainer's file; the gate asks). T18 pins today's
+label-relative positions at the heights of the real prints, tests only; T19 writes `ui_scale.rs` with its tests; T20 passes
+the measured scale into the three modules with T18's pins unchanged, and its pull request carries `ocr-real` and the
+`ocr-variations` counts, total and per height (`supported_by_height`, T13), before and after.
+
 ## Risks
 
 - **The engine may still misread at 720 and 768** even at 5×: nearest enlargement of 8 px letters has little to work
