@@ -267,6 +267,204 @@ fn collapse(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
+// --- The count read by its pixels (game-search-reading T16, stage 4, ADR 010: the agent reads pixels) ---
+//
+// The count of a row is a lone digit of 5 to 7 by 9 pixels that the engine reads as text on none of the prints. It is read by its
+// shape: the nine rows of each digit below were measured on the maintainer's prints (the crop of the count cell printed as
+// characters by `ocr-check`, 2026-11-30, one character per pixel from dark to light in " .:-=+*#%@"); the digit has the same size
+// at 1920x1045 and 1920x1080. No print is committed: these are the shapes of seven digits. The digit 8 was on no print: it has no
+// template, so a row that shows one is refused, never read as another digit.
+
+const DIGIT_LEVELS: &[u8] = b" .:-=+*#%@";
+
+/// The rows of each digit's template, from the prints.
+const DIGIT_TEMPLATES: [(u8, [&str; 9]); 7] = [
+    (
+        1,
+        [
+            ":#:", ".# ", ".# ", ".# ", ".# ", ".# ", ".# ", ".# ", ":#.",
+        ],
+    ),
+    (
+        2,
+        [
+            "..=#=.", ".*-.=*", ".#  .#", ".. ..#", "....*-", "...++ ", "..++  ", ".=#...",
+            ":#####",
+        ],
+    ),
+    (
+        3,
+        [
+            "#####", "-..+-", ". .* ", "..*- ", ".:=#-", "....#", "....#", "#:.-#", ":###.",
+        ],
+    ),
+    (
+        4,
+        [
+            "....-..", "....% .", "...#% .", "..++% .", ".-+.% .", ".%..% :", "#%%%%%-", ".   %  ",
+            "...-% .",
+        ],
+    ),
+    (
+        5,
+        [
+            ".###=", ":+ ..", "-- ..", "=##=.", ".. =+", "....#", ":...#", "#:.-*", ":###.",
+        ],
+    ),
+    (
+        6,
+        [
+            "..-#.", "..%: ", ".-# .", ".%- .", "=%%#:", "%: :%", "%  .%", "%:.-%", ":%%%.",
+        ],
+    ),
+    (
+        7,
+        [
+            ":#####-", "..  :# ", "....-* ", "....#: ", "....#  ", "...== .", "...#. .", "..:* ..",
+            "..#: ..",
+        ],
+    ),
+];
+
+/// The least correlation a template must reach to be the digit, and the least it must lead the second digit by.
+const DIGIT_MIN_SCORE: f64 = 0.80;
+const DIGIT_MARGIN: f64 = 0.08;
+
+fn template_grid(rows: &[&str; 9]) -> Vec<Vec<f64>> {
+    rows.iter()
+        .map(|row| {
+            row.bytes()
+                .map(|c| {
+                    f64::from(
+                        u8::try_from(
+                            DIGIT_LEVELS
+                                .iter()
+                                .position(|level| *level == c)
+                                .unwrap_or(0),
+                        )
+                        .unwrap_or(0),
+                    )
+                })
+                .collect()
+        })
+        .collect()
+}
+
+/// The best normalised cross-correlation of `template` with any window of `cell` (rows of luminance 0 to 255): 1 for a copy up to
+/// brightness and contrast, near 0 for an unrelated shape.
+fn best_correlation(cell: &[Vec<f64>], template: &[Vec<f64>]) -> f64 {
+    let (t_height, t_width) = (template.len(), template[0].len());
+    let (height, width) = (cell.len(), cell.first().map_or(0, Vec::len));
+    if height < t_height || width < t_width {
+        return 0.0;
+    }
+    let count = (t_height * t_width) as f64;
+    let t_mean = template.iter().flatten().sum::<f64>() / count;
+    let t_var: f64 = template
+        .iter()
+        .flatten()
+        .map(|v| (v - t_mean).powi(2))
+        .sum();
+    let mut best = 0.0_f64;
+    for oy in 0..=height - t_height {
+        for ox in 0..=width - t_width {
+            let mut sum = 0.0;
+            for row in &cell[oy..oy + t_height] {
+                sum += row[ox..ox + t_width].iter().sum::<f64>();
+            }
+            let mean = sum / count;
+            let (mut dot, mut var) = (0.0, 0.0);
+            for (r, t_row) in template.iter().enumerate() {
+                for (c, t) in t_row.iter().enumerate() {
+                    let v = cell[oy + r][ox + c] - mean;
+                    dot += v * (t - t_mean);
+                    var += v * v;
+                }
+            }
+            if var > 0.0 && t_var > 0.0 {
+                best = best.max(dot / (var * t_var).sqrt());
+            }
+        }
+    }
+    best
+}
+
+/// The digit a crop of the count cell shows (rows of luminance 0 to 255, the cell's whole width): the template that fits best,
+/// when it fits well (`DIGIT_MIN_SCORE`) and clearly better than the next one (`DIGIT_MARGIN`); otherwise `Count`, a refusal.
+pub fn read_digit(cell: &[Vec<u8>]) -> Result<u8, Refusal> {
+    let grid: Vec<Vec<f64>> = cell
+        .iter()
+        .map(|row| row.iter().map(|v| f64::from(*v)).collect())
+        .collect();
+    let mut scores: Vec<(u8, f64)> = DIGIT_TEMPLATES
+        .iter()
+        .map(|(digit, rows)| (*digit, best_correlation(&grid, &template_grid(rows))))
+        .collect();
+    scores.sort_by(|a, b| b.1.total_cmp(&a.1));
+    match scores.as_slice() {
+        [(digit, best), (_, second), ..]
+            if *best >= DIGIT_MIN_SCORE && best - second >= DIGIT_MARGIN =>
+        {
+            Ok(*digit)
+        }
+        _ => Err(Refusal::Count),
+    }
+}
+
+/// Luminance of an `Rgba` pixel (0 to 255).
+pub fn luma_of(red: u8, green: u8, blue: u8) -> u8 {
+    u8::try_from((u32::from(red) * 299 + u32::from(green) * 587 + u32::from(blue) * 114) / 1000)
+        .unwrap_or(u8::MAX)
+}
+
+// --- The selected row's frame (game-search-reading T16, stage 5) ---
+//
+// On the prints the selected row is drawn with a frame of two pixel rows far lighter than anything else of the list: one above the
+// row and one below it, 25 px apart at 1920x1045 and 26 at 1920x1080, mean luminance 164 to 171 across the list against a median of
+// 21 to 35 (the `gs bright` lines of `ocr-check`, 2026-11-30). The list's own bottom border is lighter than the median too, but only
+// to 56 to 86, and no unselected print has a row above 66.
+
+/// The least mean luminance of a pixel row of the list to be part of a frame, and how many times the median it must be.
+const FRAME_LUMA: u32 = 100;
+const FRAME_FACTOR: u32 = 3;
+/// The distance between a frame's two pixel rows, in pixels of the reference client (scaled by the client's height): 25 and 26
+/// measured, with room for the engine's cut.
+const FRAME_SPAN: (u32, u32) = (18, 34);
+
+/// The frames of the list: the pairs `(top, bottom)` of rows of `profile` (the mean luminance of each pixel row of the list, from
+/// row `first`) that are far lighter than the median and a frame's span apart, for a client `height` high. A bright row beside
+/// another (a thick line) counts as one, at its first row.
+pub fn selection_frames(profile: &[u32], first: u32, height: u32) -> Vec<(u32, u32)> {
+    if profile.is_empty() {
+        return Vec::new();
+    }
+    let mut sorted = profile.to_vec();
+    sorted.sort_unstable();
+    let median = sorted[sorted.len() / 2];
+    let bright = |luma: u32| luma > FRAME_LUMA && luma > median * FRAME_FACTOR;
+    let mut lines: Vec<u32> = Vec::new();
+    let mut previous_bright = false;
+    for (at, luma) in profile.iter().enumerate() {
+        let is_bright = bright(*luma);
+        if is_bright && !previous_bright {
+            lines.push(first + u32::try_from(at).unwrap_or(u32::MAX));
+        }
+        previous_bright = is_bright;
+    }
+    let scale = f64::from(height) / 1033.0;
+    let near = (f64::from(FRAME_SPAN.0) * scale).floor() as u32;
+    let far = (f64::from(FRAME_SPAN.1) * scale).ceil() as u32;
+    let mut frames = Vec::new();
+    for (index, top) in lines.iter().enumerate() {
+        for bottom in &lines[index + 1..] {
+            if (near..=far).contains(&(bottom - top)) {
+                frames.push((*top, *bottom));
+            }
+        }
+    }
+    frames
+}
+
 /// A row from its two cells. Both must read completely.
 pub fn parse_row(name: &str, count: &str) -> Result<GameRow, Refusal> {
     let name = collapse(name);
@@ -839,6 +1037,121 @@ mod tests {
         assert_eq!(parse_count(" 8 "), Ok(8));
         assert_eq!(parse_count("0"), Err(Refusal::Count));
         assert_eq!(parse_count("9"), Err(Refusal::Count));
+    }
+
+    /// A count cell: a dark background with the digit's template painted at (x, y), the template's levels as the luminance.
+    fn painted(digit: u8, x: usize, y: usize) -> Vec<Vec<u8>> {
+        let mut cell = vec![vec![30_u8; 40]; 16];
+        let rows = DIGIT_TEMPLATES
+            .iter()
+            .find(|(d, _)| *d == digit)
+            .map(|(_, rows)| rows)
+            .expect("a template");
+        for (r, row) in template_grid(rows).iter().enumerate() {
+            for (c, level) in row.iter().enumerate() {
+                cell[y + r][x + c] = (30.0 + level * 22.0) as u8;
+            }
+        }
+        cell
+    }
+
+    #[test]
+    fn each_measured_digit_is_read_wherever_it_sits_in_the_cell() {
+        for (digit, _) in DIGIT_TEMPLATES {
+            for (x, y) in [(2, 1), (20, 5), (30, 7)] {
+                assert_eq!(
+                    read_digit(&painted(digit, x, y)),
+                    Ok(digit),
+                    "{digit} at {x},{y}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_digit_survives_a_change_of_brightness_and_a_little_noise() {
+        for digit in [1_u8, 3, 5, 7] {
+            let mut cell = painted(digit, 10, 3);
+            for (r, row) in cell.iter_mut().enumerate() {
+                for (c, value) in row.iter_mut().enumerate() {
+                    let noise = ((r * 7 + c * 13) % 9) as i32 - 4;
+                    *value = (i32::from(*value) / 2 + 20 + noise).clamp(0, 255) as u8;
+                }
+            }
+            assert_eq!(read_digit(&cell), Ok(digit), "{digit}");
+        }
+    }
+
+    #[test]
+    fn an_empty_cell_an_unknown_shape_and_a_blob_are_refused() {
+        assert_eq!(read_digit(&vec![vec![30_u8; 40]; 16]), Err(Refusal::Count));
+        assert_eq!(read_digit(&[]), Err(Refusal::Count));
+        assert_eq!(
+            read_digit(&vec![vec![30_u8; 3]; 3]),
+            Err(Refusal::Count),
+            "smaller than a digit"
+        );
+        // A filled block (the status dot, the gold mark) is no digit.
+        let mut blob = vec![vec![30_u8; 40]; 16];
+        for row in &mut blob[3..12] {
+            for value in &mut row[10..19] {
+                *value = 220;
+            }
+        }
+        assert_eq!(read_digit(&blob), Err(Refusal::Count));
+        // An eight, which has no template: the two loops of the 3's right side and the 6's left side together.
+        let eight: [&str; 9] = [
+            ".#%%%#.", "#%. .%#", "#% ..%#", ".#%%%#.", "#%. .%#", "%% . %%", "%% . %%", "#%. .%#",
+            ".#%%%#.",
+        ];
+        let mut cell = vec![vec![30_u8; 40]; 16];
+        for (r, row) in eight.iter().enumerate() {
+            for (c, ch) in row.bytes().enumerate() {
+                let level = DIGIT_LEVELS.iter().position(|l| *l == ch).unwrap_or(0);
+                cell[3 + r][12 + c] = (30 + level * 22) as u8;
+            }
+        }
+        assert_eq!(
+            read_digit(&cell),
+            Err(Refusal::Count),
+            "a digit with no template is refused"
+        );
+    }
+
+    /// A profile of `rows` pixel rows at `background`, with the given rows set to `value`.
+    fn profile(rows: usize, background: u32, lit: &[(usize, u32)]) -> Vec<u32> {
+        let mut profile = vec![background; rows];
+        for (at, value) in lit {
+            profile[*at] = *value;
+        }
+        profile
+    }
+
+    #[test]
+    fn a_selected_rows_frame_is_two_bright_pixel_rows_a_row_apart() {
+        // The real en-window print: frame rows at y 365 and 390 (luma 171) in a list that starts at y 235, median 35.
+        let frame = profile(393, 35, &[(130, 171), (155, 171), (385, 86), (392, 75)]);
+        assert_eq!(selection_frames(&frame, 235, 1045), [(365, 390)]);
+        // The full-screen print: 276 and 302, 26 apart.
+        let full = profile(406, 21, &[(33, 165), (59, 164), (387, 66), (403, 71)]);
+        assert_eq!(selection_frames(&full, 243, 1080), [(276, 302)]);
+        // No frame: the bottom border alone, a lighter row that is not bright enough, a lone bright row.
+        assert!(selection_frames(&profile(393, 35, &[(385, 86), (392, 75)]), 235, 1045).is_empty());
+        assert!(selection_frames(&profile(393, 35, &[(130, 90), (155, 90)]), 235, 1045).is_empty());
+        assert!(selection_frames(&profile(393, 35, &[(130, 171)]), 235, 1045).is_empty());
+        // Two bright rows too near or too far apart are not a frame; a thick line counts once.
+        assert!(
+            selection_frames(&profile(393, 35, &[(130, 171), (140, 171)]), 235, 1045).is_empty()
+        );
+        assert!(
+            selection_frames(&profile(393, 35, &[(100, 171), (155, 171)]), 235, 1045).is_empty()
+        );
+        let thick = profile(393, 35, &[(130, 171), (131, 171), (155, 171), (156, 171)]);
+        assert_eq!(selection_frames(&thick, 235, 1045), [(365, 390)]);
+        // Two frames are two pairs (the caller refuses the reading), and an empty list has none.
+        let two = profile(393, 35, &[(60, 171), (85, 171), (200, 171), (225, 171)]);
+        assert_eq!(selection_frames(&two, 235, 1045).len(), 2);
+        assert!(selection_frames(&[], 235, 1045).is_empty());
     }
 
     #[test]

@@ -126,13 +126,20 @@ impl GameSearchReader {
         let mut refused: Vec<Refusal> = Vec::new();
         for row in column.rows {
             match row.result {
-                // A row is read only when its name and its count both read (GSR-02): a name alone is refused as a count not read.
+                // A row is read only when its name and its count both read (GSR-02): the count is the text of a cell, or, as the
+                // prints show it (the engine does not read the digit as text), the digit read by its pixels; a name whose count
+                // reads neither way is refused.
                 Ok(game) if game.players().is_some() => rows.push((row.region, game)),
-                Ok(_) => refused.push(Refusal::Count),
+                Ok(game) => match count_by_pixels(frame, row.region) {
+                    Some(players) => {
+                        rows.push((row.region, GameRow::new(game.name().to_string(), players)))
+                    }
+                    None => refused.push(Refusal::Count),
+                },
                 Err(reason) => refused.push(reason),
             }
         }
-        let selected = selected_row(frame, &rows);
+        let selected = selected_row(frame, list, &rows);
         let details = match (selected, dialog) {
             (Some(index), None) => self.details(frame, words).then_some(index),
             _ => None,
@@ -315,8 +322,71 @@ fn texts(lines: &[TextLine]) -> Vec<String> {
     lines.iter().map(|line| line.text.clone()).collect()
 }
 
-/// The index of the one row whose selection band shows gold; `None` when none does or more than one does.
-fn selected_row(frame: &Rgba, rows: &[(Region, GameRow)]) -> Option<usize> {
+/// The count of the row at `row` read from the frame's pixels: the count column's crop at the row's height, as luminance, read as a
+/// digit by its shape (`game_search::read_digit`). `None` when the size has no column or the digit is not one the shapes tell.
+fn count_by_pixels(frame: &Rgba, row: Region) -> Option<u8> {
+    let column = game_search_region(GameSearchRegion::CountColumn, frame.width, frame.height)?;
+    let top = row.y.saturating_sub(3);
+    let bottom = (row.bottom() + 3).min(frame.height);
+    let right = column.right().min(frame.width);
+    let cell: Vec<Vec<u8>> = (top..bottom)
+        .map(|y| {
+            (column.x..right)
+                .map(|x| {
+                    let at = ((y * frame.width + x) * 4) as usize;
+                    frame.pixels.get(at..at + 3).map_or(0, |pixel| {
+                        game_search::luma_of(pixel[0], pixel[1], pixel[2])
+                    })
+                })
+                .collect()
+        })
+        .collect();
+    game_search::read_digit(&cell).ok()
+}
+
+/// The index of the one selected row. On the prints the selected row has a frame of two far lighter pixel rows around it (see
+/// `game_search::selection_frames`): exactly one frame and exactly one row between its rows is the selection, two frames or two
+/// rows are none. Without any frame, the one row whose selection band shows gold (the drawn fixtures' mark) is selected; none
+/// when none does or more than one does.
+fn selected_row(frame: &Rgba, list: Region, rows: &[(Region, GameRow)]) -> Option<usize> {
+    let profile = light_profile(frame, list);
+    let frames = game_search::selection_frames(&profile, list.y, frame.height);
+    match frames.as_slice() {
+        [] => selected_by_gold(frame, rows),
+        [(top, bottom)] => {
+            let mut inside = rows
+                .iter()
+                .enumerate()
+                .filter(|(_, (region, _))| *top < region.middle_y() && region.middle_y() < *bottom)
+                .map(|(index, _)| index);
+            let first = inside.next()?;
+            inside.next().is_none().then_some(first)
+        }
+        _ => None,
+    }
+}
+
+/// The mean luminance of each pixel row of `list`, top to bottom.
+fn light_profile(frame: &Rgba, list: Region) -> Vec<u32> {
+    let bottom = list.bottom().min(frame.height);
+    let right = list.right().min(frame.width);
+    let width = u64::from(right.saturating_sub(list.x)).max(1);
+    (list.y..bottom)
+        .map(|y| {
+            let sum: u64 = (list.x..right)
+                .map(|x| {
+                    let at = ((y * frame.width + x) * 4) as usize;
+                    frame.pixels.get(at..at + 3).map_or(0, |pixel| {
+                        u64::from(game_search::luma_of(pixel[0], pixel[1], pixel[2]))
+                    })
+                })
+                .sum();
+            u32::try_from(sum / width).unwrap_or(u32::MAX)
+        })
+        .collect()
+}
+
+fn selected_by_gold(frame: &Rgba, rows: &[(Region, GameRow)]) -> Option<usize> {
     let mut marked = rows
         .iter()
         .enumerate()
@@ -574,6 +644,113 @@ mod tests {
         assert_eq!(reading.refused, [Refusal::Count]);
         assert_eq!(reading.rows.len(), 5);
         assert!(reading.rows.iter().all(|row| row.name() != "Drawn 04"));
+    }
+
+    /// The digit templates' rows as measured on the prints, for a test frame (the levels " .:-=+*#%@" as luminance).
+    const DIGITS: [(u8, [&str; 9]); 3] = [
+        (
+            1,
+            [
+                ":#:", ".# ", ".# ", ".# ", ".# ", ".# ", ".# ", ".# ", ":#.",
+            ],
+        ),
+        (
+            3,
+            [
+                "#####", "-..+-", ". .* ", "..*- ", ".:=#-", "....#", "....#", "#:.-#", ":###.",
+            ],
+        ),
+        (
+            5,
+            [
+                ".###=", ":+ ..", "-- ..", "=##=.", ".. =+", "....#", ":...#", "#:.-*", ":###.",
+            ],
+        ),
+    ];
+
+    #[test]
+    fn a_name_whose_count_is_a_digit_the_engine_does_not_read_gets_it_from_the_pixels() {
+        // The list's rows without their count cells (as the real prints show them) and a digit painted at each row's count.
+        let mut sidecar = SidecarText::of(LIST);
+        sidecar.lines.retain(|line| {
+            !(line.text.len() == 1 && line.text.bytes().all(|b| b.is_ascii_digit()))
+        });
+        let text = Arc::new(sidecar);
+        let mut frame = text.frame();
+        let column = game_search_region(GameSearchRegion::CountColumn, frame.width, frame.height)
+            .expect("the count column");
+        let names: Vec<Region> = text
+            .lines
+            .iter()
+            .filter(|line| line.text.starts_with("Drawn"))
+            .map(|line| line.region)
+            .collect();
+        assert_eq!(names.len(), 6);
+        let order = [1_u8, 3, 5, 3, 1, 5];
+        for (name, digit) in names.iter().zip(order) {
+            let rows = DIGITS
+                .iter()
+                .find(|(d, _)| *d == digit)
+                .map(|(_, r)| r)
+                .expect("a digit");
+            for (r, row) in rows.iter().enumerate() {
+                for (c, ch) in row.bytes().enumerate() {
+                    let level = b" .:-=+*#%@".iter().position(|l| *l == ch).unwrap_or(0);
+                    let at = (((name.y + 1 + r as u32) * frame.width + column.x + 20 + c as u32)
+                        * 4) as usize;
+                    let value = u8::try_from(60 + level * 20).unwrap_or(255);
+                    frame.pixels[at..at + 3].copy_from_slice(&[value, value, value]);
+                }
+            }
+        }
+        let reading = GameSearchReader::new(Arc::clone(&text) as Arc<_>)
+            .read(&frame)
+            .expect("the screen");
+        let counts: Vec<Option<u8>> = reading.rows.iter().map(GameRow::players).collect();
+        assert_eq!(counts, order.map(Some));
+        assert!(reading.refused.is_empty());
+        // A frame with no digit painted refuses every name (the count did not read).
+        let blank = GameSearchReader::new(Arc::clone(&text) as Arc<_>)
+            .read(&text.frame())
+            .expect("the screen");
+        assert!(blank.rows.is_empty());
+        assert_eq!(blank.refused, [Refusal::Count; 6]);
+    }
+
+    #[test]
+    fn the_row_between_the_two_bright_pixel_rows_of_a_frame_is_the_selected_one() {
+        let text = Arc::new(SidecarText::of(LIST));
+        let mut frame = text.frame();
+        let column = game_search_region(GameSearchRegion::ListColumn, frame.width, frame.height)
+            .expect("the list");
+        let names: Vec<Region> = text
+            .lines
+            .iter()
+            .filter(|line| line.text.starts_with("Drawn"))
+            .map(|line| line.region)
+            .collect();
+        let paint = |y: u32, value: u8, frame: &mut Rgba| {
+            for x in column.x..column.right() {
+                let at = ((y * frame.width + x) * 4) as usize;
+                frame.pixels[at..at + 3].copy_from_slice(&[value, value, value]);
+            }
+        };
+        // A frame round the 4th name: a pixel row above it and one below it, as the prints draw it.
+        let fourth = names[3];
+        paint(fourth.y - 2, 250, &mut frame);
+        paint(fourth.bottom() + 1, 250, &mut frame);
+        let reading = GameSearchReader::new(Arc::clone(&text) as Arc<_>)
+            .read(&frame)
+            .expect("the screen");
+        assert_eq!(reading.selected, Some(3));
+        // A second frame round another name: two frames are ambiguous.
+        let first = names[0];
+        paint(first.y - 2, 250, &mut frame);
+        paint(first.bottom() + 1, 250, &mut frame);
+        let reading = GameSearchReader::new(Arc::clone(&text) as Arc<_>)
+            .read(&frame)
+            .expect("the screen");
+        assert_eq!(reading.selected, None);
     }
 
     #[test]
