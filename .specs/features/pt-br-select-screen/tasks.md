@@ -115,6 +115,9 @@ the maintainer has confirmed the cards each shows (spec, Decision 3).
       distance (`is_near_word`), so the engine's "CRIAR Neve" for the button is the marker; "CRIAR" or "Neve" alone is not. The T10 pins
       are flipped in the same commit; 945 domain and core tests pass, the English ones unchanged. Real-print proof: CI `ocr-real` and
       `ocr-variations` (counts in the PR). — gate: `cargo nextest run -p d2rmm-agent-domain -p d2rmm-agent-core --lib`
+- [x] T12a — **[R14]** pins before the dimmed-column change (b1, orchestrator's decision): a column the engine reads blank while dim gives a
+      popup and no card today; the same text read bright gives its two cards. They pass on the unchanged code. — gate:
+      `cargo nextest run -p d2rmm-agent-core --lib screen_reader`
 - [ ] T11 — **Waiting**: T10. **[R14]** The fix, in a separate commit: the words of `resources/lang/pt-BR.json` the prints show
       (level word, the observed classes and titles, popup and tab words), pinned by `language_pack.rs`'s test of the shipped
       file; and, only if Q1 says so, the list marker's tolerance (the same rule the HUD marker has, `begins_with`) or a
