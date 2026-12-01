@@ -487,6 +487,31 @@ mod tests {
     }
 
     #[test]
+    fn each_word_alone_makes_a_language_configured() {
+        let one = |set: fn(&mut Words)| {
+            let mut words = Words::default();
+            set(&mut words);
+            words
+        };
+        assert!(!Words::default().is_configured());
+        let words = [
+            one(|w| w.party = Some("x".into())),
+            one(|w| w.game_name = Some("x".into())),
+            one(|w| w.password = Some("x".into())),
+            one(|w| w.joined_game = Some("x".into())),
+            one(|w| w.left_game = Some("x".into())),
+            one(|w| w.game_search_tab = Some("x".into())),
+            one(|w| w.game_search_players = Some("x".into())),
+            one(|w| w.game_search_ok = Some("x".into())),
+            one(|w| w.game_search_missing = Some("x".into())),
+            one(|w| w.game_search_full = Some("x".into())),
+        ];
+        for (index, words) in words.iter().enumerate() {
+            assert!(words.is_configured(), "word #{index}");
+        }
+    }
+
+    #[test]
     fn the_built_in_defaults_are_the_constants_the_agent_has_today() {
         let built_in = Effective::built_in();
         assert_eq!(built_in.version, 0);
