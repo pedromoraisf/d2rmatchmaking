@@ -29,10 +29,10 @@ or `fix(design-system): …`.
 
 - [x] T5 — Step definitions `tests/acceptance/steps/layout-fix.steps.ts` for the two scenarios (bounding boxes and
       `scrollWidth`/`clientWidth` from the page; no screenshot) — gate: `cd tests/acceptance && pnpm exec bddgen && pnpm exec playwright test --grep "@LYF" --trace off && cd ../.. && pnpm acceptance:check`
-- [ ] T6 — Before/after numbers (scrollWidth vs clientWidth of the table box at 1280/1440/1920; mascot and hero-text left
+- [x] T6 — Before/after numbers (scrollWidth vs clientWidth of the table box at 1280/1440/1920; mascot and hero-text left
       edges and the scene's right edge at 1280/1920), measured with a script kept outside the repository, written as text
       in the PR description — gate: `pnpm --filter @d2rmm/web build && pnpm check`
-- [ ] T7 — **orchestrator** — Visual baselines: run `pnpm --filter @d2rmm/design-system test:visual`; the expected result is
+- [x] T7 — **orchestrator** — Visual baselines: run `pnpm --filter @d2rmm/design-system test:visual`; the expected result is
       no changed baseline (T1's prop is off by default). If a baseline differs, or a `Flush` story is wanted for T1,
       its new/changed PNG is the orchestrator's, only with the maintainer's approval; the worker never runs `--update-snapshots`.
 
