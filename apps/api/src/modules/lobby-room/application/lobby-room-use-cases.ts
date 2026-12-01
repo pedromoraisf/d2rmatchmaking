@@ -620,6 +620,22 @@ export function createLobbyRoomUseCases(deps: LobbyRoomDeps) {
     });
   }
 
+  /**
+   * True when the account's seat in its newest room, still open, is held by this character (era-change ERC-04). A closed or
+   * expired room, and a room the account left, do not count.
+   */
+  function isCharacterSeated(accountId: string, characterId: string): Promise<boolean> {
+    return withSpan('lobby.is-character-seated', {}, async (): Promise<boolean> => {
+      const room = await deps.rooms.findNewestByAccount(accountId);
+      if (room === null || room.stage === 'closed' || room.stage === 'expired') {
+        return false;
+      }
+      return room.members.some(
+        (member) => member.accountId === accountId && member.characterId === characterId,
+      );
+    });
+  }
+
   return {
     onMatchFormed,
     onAssignmentDelivered,
@@ -632,6 +648,7 @@ export function createLobbyRoomUseCases(deps: LobbyRoomDeps) {
     getCurrentRoom,
     getAssignment,
     hasOpenRoom,
+    isCharacterSeated,
   };
 }
 

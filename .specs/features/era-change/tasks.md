@@ -11,16 +11,16 @@ the orchestrator's call, ★6); `acceptance.feature` and the scenarios not edite
 
 ## Batch 1 — no contract (starts when the orchestrator says so)
 
-- [ ] T1 — Domain `changeEra(character, era)` in `identity/domain/character`: only a declared character changes, the ladder is kept,
+- [x] T1 — Domain `changeEra(character, era)` in `identity/domain/character`: only a declared character changes, the ladder is kept,
       the same era is a no-op, returns a `Result`; unit tests on every era pair, the undeclared case and the ladder untouched — gate:
       `PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/api exec vitest run src/modules/identity/domain`
-- [ ] T2 — Application `createChangeEra` (span `identity.change-era`), ports `CharacterRepository.setEra` and `CharacterUse`
+- [x] T2 — Application `createChangeEra` (span `identity.change-era`), ports `CharacterRepository.setEra` and `CharacterUse`
       (`inUse(accountId, characterId)`), in-memory repository and fake use; unit tests for ERC-01, 03, 04 (each of the three uses),
       05, 06 (not the player's) and the span's attributes — gate:
       `PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/api exec vitest run src/modules/identity/application`
-- [ ] T3 — Postgres `setEra` (updates only the era of a declared row owned by the account) with an integration test on the migrated
+- [x] T3 — Postgres `setEra` (updates only the era of a declared row owned by the account) with an integration test on the migrated
       schema, no migration needed — gate: `PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/api exec vitest run -c vitest.integration.config.ts identity`
-- [ ] T4 — `main/` wiring of `CharacterUse` from Matchmaking's queue ticket and ready check and Lobby Room's open-room seat (a small
+- [x] T4 — `main/` wiring of `CharacterUse` from Matchmaking's queue ticket and ready check and Lobby Room's open-room seat (a small
       public query in each module if one is missing, no internals read); `pnpm arch` and the module tests — gate:
       `PATH=/opt/node26/bin:$PATH pnpm arch && PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/api exec vitest run src/modules`
 

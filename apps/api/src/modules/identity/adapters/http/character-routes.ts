@@ -10,6 +10,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import type { AgentsPort } from '../../../agents/index.ts';
+import type { createChangeEra } from '../../application/change-era.ts';
 import type { CharacterUseCases } from '../../application/character-use-cases.ts';
 
 type Guard = (request: FastifyRequest, reply: FastifyReply) => Promise<FastifyReply | undefined>;
@@ -24,6 +25,8 @@ export interface CharacterRouteGuards {
 
 export interface CharacterRouteDeps {
   readonly useCases: CharacterUseCases;
+  /** Changes the era of a declared character (ERC-01); built in `main/` over the in-use port. */
+  readonly changeEra: ReturnType<typeof createChangeEra>;
   /** The agent's account comes from the Agents module's public port, never from its tables (CHR-09). */
   readonly agents: Pick<AgentsPort, 'accountOfAgent'>;
   readonly guards: CharacterRouteGuards;

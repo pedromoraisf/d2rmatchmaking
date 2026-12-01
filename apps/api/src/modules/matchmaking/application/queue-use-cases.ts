@@ -9,7 +9,7 @@ import type {
   UnitOfWork,
   QueueTicketSnapshot,
 } from '../../../shared-kernel/index.ts';
-import type { ReadyCheckAnswerRefusal } from '../domain/ready-check/ready-check.ts';
+import { isOpenAt, type ReadyCheckAnswerRefusal } from '../domain/ready-check/ready-check.ts';
 import { poolSizeOf } from '../domain/matcher.ts';
 import { createDropTicket, createLeaveQueue, createLeaveQueueOf, type DropReason } from './leave-queue.ts';
 import { createJoinQueue, type JoinRefusal, type PenaltyRefusal, type QueueJoinInput } from './join-queue.ts';
@@ -131,6 +131,27 @@ export function createQueueUseCases(deps: QueueUseCaseDeps) {
       readonly checkId: string;
       readonly answer: 'accept' | 'decline';
     }): Promise<Result<void, ReadyCheckAnswerRefusal>> => lock.run(() => readyChecks.answer(input)),
+
+    /**
+     * True when the account's waiting ticket or open ready check names this character (era-change ERC-04). Read only: it
+     * takes no lock, and it answers false for a ticket that left and a check that ended or passed its deadline.
+     */
+    isCharacterInUse: async (input: {
+      readonly accountId: string;
+      readonly characterId: string;
+    }): Promise<boolean> => {
+      const ticket = await deps.store.byAccount(input.accountId);
+      if (ticket?.characterId === input.characterId) {
+        return true;
+      }
+      const check = await deps.checks.openOf(input.accountId);
+      if (check === undefined || !isOpenAt(check, deps.clock.now())) {
+        return false;
+      }
+      return check.group.members.some(
+        (member) => member.accountId === input.accountId && member.characterId === input.characterId,
+      );
+    },
 
     /** The account's waiting ticket as the site shows it, or null when it is not queued (QUE-15). */
     myTicket: async (input: { readonly accountId: string }): Promise<QueueTicketSnapshot | null> => {
