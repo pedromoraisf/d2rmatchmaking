@@ -57,7 +57,7 @@ Rules:
 - [x] T6 — Doc (TRR-05): `docs/engineering/telemetry.md` names the span's `METHOD route` and `http.route` and lists the causes of
       "root span not received" (removed: the preview's refused relay, the unflushed page; left: the agent's sampling), with a
       harness test that the page names `http.route`. Gate: `pnpm test:harness` (ran once: pass)
-- [ ] T7 — Hand-off: the API gate, the telemetry gate, `pnpm contracts:check` (no route changes), `pnpm specs:check`, `pnpm lint`,
+- [x] T7 — Hand-off: the API gate, the telemetry gate, `pnpm contracts:check` (no route changes), `pnpm specs:check`, `pnpm lint`,
       `pnpm typecheck`, `@TRR-0` and `@OBS-` scenarios, a merge of `origin/phase/F3`, the push, and a report to the orchestrator
       with the shas, the measured result of open question 1 and anything for the maintainer. Gate:
       `pnpm --filter @d2rmm/api exec vitest run && pnpm contracts:check && pnpm specs:check`
