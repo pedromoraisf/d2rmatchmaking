@@ -180,6 +180,30 @@ mod tests {
     }
 
     #[test]
+    fn the_pitch_of_three_cards_is_the_mean_of_the_two_middle_pitches() {
+        // Pitches of 90 and 94 px read 1000 and 1044; with an even count the median is their mean, 1022 (the name-to-level
+        // distances, 22 px, say 1000, within the tolerance).
+        let cards = [card(91, 22), card(181, 22), card(275, 22)];
+        assert_eq!(measure(&cards, 1033), Some(1022));
+    }
+
+    #[test]
+    fn two_cards_on_one_line_or_a_level_on_the_name_line_are_no_measure_of_their_own() {
+        // A pitch of 0 px is no pitch: the name-to-level distance alone measures the two cards.
+        assert_eq!(measure(&[card(91, 22), card(91, 22)], 1033), Some(1000));
+        // A card whose level line is on its name line gives no gap: the other card's gap and the pitch (90 px) measure.
+        assert_eq!(measure(&[card(91, 0), card(181, 22)], 1033), Some(1000));
+    }
+
+    #[test]
+    fn a_gap_exactly_at_the_tolerance_of_the_pitch_is_still_one_scale() {
+        // Pitch 72 px reads 800; the level lines 15 and 16 px under their names read 682 and 727, median 704: 96 apart, which
+        // is exactly 120 thousandths of the pitch. The measure is the pitch, 800, at a frame whose guess is 800.
+        let cards = [card(91, 15), card(163, 16)];
+        assert_eq!(measure(&cards, 826), Some(800));
+    }
+
+    #[test]
     fn no_card_no_distance_or_a_level_above_its_name_measure_nothing() {
         assert_eq!(measure(&[], 1033), None);
         let upside_down = CardAnchor {
