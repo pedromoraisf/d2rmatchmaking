@@ -83,21 +83,18 @@ accepted that the **era** (classic, Lord of Destruction, Reign of the Warlock) c
 | ★5  | Asking for the era a character already has answers 204 and does nothing.                                                                                                                                                                                                                                                      |
 | ★6  | PRF-03 says a declared character "SHALL offer no way to change [ladder and era]" and its scenario 2 ends "offers no control to change ladder or era". Both stay true for the ladder and become false for the era. This feature does not edit PRF-03 or its scenario; the orchestrator decides.                                |
 
-## Proof plan
+## Requirement Traceability
 
-The `## Requirement Traceability` table, and the `acceptance.feature` it needs, arrive with the steps in this feature's last
-task (lessons); until then the scenarios are in `acceptance.draft.feature` and `acceptance.feature` is a stub.
-
-| Requirement | Story                   | Proof                                                                           |
-| ----------- | ----------------------- | ------------------------------------------------------------------------------- |
-| ERC-01      | The era changes         | domain + use-case unit tests, route integration test, acceptance `@ERC-01`      |
-| ERC-02      | The ladder does not     | use-case unit tests, route integration test, acceptance `@ERC-02`               |
-| ERC-03      | Not declared yet        | use-case unit tests, acceptance `@ERC-03`                                       |
-| ERC-04      | In use                  | use-case unit tests (each of the three), integration test, acceptance `@ERC-04` |
-| ERC-05      | The same era            | use-case unit test, acceptance `@ERC-05`                                        |
-| ERC-06      | Not the player's        | route integration test, acceptance `@ERC-06`                                    |
-| ERC-07      | The "Change" control    | component tests, acceptance `@ERC-07`                                           |
-| ERC-08      | Ratings stay            | unit test: the use case holds no ratings port (no scenario)                     |
-| ERC-09      | Language, keyboard, 390 | i18n key parity + component tests + acceptance `@ERC-09 @NFR-13`                |
-| ERC-10      | Telemetry               | unit tests with an in-memory exporter (no scenario)                             |
-| ERC-11      | Contracts first         | `pnpm contracts:check` + `openapi.int.test.ts` (no scenario)                    |
+| Requirement ID | Story                   | Proof                                                                           |
+| -------------- | ----------------------- | ------------------------------------------------------------------------------- |
+| ERC-01         | The era changes         | domain + use-case unit tests, route integration test, acceptance `@ERC-01`      |
+| ERC-02         | The ladder does not     | use-case unit tests, route integration test, acceptance `@ERC-02`               |
+| ERC-03         | Not declared yet        | use-case unit tests, acceptance `@ERC-03`                                       |
+| ERC-04         | In use                  | use-case unit tests (each of the three), integration test, acceptance `@ERC-04` |
+| ERC-05         | The same era            | use-case unit test, acceptance `@ERC-05`                                        |
+| ERC-06         | Not the player's        | route integration test, acceptance `@ERC-06`                                    |
+| ERC-07         | The "Change" control    | component tests, acceptance `@ERC-07`                                           |
+| ERC-08         | Ratings stay            | unit test: the use case holds no ratings port (no scenario)                     |
+| ERC-09         | Language, keyboard, 390 | i18n key parity + component tests + acceptance `@ERC-09 @NFR-13`                |
+| ERC-10         | Telemetry               | unit tests with an in-memory exporter (no scenario)                             |
+| ERC-11         | Contracts first         | `pnpm contracts:check` + `openapi.int.test.ts` (no scenario)                    |
