@@ -85,6 +85,7 @@ import { atMostOnePerMinute } from '../platform/error-log.ts';
 import { InMemoryEventBus } from '../platform/event-bus.ts';
 import { answerError } from '../platform/http/answer-error.ts';
 import { registerRequestMetrics } from '../platform/http/request-metrics.ts';
+import { registerRouteSpans } from '../platform/http/route-span.ts';
 import { registerOutboxLag } from '../platform/outbox-lag.ts';
 import { createGuards } from '../platform/http/guards.ts';
 import { createObservationLimit } from '../platform/http/observation-limit.ts';
@@ -604,6 +605,7 @@ export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
   });
 
   registerRequestMetrics(app, metrics.getMeter(APP_METER_NAME));
+  registerRouteSpans(app);
   registerOutboxLag(metrics.getMeter(APP_METER_NAME), db as unknown as Kysely<PlatformDatabase>, clock);
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);

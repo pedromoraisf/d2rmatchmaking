@@ -415,9 +415,18 @@ Every span name below was read from the code (`git grep` on `withSpan`, `withRec
   be lost in transit, so a trace can still show without its root; on staging the agent samples 100%. The API spans of that
   trace are complete; only the agent's side can be missing. The `<op>` values are
   `request_code`, `claim`, `heartbeat`, `assignment`, `observation`, `ready_check`, `my_ready_check`, `characters` and
-  `stream`.
+  `stream`. **This cause stays.**
 - **Site requests** carry the `traceparent` of the site's span; the site exports too (ADR 037), under the same sampling
-  caveat as the agent.
+  caveat as the agent. Two causes of a site root that never arrived are removed (trace-roots, preview-writes):
+  - **A preview's batches were refused.** The browser's relay (`POST /v1/telemetry/traces`) wanted `Origin` to be the
+    staging site's, so the batches of a feature preview or of `phase-preview` answered 403 and no browser span of a preview
+    ever arrived. Where `PREVIEW_SIGN_IN_DOMAIN` is set, the relay now accepts an `Origin` of the preview rule
+    (`preview-writes` PVW-02); a refusal now says why in the log and as `d2r.guard.reason` on the span.
+  - **A visit that ends before the batch.** The browser exports every 5 seconds. The SDK's browser span processor flushes
+    when the page becomes hidden (`visibilitychange`), and the site adds a flush on `pagehide` of the window (the SDK
+    listens on `document`, where that event does not arrive), so a short visit still hands its spans over. The acceptance scenarios `@TRR-01`
+    guard the SDK's flush on `visibilitychange` (they pass without the site's own listener); the unit tests
+    (`packages/telemetry/src/web-sdk.test.ts`, `apps/web/src/shared/telemetry.test.ts`) pin the `pagehide` listener on the window.
 - **To list only the traces whose root arrived**, use a TraceQL query on the structural root, in Explore → Tempo:
   `{ resource.service.name = "d2rmm-api" && nestedSetParent = -1 }`. A trace whose first API span has a remote parent that
   was never received has no span with `nestedSetParent = -1` from the agent, so it does not match. This query was written
@@ -427,13 +436,16 @@ Every span name below was read from the code (`git grep` on `withSpan`, `withRec
 ### Anatomy of a trace
 
 ```text
-HTTP server span (instrumentation-http: named by method only, with url.path and http.route attributes)
+HTTP server span (named `<METHOD> <route template>`, with url.path and http.route attributes: see below)
 └─ <context>.<use-case>          application span (withSpan / withRecordingSpan), attributes are ids and bounded enums
    ├─ pg.query:<COMMAND> <db>    one child per SQL statement (instrumentation-pg, no statement text)
    └─ <other-context>.<use-case> a port call into another module is a child application span of the caller
 ```
 
-`/healthz` and `/v1/telemetry/traces` (the relay) are not traced as server spans. The spans carry no tokens, codes, names or
+`instrumentation-http` starts the server span before the router has chosen a route, so a hook of the API (`platform/http/
+route-span.ts`) gives it its final name and `http.route` once the route is known, also when a guard answers first
+(`PATCH /v1/me/characters/:id`, never the path of the request; a path no route matched keeps the method alone and no
+`http.route`). `/healthz` and `/v1/telemetry/traces` (the relay) are not traced as server spans. The spans carry no tokens, codes, names or
 IP addresses (`SpanAttributes`: ids and bounded enums only).
 
 ### Span names by journey step
@@ -455,6 +467,14 @@ IP addresses (`SpanAttributes`: ids and bounded enums only).
 
 The counters `d2r.rooms.opened` (by `d2r.room.source`: `match` or `list`) and `d2r.rooms.join_refused` (by `d2r.room.refusal`) count the rooms
 opened and the joins refused; the matchmaking dashboard draws both.
+
+`d2r.guard.reason` (preview-writes PVW-06) is set on the active span when `requireSession`, `requireSameOrigin` or `requireAgentOrSite`
+refuses a request, and the same code is logged once at `info` (`guard refused the request`). The seven codes are a closed set and
+never a value from the request: `origin-mismatch` (the `Origin` is neither the site's nor a feature preview's), `not-json` (a write
+whose body is not JSON), `no-credential` (no cookie, or an empty one), `bad-bearer` (an `Authorization` header that is not a bearer
+token, or one on a site route), `agent-unknown` (a bearer token no agent has), `session-unknown` (a session cookie no session has)
+and `throttled` (the relay's lookup bucket was empty). Find a refusal in Tempo with `{ span.d2r.guard.reason = "origin-mismatch" }`.
+Exported logs are `warn` and above, or tied to a sampled span (AD-100), so this line leaves the API only with a sampled trace.
 
 `lobby.match-refused` is a **span event**, not a span: `lobby.on-match-formed` adds it when it refuses a match (for example
 an unsupported difficulty), so look for it in the events of that span.
