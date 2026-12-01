@@ -819,6 +819,83 @@ mod tests {
     const PT_IN_GAME: &str = r#"{ "life": "Vida: 925 / 925" }"#;
     const PT_AUTOMAP: &str = r#"{ "areaDifficulty": "Dificuldade: Tormento" }"#;
 
+    /// A reader whose first view of the lowest card's level line stops before the class word (50 px wide, "Level 11"), as
+    /// the field test of 2026-12-01 saw it, and whose second view holds the whole line. A box that clips the class word
+    /// reads the short text again.
+    struct ClippedFirstView {
+        shown: Sidecar,
+    }
+
+    impl ClippedFirstView {
+        fn lowest_level_line(&self) -> TextLine {
+            self.shown
+                .lines
+                .iter()
+                .filter(|line| line.text.starts_with("Level"))
+                .max_by_key(|line| line.region.y)
+                .expect("a level line")
+                .clone()
+        }
+
+        fn short_of(line: &TextLine) -> String {
+            line.text
+                .split_whitespace()
+                .take(2)
+                .collect::<Vec<_>>()
+                .join(" ")
+        }
+    }
+
+    impl TextReader for ClippedFirstView {
+        fn read(&self, image: &Rgba, region: Region) -> Result<ReadText, ReadError> {
+            let level = self.lowest_level_line();
+            if Sidecar::inside(region, &level) && region.width < 100 {
+                return Ok(ReadText {
+                    text: Self::short_of(&level),
+                    confidence: 1.0,
+                });
+            }
+            self.shown.read(image, region)
+        }
+
+        fn read_variants(&self, image: &Rgba, region: Region) -> Vec<ReadText> {
+            self.read(image, region).into_iter().collect()
+        }
+
+        fn read_lines(&self, image: &Rgba, region: Region) -> Vec<TextLine> {
+            self.shown.read_lines(image, region)
+        }
+
+        fn read_line_variants(&self, image: &Rgba, region: Region) -> Vec<Vec<TextLine>> {
+            let level = self.lowest_level_line();
+            let mut clipped = self.shown.read_lines(image, region);
+            for line in &mut clipped {
+                if line.region == level.region {
+                    line.text = Self::short_of(&level);
+                    line.region.width = 50;
+                }
+            }
+            vec![clipped, self.shown.read_lines(image, region)]
+        }
+    }
+
+    #[test]
+    fn a_card_whose_first_ocr_view_clips_its_level_line_is_read_from_the_view_that_holds_the_class()
+    {
+        // card-level-box CLB-01 (field test 2026-12-01): with the first view's 50 px box the class was never read and the
+        // second card was refused in every frame.
+        let sidecar = Sidecar::of(SELECT_NORMAL, 1920, 1080);
+        let image = frame(&sidecar, Some(0), &[]);
+        let reader = ScreenReader::new(
+            Arc::new(ClippedFirstView { shown: sidecar }),
+            Arc::new(LanguagePack::english()),
+        );
+        let reading = reader.read(&image);
+        assert_eq!(reading.screen, Screen::CharacterSelect);
+        assert!(reading.rejected.is_empty(), "{:?}", reading.rejected);
+        assert_eq!(names(&reading), ["vukVuka", "vukaDao"]);
+    }
+
     #[test]
     fn a_pt_br_client_reads_its_selection_screen_its_popup_and_its_hud_through_the_fallback_pack() {
         // The field bug: the English words alone read "Unknown" on a pt-BR client.

@@ -163,7 +163,7 @@ pub fn find_cards(pack: &LanguagePack, lines: &[TextLine], frame_height: u32) ->
 
 /// The cards found in any variant's lines. A card is the same card in two variants when their level lines overlap
 /// vertically; the first variant that found it gives its regions, except that the title line of the most trusted view wins
-/// (`TitleLine::rank`). Top to bottom.
+/// (`TitleLine::rank`) and the level line of the widest view wins (the first on a tie). Top to bottom.
 pub fn find_cards_in_variants(
     pack: &LanguagePack,
     variants: &[Vec<TextLine>],
@@ -172,10 +172,17 @@ pub fn find_cards_in_variants(
     let mut cards: Vec<CardAnchor> = Vec::new();
     for lines in variants {
         for found in find_cards(pack, lines, frame_height) {
-            match cards
+            let mut same = cards
                 .iter_mut()
-                .find(|card| overlap_vertically(card.level, found.level))
+                .find(|card| overlap_vertically(card.level, found.level));
+            // The level box of the widest view: a view that read only part of the line must not decide the box the class
+            // is read again from (card-level-box CLB-01); the first view stays on a tie.
+            if let Some(card) = same.as_deref_mut()
+                && found.level.width > card.level.width
             {
+                card.level = found.level;
+            }
+            match same {
                 Some(card) if found.title.rank() > card.title.rank() => {
                     card.title = found.title;
                     card.title_unseen = found.title_unseen;
@@ -711,9 +718,9 @@ mod tests {
     }
 
     #[test]
-    fn two_views_of_one_card_keep_the_level_box_of_the_first_view_today() {
-        // card-level-box T1 (rule 14): pins the merge before T3 changes it. The first view that found the card gives its
-        // name and level boxes, whatever the width of the level line the next views saw (field test 2026-12-01: a first
+    fn two_views_of_one_card_take_the_widest_level_box_and_the_first_name_box() {
+        // card-level-box T1 (rule 14), flipped by T3 (CLB-01): the first view that found the card gives its name box; the
+        // level box is the widest one any view saw (the first on a tie) (field test 2026-12-01: a first
         // view of "Level 11" without the class word, 70 px wide, over a second one with the whole 220 px line).
         use super::find_cards_in_variants;
         let short = vec![
@@ -727,11 +734,11 @@ mod tests {
         let merged = |variants: &[Vec<TextLine>]| find_cards_in_variants(&pack(), variants, 1080);
         let cards = merged(&[short.clone(), whole.clone()]);
         assert_eq!(cards.len(), 1);
-        assert_eq!(cards[0].level.width, 70, "the first view's box");
+        assert_eq!(cards[0].level.width, 220, "the widest view's box");
         assert_eq!(cards[0].name.x, 1560, "the first view's name box");
         let cards = merged(&[whole, short]);
         assert_eq!(cards.len(), 1);
-        assert_eq!(cards[0].level.width, 220, "the first view's box");
+        assert_eq!(cards[0].level.width, 220, "the widest view's box");
         assert_eq!(cards[0].name.x, 1562);
     }
 

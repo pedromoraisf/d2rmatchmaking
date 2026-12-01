@@ -966,14 +966,15 @@ mod tests {
     }
 
     #[test]
-    fn a_card_whose_first_view_clips_the_level_line_is_refused_today() {
-        // card-level-box T2 (rule 14): pins the refusal the field test saw before T3 changes the merge.
+    fn a_card_whose_first_view_clips_the_level_line_is_read_from_the_widest_view() {
+        // card-level-box T2 (rule 14), flipped by T3 (CLB-01): before, the first view's 50 px box (56 px re-read) held no
+        // class word and the card was refused with `ClassUnread` (field test 2026-12-01).
         let reading = read_with_a_clipped_first_view_of_slot_one();
-        assert_eq!(reading.cards.len(), 1, "{:?}", reading.cards);
-        assert_eq!(reading.cards[0].name(), "vukVuka");
-        assert_eq!(reading.rejected.len(), 1);
-        assert_eq!(reading.rejected[0].slot, 1);
-        assert_eq!(reading.rejected[0].reason, RejectReason::ClassUnread);
+        assert!(reading.rejected.is_empty(), "{:?}", reading.rejected);
+        let names: Vec<&str> = reading.cards.iter().map(|card| card.name()).collect();
+        assert_eq!(names, vec!["vukVuka", "vukaDao"]);
+        assert_eq!(reading.cards[1].class(), Class::Sorceress);
+        assert_eq!(reading.cards[1].level(), 11);
     }
 
     #[test]
