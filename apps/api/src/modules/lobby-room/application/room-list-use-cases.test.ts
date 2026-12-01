@@ -1,16 +1,15 @@
 import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { describe, expect, it } from 'vitest';
 import type { FitCharacter, FitRoom, LevelFloors } from '../domain/room-fit.ts';
 import type { RoomListing } from '../domain/room-listing.ts';
 import { createRoomListUseCases, type ListRoomsRequest } from './room-list-use-cases.ts';
 import type { AccountRegions, CharacterEligibility, RoomListReader } from './ports.ts';
 
-const fixture = JSON.parse(
-  readFileSync(
-    new URL('../../../../../../packages/contracts/fixtures/room-fit-cases.json', import.meta.url),
-    'utf8',
-  ),
-) as {
+// Resolved through the package, not by a relative path: the mutation sandbox sits two folders deeper than the source.
+const FIXTURE = '@d2rmm/contracts/fixtures/room-fit-cases.json';
+
+const fixture = JSON.parse(readFileSync(createRequire(import.meta.url).resolve(FIXTURE), 'utf8')) as {
   floors: LevelFloors;
   cases: { name: string; room: FitRoom; character: FitCharacter; reasons: string[] }[];
 };
