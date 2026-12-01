@@ -27,6 +27,7 @@ import {
   assertTraceA,
   assertTraceB,
   describeError,
+  isApiRequestSpan,
   leaksIn,
   linkedTraceIds,
   NAMES,
@@ -76,6 +77,11 @@ function holds(check: (trace: Trace) => void): (trace: Trace) => boolean {
   };
 }
 
+/** A span is named `name`; the API's POST server span is named by its route (trace-roots), and `NAMES.apiRequest` stands for any. */
+function namedLike(span: { readonly name: string }, name: string): boolean {
+  return name === NAMES.apiRequest ? isApiRequestSpan(span) : span.name === name;
+}
+
 /** True when the trace holds a chain of spans named `names`, each the child of the one before it. */
 function chainNamed(trace: Trace, names: readonly string[]): boolean {
   const [first, ...rest] = names;
@@ -83,10 +89,12 @@ function chainNamed(trace: Trace, names: readonly string[]): boolean {
     const [next, ...others] = remaining;
     if (next === undefined) return true;
     return trace.spans.some(
-      (child) => child.parentSpanId === parentId && child.name === next && descend(child.spanId, others),
+      (child) => child.parentSpanId === parentId && namedLike(child, next) && descend(child.spanId, others),
     );
   };
-  return trace.spans.some((span) => span.name === first && descend(span.spanId, rest));
+  return trace.spans.some(
+    (span) => first !== undefined && namedLike(span, first) && descend(span.spanId, rest),
+  );
 }
 
 /** The agent's requests the proxy recorded, as `POST /v1/...` with the trace id each one carried. */

@@ -19,6 +19,14 @@ export const NAMES = {
   deliver: 'platform.stream.deliver',
 } as const;
 
+/**
+ * Whether a span is the API's server span of a POST. The API names it `POST <route template>` (trace-roots TRR-02), or by the
+ * method alone when no route matched; `NAMES.apiRequest` is the method.
+ */
+export function isApiRequestSpan(span: { readonly name: string }): boolean {
+  return span.name === NAMES.apiRequest || span.name.startsWith(`${NAMES.apiRequest} /`);
+}
+
 /** The attributes that carry a URL, whose query string and fragment must not be exported. */
 const URL_KEYS: ReadonlySet<string> = new Set(['url.full', 'http.url', 'http.target', 'url.query']);
 
@@ -278,7 +286,7 @@ export function assertTraceA(trace: Trace): void {
   const request = requireOne(
     trace,
     `API request span below the site request`,
-    (span) => span.parentSpanId === siteRequest.spanId && span.name === NAMES.apiRequest,
+    (span) => span.parentSpanId === siteRequest.spanId && isApiRequestSpan(span),
   );
   requireOne(
     trace,
@@ -307,7 +315,7 @@ export function assertTraceB(trace: Trace): void {
   const request = requireOne(
     trace,
     `API request span as the child of ${NAMES.agentHttpObservation}`,
-    (span) => span.parentSpanId === call.spanId && span.name === NAMES.apiRequest,
+    (span) => span.parentSpanId === call.spanId && isApiRequestSpan(span),
   );
   requireDelivery(trace, request);
 }

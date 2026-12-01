@@ -51,7 +51,7 @@ Rules:
       API gate
 - [x] T4 — The attribute survives both tiers and sampling is unchanged (TRR-03, TRR-04, D-05): a telemetry test that `http.route`
       passes the redacting exporter in the full and the production tier; the sampler tests run unchanged. Gate: the telemetry gate
-- [ ] T5 — Acceptance steps (TRR-01, TRR-02): "opens the profile and the page is hidden / left at once", "the backend holds the
+- [x] T5 — Acceptance steps (TRR-01, TRR-02): "opens the profile and the page is hidden / left at once", "the backend holds the
       site's navigation span … within 3 seconds", "a client sends … to the traced API", "a server span named … with the route /
       with no route", reusing the traced stack's trace reader. Gate: the acceptance gate (first run), then
       `cd tests/acceptance && pnpm exec bddgen` over the whole suite, exit 0
