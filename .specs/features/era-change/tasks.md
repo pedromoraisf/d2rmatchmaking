@@ -37,7 +37,7 @@ the orchestrator's call, ★6); `acceptance.feature` and the scenarios not edite
 - [x] T7 — Web: the "Change" control on the declared era, the three radios, Save off until different, Cancel, the refusal wording per
       code, the browser span `site.change-era`; i18n en and pt-BR with key parity; component tests including keyboard use — gate:
       `PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/web exec vitest run src/features/profile && PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/web lint`
-- [ ] T8 — Web wiring in `app/` and the profile screen's refresh after a change; tests on the screen — gate:
+- [x] T8 — Web wiring in `app/` and the profile screen's refresh after a change; tests on the screen — gate:
       `PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/web exec vitest run src/features src/app && PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/web typecheck`
 - [ ] T9 — Steps for every scenario, the draft moved onto `acceptance.feature` (stage selectively), the Requirement Traceability table
       final; `pnpm acceptance:check` and the `@ERC-` scenarios — gate:
