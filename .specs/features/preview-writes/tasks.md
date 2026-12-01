@@ -44,7 +44,7 @@ Rules:
       logs one `info` line with the code and sets the attribute; tests with an in-memory span exporter and a log sink for every
       code, and one asserting that no header value, origin, token or cookie is in the line or the span. Gate:
       `pnpm --filter @d2rmm/api exec vitest run src/platform/http && pnpm --filter @d2rmm/telemetry exec vitest run`
-- [ ] T4 — The relay and the app through the real guards (PVW-02, PVW-05): the relay route test accepts a preview's origin with
+- [x] T4 — The relay and the app through the real guards (PVW-02, PVW-05): the relay route test accepts a preview's origin with
       the mode on and refuses it with the mode off; an integration test over `buildApp` with `previewSignIn` set declares a
       character from a preview's origin (204), refuses the apex (403), a body that is not JSON (403) and no session (401), and
       with the mode off refuses the preview's origin (403). Gate: the API gate, then

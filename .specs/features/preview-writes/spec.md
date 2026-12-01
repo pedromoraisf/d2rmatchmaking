@@ -108,6 +108,11 @@ Marked ★ are the ones the maintainer should confirm; they go to the phase `dec
   cross-site and `SameSite=Lax` keeps the cookie from a write made by another preview's page. The API sends no CORS
   headers. The new accepted `Origin` therefore adds no way for one preview's script to act as a player on another origin.
   Anyone who can push a branch of this repository can serve code on a preview address (see Risks).
+- **D-06 ★ A defect found on the way: the relay's `admit` read the answer of its guard from `await guard()`.** A Fastify reply is
+  thenable, so the awaited value was `undefined` after the guard answered: a refused request fell through, tried a second
+  `send` and logged `Reply was already sent` at `warn` (exported, AD-100), and the address bucket of a failed credential
+  (documented in the relay) was never charged. It now reads `reply.sent`. The relay tests are unchanged and green; an
+  integration test pins the single answer and the clean log. Reversal: none wanted.
 
 ## Open questions (with the default taken)
 
