@@ -139,6 +139,7 @@ const STATUS_KEYS: Record<AttentionCause, string> = {
   hotkeyRefused: 'window.status.hotkeyRefused',
   updateFailed: 'window.status.updateFailed',
   noFrame: 'window.status.noFrame',
+  notVerified: 'window.status.notVerified',
 };
 const LINE_KEYS: Record<AttentionCause, string> = {
   updateRequired: 'window.line.updateRequired',
@@ -147,6 +148,7 @@ const LINE_KEYS: Record<AttentionCause, string> = {
   hotkeyRefused: 'window.line.hotkeyRefused',
   updateFailed: 'window.line.updateFailed',
   noFrame: 'window.line.noFrame',
+  notVerified: 'window.line.notVerified',
 };
 // A problem that blocks the agent is an error; one it can ride out is an attention (the mark has a shape and a text too).
 const DOT_OF: Record<AttentionCause, Status> = {
@@ -156,6 +158,7 @@ const DOT_OF: Record<AttentionCause, Status> = {
   hotkeyRefused: ATTENTION,
   updateFailed: ATTENTION,
   noFrame: ERROR,
+  notVerified: ATTENTION,
 };
 
 interface AttentionProps extends StateProps {

@@ -223,10 +223,12 @@ pub fn view_for_window(mut view: AgentView) -> AgentView {
     view.diagnostics = None;
     view.last_press = None;
     view.config_version = 0;
+    // The window keeps the reason there is no frame and the notice that the resolution is not verified yet; nothing else of the
+    // capture (ARR-08).
     view.capture = view
         .capture
-        .and_then(|capture| capture.reason)
-        .map(|reason| d2rmm_agent_core::view::CaptureView {
+        .filter(|capture| capture.reason.is_some() || capture.resolution_not_verified)
+        .map(|capture| d2rmm_agent_core::view::CaptureView {
             brightness: 0,
             blank: false,
             window_width: None,
@@ -234,7 +236,8 @@ pub fn view_for_window(mut view: AgentView) -> AgentView {
             party: None,
             method: "none",
             read_rate_percent: 0,
-            reason: Some(reason),
+            reason: capture.reason,
+            resolution_not_verified: capture.resolution_not_verified,
         });
     view
 }
@@ -1187,6 +1190,7 @@ mod tests {
                 method: "print-window",
                 read_rate_percent: 80,
                 reason: Some("nothing"),
+                resolution_not_verified: false,
             }),
             config_version: 7,
         }

@@ -1,0 +1,54 @@
+{
+  "gold": {
+    "height": 3,
+    "width": 19,
+    "x": 1456,
+    "y": 44
+  },
+  "height": 1006,
+  "lines": [
+    {
+      "height": 18,
+      "text": "Matriarch",
+      "width": 230,
+      "x": 1345,
+      "y": 51
+    },
+    {
+      "height": 18,
+      "text": "vukVuka",
+      "width": 230,
+      "x": 1345,
+      "y": 80
+    },
+    {
+      "height": 18,
+      "text": "Level 88 Sorceress",
+      "width": 230,
+      "x": 1345,
+      "y": 101
+    },
+    {
+      "height": 18,
+      "text": "vukaDao",
+      "width": 230,
+      "x": 1345,
+      "y": 168
+    },
+    {
+      "height": 18,
+      "text": "Level 11 Sorceress",
+      "width": 230,
+      "x": 1345,
+      "y": 189
+    },
+    {
+      "height": 21,
+      "text": "Create New",
+      "width": 136,
+      "x": 1417,
+      "y": 859
+    }
+  ],
+  "width": 1680
+}

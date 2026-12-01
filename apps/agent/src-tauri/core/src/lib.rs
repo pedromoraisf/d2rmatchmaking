@@ -24,10 +24,13 @@ pub mod party;
 pub mod ports;
 pub mod post_observation;
 pub mod read_frame;
+pub mod reading_diagnostics;
 #[cfg(test)]
 mod reading_pins;
 pub mod ready_check;
 pub mod remote_config;
+#[cfg(test)]
+mod resolution_matrix;
 pub mod runtime;
 pub mod screen_reader;
 pub mod secret;

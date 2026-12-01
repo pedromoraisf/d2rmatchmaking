@@ -1728,3 +1728,87 @@ mod create_new_tests {
         }
     }
 }
+
+/// any-resolution-reading T18 (AGENTS.md rule 14, "pinning tests first"): today's label-relative positions, exactly, at the
+/// client heights of the real prints (1033, 1045, 1056 and 1080), before the measured scale of step 3 changes how they are
+/// computed. The inputs are the boxes the real 1033 prints give (`ocr-real`, run 46368383257: the first card's name line at
+/// (1576, 82) 236 x 18 and the Party label at (275, 159) 86 x 10); the pins are of what each function does with them at
+/// each height, so a change of any of them, at any of these heights, fails here and not in a reading of a real print.
+#[cfg(test)]
+mod pin_label_relative {
+    use super::{field_below, line_pad, party_track_box, title_band};
+    use crate::layout::selection_band;
+    use crate::vision::Region;
+
+    const fn r(x: u32, y: u32, width: u32, height: u32) -> Region {
+        Region {
+            x,
+            y,
+            width,
+            height,
+        }
+    }
+
+    const NAME: Region = r(1576, 82, 236, 18);
+    const LABEL: Region = r(275, 159, 86, 10);
+    const HEIGHTS: [u32; 4] = [1033, 1045, 1056, 1080];
+
+    #[test]
+    fn the_title_band_above_a_name_is_pinned_at_the_heights_of_the_real_prints() {
+        let want = [
+            r(1576, 52, 472, 18),
+            r(1576, 52, 472, 18),
+            r(1576, 52, 472, 18),
+            r(1576, 51, 472, 18),
+        ];
+        for (height, want) in HEIGHTS.into_iter().zip(want) {
+            assert_eq!(title_band(NAME, height), Some(want), "{height}");
+        }
+    }
+
+    #[test]
+    fn the_gold_band_above_a_name_is_pinned_at_the_heights_of_the_real_prints() {
+        let want = [
+            r(1690, 39, 20, 14),
+            r(1688, 38, 20, 14),
+            r(1685, 38, 20, 14),
+            r(1679, 37, 21, 15),
+        ];
+        for (height, want) in HEIGHTS.into_iter().zip(want) {
+            assert_eq!(selection_band(NAME, 1920, height), Some(want), "{height}");
+        }
+    }
+
+    #[test]
+    fn the_field_under_a_label_is_pinned_at_the_heights_of_the_real_prints() {
+        let want = [
+            r(245, 169, 156, 38),
+            r(245, 169, 158, 38),
+            r(244, 169, 159, 39),
+            r(244, 169, 163, 40),
+        ];
+        for (height, want) in HEIGHTS.into_iter().zip(want) {
+            assert_eq!(field_below(LABEL, height), want, "{height}");
+        }
+    }
+
+    #[test]
+    fn the_tracked_party_box_is_pinned_at_the_heights_of_the_real_prints() {
+        let want = [
+            r(215, 84, 340, 160),
+            r(214, 83, 344, 162),
+            r(214, 82, 347, 164),
+            r(212, 81, 356, 166),
+        ];
+        for (height, want) in HEIGHTS.into_iter().zip(want) {
+            assert_eq!(party_track_box(LABEL, 1920, height), want, "{height}");
+        }
+    }
+
+    #[test]
+    fn the_line_pad_is_three_pixels_at_every_height_of_the_real_prints() {
+        for height in HEIGHTS {
+            assert_eq!(line_pad(height), 3, "{height}");
+        }
+    }
+}

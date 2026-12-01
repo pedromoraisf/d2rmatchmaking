@@ -144,9 +144,9 @@
       }
     },
     "ocr.variations.wrong": {
-      "value": 45,
+      "value": 41,
       "direction": "lower",
-      "ceiling": 45,
+      "ceiling": 41,
       "contexts": [
         "ocr"
       ],
@@ -157,9 +157,9 @@
       }
     },
     "ocr.variations.correct": {
-      "value": 5727,
+      "value": 5902,
       "direction": "higher",
-      "floor": 5727,
+      "floor": 5902,
       "contexts": [
         "ocr"
       ],
@@ -167,6 +167,266 @@
         "type": "json",
         "path": "reports/ocr-variations.json",
         "pointer": "/supported/correct"
+      }
+    },
+    "ocr.variations.scale-720.correct": {
+      "value": 10,
+      "direction": "higher",
+      "floor": 10,
+      "contexts": [
+        "ocr"
+      ],
+      "source": {
+        "type": "json",
+        "path": "reports/ocr-variations.json",
+        "pointer": "/supported_by_height/scale-720/correct"
+      }
+    },
+    "ocr.variations.scale-720.wrong": {
+      "value": 0,
+      "direction": "lower",
+      "ceiling": 0,
+      "contexts": [
+        "ocr"
+      ],
+      "source": {
+        "type": "json",
+        "path": "reports/ocr-variations.json",
+        "pointer": "/supported_by_height/scale-720/wrong"
+      }
+    },
+    "ocr.variations.scale-768.correct": {
+      "value": 9,
+      "direction": "higher",
+      "floor": 9,
+      "contexts": [
+        "ocr"
+      ],
+      "source": {
+        "type": "json",
+        "path": "reports/ocr-variations.json",
+        "pointer": "/supported_by_height/scale-768/correct"
+      }
+    },
+    "ocr.variations.scale-768.wrong": {
+      "value": 1,
+      "direction": "lower",
+      "ceiling": 1,
+      "contexts": [
+        "ocr"
+      ],
+      "source": {
+        "type": "json",
+        "path": "reports/ocr-variations.json",
+        "pointer": "/supported_by_height/scale-768/wrong"
+      }
+    },
+    "ocr.variations.scale-864.correct": {
+      "value": 9,
+      "direction": "higher",
+      "floor": 9,
+      "contexts": [
+        "ocr"
+      ],
+      "source": {
+        "type": "json",
+        "path": "reports/ocr-variations.json",
+        "pointer": "/supported_by_height/scale-864/correct"
+      }
+    },
+    "ocr.variations.scale-864.wrong": {
+      "value": 0,
+      "direction": "lower",
+      "ceiling": 0,
+      "contexts": [
+        "ocr"
+      ],
+      "source": {
+        "type": "json",
+        "path": "reports/ocr-variations.json",
+        "pointer": "/supported_by_height/scale-864/wrong"
+      }
+    },
+    "ocr.variations.scale-900.correct": {
+      "value": 17,
+      "direction": "higher",
+      "floor": 17,
+      "contexts": [
+        "ocr"
+      ],
+      "source": {
+        "type": "json",
+        "path": "reports/ocr-variations.json",
+        "pointer": "/supported_by_height/scale-900/correct"
+      }
+    },
+    "ocr.variations.scale-900.wrong": {
+      "value": 0,
+      "direction": "lower",
+      "ceiling": 0,
+      "contexts": [
+        "ocr"
+      ],
+      "source": {
+        "type": "json",
+        "path": "reports/ocr-variations.json",
+        "pointer": "/supported_by_height/scale-900/wrong"
+      }
+    },
+    "ocr.variations.scale-1050.correct": {
+      "value": 18,
+      "direction": "higher",
+      "floor": 18,
+      "contexts": [
+        "ocr"
+      ],
+      "source": {
+        "type": "json",
+        "path": "reports/ocr-variations.json",
+        "pointer": "/supported_by_height/scale-1050/correct"
+      }
+    },
+    "ocr.variations.scale-1050.wrong": {
+      "value": 0,
+      "direction": "lower",
+      "ceiling": 0,
+      "contexts": [
+        "ocr"
+      ],
+      "source": {
+        "type": "json",
+        "path": "reports/ocr-variations.json",
+        "pointer": "/supported_by_height/scale-1050/wrong"
+      }
+    },
+    "ocr.variations.scale-1080.correct": {
+      "value": 16,
+      "direction": "higher",
+      "floor": 16,
+      "contexts": [
+        "ocr"
+      ],
+      "source": {
+        "type": "json",
+        "path": "reports/ocr-variations.json",
+        "pointer": "/supported_by_height/scale-1080/correct"
+      }
+    },
+    "ocr.variations.scale-1080.wrong": {
+      "value": 0,
+      "direction": "lower",
+      "ceiling": 0,
+      "contexts": [
+        "ocr"
+      ],
+      "source": {
+        "type": "json",
+        "path": "reports/ocr-variations.json",
+        "pointer": "/supported_by_height/scale-1080/wrong"
+      }
+    },
+    "ocr.variations.scale-1200.correct": {
+      "value": 18,
+      "direction": "higher",
+      "floor": 18,
+      "contexts": [
+        "ocr"
+      ],
+      "source": {
+        "type": "json",
+        "path": "reports/ocr-variations.json",
+        "pointer": "/supported_by_height/scale-1200/correct"
+      }
+    },
+    "ocr.variations.scale-1200.wrong": {
+      "value": 0,
+      "direction": "lower",
+      "ceiling": 0,
+      "contexts": [
+        "ocr"
+      ],
+      "source": {
+        "type": "json",
+        "path": "reports/ocr-variations.json",
+        "pointer": "/supported_by_height/scale-1200/wrong"
+      }
+    },
+    "ocr.variations.scale-1440.correct": {
+      "value": 18,
+      "direction": "higher",
+      "floor": 18,
+      "contexts": [
+        "ocr"
+      ],
+      "source": {
+        "type": "json",
+        "path": "reports/ocr-variations.json",
+        "pointer": "/supported_by_height/scale-1440/correct"
+      }
+    },
+    "ocr.variations.scale-1440.wrong": {
+      "value": 0,
+      "direction": "lower",
+      "ceiling": 0,
+      "contexts": [
+        "ocr"
+      ],
+      "source": {
+        "type": "json",
+        "path": "reports/ocr-variations.json",
+        "pointer": "/supported_by_height/scale-1440/wrong"
+      }
+    },
+    "ocr.variations.scale-1600.correct": {
+      "value": 16,
+      "direction": "higher",
+      "floor": 16,
+      "contexts": [
+        "ocr"
+      ],
+      "source": {
+        "type": "json",
+        "path": "reports/ocr-variations.json",
+        "pointer": "/supported_by_height/scale-1600/correct"
+      }
+    },
+    "ocr.variations.scale-1600.wrong": {
+      "value": 1,
+      "direction": "lower",
+      "ceiling": 1,
+      "contexts": [
+        "ocr"
+      ],
+      "source": {
+        "type": "json",
+        "path": "reports/ocr-variations.json",
+        "pointer": "/supported_by_height/scale-1600/wrong"
+      }
+    },
+    "ocr.variations.scale-2160.correct": {
+      "value": 17,
+      "direction": "higher",
+      "floor": 17,
+      "contexts": [
+        "ocr"
+      ],
+      "source": {
+        "type": "json",
+        "path": "reports/ocr-variations.json",
+        "pointer": "/supported_by_height/scale-2160/correct"
+      }
+    },
+    "ocr.variations.scale-2160.wrong": {
+      "value": 1,
+      "direction": "lower",
+      "ceiling": 1,
+      "contexts": [
+        "ocr"
+      ],
+      "source": {
+        "type": "json",
+        "path": "reports/ocr-variations.json",
+        "pointer": "/supported_by_height/scale-2160/wrong"
       }
     },
     "acceptance.failed": {

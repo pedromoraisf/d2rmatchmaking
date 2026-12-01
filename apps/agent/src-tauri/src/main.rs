@@ -24,6 +24,8 @@ use d2rmm_agent_core::ports::{
     ConsentStore, ProcessSource, ReadError, Rgba, TextReader, TokenStore, WallClock,
 };
 #[cfg(windows)]
+use d2rmm_agent_core::reading_diagnostics::DiagnosingReader;
+#[cfg(windows)]
 use d2rmm_agent_core::screen_reader::ScreenReader;
 #[cfg(windows)]
 use d2rmm_agent_core::watch_screen::ScreenPorts;
@@ -103,15 +105,16 @@ fn run_self_check(options: self_check::Options) -> i32 {
 /// names, the en-US OCR reader, the Tauri updater and the system clock and ids.
 #[cfg(windows)]
 fn ports(app: AppHandle, gateway: Arc<HttpGateway>) -> Groups<HttpGateway> {
+    // The shipped English file; the domain's built-in pack is the same words, so a file that fails to parse changes nothing.
+    let language = Arc::new(language_pack::shipped());
+    // Every call of the engine is described on an `agent.vision.ocr` span (ARR-02); what it reads is returned unchanged.
     let reader: Arc<dyn TextReader + Send + Sync> = match WindowsOcr::new() {
-        Ok(ocr) => Arc::new(ocr),
+        Ok(ocr) => Arc::new(DiagnosingReader::new(ocr, Arc::clone(&language))),
         Err(_) => Arc::new(NoOcrEngine),
     };
     let tokens: Arc<dyn TokenStore + Send + Sync> = Arc::new(KeyringTokenStore::new());
     let processes: Arc<dyn ProcessSource + Send + Sync> = Arc::new(ToolhelpProcessSource);
     let clock: Arc<dyn WallClock + Send + Sync> = Arc::new(SystemClock);
-    // The shipped English file; the domain's built-in pack is the same words, so a file that fails to parse changes nothing.
-    let language = Arc::new(language_pack::shipped());
     let consent: Arc<dyn ConsentStore + Send + Sync> =
         Arc::new(app::consent_store_in(app.path().app_config_dir().ok()));
     Groups {

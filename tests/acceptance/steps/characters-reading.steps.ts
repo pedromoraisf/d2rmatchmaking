@@ -75,6 +75,18 @@ function cardsOf(fixture: string): FixtureCard[] {
     string
   >;
   const cards: FixtureCard[] = [];
+  const lines = (sidecar as unknown as { lines?: { text: string }[] }).lines;
+  if (Array.isArray(lines)) {
+    // A sidecar that lists its lines (the resolution matrix): a card is a level line and the name line above it.
+    lines.forEach((line, at) => {
+      const match = /^(?:Level|Nv\.) (\d+) (\w+)$/.exec(line.text);
+      const name = lines[at - 1]?.text;
+      if (match === null || name === undefined) return;
+      const word = (match[2] ?? '').toLowerCase();
+      cards.push({ name, class: PT_BR_CLASSES[word] ?? word, level: Number(match[1]) });
+    });
+    return cards;
+  }
   for (let slot = 0; slot < CARD_SLOTS; slot += 1) {
     const name = sidecar[`cardName${slot}`];
     const level = sidecar[`cardLevel${slot}`];

@@ -9,7 +9,7 @@ use serde_json::Value;
 
 use crate::ports::{ReadError, Rgba, TextReader};
 
-/// The reference width of every drawn fixture.
+/// The width of a drawn fixture whose sidecar names none.
 const WIDTH: u32 = 1920;
 
 /// The lines of a sidecar and the number of times a reader was asked for text.
@@ -56,8 +56,13 @@ impl SidecarText {
             Value::Array(list) => gold.extend(list.iter().map(region_of)),
             _ => {}
         }
+        // A sidecar of the resolution matrix names its width; every other one is 1920 wide.
+        let width = value["width"]
+            .as_u64()
+            .and_then(|width| u32::try_from(width).ok())
+            .unwrap_or(WIDTH);
         Self {
-            width: WIDTH,
+            width,
             height,
             lines,
             gold,

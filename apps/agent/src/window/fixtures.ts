@@ -51,4 +51,17 @@ export const ATTENTION_VIEWS = {
       reason: 'nothing',
     },
   },
+  notVerified: {
+    ...BASE,
+    capture: {
+      brightness: 40,
+      blank: false,
+      windowWidth: null,
+      windowHeight: null,
+      party: null,
+      method: 'graphics-capture',
+      readRatePercent: 100,
+      resolutionNotVerified: true,
+    },
+  },
 } satisfies Record<string, AgentView>;

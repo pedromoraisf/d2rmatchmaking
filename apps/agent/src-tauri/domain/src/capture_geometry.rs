@@ -36,6 +36,31 @@ pub fn crop_to_client(
     })
 }
 
+/// The fixed words of `window.mode` on a capture span (ARR-02).
+pub const WINDOW_MODES: [&str; 3] = ["window", "borderless", "unknown"];
+
+/// How the game window sits on the screen, from the size of its client area and of the whole window (ARR-02): `window` when
+/// the window is larger than the client (a title bar or borders took the difference), `borderless` when the two are the
+/// same size (a borderless or a full-screen window: without the monitor's size the agent cannot tell them apart), `unknown`
+/// when either size is missing or the client is larger than the window.
+pub fn window_mode(client: Option<(u32, u32)>, outer: Option<(u32, u32)>) -> &'static str {
+    let (Some((client_width, client_height)), Some((outer_width, outer_height))) = (client, outer)
+    else {
+        return "unknown";
+    };
+    if client_width == 0
+        || client_height == 0
+        || outer_width < client_width
+        || outer_height < client_height
+    {
+        "unknown"
+    } else if (outer_width, outer_height) == (client_width, client_height) {
+        "borderless"
+    } else {
+        "window"
+    }
+}
+
 /// The RGBA bytes of `rect` out of a frame `frame_width` pixels wide, row by row. `None` when the rectangle does not lie in
 /// the pixels (a size that overflows, or too few bytes).
 pub fn crop_rgba(pixels: &[u8], frame_width: u32, rect: ClientRect) -> Option<Vec<u8>> {
@@ -59,7 +84,29 @@ pub fn crop_rgba(pixels: &[u8], frame_width: u32, rect: ClientRect) -> Option<Ve
 
 #[cfg(test)]
 mod tests {
-    use super::{ClientRect, crop_rgba, crop_to_client};
+    use super::{ClientRect, WINDOW_MODES, crop_rgba, crop_to_client, window_mode};
+
+    #[test]
+    fn the_window_mode_comes_from_the_client_and_the_outer_size() {
+        assert_eq!(
+            window_mode(Some((1920, 1033)), Some((1936, 1080))),
+            "window"
+        );
+        assert_eq!(
+            window_mode(Some((1920, 1080)), Some((1920, 1080))),
+            "borderless"
+        );
+        assert_eq!(window_mode(Some((1920, 1080)), None), "unknown");
+        assert_eq!(window_mode(None, Some((1920, 1080))), "unknown");
+        assert_eq!(
+            window_mode(Some((1920, 1080)), Some((1280, 720))),
+            "unknown"
+        );
+        assert_eq!(window_mode(Some((0, 0)), Some((0, 0))), "unknown");
+        for mode in ["window", "borderless", "unknown"] {
+            assert!(WINDOW_MODES.contains(&mode));
+        }
+    }
 
     #[test]
     fn a_windowed_frame_keeps_the_client_area_below_the_title_bar() {
