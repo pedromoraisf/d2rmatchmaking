@@ -424,8 +424,9 @@ Every span name below was read from the code (`git grep` on `withSpan`, `withRec
     (`preview-writes` PVW-02); a refusal now says why in the log and as `d2r.guard.reason` on the span.
   - **A visit that ends before the batch.** The browser exports every 5 seconds. The SDK's browser span processor flushes
     when the page becomes hidden (`visibilitychange`), and the site adds a flush on `pagehide` of the window (the SDK
-    listens on `document`, where that event does not arrive), so a short visit still hands its spans over. The
-    acceptance scenarios `@TRR-01` pin it.
+    listens on `document`, where that event does not arrive), so a short visit still hands its spans over. The acceptance scenarios `@TRR-01`
+    guard the SDK's flush on `visibilitychange` (they pass without the site's own listener); the unit tests
+    (`packages/telemetry/src/web-sdk.test.ts`, `apps/web/src/shared/telemetry.test.ts`) pin the `pagehide` listener on the window.
 - **To list only the traces whose root arrived**, use a TraceQL query on the structural root, in Explore → Tempo:
   `{ resource.service.name = "d2rmm-api" && nestedSetParent = -1 }`. A trace whose first API span has a remote parent that
   was never received has no span with `nestedSetParent = -1` from the agent, so it does not match. This query was written
