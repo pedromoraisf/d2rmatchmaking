@@ -124,17 +124,14 @@ existing prints only), and the before and after counts of GSR-13 go into the des
       proof), `adapters/src/remote_config.rs`; the reader takes the overrides through `Effective`. Not started until the
       orchestrator says #225 is merged; never edit `packages/contracts` before — gate:
       `pnpm test && pnpm contracts:openapi && git diff --exit-code && cd apps/agent/src-tauri && cargo nextest run -p d2rmm-agent-domain -p d2rmm-agent-core -p d2rmm-agent-adapters --lib`
-- [ ] T16 — **In stages on the prints (design.md, "Corrections from the real prints"): 1 header and marker (done), 2 dialog band, 3 row names, 4 count crop, 5 details.** Tune against the real prints, in CI only: the header words, the list column, the row
+- [x] T16 — **In stages on the prints (design.md, "Corrections from the real prints"): 1 header and marker (done), 2 dialog band, 3 row names, 4 count crop, 5 details.** Tune against the real prints, in CI only: the header words, the list column, the row
       shape and the count's form, the selection mark, the dialog's phrases, in English and pt-BR, window and full screen;
       each change to a draft word or box is a change to data or to a new module, never to an existing reading module. The
       worker pushes and the orchestrator reads `ocr-real` — gate: `ocr-real` green on every print, in CI
-- [ ] T17 — **Waits for the prints.** The fields of the selected game's details (spec question 3) and the named answers the prints
-      show (question 4), each a refusal-first field with its drawn fixture and its unit tests — gate:
-      `cd apps/agent/src-tauri && cargo nextest run -p d2rmm-agent-domain -p d2rmm-agent-core --lib`, then `ocr-real` in CI
-- [ ] T18 — **Waits for the prints.** The password finding (GSR-10, ADR 040 item 7): the prints show a password mark or they do
-      not; the over-cautious refusal of T3 is replaced by the print's mark, or the finding "the screen shows no password game,
-      N prints" goes to the phase's `decisions.md` — gate: `ocr-real` green in CI, and the finding recorded
-- [ ] T19 — **Waits for the first green run on the prints.** `ocr-variations` on the new prints: the correct count and
-      `wrong = 0`, shown to the maintainer, who adds the metrics to `.quality-baseline.json` (rule 4; the worker never edits
-      it); the remaining survivors of the nightly in the three modules are killed by pinning tests or excluded with evidence —
-      gate: `pnpm quality:collect && pnpm quality:ratchet --context ocr` in the `ocr-variations` job, in CI
+      closed 2026-12-01 (maintainer, "Pode"): stages 1 to 5 are merged (#242, #243) and `ocr-real` passes the 20 game-search prints; no new prints will come, so no further tuning.
+- ~~T17 — **Waits for the prints.**~~ — closed without running (maintainer, 2026-12-01, "Pode"): no new prints will come, so the details are read as no field and an attempt to join reads as `other`; not proven, to validate in F4 with field data.
+  Original task: The fields of the selected game's details (spec question 3) and the named answers the prints show (question 4), each a refusal-first field with its drawn fixture and its unit tests — gate: `cd apps/agent/src-tauri && cargo nextest run -p d2rmm-agent-domain -p d2rmm-agent-core --lib`, then `ocr-real` in CI
+- ~~T18 — **Waits for the prints.**~~ — closed without running (maintainer, 2026-12-01, "Pode"): no print shows a password game, so the finding is "not proven" (phase `decisions.md`, To confirm); the rule "a mark beyond the two columns refuses the row" stays; to validate in F4 with field data.
+  Original task: The password finding (GSR-10, ADR 040 item 7): the prints show a password mark or they do not; the over-cautious refusal of T3 is replaced by the print's mark, or the finding "the screen shows no password game, N prints" goes to the phase's `decisions.md` — gate: `ocr-real` green in CI, and the finding recorded
+- ~~T19 — **Waits for the first green run on the prints.**~~ — closed without running (maintainer, 2026-12-01, "Pode"): no first green run on new prints, so the game-search ratchet metrics are not created; to be added in F4 with field data.
+  Original task: `ocr-variations` on the new prints: the correct count and `wrong = 0`, shown to the maintainer, who adds the metrics to `.quality-baseline.json` (rule 4; the worker never edits it); the remaining survivors of the nightly in the three modules are killed by pinning tests or excluded with evidence — gate: `pnpm quality:collect && pnpm quality:ratchet --context ocr` in the `ocr-variations` job, in CI
