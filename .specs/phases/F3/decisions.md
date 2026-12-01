@@ -91,6 +91,14 @@ What the maintainer should see in the review. Routine decisions live in each fea
   `preview-writes`: preview origins are accepted only where `PREVIEW_SIGN_IN_DOMAIN` is set (staging); production keeps
   the exact `SITE_ORIGIN` check.
 
+- **`card-level-box` (#251), the ratchet's wrong ceiling.** CLB-01 accepts slot-1 cards that were refused as
+  class-unread: `ocr-variations` 6009 correct (+107), 3077 refused, 49 wrong (+8, ceiling 41). The eight are name
+  corruptions the variation draws into the pixels (`card1-name=other:sub(g>o)@6` and similar, vukadao read as one glyph
+  off), read the same by every view, of the kind the five old slot-0 wrongs already were; no name rule without the true
+  name catches them. Waiting on the maintainer: ceiling 49 and floor 6009, or hold #251. Future work (worker's
+  proposal): log each wrong's per-view name readings in `ocr_variations` (harness only), then choose a name check
+  against the session's known cards or a wider name box, pins first.
+
 ## Blocked
 
 _None open._ Resolved: `room-list` T11 (RLS-18), PR #225, held after three load failures, passed on the fourth attempt the maintainer allowed ("1 - a"): the seeded rooms expired after 3 min (INV-07) and the sweep ended them (`49b77079`), and the change rate matches the window (`88effd42`). Run 46275434590 on 31fb85ee passed all 10 checks; 418,755 B a player-hour (416,567 before). #225 merged 2026-11-29 (ae6d2d76).
