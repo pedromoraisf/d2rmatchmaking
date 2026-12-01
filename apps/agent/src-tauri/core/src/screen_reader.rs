@@ -226,8 +226,33 @@ impl ScreenReader {
             .unwrap_or_default()
     }
 
-    /// How many cards and popup options the anchors find in a frame. Reads the two search areas once each.
+    /// How many cards and popup options the anchors find in a frame. Reads the two search areas once each with the pack's own
+    /// words; a count that finds nothing is asked again with the fallback pack's words (a pt-BR client's), so the counts of
+    /// a pt-BR frame are not blind (pt-br-select-screen T11b).
     pub fn anchor_counts(&self, frame: &Rgba) -> AnchorCounts {
+        let own = self.own_anchor_counts(frame);
+        let Some(fallback) = self.fallback.as_deref() else {
+            return own;
+        };
+        if own.cards > 0 && own.popup_options > 0 {
+            return own;
+        }
+        let other = fallback.own_anchor_counts(frame);
+        AnchorCounts {
+            cards: if own.cards > 0 {
+                own.cards
+            } else {
+                other.cards
+            },
+            popup_options: if own.popup_options > 0 {
+                own.popup_options
+            } else {
+                other.popup_options
+            },
+        }
+    }
+
+    fn own_anchor_counts(&self, frame: &Rgba) -> AnchorCounts {
         if !supported_size(frame.width, frame.height) {
             return AnchorCounts::default();
         }
@@ -917,6 +942,20 @@ mod tests {
         assert_eq!(reading.popup_options, 3);
         assert_eq!(read_shipped(PT_IN_GAME, None).screen, Screen::InGame);
         assert_eq!(read_shipped(PT_AUTOMAP, None).screen, Screen::AutomapOpen);
+    }
+
+    #[test]
+    fn the_anchor_counts_of_a_pt_br_screen_ask_the_fallback_pack_too() {
+        // pt-br-select-screen T11b: the shipped reader (English, Brazilian as fallback) counts the two cards of a pt-BR
+        // selection screen as the Brazilian pack alone does, and an English frame is still counted with the English words.
+        let sidecar = Sidecar::of(PT_SELECT, 1920, 1080);
+        let image = frame(&sidecar, Some(0), &[]);
+        let shipped =
+            ScreenReader::new(Arc::new(Sidecar::of(PT_SELECT, 1920, 1080)), shipped_like());
+        assert_eq!(shipped.read(&image).cards.len(), 2);
+        assert_eq!(shipped.anchor_counts(&image).cards, 2);
+        let own = ScreenReader::new(Arc::new(sidecar), Arc::new(brazilian()));
+        assert_eq!(own.anchor_counts(&image).cards, 2);
     }
 
     #[test]

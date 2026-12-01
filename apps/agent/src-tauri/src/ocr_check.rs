@@ -1588,11 +1588,6 @@ pub fn check_folder(
         Arc::clone(&reader),
         Arc::new(crate::language_pack::shipped()),
     );
-    // `ScreenReader::anchor_counts` counts with the reader's own pack and never asks its fallback, so the counts of a pt-BR print
-    // come from a reader that has the Brazilian words as its own (the counts are diagnostics; the verdict reads with `screens`).
-    let portuguese_counts = crate::language_pack::shipped_portuguese()
-        .ok()
-        .map(|pack| ScreenReader::new(Arc::clone(&reader), Arc::new(pack)));
     let mut failed = Vec::new();
     // What the game-search prints must read (never printed); empty when the archive carries no expected file.
     let game_search_expected = expectations(dir);
@@ -1606,13 +1601,12 @@ pub fn check_folder(
                 for line in diagnostics(name, &variants, &image, show) {
                     println!("{line}");
                 }
-                let counts = match (&portuguese_counts, select_expectation(name)) {
-                    (Some(portuguese), Some(expected))
-                        if expected.language == PrintLanguage::Portuguese =>
-                    {
-                        portuguese
-                    }
-                    _ => &english_screens,
+                let counts = if select_expectation(name)
+                    .is_some_and(|expected| expected.language == PrintLanguage::Portuguese)
+                {
+                    &shipped_screens
+                } else {
+                    &english_screens
                 };
                 println!("{}", anchor_line(name, &*reader, counts, &image));
                 if name.starts_with("maintainer-select") {
@@ -2798,28 +2792,21 @@ mod tests {
         );
         assert_eq!(english.read(&pt_frame()).screen, Screen::Unknown);
         assert_eq!(shipped.read(&pt_frame()).screen, Screen::CharacterSelect);
-        // `anchor_counts` never asks the fallback, so the check counts with a reader that has the Brazilian words as its own.
-        let own = ScreenReader::new(
-            Arc::clone(&reader),
-            Arc::new(crate::language_pack::shipped_portuguese().expect("the file parses")),
-        );
+        // `anchor_counts` asks the fallback too (T11b): the shipped reader counts the cards and the English reader finds none.
         let counts = super::anchor_line(
             "maintainer-select-pt-screen.png",
             &*reader,
-            &own,
+            &shipped,
             &pt_frame(),
         );
         assert_eq!(counts, "  anchors: cards found 2, popup options found 0");
         let blind = super::anchor_line(
             "maintainer-select-pt-screen.png",
             &*reader,
-            &shipped,
+            &english,
             &pt_frame(),
         );
-        assert_eq!(
-            blind, "  anchors: cards found 0, popup options found 0",
-            "the shipped reader's counts ignore its fallback (a reading-module line, pt-br-select-screen Part 2)"
-        );
+        assert_eq!(blind, "  anchors: cards found 0, popup options found 0");
     }
 
     #[test]
