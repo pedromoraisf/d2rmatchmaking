@@ -958,6 +958,90 @@ mod tests {
         assert_eq!(own.anchor_counts(&image).cards, 2);
     }
 
+    /// The counts of `json` read with the shipped pack (English, Brazilian as fallback), and how many areas the reader was asked.
+    fn shipped_counts(json: &str) -> (AnchorCounts, usize) {
+        let sidecar = Arc::new(Sidecar::of(json, 1920, 1080));
+        let image = frame(&sidecar, None, &[]);
+        let reader = ScreenReader::new(Arc::clone(&sidecar) as _, shipped_like());
+        let counts = reader.anchor_counts(&image);
+        let asked = sidecar.asked_areas.lock().expect("the asked areas").len();
+        (counts, asked)
+    }
+
+    #[test]
+    fn the_scale_the_cards_measure_goes_on_the_read_span_as_a_ratio() {
+        // The 1920x1080 full-screen fixture measures 1022 permille (domain `ui_scale`): the span carries 1.022, not the permille.
+        let sidecar = Sidecar::of(FULLSCREEN_SELECT, 1920, 1080);
+        let image = frame(&sidecar, None, &[]);
+        let probe = crate::event_probe::EventProbe::default();
+        let _guard = probe.install();
+        ScreenReader::new(Arc::new(sidecar), Arc::new(LanguagePack::english())).read(&image);
+        let span = probe
+            .spans()
+            .into_iter()
+            .find(|span| span.message == "agent.vision.read")
+            .expect("the read span");
+        assert_eq!(span.fields["ui.scale.measured"], "1.022");
+    }
+
+    #[test]
+    fn the_fallback_pack_is_asked_only_for_what_the_own_words_did_not_find() {
+        // pt-br-select-screen T12 (survivors of the nightly of bd0d9ede in `anchor_counts`).
+        const ENGLISH_CARDS_AND_POPUP: &str = r#"{
+            "cardTitle0": "Matriarch", "cardName0": "vukVuka", "cardLevel0": "Level 88 Sorceress",
+            "cardTitle1": "", "cardName1": "vukaDao", "cardLevel1": "Level 11 Sorceress",
+            "selectDifficulty": "Select Difficulty",
+            "popupNormal": "Normal", "popupNightmare": "Nightmare", "popupHell": "Hell"
+        }"#;
+        const ENGLISH_CARDS_PT_POPUP: &str = r#"{
+            "cardTitle0": "Matriarch", "cardName0": "vukVuka", "cardLevel0": "Level 88 Sorceress",
+            "cardTitle1": "", "cardName1": "vukaDao", "cardLevel1": "Level 11 Sorceress",
+            "popupNightmare": "Pesadelo", "popupHell": "Tormento"
+        }"#;
+        const ENGLISH_POPUP_ONLY: &str = r#"{
+            "selectDifficulty": "Select Difficulty",
+            "popupNormal": "Normal", "popupNightmare": "Nightmare", "popupHell": "Hell"
+        }"#;
+        let english_only = |json: &str| {
+            let sidecar = Arc::new(Sidecar::of(json, 1920, 1080));
+            let image = frame(&sidecar, None, &[]);
+            let reader =
+                ScreenReader::new(Arc::clone(&sidecar) as _, Arc::new(LanguagePack::english()));
+            let counts = reader.anchor_counts(&image);
+            let asked = sidecar.asked_areas.lock().expect("the asked areas").len();
+            (counts, asked)
+        };
+        // Both found with the own words: the fallback is not asked (the reading costs the same as without a fallback).
+        let (counts, asked) = shipped_counts(ENGLISH_CARDS_AND_POPUP);
+        assert_eq!(
+            counts,
+            AnchorCounts {
+                cards: 2,
+                popup_options: 3
+            }
+        );
+        assert_eq!(asked, english_only(ENGLISH_CARDS_AND_POPUP).1);
+        // Cards by the own words, the popup only by the fallback's.
+        let (counts, _) = shipped_counts(ENGLISH_CARDS_PT_POPUP);
+        assert_eq!(
+            counts,
+            AnchorCounts {
+                cards: 2,
+                popup_options: 2
+            }
+        );
+        // A popup by the own words and no card: the popup count stays the own words', the cards are asked of the fallback.
+        let (counts, asked) = shipped_counts(ENGLISH_POPUP_ONLY);
+        assert_eq!(
+            counts,
+            AnchorCounts {
+                cards: 0,
+                popup_options: 3
+            }
+        );
+        assert!(asked > english_only(ENGLISH_POPUP_ONLY).1);
+    }
+
     #[test]
     fn the_fallback_pack_leaves_an_english_client_and_an_unknown_frame_as_they_were() {
         for (json, screen) in [
@@ -3098,6 +3182,31 @@ mod dim_tests {
         let under_popup = dimmed_names_reader().read(&frame(70));
         assert!(under_popup.cards.is_empty());
         assert_eq!(under_popup.rejected.len(), 2);
+    }
+
+    #[test]
+    fn the_cards_set_as_known_are_the_ones_a_popup_takes_and_a_popup_frame_does_not_replace_them() {
+        // pt-br-select-screen T12 (survivors of the nightly of bd0d9ede): `ocr-variations` primes a reader with the list's cards.
+        let bright = dimmed_names_reader().read(&frame(255));
+        assert_eq!(bright.cards.len(), 2);
+        let primed = dimmed_names_reader();
+        primed.set_known_cards(&bright.cards);
+        let under_popup = primed.read(&frame(70));
+        assert_eq!(under_popup.cards.len(), 2, "{:?}", under_popup.rejected);
+        // A frame that shows the popup and still reads its cards is a popup frame: it does not replace the remembered list.
+        let popup_and_cards = ScreenReader::new(
+            Dimmed::new(scene()) as Arc<dyn TextReader + Send + Sync>,
+            Arc::new(LanguagePack::english()),
+        );
+        let reading = popup_and_cards.read(&frame(255));
+        assert_eq!((reading.cards.len(), reading.popup_options), (2, 3));
+        assert!(
+            popup_and_cards
+                .known_cards
+                .lock()
+                .expect("known")
+                .is_empty()
+        );
     }
 
     #[test]
