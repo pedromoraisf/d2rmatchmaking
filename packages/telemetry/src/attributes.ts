@@ -27,6 +27,8 @@ export const D2R_ROOM_LIST_FILTERED = 'd2r.room_list.filtered';
 // how a create or join ended and how many members the room holds then. Bounded values; no id of a person, no game name.
 export const D2R_ROOM_SOURCE = 'd2r.room.source';
 export const D2R_ROOM_REFUSAL = 'd2r.room.refusal';
+// Why a guard of the HTTP surface refused a request (preview-writes PVW-06): a code of a closed set, never a header value.
+export const D2R_GUARD_REASON = 'd2r.guard.reason';
 export const D2R_ROOM_OUTCOME = 'd2r.room.outcome';
 export const D2R_ROOM_MEMBERS = 'd2r.room.members';
 

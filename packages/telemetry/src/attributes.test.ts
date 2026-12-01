@@ -1,3 +1,4 @@
+import { redactForTier } from './redact-attributes.ts';
 import { describe, expect, it } from 'vitest';
 import {
   D2R_ACCOUNT_BATTLETAG,
@@ -23,6 +24,7 @@ import {
   D2R_ROOM_LIST_FILTERED,
   D2R_ROOM_MEMBERS,
   D2R_ROOM_OUTCOME,
+  D2R_GUARD_REASON,
   D2R_ROOM_REFUSAL,
   D2R_ROOM_SOURCE,
   D2R_ROOM_LIST_ROWS,
@@ -81,6 +83,17 @@ describe('open room attributes (open-rooms OPR-14)', () => {
       'd2r.room.outcome',
       'd2r.room.members',
     ]);
+  });
+});
+
+describe('guard reason attribute (preview-writes PVW-06)', () => {
+  it('is named d2r.guard.reason and survives the redaction of both tiers', () => {
+    expect(D2R_GUARD_REASON).toBe('d2r.guard.reason');
+    for (const tier of ['full', 'production'] as const) {
+      expect(redactForTier({ [D2R_GUARD_REASON]: 'origin-mismatch' }, tier)).toStrictEqual({
+        'd2r.guard.reason': 'origin-mismatch',
+      });
+    }
   });
 });
 
