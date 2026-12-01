@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { context, trace } from '@opentelemetry/api';
 import { AsyncLocalStorageContextManager } from '@opentelemetry/context-async-hooks';
 import {
@@ -34,6 +35,9 @@ import {
 import { FakeRoomMetrics } from './testing/fake-room-metrics.ts';
 import { RecordingOutbox } from './testing/recording-outbox.ts';
 
+// Resolved through the package, not by a relative path: the mutation sandbox sits two folders deeper than the source.
+const FIXTURE = '@d2rmm/contracts/fixtures/room-fit-cases.json';
+
 const NOW = new Date('2026-11-29T10:00:00.000Z');
 
 const exporter = new InMemorySpanExporter();
@@ -58,12 +62,7 @@ function span(name: string) {
   return exporter.getFinishedSpans().find((candidate) => candidate.name === name);
 }
 
-const fixture = JSON.parse(
-  readFileSync(
-    new URL('../../../../../../packages/contracts/fixtures/room-fit-cases.json', import.meta.url),
-    'utf8',
-  ),
-) as {
+const fixture = JSON.parse(readFileSync(createRequire(import.meta.url).resolve(FIXTURE), 'utf8')) as {
   floors: LevelFloors;
   cases: { name: string; room: FitRoom; character: FitCharacter; reasons: string[] }[];
 };
