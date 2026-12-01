@@ -26,7 +26,7 @@ the orchestrator's call, ★6); `acceptance.feature` and the scenarios not edite
 
 ## Batch 2 — contracts (only when told it is this feature's turn)
 
-- [ ] T5 — `packages/contracts`: `ChangeEraRequest { era }`, the route's refusal codes, `pnpm contracts:openapi` and the committed
+- [x] T5 — `packages/contracts`: `ChangeEraRequest { era }`, the route's refusal codes, `pnpm contracts:openapi` and the committed
       JSON; Rust types unchanged — gate: `PATH=/opt/node26/bin:$PATH pnpm contracts:check`
 
 ## Batch 3 — route, site, scenarios
