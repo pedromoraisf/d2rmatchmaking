@@ -64,6 +64,7 @@ pub fn characters_span() -> Span {
         "d2r.step.duration_ms" = tracing::field::Empty,
         "vision.lang" = tracing::field::Empty,
         "vision.refusal" = tracing::field::Empty,
+        "vision.refusal.slots" = tracing::field::Empty,
         "ui.scale.guess" = tracing::field::Empty,
     )
 }

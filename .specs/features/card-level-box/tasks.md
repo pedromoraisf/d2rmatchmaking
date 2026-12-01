@@ -21,19 +21,19 @@ Reference before: `ocr-real` 41 of 41 PASS; `ocr-variations` `9135 supported var
 
 ## Tasks
 
-- [ ] T1 — Pin the merge of variants: tests in `domain/src/anchors.rs` (`find_cards_in_variants`) that two variants
+- [x] T1 — Pin the merge of variants: tests in `domain/src/anchors.rs` (`find_cards_in_variants`) that two variants
       finding one card keep **today's** level box (the first variant's) whatever the second one's width, and that the
       name box, the title line (by trust) and the top-to-bottom order are as they are. Tests only; they pass on the
       unchanged code — gate: `cd apps/agent/src-tauri && cargo nextest run -p d2rmm-agent-domain anchors`
-- [ ] T2 — Pin the refusal the field test saw and the reading around it: a test in `domain/src/character_screen.rs`
+- [x] T2 — Pin the refusal the field test saw and the reading around it: a test in `domain/src/character_screen.rs`
       that a card whose level line was boxed without the class word (first view: "Nv. 11", box 50 px, re-read box 56 px)
       is refused with `ClassUnread` while the same card with the whole line is read; drawn text, no print. Tests only —
       gate: `cargo nextest run -p d2rmm-agent-domain character_screen`
-- [ ] T3 — **[R14]** CLB-01: `find_cards_in_variants` takes the level box of the widest variant (first on a tie) and
+- [x] T3 — **[R14]** CLB-01: `find_cards_in_variants` takes the level box of the widest variant (first on a tie) and
       nothing else; the T1 pin that said "first variant" is flipped to "widest", the T2 pin now reads the card — gate:
       `cargo clippy --all-targets -- -D warnings && cargo nextest run -p d2rmm-agent-domain`; a reading test through
       `ScreenReader` with two variants (core) — `cargo nextest run -p d2rmm-agent-core screen_reader`
-- [ ] T4 — CLB-02: `agent.vision.read-characters` records `vision.refusal.slots` (`1:class-unread`, slot order, one digit
+- [x] T4 — CLB-02: `agent.vision.read-characters` records `vision.refusal.slots` (`1:class-unread`, slot order, one digit
       and a `RejectReason` code per pair): declared in `core/src/detail.rs`, recorded in `core/src/watch_screen.rs`,
       allowed in `adapters/src/telemetry/ocr_values.rs` and `sanitize.rs` for both tiers; a row in
       `docs/engineering/telemetry.md`; unit tests with the in-memory exporter (a refused slot, none refused, a text that is
