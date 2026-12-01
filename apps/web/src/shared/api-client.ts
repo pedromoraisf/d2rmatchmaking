@@ -15,6 +15,7 @@ import { QueueRefusal } from '@d2rmm/contracts';
 import type {
   CreateRoomRequest,
   DeclareCharacterRequest,
+  Era,
   JoinQueueRequest,
   JoinRoomRequest,
   QueueRefusalCode,
@@ -24,6 +25,9 @@ import type {
 export interface Parser<T> {
   parse(input: unknown): T;
 }
+
+/** Why the API refused an era change with 409 (era-change ERC-03, ERC-04). */
+export type EraRefusal = 'not-declared' | 'character-in-use';
 
 /** `refused`: the queue answered 409 or 422 with the reason in `refusal` (QUE-03 … QUE-06). */
 export type ApiFailure =
@@ -37,6 +41,8 @@ export type ApiResult<T> =
       secondsLeft?: number;
       /** `refused` by `POST /v1/rooms` or a join: the reason, with the fit reasons for `not-fit` (OPR-03 … OPR-08). */
       roomRefusal?: RoomRefusal;
+      /** `refused` by `PUT /v1/me/characters/{id}/era`: why the era did not change. */
+      eraRefusal?: EraRefusal;
     };
 export type Fetcher = (url: string, init: RequestInit) => Promise<Response>;
 
@@ -77,6 +83,8 @@ export interface ApiClient {
   pair(code: string): Promise<ApiResult<void>>;
   revokeAgent(agentId: string): Promise<ApiResult<void>>;
   declareCharacter(characterId: string, body: DeclareCharacterRequest): Promise<ApiResult<void>>;
+  /** The player changes the era of a declared character (ERC-01); a 409 comes back as `failure: 'refused'` with `eraRefusal`. */
+  changeEra(characterId: string, era: Era): Promise<ApiResult<void>>;
   /** The player's region, set from the profile (PRF-11). */
   setRegion(region: Region): Promise<ApiResult<void>>;
   myQueueTicket(): Promise<ApiResult<MyQueueTicketResponse>>;
@@ -158,6 +166,34 @@ export function createApiClient(fetcher: Fetcher = (url, init) => fetch(url, ini
   ): Promise<ApiResult<void>> {
     const sent = await send(method, path, body);
     return sent.ok ? { ok: true, value: undefined } : sent;
+  }
+
+  // A 409 is a refusal with a reason the site words (ERC-03, ERC-04); anything else follows the status.
+  async function changeEra(characterId: string, era: Era): Promise<ApiResult<void>> {
+    const response = await transmit('PUT', `/v1/me/characters/${encodeURIComponent(characterId)}/era`, {
+      era,
+    });
+    if (response === null) {
+      return { ok: false, failure: 'failed' };
+    }
+    if (response.ok) {
+      return { ok: true, value: undefined };
+    }
+    if (response.status === 409) {
+      try {
+        const body: unknown = await response.json();
+        const error =
+          typeof body === 'object' && body !== null && 'error' in body
+            ? (body as { error: unknown }).error
+            : null;
+        if (error === 'not-declared' || error === 'character-in-use') {
+          return { ok: false, failure: 'refused', eraRefusal: error };
+        }
+      } catch {
+        // An unreadable 409 is a failure like any other.
+      }
+    }
+    return { ok: false, failure: failureFor(response.status) };
   }
 
   async function exchange(code: string): Promise<ApiResult<MeResponse>> {
@@ -262,6 +298,7 @@ export function createApiClient(fetcher: Fetcher = (url, init) => fetch(url, ini
     revokeAgent: (agentId) => write(`/v1/agents/${encodeURIComponent(agentId)}`, {}, 'DELETE'),
     declareCharacter: (characterId, body) =>
       write(`/v1/me/characters/${encodeURIComponent(characterId)}`, body, 'PATCH'),
+    changeEra: (characterId, era) => changeEra(characterId, era),
     setRegion: (region) => write('/v1/me/region', { region }, 'PUT'),
     myQueueTicket: () => read('/v1/queue/tickets/me', MyQueueTicketResponse),
     createRoom: (body) => enterRoom('/v1/rooms', body),

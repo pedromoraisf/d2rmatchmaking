@@ -73,7 +73,7 @@ describe('CharactersSection', () => {
     expect(sorcCard.getByText(/^Last read /)).toBeTruthy();
   });
 
-  it('a declared character is ready, shows its declaration read-only and offers no way to change it (PRF-03)', () => {
+  it('a declared character is ready, shows its declaration read-only and offers no way to change the ladder (PRF-03, ERC-07)', () => {
     renderSection([sorc]);
     const sorcCard = within(card('Sorc'));
     expect(sorcCard.getByText('Ready to queue')).toBeTruthy();
@@ -81,7 +81,9 @@ describe('CharactersSection', () => {
     expect(sorcCard.getByText('Reign of the Warlock', { exact: true })).toBeTruthy();
     expect(sorcCard.queryByText(REASON)).toBeNull();
     expect(sorcCard.queryByRole('radio')).toBeNull();
-    expect(sorcCard.queryByRole('button')).toBeNull();
+    // The era alone can change (era-change): its Change button is the only control on the card.
+    expect(sorcCard.getAllByRole('button').map((button) => button.textContent)).toStrictEqual(['Change']);
+    expect(sorcCard.queryByRole('button', { name: /ladder/i })).toBeNull();
   });
 
   it.each([
