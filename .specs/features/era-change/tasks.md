@@ -31,7 +31,7 @@ the orchestrator's call, ★6); `acceptance.feature` and the scenarios not edite
 
 ## Batch 3 — route, site, scenarios
 
-- [ ] T6 — Route `PUT /v1/me/characters/{id}/era` (session and same-origin guards, 204/400/401/403/404/409) and `PATCH` answering 409
+- [x] T6 — Route `PUT /v1/me/characters/{id}/era` (session and same-origin guards, 204/400/401/403/404/409) and `PATCH` answering 409
       `already-declared` for a declared character; route integration tests for each code — gate:
       `PATH=/opt/node26/bin:$PATH pnpm --filter @d2rmm/api exec vitest run -c vitest.integration.config.ts characters`
 - [ ] T7 — Web: the "Change" control on the declared era, the three radios, Save off until different, Cancel, the refusal wording per

@@ -26,6 +26,7 @@ const ROUTES: readonly {
   { method: 'post', url: '/v1/me/characters', path: '/v1/me/characters' },
   { method: 'get', url: '/v1/me/characters', path: '/v1/me/characters' },
   { method: 'patch', url: '/v1/me/characters/:id', path: '/v1/me/characters/{id}' },
+  { method: 'put', url: '/v1/me/characters/:id/era', path: '/v1/me/characters/{id}/era' },
   { method: 'post', url: '/v1/agents/pairing-codes', path: '/v1/agents/pairing-codes' },
   { method: 'post', url: '/v1/agents/pairing-codes/claim', path: '/v1/agents/pairing-codes/claim' },
   { method: 'post', url: '/v1/agents/pair', path: '/v1/agents/pair' },
