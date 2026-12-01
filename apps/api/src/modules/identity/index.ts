@@ -9,6 +9,7 @@ export type { CharacterRepository, StoredCharacter } from './application/charact
 export { createRegionOf } from './application/account-region.ts';
 export type { AccountRegion } from './domain/account.ts';
 export type { CharacterFacts } from './application/character-of.ts';
+export { parseReturnOrigin } from './domain/preview-origin.ts';
 
 /** The Identity module's public port, used by the platform guards and other modules (design.md § Identity module). */
 export interface IdentityPort {

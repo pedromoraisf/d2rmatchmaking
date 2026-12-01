@@ -71,6 +71,7 @@ import { characterRoutes } from '../modules/identity/adapters/http/character-rou
 import { identityRoutes } from '../modules/identity/adapters/http/routes.ts';
 import { PostgresAccountRepository } from '../modules/identity/adapters/postgres/postgres-account-repository.ts';
 import { PostgresCharacterRepository } from '../modules/identity/adapters/postgres/postgres-character-repository.ts';
+import { previewOriginRule } from './preview-origin-rule.ts';
 import { PostgresPreviewSignInStore } from '../modules/identity/adapters/postgres/postgres-preview-sign-in-store.ts';
 import { PostgresSessionRepository } from '../modules/identity/adapters/postgres/postgres-session-repository.ts';
 import { Sha256SecretHasher } from '../modules/identity/adapters/postgres/sha256-secret-hasher.ts';
@@ -346,6 +347,9 @@ export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
     agentMinVersion: config.minAgentVersion,
     siteOrigin: config.siteOrigin,
     clock,
+    // The feature previews the write guards trust beside the site (preview-writes PVW-04): the mode's own domain, with the
+    // one rule of the preview sign-in; no mode, no other origin.
+    allowsOrigin: previewOriginRule(config.previewSignIn?.domain),
   });
 
   bus.subscribe('AgentRevoked', agents.evictRevokedAgent);
