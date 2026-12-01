@@ -61,9 +61,9 @@ export function HeroScene() {
             ))}
           </g>
         </svg>
-        <img className={styles['mascot']} src={MASCOT_SRC} alt="" />
       </div>
       <div className={styles['scrim']} />
+      <img className={styles['mascot']} src={MASCOT_SRC} alt="" />
     </div>
   );
 }

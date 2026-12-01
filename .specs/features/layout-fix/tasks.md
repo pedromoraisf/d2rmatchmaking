@@ -19,10 +19,10 @@ or `fix(design-system): …`.
 
 ## Batch 2 — Landing
 
-- [ ] T3 — `Hero`: the mascot (132 px, 96 px under 40 rem) moves into the text column above the eyebrow and out of `HeroScene`;
+- [x] T3 — `Hero`: the mascot (132 px, 96 px under 40 rem) moves into the text column above the eyebrow and out of `HeroScene`;
       `HeroScene`'s `.focus` anchors to the 72 rem content container (right half), keeping halo, ring and shards; the
       scene's own tests and the reduced-motion CSS test stay green unedited — gate: `pnpm --filter @d2rmm/web exec vitest run src/features/home && node scripts/design/check-tokens.mjs`
-- [ ] T4 — `HomePage` passes `flush` to `Layout` (landing mode → `PageShell flush`); the hero's copy keeps the content
+- [x] T4 — (done with T2/T3: `Layout landing` passes `flush` itself, and its test is in T2's commit; the `Header` gutter of D6 is in T3's) `HomePage` passes `flush` to `Layout` (landing mode → `PageShell flush`); the hero's copy keeps the content
       container's left edge; `Layout`'s landing test asserts the flush main — gate: `pnpm --filter @d2rmm/web exec vitest run src/app src/features/home/HomePage.test.tsx`
 
 ## Batch 3 — Proof

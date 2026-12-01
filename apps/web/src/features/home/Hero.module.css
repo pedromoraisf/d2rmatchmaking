@@ -1,19 +1,23 @@
 .hero {
   position: relative;
-  display: flex;
-  align-items: center;
+  display: grid;
+  /* The same container as the header and the sections (80 rem with a gutter): the logo, the mascot and the headline share
+     one left edge (LYF-05). The scene's layers fill the hero; its mascot is a grid item above the text (LYF-06). */
+  grid-template-columns: minmax(var(--space-5), 1fr) minmax(0, 77rem) minmax(var(--space-5), 1fr);
+  align-content: center;
+  row-gap: var(--space-4);
   min-height: min(38rem, 82vh);
+  padding-block: var(--space-8);
   overflow: hidden;
   border-bottom: var(--border-width) solid var(--color-border);
 }
 
 .copy {
   position: relative;
+  grid-column: 2;
   display: grid;
   gap: var(--space-4);
-  width: min(100%, 36rem);
-  padding: var(--space-8) var(--space-5);
-  margin-left: max(var(--space-5), calc((100% - 72rem) / 2));
+  width: min(100%, 35rem);
 }
 
 .eyebrow {
@@ -51,16 +55,12 @@
   gap: var(--space-3);
 }
 
-/* Phone: the mascot takes the top of the screen (HeroScene) and the words sit below it, on solid ground. */
+/* Phone: the scene takes the top of the screen (HeroScene) and the words sit below it, on solid ground. */
 @media (max-width: 40rem) {
   .hero {
-    align-items: flex-end;
+    align-content: end;
     min-height: 40rem;
-  }
-
-  .copy {
-    margin-left: 0;
-    padding-top: 17rem;
+    padding-top: 12rem;
   }
 
   .headline {

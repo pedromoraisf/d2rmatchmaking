@@ -35,12 +35,12 @@
   min-width: 0;
 }
 
-/* The open rooms frame (LYF-02, artboard 03): up to 1320 px, the status panels in a row above the content. */
+/* The open rooms frame (LYF-02, artboard 03): up to 1232 px, the status panels in a row above the content. */
 .wide {
   display: flex;
   flex-direction: column;
   gap: var(--space-5);
-  max-width: 82.5rem;
+  max-width: 77rem;
   margin: 0 auto;
 }
 

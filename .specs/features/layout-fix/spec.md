@@ -18,7 +18,7 @@ off centre and the hero art out of place, unlike the prototype. Reproduced with 
   column is cut off. Artboard 03 (`Rooms.dc.html`): main up to 1320 px, no status column beside the list, filters 240–300
   px, the table taking the rest (`2.6fr 1.1fr 1.25fr 1.35fr 116px`).
 - **Landing.** Artboard 02 (`Home.dc.html`) puts the 132 px mascot above the eyebrow in the text column (at most 560 px).
-  Here the mascot lives in `HeroScene` `.focus`, anchored to the hero's right edge and not to the 72 rem content
+  Here the mascot lives in `HeroScene` `.focus`, anchored to the hero's right edge and not to the 80 rem content
   container, so on wide screens it drifts away from the text. The hero is not full-bleed: `PageShell .main` pads 24 px on
   each side while the header is full width.
 
@@ -45,11 +45,11 @@ off centre and the hero art out of place, unlike the prototype. Reproduced with 
 ### Landing (artboard 02)
 
 - **LYF-04** — The landing's hero SHALL be full-bleed: its left and right edges meet the viewport's, like the header's.
-- **LYF-05** — The hero's text column SHALL start at the same left edge as the header's content (the 72 rem container,
-  or the page gutter when narrower), so the logo and the headline align.
+- **LYF-05** — The header's content, the hero's text column and the landing's sections SHALL share one container (80 rem
+  with a 24 px gutter, as the 1280 px container of artboard 02), so the logo, the mascot and the headline have the same left edge.
 - **LYF-06** — The mascot SHALL be in the text column, above the eyebrow, 132 px wide (smaller on a phone), as in
   artboard 02; the scene around it keeps its vector shapes (SHM-02) and loses its own copy of the mascot.
-- **LYF-07** — The scene SHALL be anchored to the content container (the same 72 rem, centred), not to the hero's right
+- **LYF-07** — The scene SHALL be anchored to the content container (the same container, centred), not to the hero's right
   edge, so it keeps its distance from the text at 1280, 1440 and 1920 px.
 
 ### Safety net
@@ -78,3 +78,8 @@ off centre and the hero art out of place, unlike the prototype. Reproduced with 
 - **D4** — Measured by Playwright in the acceptance suite (two scenarios), not by screenshots: no new image is stored.
 - **D5** — The `HeroScene` mascot moves to `Hero`'s text column; the scene keeps halo, ring and shards, centred on the
   content container's right half. `SHM-02`'s scenario ("the hero shows the mascot from the site's own origin") stays true.
+- **D6** (found while implementing, 2026-12-01) — The header was full-width with a 24 px gutter and not in the 72 rem container the
+  spec assumed, so the logo sat at the screen's edge while the hero text sat in the container: the root of "logo not aligned". The design
+  system's `Header` now pads `max(24 px, (100% - 80 rem) / 2 + 24 px)`: identical up to 1280 px (the visual baselines' desktop width), centred
+  above it. The landing's sections go from 72 rem to 77 rem inner width (80 rem with the gutters) and the wide room list uses 77 rem, so every
+  page edge matches. At 1280 px the room list's content is 1232 px, as the artboard's inner width less the gutter.
