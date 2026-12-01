@@ -156,11 +156,13 @@ the maintainer has confirmed the cards each shows (spec, Decision 3).
       then CI `ocr-real` and `ocr-variations` green
       Closed with a note: the words seen on the prints are in `ddafd258`; the list marker is T11a; the other classes and titles
       follow pattern (c) of the phase `decisions.md` and enter when players report them.
-- [ ] T11b — **Waiting**: T9 (decided with the first `ocr-real` run on the prints, not before). **[R14]** `ScreenReader::anchor_counts`
+- [x] T11b — **Waiting**: T9 (decided with the first `ocr-real` run on the prints, not before). **[R14]** `ScreenReader::anchor_counts`
       (`core/src/screen_reader.rs`) asks the reader's fallback pack too, so the cards and popup options of a pt-BR print are
       counted with the shipped reader and `ocr-check` no longer needs a Brazilian-own reader for them. Pinning test first (the
       blind count `cards found 0` pinned in `ocr_check`'s tests), then the change in its own commit; rule-14 proof as T11. —
       gate: `cargo nextest run -p d2rmm-agent-core --lib screen_reader && cargo nextest run -p d2rmm-agent --lib ocr_check`
+      Done: `ScreenReader::anchor_counts` asks the fallback pack for a count that finds nothing; `ocr_check` counts a pt-BR print
+      with the shipped reader. Pin first: `239cce20`.
 - [ ] T12 — **Waiting**: T11. Survivors and the nightly: a survivor in a reading module is killed only by a test that pins
       the current behaviour at the mutated point with values from the prints or the drawn fixtures; a mutant no test can
       tell apart is excluded in `.cargo/mutants.toml` with `file:line`, reason and an `Evidence:` line. Mutation runs in the
