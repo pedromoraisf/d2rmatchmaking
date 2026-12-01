@@ -43,7 +43,7 @@ Rules:
       export is silent. Gate: the telemetry gate
 - [x] T2 — The site passes its page (TRR-01): `shared/telemetry.ts` hands `window` and `document` to the start; a test that the
       site registers the listeners only when telemetry is on. Gate: the telemetry gate
-- [ ] T3 — The route on the server span (TRR-02, TRR-04): a hook that, for a request with a matched route, calls `updateName`
+- [x] T3 — The route on the server span (TRR-02, TRR-04): a hook that, for a request with a matched route, calls `updateName`
       with `METHOD template` and sets `http.route` on the active server span from `request.routeOptions.url`, in `onRequest` so a
       guard's early answer is covered; an unmatched request keeps the method and gets no attribute. Unit test with an in-memory
       span exporter over a handled route, a route with a parameter, a guard's 401 and 403, an unmatched path and a query string
