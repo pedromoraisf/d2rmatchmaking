@@ -13,6 +13,8 @@ export interface PageShellProps {
   footer?: ReactNode;
   /** The id of the main landmark, the skip link's target. */
   mainId?: string;
+  /** Drops the main landmark's padding, for a page whose first block runs edge to edge (the landing's hero). */
+  flush?: boolean;
   className?: string;
 }
 
@@ -23,6 +25,7 @@ export function PageShell({
   children,
   footer,
   mainId = 'main-content',
+  flush = false,
   className,
 }: PageShellProps) {
   return (
@@ -41,7 +44,7 @@ export function PageShell({
         {skipLabel}
       </a>
       {header}
-      <main id={mainId} tabIndex={-1} className={styles['main']}>
+      <main id={mainId} tabIndex={-1} className={cx(styles['main'], flush ? styles['flush'] : undefined)}>
         {children}
       </main>
       {footer === undefined ? null : <footer className={styles['footer']}>{footer}</footer>}

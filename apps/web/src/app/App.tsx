@@ -506,6 +506,7 @@ export function App({
   return (
     <Layout
       installerSigned={installerSigned}
+      wide={listShown}
       showDownload={!showPairing}
       agent={<AgentPill agent={agent} />}
       account={account}

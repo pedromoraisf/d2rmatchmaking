@@ -21,6 +21,21 @@ const header = (
 );
 
 describe('PageShell and Header (DSY-05, DSY-06, DSY-08)', () => {
+  it('marks the main landmark flush only when asked (LYF-04)', () => {
+    const { rerender } = render(
+      <PageShell header={header} skipLabel="Skip to content">
+        <p>Rooms</p>
+      </PageShell>,
+    );
+    const plain = screen.getByRole('main').className;
+    rerender(
+      <PageShell header={header} skipLabel="Skip to content" flush>
+        <p>Rooms</p>
+      </PageShell>,
+    );
+    expect(screen.getByRole('main').className).not.toBe(plain);
+  });
+
   it('has a banner, a labelled navigation, the status, the profile chip and a main landmark', () => {
     render(
       <PageShell header={header} skipLabel="Skip to content">

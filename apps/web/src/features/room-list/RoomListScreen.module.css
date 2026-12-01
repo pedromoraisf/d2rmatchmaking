@@ -49,7 +49,7 @@
 
 @media (min-width: 64rem) {
   .body {
-    grid-template-columns: minmax(16rem, 20rem) minmax(0, 1fr);
+    grid-template-columns: minmax(15rem, 18.75rem) minmax(0, 1fr);
     align-items: start;
   }
 }

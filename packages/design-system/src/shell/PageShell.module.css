@@ -37,6 +37,10 @@
   padding: var(--space-5);
 }
 
+.main.flush {
+  padding: 0;
+}
+
 .main:focus {
   outline: none;
 }
@@ -51,6 +55,10 @@
 @media (max-width: 40rem) {
   .main {
     padding: var(--space-4);
+  }
+
+  .main.flush {
+    padding: 0;
   }
 
   .footer {

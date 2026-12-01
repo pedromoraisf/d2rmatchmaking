@@ -34,6 +34,11 @@ export interface LayoutProps {
   bare?: boolean;
   /** The status column's pairing steps, which are a framed panel of their own and so need no wrapper (SHM-08). */
   pairing?: ReactNode;
+  /**
+   * The open rooms screen's frame (LYF-02): the content takes up to 1320 px and the status panels sit in a row above it,
+   * not in a 320 px column beside it, so the room table has the width its five columns need.
+   */
+  wide?: boolean;
   /** Whether the status column carries the agent download (default true); the pairing steps carry it themselves (SHM-08). */
   showDownload?: boolean;
 }
@@ -47,6 +52,7 @@ export function Layout({
   installerSigned = false,
   landing = false,
   bare = false,
+  wide = false,
   showDownload = true,
 }: LayoutProps) {
   const { t } = useTranslation();
@@ -58,6 +64,21 @@ export function Layout({
         { key: 'agent', label: t('nav.theAgent'), href: '#agent' },
       ]
     : [{ key: 'rooms', label: t('nav.openRooms'), href: '/', current: true }];
+  // The status panels: a column beside the content, or (wide) a row above it, ahead of it in reading order too.
+  const statusColumn = (
+    <aside className={wide ? styles['strip'] : 'side'} aria-label={t('status.label')}>
+      {status !== null ? <section className="panel">{status}</section> : null}
+      {pairing}
+      {showDownload ? (
+        <section className="panel">
+          <p>
+            <a href={AGENT_DOWNLOAD_URL}>{t('app.downloadAgent')}</a>{' '}
+            {installerSigned ? null : <span className="muted">{t('app.smartScreenNote')}</span>}
+          </p>
+        </section>
+      ) : null}
+    </aside>
+  );
   return (
     <>
       {tier === 'full' ? (
@@ -66,6 +87,7 @@ export function Layout({
         </p>
       ) : null}
       <PageShell
+        flush={landing}
         skipLabel={t('nav.skip')}
         header={
           <Header
@@ -102,20 +124,10 @@ export function Layout({
         {landing || bare ? (
           <div className={styles['landing']}>{children}</div>
         ) : (
-          <div className="play">
+          <div className={wide ? styles['wide'] : 'play'}>
+            {wide ? statusColumn : null}
             <div className="stack">{children}</div>
-            <aside className="side" aria-label={t('status.label')}>
-              {status !== null ? <section className="panel">{status}</section> : null}
-              {pairing}
-              {showDownload ? (
-                <section className="panel">
-                  <p>
-                    <a href={AGENT_DOWNLOAD_URL}>{t('app.downloadAgent')}</a>{' '}
-                    {installerSigned ? null : <span className="muted">{t('app.smartScreenNote')}</span>}
-                  </p>
-                </section>
-              ) : null}
-            </aside>
+            {wide ? null : statusColumn}
           </div>
         )}
       </PageShell>

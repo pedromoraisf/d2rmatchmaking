@@ -11,7 +11,7 @@
 .inner {
   display: grid;
   gap: var(--space-5);
-  max-width: 72rem;
+  max-width: 77rem;
   margin: 0 auto;
 }
 
