@@ -12,6 +12,7 @@ use d2rmm_agent_domain::anchors::{self, line_pad};
 use d2rmm_agent_domain::character_screen::{
     BandRead, Probes, is_enabled_label, is_gold, label_brightness, luma, read_screen,
 };
+use d2rmm_agent_domain::characters::Card;
 use d2rmm_agent_domain::hud_track::{AUTOMAP_SEARCH_EVERY, LIST_SEARCH_EVERY, TrackRead, Tracker};
 use d2rmm_agent_domain::language::LanguagePack;
 use d2rmm_agent_domain::layout::{
@@ -43,7 +44,13 @@ pub struct ScreenReader {
     prefers_fallback: AtomicBool,
     /// The `Unknown` frames in a row the second pack was asked about (see `SECOND_PACK_EVERY`); a known screen resets it.
     unknown_run: AtomicUsize,
+    /// The cards of the bright list frames read since the game was last in a game or on the automap (pt-br-select-screen b2):
+    /// what a card refused under the dimming popup but named alike inherits.
+    known_cards: Mutex<Vec<Card>>,
 }
+
+/// How many cards of the bright list are remembered (the list scrolls; nothing is kept past a game or the automap).
+const KNOWN_CARDS_MAX: usize = 64;
 
 /// A frame the first pack reads as `Unknown` asks the second pack on every Nth frame in a row (the first of each run, so a
 /// client's first frame, or the first frame after a known screen, is read by both). The reading of `Unknown` carries no
@@ -102,6 +109,7 @@ impl ScreenReader {
             fallback,
             prefers_fallback: AtomicBool::new(false),
             unknown_run: AtomicUsize::new(0),
+            known_cards: Mutex::new(Vec::new()),
             reader,
             language,
             hud: Mutex::new(Tracker::new(ScreenRegion::HudBand)),
@@ -365,6 +373,7 @@ impl ScreenReader {
                 },
             },
         );
+        let reading = self.with_known_cards(reading);
         let [screen_word, search_word, area_class] = vision_words(reading.screen, how.get());
         span.record("vision.screen", screen_word);
         span.record("vision.search", search_word);
@@ -380,6 +389,52 @@ impl ScreenReader {
             popup_options: reading.popup_options,
             rejected: reading.rejected,
         }
+    }
+}
+
+impl ScreenReader {
+    /// Replaces the bright-list cards this reader remembers, and its fallback's, with `cards`: what `ocr-variations` does before each
+    /// variation of a popup print, so every variation sees the list read from its unvaried companion print and none the cards an
+    /// earlier variation settled.
+    pub fn set_known_cards(&self, cards: &[Card]) {
+        *self
+            .known_cards
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = cards.to_vec();
+        if let Some(fallback) = &self.fallback {
+            fallback.set_known_cards(cards);
+        }
+    }
+
+    /// b2 (pt-br-select-screen): a card the popup dims out of reading but whose name reads takes the class, level and title of
+    /// the card of that name a bright list frame showed earlier; a bright list frame replaces the cards remembered with its own, and a
+    /// game or the automap forgets them.
+    fn with_known_cards(
+        &self,
+        reading: d2rmm_agent_domain::character_screen::Reading,
+    ) -> d2rmm_agent_domain::character_screen::Reading {
+        let mut known = self
+            .known_cards
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        match reading.screen {
+            Screen::InGame | Screen::AutomapOpen => known.clear(),
+            Screen::Unknown => {}
+            Screen::CharacterSelect => {
+                let popup_open = reading.popup_options >= 2 || !reading.popup_names.is_empty();
+                if popup_open {
+                    return reading.inherit_known(&known);
+                }
+                // The list this frame shows replaces the one remembered (an account's list is not another's), with two cards of one
+                // name both kept, so `inherit_known` can refuse the ambiguity; a frame that settled no card keeps what was.
+                if !reading.cards.is_empty() {
+                    *known = reading.cards.clone();
+                }
+                let excess = known.len().saturating_sub(KNOWN_CARDS_MAX);
+                known.drain(..excess);
+            }
+        }
+        reading
     }
 }
 
@@ -2687,15 +2742,61 @@ mod dim_tests {
     /// A reader of a scene whose lines read only where the frame is bright; every area asked is recorded.
     struct Dimmed {
         lines: Vec<TextLine>,
+        /// The lines that still read where the frame is dim, each as the engine reads it there: the name lines under the popup read
+        /// whole, the class of the level lines does not (`ocr-real` 2026-11-30).
+        dim_readable: Vec<(String, String)>,
+        /// The texts shown only while the card column is dim: the popup, absent from the bright list frame before it.
+        only_when_dim: Vec<String>,
         asked: Mutex<Vec<Region>>,
     }
 
     impl Dimmed {
         fn new(lines: Vec<TextLine>) -> Arc<Self> {
+            Self::with_dim_readable(lines, &[])
+        }
+
+        fn with_dim_readable(lines: Vec<TextLine>, dim_readable: &[(&str, &str)]) -> Arc<Self> {
             Arc::new(Self {
                 lines,
+                dim_readable: dim_readable
+                    .iter()
+                    .map(|(bright, dim)| ((*bright).to_string(), (*dim).to_string()))
+                    .collect(),
+                only_when_dim: Vec::new(),
                 asked: Mutex::new(Vec::new()),
             })
+        }
+
+        /// The same reader whose `texts` show only while the card column is dim.
+        fn popup_only_when_dim(self: Arc<Self>, texts: &[&str]) -> Arc<Self> {
+            let mut reader = Arc::try_unwrap(self).ok().expect("one owner");
+            reader.only_when_dim = texts.iter().map(|text| (*text).to_string()).collect();
+            Arc::new(reader)
+        }
+
+        /// The line as the engine reads it on this frame, or `None` when it reads nothing there.
+        fn seen(&self, image: &Rgba, line: &TextLine) -> Option<TextLine> {
+            if self.only_when_dim.contains(&line.text) {
+                let column = Region {
+                    x: 1576,
+                    y: 91,
+                    width: 236,
+                    height: 18,
+                };
+                if Self::bright(image, column) {
+                    return None;
+                }
+            }
+            if Self::bright(image, line.region) {
+                return Some(line.clone());
+            }
+            self.dim_readable
+                .iter()
+                .find(|(bright, _)| *bright == line.text)
+                .map(|(_, dim)| TextLine {
+                    text: dim.clone(),
+                    region: line.region,
+                })
         }
 
         fn take_asked(&self) -> Vec<Region> {
@@ -2721,7 +2822,8 @@ mod dim_tests {
         fn read(&self, image: &Rgba, region: Region) -> Result<ReadText, ReadError> {
             self.lines
                 .iter()
-                .find(|line| Self::inside(region, line) && Self::bright(image, line.region))
+                .filter(|line| Self::inside(region, line))
+                .find_map(|line| self.seen(image, line))
                 .map(|line| ReadText {
                     text: line.text.clone(),
                     confidence: 1.0,
@@ -2733,8 +2835,8 @@ mod dim_tests {
             self.asked.lock().expect("asked").push(region);
             self.lines
                 .iter()
-                .filter(|line| Self::inside(region, line) && Self::bright(image, line.region))
-                .cloned()
+                .filter(|line| Self::inside(region, line))
+                .filter_map(|line| self.seen(image, line))
                 .collect()
         }
     }
@@ -2810,6 +2912,100 @@ mod dim_tests {
         assert_eq!(reading.screen, Screen::CharacterSelect);
         assert_eq!((reading.cards.len(), reading.slots_read), (0, 0));
         assert_eq!(reading.popup_options, 3);
+    }
+
+    // pt-br-select-screen T14 (rule 14, b2): a list read bright, then the popup over it with only the names readable: both cards
+    // are taken from the list by their names; with no bright list before, both stay refused.
+    fn dimmed_names_reader() -> ScreenReader {
+        dimmed_names_reader_of("vukaDao")
+    }
+
+    /// The same, the second card named `second` (the first is "vukVuka").
+    fn dimmed_names_reader_of(second: &str) -> ScreenReader {
+        let create_new = screen_region(ScreenRegion::CreateNew, 1920, 1080).expect("create new");
+        let mut lines = scene();
+        for line in &mut lines {
+            if line.text == "vukaDao" {
+                line.text = second.to_string();
+            }
+        }
+        lines.push(line(
+            "Create New",
+            create_new.x,
+            create_new.y,
+            create_new.width,
+        ));
+        let reader = Dimmed::with_dim_readable(
+            lines,
+            &[
+                ("vukVuka", "vukVuka"),
+                ("Level 88 Sorceress", "Level 88 Zzzzzz"),
+                (second, second),
+                ("Level 11 Sorceress", "Level 11 Zzzzzz"),
+            ],
+        )
+        .popup_only_when_dim(&["Select Difficulty", "Normal", "Nightmare", "Hell"]);
+        ScreenReader::new(
+            Arc::clone(&reader) as Arc<dyn TextReader + Send + Sync>,
+            Arc::new(LanguagePack::english()),
+        )
+    }
+
+    #[test]
+    fn a_popup_whose_dimmed_cards_read_only_their_names_takes_both_cards_from_the_bright_list_before()
+     {
+        let screens = dimmed_names_reader();
+        assert_eq!(screens.read(&frame(255)).cards.len(), 2);
+        let under_popup = screens.read(&frame(70));
+        assert_eq!(under_popup.screen, Screen::CharacterSelect);
+        assert_eq!(under_popup.cards.len(), 2, "{:?}", under_popup.rejected);
+        assert!(under_popup.rejected.is_empty());
+        let levels: Vec<u8> = under_popup.cards.iter().map(|card| card.level()).collect();
+        assert_eq!(levels, vec![88, 11]);
+    }
+
+    // Architecture review of #250: two cards of one name in a bright list used to merge into one remembered card, so the ambiguity
+    // refusal of `inherit_known` was never reached and both popup slots took the same card.
+    #[test]
+    fn two_cards_of_one_name_in_the_bright_list_are_both_remembered_and_both_refused_under_the_popup()
+     {
+        let screens = dimmed_names_reader_of("vukVuka");
+        assert_eq!(screens.read(&frame(255)).cards.len(), 2);
+        assert_eq!(screens.known_cards.lock().expect("known").len(), 2);
+        let under_popup = screens.read(&frame(70));
+        assert!(under_popup.cards.is_empty(), "{:?}", under_popup.cards);
+        assert_eq!(under_popup.rejected.len(), 2);
+    }
+
+    #[test]
+    fn a_popup_with_no_bright_list_before_it_refuses_both_cards() {
+        let under_popup = dimmed_names_reader().read(&frame(70));
+        assert!(under_popup.cards.is_empty());
+        assert_eq!(under_popup.rejected.len(), 2);
+    }
+
+    #[test]
+    fn a_game_or_the_automap_forgets_the_bright_list_and_an_unknown_frame_does_not() {
+        use d2rmm_agent_domain::character_screen::Reading;
+        let none = |screen| Reading {
+            screen,
+            cards: Vec::new(),
+            slots_read: 0,
+            popup_options: 0,
+            rejected: Vec::new(),
+            ui_scale_permille: None,
+            popup_names: Vec::new(),
+        };
+        for (screen, kept) in [
+            (Screen::Unknown, 2),
+            (Screen::InGame, 0),
+            (Screen::AutomapOpen, 0),
+        ] {
+            let screens = dimmed_names_reader();
+            assert_eq!(screens.read(&frame(255)).cards.len(), 2);
+            screens.with_known_cards(none(screen));
+            assert_eq!(screens.read(&frame(70)).cards.len(), kept, "{screen:?}");
+        }
     }
 }
 

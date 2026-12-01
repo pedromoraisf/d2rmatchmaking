@@ -6,8 +6,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Instant;
 
-use d2rmm_agent_core::ports::{Rgba, TextReader};
+use d2rmm_agent_core::ports::{FrameReader, Rgba, TextReader};
 use d2rmm_agent_core::screen_reader::ScreenReader;
+use d2rmm_agent_domain::characters::Card;
 use d2rmm_agent_domain::language::LanguagePack;
 
 use super::catalogue::{DEFAULT_COMBOS, Variation, catalogue};
@@ -18,7 +19,8 @@ use crate::game_search_check::{Expected, expectations, game_search_print};
 #[cfg(test)]
 use crate::ocr_check::SCREENSHOTS;
 use crate::ocr_check::{
-    MAINTAINER_CARDS, PrintLanguage, folder_screenshots, read_screenshot, select_expectation,
+    MAINTAINER_CARDS, PrintLanguage, folder_screenshots, list_print_of, read_screenshot,
+    select_expectation,
 };
 
 /// The print whose card fields the report breaks down (the difficulty popup).
@@ -127,6 +129,13 @@ pub fn parse_args(args: &[String]) -> Result<Options, String> {
     })
 }
 
+/// What a run knows about its prints besides their pixels: what the game-search prints must read, and, for each popup print, the
+/// cards its companion list print reads (pt-br-select-screen b2).
+pub struct Known<'a> {
+    pub game_search_expected: &'a BTreeMap<String, Expected>,
+    pub list_cards: &'a BTreeMap<String, Vec<Card>>,
+}
+
 /// Reads every variation of every image with `reader` and classifies it. `progress` receives each line the run prints (one
 /// per screenshot and family, then the time), so the caller decides where it goes. An image is named by its file name.
 pub fn run_images(
@@ -135,9 +144,10 @@ pub fn run_images(
     variations: &[Variation],
     seed: u64,
     combos: usize,
-    game_search_expected: &BTreeMap<String, Expected>,
+    known: &Known<'_>,
     progress: &mut dyn FnMut(&str),
 ) -> Report {
+    let (game_search_expected, list_cards) = (known.game_search_expected, known.list_cards);
     let pack = LanguagePack::english();
     // Both the reading and the card-field diagnostic read through the memo: one OCR pass per frame.
     let plain = Arc::clone(&reader);
@@ -156,6 +166,11 @@ pub fn run_images(
         for (index, variation) in variations.iter().enumerate() {
             let varied = variation.apply(image);
             memo.next_frame();
+            // What the reader remembers of the bright list: the list read from the unvaried companion print for a popup print, and
+            // nothing for any other print, so a variation never sees the cards an earlier one settled.
+            let known = list_cards.get(name).map_or(&[][..], Vec::as_slice);
+            screens.set_known_cards(known);
+            pt_screens.set_known_cards(known);
             let (verdict, field_variants) = match game_search_print(name) {
                 Some(print) => (
                     classify_game_search_image(
@@ -283,15 +298,39 @@ pub fn run_folder(
         "  {} variations per screenshot, seed {SEED}",
         variations.len()
     ));
+    let list_cards = list_cards_of(dir, &images, &reader);
     Ok(run_images(
         &images,
         reader,
         &variations,
         SEED,
         combos,
-        &expectations(dir),
+        &Known {
+            game_search_expected: &expectations(dir),
+            list_cards: &list_cards,
+        },
         progress,
     ))
+}
+
+/// For each popup print of `images`, the cards its companion list print reads (pt-br-select-screen b2), read once, unvaried, by a
+/// reader of its own. A companion that is missing or does not decode gives no cards: the popup print then reads as it did before.
+fn list_cards_of(
+    dir: &Path,
+    images: &[(String, Rgba)],
+    reader: &Arc<dyn TextReader + Send + Sync>,
+) -> BTreeMap<String, Vec<Card>> {
+    let english = ScreenReader::new(Arc::clone(reader), Arc::new(LanguagePack::english()));
+    let portuguese = portuguese_first(Arc::clone(reader));
+    images
+        .iter()
+        .filter_map(|(name, _)| {
+            let list = list_print_of(name)?;
+            let image = read_screenshot(&dir.join(list)).ok()?;
+            let cards = screens_for(name, &english, &portuguese).read(&image).cards;
+            Some((name.clone(), cards))
+        })
+        .collect()
 }
 
 /// Writes the markdown summary and the JSON the options ask for. Only counts, family names and variant ids go in them.
@@ -495,7 +534,10 @@ mod tests {
             &variations,
             3,
             0,
-            &BTreeMap::new(),
+            &Known {
+                game_search_expected: &BTreeMap::new(),
+                list_cards: &BTreeMap::new(),
+            },
             &mut |line| lines.push(line.to_string()),
         );
         assert_eq!(report.results.len(), 9);
@@ -784,7 +826,10 @@ mod tests {
             &variations,
             3,
             0,
-            &BTreeMap::new(),
+            &Known {
+                game_search_expected: &BTreeMap::new(),
+                list_cards: &BTreeMap::new(),
+            },
             &mut |line| lines.push(line.to_string()),
         );
         let totals = report.totals(Some(&print));
@@ -837,7 +882,10 @@ mod tests {
             &[variation("identity", vec![])],
             3,
             0,
-            &wrong,
+            &Known {
+                game_search_expected: &wrong,
+                list_cards: &BTreeMap::new(),
+            },
             &mut |_| {},
         );
         assert_eq!(report.totals(Some(&print)).wrong, 1);
