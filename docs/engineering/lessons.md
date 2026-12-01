@@ -74,6 +74,12 @@ get`.** Pull the public images with an empty config (`DOCKER_CONFIG=<dir holding
   each room within its iteration, and "rooms open at the step end" silently became 0. Only the phase review's full run
   saw it (F1 review, 2026-11-12).
 
+- **Do not push to a phase branch while the CI of a merge that touches the API is still running.** `ci` cancels the older
+  run on a newer push, `api.yml` then refuses to deploy staging ("ci verdict … wait"), and a docs-only push does not start
+  `api.yml` again (its `paths:`), so staging silently stays on the old API. Wait for the merge's CI and staging deploy, or
+  merge the next API change on top. Why: the docs push of brief Revision 3 (beb06181) cancelled the CI of the #252 merge,
+  and the preview-writes fix reached staging only with the #254 merge (F3, 2026-12-01).
+
 ## Tests
 
 - **A temporary name in a Rust test needs an identifier that is unique per process.** `cargo nextest` runs each test in a

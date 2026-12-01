@@ -323,3 +323,45 @@ No new real prints: the proof against the game is field telemetry (share of fram
 telemetry on staging/preview only, as ADR 037 says)
 
 **Correction (2026-11-30)**: in the design session the maintainer answered the prints question with "Não quero adicionar mais nenhum print. Você já tem todo o insumo possível para resolver o problema. Aprova o resto." That later, specific answer replaces the "one real print per resolution" item above; the rest of the approval stands.
+
+## Revision 3 — fixes from the maintainer's field test (2026-12-01)
+
+**Why.** The maintainer's test of 2026-12-01 (agent preview 0.3.0, pt-BR, 1920×1056 windowed, site on `phase-preview`)
+found two defects and one product change:
+
+- Every write from the phase preview failed with `403 {"error":"forbidden"}` (declaring ladder/era, queue, rooms,
+  ready check): the preview's `/api` reaches the staging API, whose same-origin guard accepts only `SITE_ORIGIN`
+  (`https://staging.d2rmatchmaking.pages.dev`). Sign-in works because Revision 1 made it accept preview origins.
+- The agent sometimes reads only one of two characters: the card's level/class box is taken from the first OCR variant
+  that found the card, and a variant that saw "Nv. 11" without the class gives a box too narrow to read the class, so
+  the card is refused. The refusal reason never reaches telemetry.
+- Era is declared once (PRF-03, FR-02 "uma vez por personagem"), but a character's era can change in the game.
+
+**What changes.** Four new features (the fourth from the maintainer's message of the same day, "não deveria ficar
+assim. corrija", about the broken trace list):
+
+1. `preview-writes` (Small, prefix PVW, security review): on staging only (`PREVIEW_SIGN_IN_DOMAIN` set, never in
+   production), `requireSameOrigin` and `requireAgentOrSite` also accept an `Origin` that passes the same check as the
+   preview sign-in return address (`parseReturnOrigin`: `https://<one label>.d2rmatchmaking.pages.dev`). A 403 from
+   either guard logs and traces its reason (no header values). The session cookie, JSON body and every other check
+   stay as they are.
+2. `card-level-box` (Small, prefix CLB, rule 14 in full, security review for the telemetry): among the OCR variants
+   that found a card, the level/class re-read box is chosen from the widest level line (or the one that holds the
+   class), not the first; the `RejectReason` of a refused card goes to its span as a code (no text, no pixel).
+3. `era-change` (Medium, prefix ERC): the profile lets a player change a declared era ("Change" next to the declared
+   value); the change is refused while the character holds a queue ticket or a room seat. Changes PRF-03; FR-02 in the
+   PRD needs the maintainer's wording ("uma vez por personagem").
+
+4. `trace-roots` (Small, prefix TRR, security review: telemetry): API traces listed in Grafana as "<root span not
+   yet received>". Proven cause (traces 845cd0ea…, 1370f2de…, 115b4ccd…, b1c81b7d…): the API continues the browser's
+   `traceparent`, and the browser's spans, sent through `/api/v1/telemetry/traces`, are refused by
+   `requireAgentOrSite` on preview origins, so the root never arrives; `preview-writes` removes that. Also: the browser
+   flushes its spans when the page is hidden or closed (today a batch still waiting is lost); API spans carry
+   `http.route` and are named by it (today every span is only the method, and a 403 shows no route). The sampler
+   (AD-100: the API re-decides an unsampled remote parent) is not changed here; any change goes to the maintainer.
+
+A room-list filter by era is a new requirement for the next phase (ROADMAP), not F3.
+
+**Approved**: 2026-12-01 - user: "Avance o trabalho, aceito todos os pontos." (answering four items: staging accepts
+writes from preview origins with the preview sign-in's check; a fix PR for the agent's card box and the refusal reason
+in telemetry, rule 14; era can be changed after it is declared; the era filter of the room list in the next phase)
