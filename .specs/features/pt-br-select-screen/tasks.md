@@ -86,12 +86,6 @@ the maintainer has confirmed the cards each shows (spec, Decision 3).
       names of Decision 1 (and the password secret unchanged), and says which cards each shows (name, class, level, title).
       Done 2026-11-30: the prints are in `apps/agent/ocr-lab/real-prints-2.zip` (PR #242, which adds support for several zips); merge `origin/phase/F3` into this branch once #242 is merged. Cards of `maintainer-select-pt-screen.png`, confirmed by the maintainer through the orchestrator: slot 0 (gold frame) title Matriarca, name vukVuka, "Nv. 88 Maga"; slot 1 no title, name vukaDao, "Nv. 11 Maga"; ONLINE tab, no ladder or hardcore; buttons Jogar, Lobby, Criar Novo, Opções, Vídeos, Créditos, Sair de Diablo II. Names compared without case (small caps). The popup print has not been seen: CI counts only. — gate: none (the
       maintainer's input)
-- [ ] T9 — **Waiting**: T8. Run `ocr-real` once on the branch with T4's diagnostics, record the answers to Q1…Q5 in the
-      spec's "Measured cause" (what the engine returns for each label, which box held it, which words differ from the file),
-      replace `PT_CARDS` (which holds the drawn fixtures' cards until the maintainer confirms what the real prints show) with the confirmed cards, and state the **before counts**: `ocr-real` result per print and the
-      `ocr-variations` correct, refused and wrong counts of the last green run on `phase/F3`. No reading code changes in this
-      task. — gate: the CI job `ocr-real` on the branch, read with `gh run list` / `gh run view <id> --log` (REST); locally
-      `cargo nextest run -p d2rmm-agent --lib ocr_check`
 - [x] T9 — first `ocr-real` run read (run 46340477248, #243, 283e917e). Before counts: 19 PASS, 22 FAIL (20 game-search of #242, 2 here). Answers: Q1 the engine reads the
       button "Criar Novo" as "CRIAR Neve" (7 of 8 variants; "CRIAR" in the 8th), 2 edits from the file word, so the exact list-marker
       match fails; Q2 the fixed `CreateNew` box holds it (1646,892 142x22 at 1920x1045); Q3 cards found 2 by their level lines, fields
@@ -151,7 +145,7 @@ the maintainer has confirmed the cards each shows (spec, Decision 3).
       agreeing readings follows the majority. Reason: T13c's run (`ee8273af`) gave correct 5767, wrong 46 (ceiling 45). Pins: 2 vs 1 refuses,
       3 vs 1 settles, 3 vs 2 refuses. Acceptance (orchestrator): correct at least 5727, wrong at most 45, 19 old PASS, table per print.
       Last attempt before the maintainer (rule 11). — gate: `cargo nextest run -p d2rmm-agent-domain -p d2rmm-agent-core --lib`, CI
-- [ ] T11 — **Waiting**: T10. **[R14]** The fix, in a separate commit: the words of `resources/lang/pt-BR.json` the prints show
+- [x] T11 — **Waiting**: T10. **[R14]** The fix, in a separate commit: the words of `resources/lang/pt-BR.json` the prints show
       (level word, the observed classes and titles, popup and tab words), pinned by `language_pack.rs`'s test of the shipped
       file; and, only if Q1 says so, the list marker's tolerance (the same rule the HUD marker has, `begins_with`) or a
       wider region, in `character_screen.rs`, `anchors.rs` or `layout.rs`. A fix that needs a `phrases` key or any
@@ -160,6 +154,8 @@ the maintainer has confirmed the cards each shows (spec, Decision 3).
       runtime of the slowest shard. — gate:
       `cargo nextest run -p d2rmm-agent-domain -p d2rmm-agent-core -p d2rmm-agent-adapters --lib && cargo nextest run -p d2rmm-agent --lib language_pack ocr_check`
       then CI `ocr-real` and `ocr-variations` green
+      Closed with a note: the words seen on the prints are in `ddafd258`; the list marker is T11a; the other classes and titles
+      follow pattern (c) of the phase `decisions.md` and enter when players report them.
 - [ ] T11b — **Waiting**: T9 (decided with the first `ocr-real` run on the prints, not before). **[R14]** `ScreenReader::anchor_counts`
       (`core/src/screen_reader.rs`) asks the reader's fallback pack too, so the cards and popup options of a pt-BR print are
       counted with the shipped reader and `ocr-check` no longer needs a Brazilian-own reader for them. Pinning test first (the
