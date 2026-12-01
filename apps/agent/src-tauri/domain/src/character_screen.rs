@@ -921,6 +921,69 @@ mod tests {
         ]
     }
 
+    /// A selection screen whose first OCR view boxes the level line of slot 1 without its class word (50 px wide) and
+    /// whose second view boxes the whole line; the level line is read again from the box it is given, so a box too narrow
+    /// to hold the class word reads "Level 11" only (field test 2026-12-01; drawn text, no print).
+    fn read_with_a_clipped_first_view_of_slot_one() -> Reading {
+        let scene = single(&list());
+        let level_one = area(ScreenRegion::CardLevel(1));
+        read_screen(
+            &LanguagePack::english(),
+            HEIGHT,
+            |region| scene.readings(region),
+            |search| {
+                let mut views = scene.lines(search);
+                if search == ScreenRegion::CardColumn {
+                    let mut clipped = views[0].clone();
+                    for line in &mut clipped {
+                        if line.region == level_one {
+                            line.text = "Level 11".to_string();
+                            line.region.width = 50;
+                        }
+                    }
+                    views.insert(0, clipped);
+                }
+                views
+            },
+            |region| {
+                let at_level_one = region.y < level_one.bottom() && level_one.y < region.bottom();
+                if at_level_one && region.x == level_one.x {
+                    // the box is padded by 3 px on each side before it is read again
+                    return Some(vec![if region.width < 100 {
+                        "Level 11".to_string()
+                    } else {
+                        "Level 11 Sorceress".to_string()
+                    }]);
+                }
+                scene.field(region)
+            },
+            Probes {
+                selected: |name| key_of(name) == Some(ScreenRegion::CardName(0)),
+                lit: |_| true,
+                title_ink: |_, _| super::BandRead::NoInk,
+            },
+        )
+    }
+
+    #[test]
+    fn a_card_whose_first_view_clips_the_level_line_is_read_from_the_widest_view() {
+        // card-level-box T2 (rule 14), flipped by T3 (CLB-01): before, the first view's 50 px box (56 px re-read) held no
+        // class word and the card was refused with `ClassUnread` (field test 2026-12-01).
+        let reading = read_with_a_clipped_first_view_of_slot_one();
+        assert!(reading.rejected.is_empty(), "{:?}", reading.rejected);
+        let names: Vec<&str> = reading.cards.iter().map(|card| card.name()).collect();
+        assert_eq!(names, vec!["vukVuka", "vukaDao"]);
+        assert_eq!(reading.cards[1].class(), Class::Sorceress);
+        assert_eq!(reading.cards[1].level(), 11);
+    }
+
+    #[test]
+    fn the_same_card_with_the_whole_level_line_in_every_view_is_read() {
+        let reading = single(&list()).read(&[0], &[]);
+        assert!(reading.rejected.is_empty(), "{:?}", reading.rejected);
+        assert_eq!(reading.cards.len(), 2);
+    }
+
     /// The pt-BR pack as `resources/lang/pt-BR.json` held it before the field bug: the Party words and the two chat phrases.
     fn brazilian_party_only() -> LanguagePack {
         pack_of(&[

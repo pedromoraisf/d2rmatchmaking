@@ -370,6 +370,9 @@ async fn read_screen<G>(
     if let Some(refusal) = refusal_class(&reading.rejected) {
         span.record("vision.refusal", refusal);
     }
+    if let Some(slots) = refusal_slots(&reading.rejected) {
+        span.record("vision.refusal.slots", slots);
+    }
     span.record("ui.scale.guess", ui_scale_guess(frame_height));
     detail::record_duration(&span, started.elapsed());
     // The names on the selection screen: the full tier only (OBT-06).
@@ -414,6 +417,21 @@ fn refusal_class(rejected: &[Rejection]) -> Option<String> {
     codes.sort_unstable();
     codes.dedup();
     (!codes.is_empty()).then(|| codes.join(","))
+}
+
+/// The refused slots with the reason of each, `slot:code` in slot order (`0:level-unread,1:class-unread`): a slot is one digit
+/// and a code one of `RejectReason::code`, never a text of the game (CLB-02). `None` when no slot was refused.
+fn refusal_slots(rejected: &[Rejection]) -> Option<String> {
+    let mut slots: Vec<(u8, &str)> = rejected
+        .iter()
+        .map(|rejection| (rejection.slot, rejection.reason.code()))
+        .collect();
+    slots.sort_unstable();
+    let pairs: Vec<String> = slots
+        .iter()
+        .map(|(slot, code)| format!("{slot}:{code}"))
+        .collect();
+    (!pairs.is_empty()).then(|| pairs.join(","))
 }
 
 fn in_name_order(mut cards: Vec<Card>) -> Vec<Card> {
@@ -1065,6 +1083,11 @@ mod tests {
             span.fields["vision.refusal"],
             "\"level-unread,name-unread\""
         );
+        // CLB-02: which slot was refused, and why, in slot order.
+        assert_eq!(
+            span.fields["vision.refusal.slots"],
+            "\"0:name-unread,1:level-unread,2:name-unread\""
+        );
         assert_eq!(span.fields["ui.scale.guess"], "1.045");
     }
 
@@ -1082,6 +1105,7 @@ mod tests {
             .find(|span| span.message == "agent.vision.read-characters")
             .expect("the characters span");
         assert!(!span.fields.contains_key("vision.refusal"));
+        assert!(!span.fields.contains_key("vision.refusal.slots"));
         assert!(span.fields.contains_key("vision.lang"));
     }
 

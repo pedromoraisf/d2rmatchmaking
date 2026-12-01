@@ -102,6 +102,7 @@ const TIER_FIELDS = new Set([
   // shape of a line goes to production only for a line matched against an expected label (`reading_diagnostics`).
   'vision.lang',
   'vision.refusal',
+  'vision.refusal.slots',
   'ui.scale.guess',
   ...OCR_SPAN_FIELDS,
 ]);

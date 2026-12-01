@@ -163,7 +163,7 @@ pub fn find_cards(pack: &LanguagePack, lines: &[TextLine], frame_height: u32) ->
 
 /// The cards found in any variant's lines. A card is the same card in two variants when their level lines overlap
 /// vertically; the first variant that found it gives its regions, except that the title line of the most trusted view wins
-/// (`TitleLine::rank`). Top to bottom.
+/// (`TitleLine::rank`) and the level line of the widest view wins (the first on a tie). Top to bottom.
 pub fn find_cards_in_variants(
     pack: &LanguagePack,
     variants: &[Vec<TextLine>],
@@ -172,10 +172,17 @@ pub fn find_cards_in_variants(
     let mut cards: Vec<CardAnchor> = Vec::new();
     for lines in variants {
         for found in find_cards(pack, lines, frame_height) {
-            match cards
+            let mut same = cards
                 .iter_mut()
-                .find(|card| overlap_vertically(card.level, found.level))
+                .find(|card| overlap_vertically(card.level, found.level));
+            // The level box of the widest view: a view that read only part of the line must not decide the box the class
+            // is read again from (card-level-box CLB-01); the first view stays on a tie.
+            if let Some(card) = same.as_deref_mut()
+                && found.level.width > card.level.width
             {
+                card.level = found.level;
+            }
+            match same {
                 Some(card) if found.title.rank() > card.title.rank() => {
                     card.title = found.title;
                     card.title_unseen = found.title_unseen;
@@ -708,6 +715,54 @@ mod tests {
         let cards = merged(&[bare, titled]);
         assert!(!cards[0].title_unseen);
         assert!(matches!(cards[0].title, super::TitleLine::Known(_)));
+    }
+
+    #[test]
+    fn two_views_of_one_card_take_the_widest_level_box_and_the_first_name_box() {
+        // card-level-box T1 (rule 14), flipped by T3 (CLB-01): the first view that found the card gives its name box; the
+        // level box is the widest one any view saw (the first on a tie) (field test 2026-12-01: a first
+        // view of "Level 11" without the class word, 70 px wide, over a second one with the whole 220 px line).
+        use super::find_cards_in_variants;
+        let short = vec![
+            line("vukaDao", 1560, 118, 100),
+            line("Level 11", 1560, 141, 70),
+        ];
+        let whole = vec![
+            line("vukaDao", 1562, 118, 100),
+            line("Level 11 Sorceress", 1560, 141, 220),
+        ];
+        let merged = |variants: &[Vec<TextLine>]| find_cards_in_variants(&pack(), variants, 1080);
+        let cards = merged(&[short.clone(), whole.clone()]);
+        assert_eq!(cards.len(), 1);
+        assert_eq!(cards[0].level.width, 220, "the widest view's box");
+        assert_eq!(cards[0].name.x, 1560, "the first view's name box");
+        let cards = merged(&[whole, short]);
+        assert_eq!(cards.len(), 1);
+        assert_eq!(cards[0].level.width, 220, "the widest view's box");
+        assert_eq!(cards[0].name.x, 1562);
+    }
+
+    #[test]
+    fn two_views_of_two_cards_keep_the_cards_in_order_from_top_to_bottom() {
+        use super::find_cards_in_variants;
+        let first = vec![
+            line("vukVuka", 1560, 118, 100),
+            line("Level 88 Sorceress", 1560, 141, 220),
+            line("vukaDao", 1560, 210, 100),
+            line("Level 11", 1560, 233, 70),
+        ];
+        let second = vec![
+            line("vukaDao", 1560, 210, 100),
+            line("Level 11 Sorceress", 1560, 233, 220),
+        ];
+        let cards = find_cards_in_variants(&pack(), &[second, first], 1080);
+        let widths: Vec<u32> = cards.iter().map(|card| card.level.width).collect();
+        assert_eq!(
+            widths,
+            vec![220, 220],
+            "top to bottom, the first view's boxes"
+        );
+        assert!(cards[0].level.y < cards[1].level.y);
     }
 
     #[test]

@@ -13,7 +13,7 @@ use opentelemetry::Value;
 use crate::language::parse_pack;
 
 /// The keys of the reading telemetry that both tiers carry.
-pub const OCR_KEYS: [&str; 20] = [
+pub const OCR_KEYS: [&str; 21] = [
     "frame.width",
     "frame.height",
     "window.width",
@@ -22,6 +22,7 @@ pub const OCR_KEYS: [&str; 20] = [
     "frame.brightness",
     "vision.lang",
     "vision.refusal",
+    "vision.refusal.slots",
     "ui.scale.guess",
     "ui.scale.measured",
     "ocr.area",
@@ -56,6 +57,8 @@ pub const LIST_MAX_CHARS: usize = 2_048;
 const SHAPE_MAX_CHARS: usize = 32;
 /// The most enlargements one call asks (`base`, `base + 1`, `base + 2`, each in two filters).
 const MAX_VARIANTS: usize = 6;
+/// The most card slots one reading refuses (the selection screen shows nine cards).
+const MAX_SLOTS: usize = 9;
 /// The language tags a pack and its fallback hold.
 const LANGUAGES: [&str; 4] = ["en", "pt-BR", "en,pt-BR", "pt-BR,en"];
 /// The reasons a card slot is refused (`RejectReason::code`).
@@ -95,6 +98,14 @@ fn text_shape_ok(key: &str, text: &str) -> bool {
         "window.mode" => WINDOW_MODES.contains(&text),
         "vision.lang" => LANGUAGES.contains(&text),
         "vision.refusal" => list(text, ',', MAX_VARIANTS, |item| REFUSALS.contains(&item)),
+        // The refused slots, `slot:code` pairs (`1:class-unread`): one digit of slot and a fixed code, never a text (CLB-02).
+        "vision.refusal.slots" => list(text, ',', MAX_SLOTS, |item| {
+            item.split_once(':').is_some_and(|(slot, code)| {
+                slot.len() == 1
+                    && slot.bytes().all(|b| b.is_ascii_digit())
+                    && REFUSALS.contains(&code)
+            })
+        }),
         "ocr.area" => area_names().any(|name| name == text),
         "ocr.area.box" => is_box(text),
         "ocr.scale" => list(text, ',', MAX_VARIANTS, |item| {
@@ -221,6 +232,26 @@ mod tests {
         assert!(ok("vision.refusal", "level-unread,name-unread"));
         assert!(!ok("vision.refusal", "Alice"));
         assert!(!ok("vision.refusal", ""));
+        assert!(ok("vision.refusal.slots", "1:class-unread"));
+        assert!(ok("vision.refusal.slots", "0:level-unread,1:class-unread"));
+        for bad in [
+            "",
+            "1",
+            "1:",
+            ":class-unread",
+            "10:class-unread",
+            "a:class-unread",
+            "1:Alice",
+            "1:class-unread,",
+            "Alice:class-unread",
+            "1:class-unread 1:class-unread",
+        ] {
+            assert!(!ok("vision.refusal.slots", bad), "{bad}");
+        }
+        assert!(!ok(
+            "vision.refusal.slots",
+            &["1:class-unread"; 10].join(",")
+        ));
         assert!(ok("ocr.area", "create-new-area"));
         assert!(ok("ocr.area", "other"));
         assert!(!ok("ocr.area", "Alice"));

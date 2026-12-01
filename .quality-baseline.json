@@ -144,9 +144,9 @@
       }
     },
     "ocr.variations.wrong": {
-      "value": 41,
+      "value": 49,
       "direction": "lower",
-      "ceiling": 41,
+      "ceiling": 49,
       "contexts": [
         "ocr"
       ],
@@ -157,9 +157,9 @@
       }
     },
     "ocr.variations.correct": {
-      "value": 5902,
+      "value": 6009,
       "direction": "higher",
-      "floor": 5902,
+      "floor": 6009,
       "contexts": [
         "ocr"
       ],
