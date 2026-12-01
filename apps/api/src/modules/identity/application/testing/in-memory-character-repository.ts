@@ -1,5 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import { characterKey, type Character, type Declaration } from '../../domain/character/character.ts';
+import {
+  characterKey,
+  type Character,
+  type Declaration,
+  type Era,
+} from '../../domain/character/character.ts';
 import type { CharacterRepository, StoredCharacter } from '../character-ports.ts';
 import type { StoredFacts } from '../../domain/character/reconcile.ts';
 import type { Transaction } from '../../../../shared-kernel/index.ts';
@@ -55,11 +60,35 @@ export class InMemoryCharacterRepository implements CharacterRepository {
 
   async declare(accountId: string, characterId: string, declaration: Declaration): Promise<boolean> {
     for (const [key, row] of this.#rows) {
-      if (row.accountId === accountId && row.character.id === characterId) {
+      if (
+        row.accountId === accountId &&
+        row.character.id === characterId &&
+        row.character.ladder === null &&
+        row.character.era === null
+      ) {
         this.#rows.set(key, {
           accountId,
           character: { ...row.character, ladder: declaration.ladder, era: declaration.era },
         });
+        return true;
+      }
+    }
+    return false;
+  }
+
+  async findOne(accountId: string, characterId: string): Promise<StoredCharacter | null> {
+    const row = [...this.#rows.values()].find(
+      (candidate) => candidate.accountId === accountId && candidate.character.id === characterId,
+    );
+    return row === undefined
+      ? null
+      : { ...row.character, unlockedDifficulties: [...row.character.unlockedDifficulties] };
+  }
+
+  async setEra(accountId: string, characterId: string, era: Era): Promise<boolean> {
+    for (const [key, row] of this.#rows) {
+      if (row.accountId === accountId && row.character.id === characterId && row.character.ladder !== null) {
+        this.#rows.set(key, { accountId, character: { ...row.character, era } });
         return true;
       }
     }

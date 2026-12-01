@@ -64,7 +64,7 @@ function stateOf(world: World): State {
   return found;
 }
 
-function pageOf(world: World): Page {
+export function pageOf(world: World): Page {
   return stateOf(world).page ?? world.currentVisitor.page;
 }
 
@@ -82,7 +82,7 @@ function section(page: Page, name: string): Locator {
 }
 
 /** The card of one character in the profile's list. */
-function card(page: Page, characterName: string): Locator {
+export function card(page: Page, characterName: string): Locator {
   return section(page, 'Your characters')
     .getByRole('listitem')
     .filter({ has: page.getByText(characterName, { exact: true }) });
@@ -127,7 +127,7 @@ async function openSignedIn(world: World, name: string, width?: number): Promise
 }
 
 /** Opens the profile page signed in as the player. */
-async function openProfile(world: World, name: string, width?: number): Promise<Page> {
+export async function openProfile(world: World, name: string, width?: number): Promise<Page> {
   const page = await openSignedIn(world, name, width);
   stateOf(world).writes.length = 0;
   await page.goto(`${world.site.site}/profile`);
@@ -198,7 +198,7 @@ async function presenceBody(world: World, name: string): Promise<Json> {
 }
 
 /** Tabs until the control has the focus, or fails after KEYBOARD_STOPS presses. */
-async function tabTo(page: Page, control: Locator): Promise<void> {
+export async function tabTo(page: Page, control: Locator): Promise<void> {
   for (let press = 0; press < KEYBOARD_STOPS; press += 1) {
     if (await control.evaluate((element) => element === document.activeElement)) {
       return;
@@ -369,12 +369,6 @@ Then(
     ).toBeVisible();
   },
 );
-
-Then(/^"([^"]+)" offers no control to change ladder or era$/, async ({ world }, characterName: string) => {
-  const cardOf = card(pageOf(world), characterName);
-  await expect(cardOf.getByRole('radio')).toHaveCount(0);
-  await expect(cardOf.getByRole('button')).toHaveCount(0);
-});
 
 When(
   /^(\w+) opens the profile and chooses only ladder for "([^"]+)"$/,

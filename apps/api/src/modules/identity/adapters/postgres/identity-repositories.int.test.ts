@@ -280,4 +280,63 @@ describe('the character repository (CHR-10, migration 0007)', () => {
 
     await expect(duplicate).rejects.toMatchObject({ code: '23505' });
   });
+
+  describe('declaring and changing the era (ERC-01, ERC-02, ERC-03)', () => {
+    async function oneCharacter(name: string) {
+      const account = testAccount(name);
+      await accounts.insertTestAccount(account);
+      const characters = new PostgresCharacterRepository(database.db);
+      await database.db
+        .transaction()
+        .execute((trx) => characters.upsertMany(asToken(trx), account.id, [card('Sorc', 85)], NOW));
+      const [stored] = await characters.listByAccount(account.id);
+      return { account, characters, characterId: stored?.id ?? '' };
+    }
+
+    it('declares an undeclared character once and never overwrites the declaration', async () => {
+      const { account, characters, characterId } = await oneCharacter('DeclareOnce');
+
+      expect(await characters.declare(account.id, characterId, { ladder: 'ladder', era: 'lod' })).toBe(true);
+      expect(
+        await characters.declare(account.id, characterId, { ladder: 'non-ladder', era: 'classic' }),
+      ).toBe(false);
+
+      expect(await characters.findOne(account.id, characterId)).toMatchObject({
+        ladder: 'ladder',
+        era: 'lod',
+      });
+    });
+
+    it('changes only the era of a declared character and keeps the ladder', async () => {
+      const { account, characters, characterId } = await oneCharacter('EraOnly');
+      await characters.declare(account.id, characterId, { ladder: 'non-ladder', era: 'classic' });
+
+      expect(await characters.setEra(account.id, characterId, 'rotw')).toBe(true);
+
+      expect(await characters.findOne(account.id, characterId)).toMatchObject({
+        ladder: 'non-ladder',
+        era: 'rotw',
+      });
+    });
+
+    it('does not set the era of an undeclared character', async () => {
+      const { account, characters, characterId } = await oneCharacter('Undeclared');
+
+      expect(await characters.setEra(account.id, characterId, 'lod')).toBe(false);
+
+      expect(await characters.findOne(account.id, characterId)).toMatchObject({ ladder: null, era: null });
+    });
+
+    it('answers false and null for another account and for an id it does not hold', async () => {
+      const { account, characters, characterId } = await oneCharacter('Owner');
+      await characters.declare(account.id, characterId, { ladder: 'ladder', era: 'lod' });
+      const other = testAccount('Intruder');
+      await accounts.insertTestAccount(other);
+
+      expect(await characters.setEra(other.id, characterId, 'classic')).toBe(false);
+      expect(await characters.setEra(account.id, randomUUID(), 'classic')).toBe(false);
+      expect(await characters.findOne(other.id, characterId)).toBeNull();
+      expect(await characters.findOne(account.id, characterId)).toMatchObject({ era: 'lod' });
+    });
+  });
 });

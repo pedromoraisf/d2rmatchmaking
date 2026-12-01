@@ -78,6 +78,7 @@ import { Sha256SecretHasher } from '../modules/identity/adapters/postgres/sha256
 import type { IdentityDatabase } from '../modules/identity/adapters/postgres/schema.ts';
 import { FetchBattleNetOAuth } from '../modules/identity/adapters/bnet/fetch-battle-net-oauth.ts';
 import { UnconfiguredBattleNetOAuth } from '../modules/identity/adapters/bnet/unconfigured-battle-net-oauth.ts';
+import { createChangeEra } from '../modules/identity/application/change-era.ts';
 import { createCharacterUseCases } from '../modules/identity/application/character-use-cases.ts';
 import { createIdentityUseCases } from '../modules/identity/application/identity-use-cases.ts';
 import type { BnetSettings, PreviewSignInSettings } from './config.ts';
@@ -524,6 +525,16 @@ export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
     roomMetrics,
     lock: roomLock,
   });
+  // Changing the era of a declared character (era-change): refused while a ticket, a ready check or an open room names the
+  // character. Identity defines the port; the public methods of the two modules answer it.
+  const changeEra = createChangeEra({
+    characters: new PostgresCharacterRepository(db as unknown as Kysely<IdentityDatabase>),
+    characterUse: {
+      inUse: async (accountId, characterId) =>
+        (await queue.isCharacterInUse({ accountId, characterId })) ||
+        (await lobby.isCharacterSeated(accountId, characterId)),
+    },
+  });
   // A player's agent going offline or being revoked takes the ticket out of the queue (QUE-14).
   bus.subscribe('AgentPresenceChanged', async (event) => {
     if (event.event.type === 'AgentPresenceChanged' && !event.event.payload.online) {
@@ -665,7 +676,7 @@ export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
     clock,
     random,
   });
-  characterRoutes(app, { useCases: characters, agents: agentsPort, guards });
+  characterRoutes(app, { useCases: characters, changeEra, agents: agentsPort, guards });
   agentsRoutes(app, { useCases: agents, guards });
   // Observations are limited for each agent and each room; the limiter is swept for as long as the app lives.
   const observationLimit = createObservationLimit({ clock });

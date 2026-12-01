@@ -1,5 +1,5 @@
 // The characters the agent read (PRF-02 to PRF-04, FR-02): name, class, level, mode and unlocked difficulties; the
-// player declares ladder and era once; a character without them says in words that it cannot queue. Nothing here adds a
+// player declares ladder and era once and may change the era later; a character without them says in words that it cannot queue. Nothing here adds a
 // character by hand, the agent does.
 import type { CharacterView } from '@d2rmm/contracts';
 import { Panel, Tag } from '@d2rmm/design-system';
@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next';
 import type { ApiClient } from '../../shared/api-client.ts';
 import { classKey, classMark, difficultyKey, eraKey, ladderKey, modeKey } from '../../shared/labels.ts';
 import { DeclareForm } from './DeclareForm.tsx';
+import { EraChange } from './EraChange.tsx';
 import { characterState, UNDECLARED_REASON_KEY } from './profile-state.ts';
 import styles from './profile.module.css';
 
@@ -17,7 +18,7 @@ const NEUTRAL = 'neutral';
 export interface CharactersSectionProps {
   characters: readonly CharacterView[];
   client: ApiClient;
-  /** Called after a declaration is saved, so the list is read again. */
+  /** Called after a declaration or an era change is saved, so the list is read again. */
   onDeclared: () => void;
 }
 
@@ -68,11 +69,21 @@ export function CharactersSection({ characters, client, onDeclared }: Characters
                   })}
                 </p>
                 {character.ladder !== null && character.era !== null ? (
-                  <p className={styles['declared']}>
-                    <span>{t(ladderKey(character.ladder))}</span>
-                    <span aria-hidden="true"> · </span>
-                    <span>{t(eraKey(character.era))}</span>
-                  </p>
+                  <>
+                    <p className={styles['declared']}>
+                      <span>{t(ladderKey(character.ladder))}</span>
+                      <span aria-hidden="true"> · </span>
+                      <span>{t(eraKey(character.era))}</span>
+                    </p>
+                    {/* The ladder is declared once and has no control; only the era can change (ERC-07). */}
+                    <EraChange
+                      characterId={character.id}
+                      characterName={character.name}
+                      era={character.era}
+                      client={client}
+                      onChanged={onDeclared}
+                    />
+                  </>
                 ) : (
                   <>
                     {/* In words, never by colour alone: this is why the character cannot queue (PRF-04). */}

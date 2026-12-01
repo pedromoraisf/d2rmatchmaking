@@ -358,6 +358,21 @@ describe('declareCharacter (CHR-15, CHR-16)', () => {
     expect(await characters.listByAccount('alice')).toMatchObject([{ ladder: 'non-ladder', era: 'lod' }]);
   });
 
+  it('refuses a second declaration and changes nothing (ERC-02)', async () => {
+    const { useCases, characters, characterId } = await recordedSorc();
+    await useCases.declareCharacter({ accountId: 'alice', characterId, ladder: 'ladder', era: 'lod' });
+
+    const result = await useCases.declareCharacter({
+      accountId: 'alice',
+      characterId,
+      ladder: 'non-ladder',
+      era: 'classic',
+    });
+
+    expect(result).toEqual({ ok: false, error: 'already-declared' });
+    expect(await characters.listByAccount('alice')).toMatchObject([{ ladder: 'ladder', era: 'lod' }]);
+  });
+
   it('answers not-found for a character of another account and changes nothing', async () => {
     const { useCases, characters, characterId } = await recordedSorc();
 

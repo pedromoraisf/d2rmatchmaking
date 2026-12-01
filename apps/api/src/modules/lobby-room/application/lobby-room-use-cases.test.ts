@@ -580,6 +580,37 @@ describe('hasOpenRoom (INV-04)', () => {
   });
 });
 
+describe('isCharacterSeated (era-change ERC-04)', () => {
+  const seated = () => ({
+    ...match(),
+    members: [
+      { accountId: 'account-1', characterId: 'char-1', joinOrder: 1, role: 'host' as const },
+      { accountId: 'account-2', characterId: 'char-2', joinOrder: 2, role: 'member' as const },
+    ],
+  });
+
+  it('is true for the character that holds the account seat in an open room', async () => {
+    const { useCases } = setup();
+    await useCases.onMatchFormed(seated());
+
+    expect(await useCases.isCharacterSeated('account-1', 'char-1')).toBe(true);
+  });
+
+  it('is false for another character of the same account and for another account', async () => {
+    const { useCases } = setup();
+    await useCases.onMatchFormed(seated());
+
+    expect(await useCases.isCharacterSeated('account-1', 'char-2')).toBe(false);
+    expect(await useCases.isCharacterSeated('account-3', 'char-1')).toBe(false);
+  });
+
+  it('is false for an account with no room', async () => {
+    const { useCases } = setup();
+
+    expect(await useCases.isCharacterSeated('account-1', 'char-1')).toBe(false);
+  });
+});
+
 describe('the read text on the observation span (OBT-04)', () => {
   it('is recorded through the span detail of the full tier, a sighting as a name', async () => {
     const { useCases } = setup(ACTIVE_SPAN_DETAIL);

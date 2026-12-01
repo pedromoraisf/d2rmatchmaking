@@ -259,3 +259,43 @@ describe('the queue size metric (QUE-16)', () => {
     expect(t.metrics.sizes.at(-1)).toStrictEqual({ attributes: hellPool, size: 0 });
   });
 });
+
+describe('isCharacterInUse (era-change ERC-04)', () => {
+  it('is true for the character of the waiting ticket and false for another character of the account', async () => {
+    const t = queueSetup();
+    t.readyPlayer('alice', 'c-sorc');
+    await t.queue.joinQueue({ accountId: 'alice', request: duel('c-sorc') });
+
+    expect(await t.queue.isCharacterInUse({ accountId: 'alice', characterId: 'c-sorc' })).toBe(true);
+    expect(await t.queue.isCharacterInUse({ accountId: 'alice', characterId: 'c-other' })).toBe(false);
+    expect(await t.queue.isCharacterInUse({ accountId: 'bob', characterId: 'c-sorc' })).toBe(false);
+  });
+
+  it('is false once the ticket has left the queue', async () => {
+    const t = queueSetup();
+    t.readyPlayer('alice', 'c-sorc');
+    const joined = await t.queue.joinQueue({ accountId: 'alice', request: duel('c-sorc') });
+    await t.queue.leaveQueue({ accountId: 'alice', ticketId: joined.ok ? joined.value.id : '' });
+
+    expect(await t.queue.isCharacterInUse({ accountId: 'alice', characterId: 'c-sorc' })).toBe(false);
+  });
+
+  it('is true for each member of an open ready check and false after it ends', async () => {
+    const t = queueSetup();
+    t.readyPlayer('alice', 'c-sorc');
+    t.readyPlayer('bob', 'c-hammer');
+    await t.queue.joinQueue({ accountId: 'alice', request: duel('c-sorc') });
+    await t.queue.joinQueue({ accountId: 'bob', request: duel('c-hammer') });
+    expect(await t.queue.myTicket({ accountId: 'alice' })).toBeNull();
+    expect(await t.queue.openReadyCheckOf({ accountId: 'alice' })).not.toBeNull();
+
+    expect(await t.queue.isCharacterInUse({ accountId: 'alice', characterId: 'c-sorc' })).toBe(true);
+    expect(await t.queue.isCharacterInUse({ accountId: 'bob', characterId: 'c-hammer' })).toBe(true);
+    expect(await t.queue.isCharacterInUse({ accountId: 'bob', characterId: 'c-sorc' })).toBe(false);
+
+    const checkId = t.bus.readyChecksStarted()[0]?.readyCheckId ?? '';
+    await t.queue.answerReadyCheck({ accountId: 'bob', checkId, answer: 'decline' });
+
+    expect(await t.queue.isCharacterInUse({ accountId: 'bob', characterId: 'c-hammer' })).toBe(false);
+  });
+});

@@ -121,6 +121,17 @@
       "eraLegend": "Era",
       "submit": "Salvar ladder e era",
       "failed": "Não foi possível salvar o ladder e a era. Tente de novo."
+    },
+    "era": {
+      "change": "Alterar",
+      "changeLabel": "Alterar a era de {{name}}",
+      "legend": "Era",
+      "cancel": "Cancelar",
+      "refusals": {
+        "character-in-use": "Este personagem está na fila, em uma verificação de pronto ou em uma sala. Saia primeiro e depois altere a era.",
+        "not-declared": "Declare a ladder e a era deste personagem primeiro."
+      },
+      "failed": "A era não foi salva. Tente de novo."
     }
   },
   "room": {

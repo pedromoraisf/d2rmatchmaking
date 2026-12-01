@@ -27,6 +27,7 @@ export const ROUTE_REACH: readonly RouteReach[] = [
   { method: 'PUT', path: '/v1/me/region', reach: 'session' },
   { method: 'GET', path: '/v1/me/characters', reach: 'session' },
   { method: 'PATCH', path: '/v1/me/characters/{id}', reach: 'session' },
+  { method: 'PUT', path: '/v1/me/characters/{id}/era', reach: 'session' },
   { method: 'POST', path: '/v1/agents/pair', reach: 'session' },
   { method: 'GET', path: '/v1/agents/me', reach: 'session' },
   { method: 'DELETE', path: '/v1/agents/{id}', reach: 'session' },
@@ -72,6 +73,7 @@ export function agentRoutes(): readonly RouteReach[] {
 const BODIES: Readonly<Record<string, unknown>> = {
   'PUT /v1/me/region': { region: 'europe' },
   'PATCH /v1/me/characters/{id}': { ladder: 'non-ladder', era: 'rotw' },
+  'PUT /v1/me/characters/{id}/era': { era: 'rotw' },
   'POST /v1/agents/pair': { code: '123456' },
   'POST /v1/queue/tickets': {
     mode: 'pvp',
