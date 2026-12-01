@@ -31,6 +31,11 @@ stubs login); later phases may harden or revise it. Proposed by the pre-foundati
 | F5    | FR-19, FR-20, FR-21, FR-22, FR-23, FR-24, FR-30                                                                                                             |
 | F6    | NFR-05                                                                                                                                                      |
 
+## Accepted for the next phase (maintainer, 2026-12-01)
+
+- The room list filters by era (classic, expansion, Reign of the Warlock). A new requirement: the maintainer adds its
+  FR to the PRD; it is planned at the next kickoff, not in F3 ("aceito todos os pontos", F3 brief Revision 3).
+
 ## What the replanning of 2026-11-28 changed
 
 - The old F3 (Competition) is split. The room list (FR-25, FR-26) and the new FR-37 open F3; the score, disputes, ELO

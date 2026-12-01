@@ -92,7 +92,7 @@ and the lookup in T12. No task before T12 runs an acceptance gate, and the orche
 
 ## Batch 4 — the measured layout (ARR-09, ARR-10) — waits for #242 and #243
 
-- [ ] T17 — (orchestrator) The design note of step 3 from the field boxes of ARR-02, and `domain/src/ui_scale.rs`
+- [x] T17 — (orchestrator) The design note of step 3 from the field boxes of ARR-02, and `domain/src/ui_scale.rs`
       added to `reading-modules.json` (the maintainer answers the gate) — gate: `pnpm specs:check`
 - [x] T17a — The measurement of the reference line height (design step 3): `ocr_check.rs` prints, per real selection print, the
       raw lines the engine returns in the card column (box, gap to the line above, median height; no text, no shape).

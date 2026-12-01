@@ -169,7 +169,7 @@ boxes of ARR-02 in hand:
 - Pinning tests first on today's 1920 prints and fixtures (R14.1); the PR carries `ocr-real` and the `ocr-variations`
   counts, total and per height, before and after (R14.2).
 
-### Design note of step 3 (draft for T17, ORQ021 to review)
+### Design note of step 3 (T17)
 
 **What this note rests on.** The "field boxes of ARR-02" exist only after the agent ships and is played, so they cannot be
 in hand now. This draft uses what the repository and CI already measure: the layout constants and comments of the reading
