@@ -53,13 +53,13 @@ Feature: The profile holds the player's account, characters, agent and preferenc
     And she no longer sees "Declare ladder and era to queue with this character" on "Sorc"
 
   @PRF-03 @FR-02 @web
-  Scenario: A declared character keeps its declaration and offers no way to change it
+  Scenario: A declared character keeps its declaration and offers no way to change the ladder
     Given Alice's agent has registered "Sorc" a level 85 softcore Sorceress with Normal and Nightmare unlocked
     And Alice has declared "Sorc" as ladder, Reign of the Warlock
     When Alice's agent registers "Sorc" a level 86 softcore Sorceress with Normal and Nightmare unlocked
     And Alice opens the profile
     Then she sees "Sorc" at level 86 as ladder, Reign of the Warlock
-    And "Sorc" offers no control to change ladder or era
+    And "Sorc" offers no control to change the ladder
 
   @PRF-03 @FR-02 @web
   Scenario: Save stays off until both ladder and era are chosen

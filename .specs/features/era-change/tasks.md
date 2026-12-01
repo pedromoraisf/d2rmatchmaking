@@ -43,11 +43,10 @@ the orchestrator's call, ★6); `acceptance.feature` and the scenarios not edite
       final; `pnpm acceptance:check` and the `@ERC-` scenarios — gate:
       `DOCKER_CONFIG=/tmp/dockercfg PATH=/opt/node26/bin:$PATH pnpm exec turbo run test:acceptance -- --grep "@ERC-" --trace off`
 
-- [ ] T10 — (maintainer-approved) PRF-03 only holds for the ladder: its requirement text in `.specs/features/profile/spec.md` and its
-      scenario 2 ("A declared character keeps its declaration and offers no way to change it", whose step "offers no control to
-      change ladder or era" now fails because the card has a Change button) change to the ladder alone. Depends on the
-      orchestrator's confirmation from the maintainer; until it arrives the PR is opened with this task open and that scenario red
-      (spec ★6) — gate: `DOCKER_CONFIG=/tmp/dockercfg PATH=/opt/node26/bin:$PATH pnpm exec turbo run test:acceptance -- --grep "@PRF-03" --trace off`
+- [x] T10 — (maintainer-approved, 2026-12-01, "Pode") PRF-03 holds for the ladder only: its requirement text in
+      `.specs/features/profile/spec.md` and its scenario 2 ("A declared character keeps its declaration and offers no way to change
+      the ladder") changed, with the step "offers no control to change the ladder" in `era-change.steps.ts` — gate:
+      `DOCKER_CONFIG=/tmp/dockercfg PATH=/opt/node26/bin:$PATH pnpm exec turbo run test:acceptance -- --grep "@PRF-03" --trace off`
 
 ## Checks
 

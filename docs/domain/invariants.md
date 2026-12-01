@@ -43,7 +43,7 @@ The table above holds the revised wording of INV-03, INV-04 and INV-06 since `op
 - Ladder and era are declared once per character (FR-02, CHR-15), and the API refuses a second declaration (409 `already-declared`).
   The era alone can change afterwards, never while a queue ticket, an open ready check or an open room names the character; the
   ladder cannot. A ticket and a room fix their era when they are made, so a change never rewrites one; ratings stay with the
-  character (INV-15). In force: `era-change`, on the maintainer's answer on PRF-03 (brief Revision 3).
+  character (INV-15). In force: `era-change` (maintainer, 2026-12-01: PRF-03 holds for the ladder only).
 
 ## Proposed (not in force until their feature is specified)
 

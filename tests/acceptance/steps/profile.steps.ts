@@ -370,12 +370,6 @@ Then(
   },
 );
 
-Then(/^"([^"]+)" offers no control to change ladder or era$/, async ({ world }, characterName: string) => {
-  const cardOf = card(pageOf(world), characterName);
-  await expect(cardOf.getByRole('radio')).toHaveCount(0);
-  await expect(cardOf.getByRole('button')).toHaveCount(0);
-});
-
 When(
   /^(\w+) opens the profile and chooses only ladder for "([^"]+)"$/,
   async ({ world }, name: string, characterName: string) => {
