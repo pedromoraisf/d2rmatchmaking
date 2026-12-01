@@ -920,6 +920,21 @@ mod tests {
     }
 
     #[test]
+    fn the_anchor_counts_of_a_pt_br_screen_are_blind_to_the_fallback_pack_today() {
+        // pt-br-select-screen T11b pin: `anchor_counts` counts with the reader's own pack only, so the shipped reader (English,
+        // Brazilian as fallback) counts no card on a pt-BR selection screen although it reads two. The Brazilian pack as the
+        // reader's own counts both.
+        let sidecar = Sidecar::of(PT_SELECT, 1920, 1080);
+        let image = frame(&sidecar, Some(0), &[]);
+        let shipped =
+            ScreenReader::new(Arc::new(Sidecar::of(PT_SELECT, 1920, 1080)), shipped_like());
+        assert_eq!(shipped.read(&image).cards.len(), 2);
+        assert_eq!(shipped.anchor_counts(&image).cards, 0);
+        let own = ScreenReader::new(Arc::new(sidecar), Arc::new(brazilian()));
+        assert_eq!(own.anchor_counts(&image).cards, 2);
+    }
+
+    #[test]
     fn the_fallback_pack_leaves_an_english_client_and_an_unknown_frame_as_they_were() {
         for (json, screen) in [
             (SELECT_NORMAL, Screen::CharacterSelect),
