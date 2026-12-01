@@ -420,7 +420,9 @@ fn has_gold(frame: &Rgba, band: Region) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ports::ReadError;
     use crate::sidecar_reader::SidecarText;
+    use d2rmm_agent_domain::vision::ReadText;
 
     macro_rules! fixture {
         ($name:literal) => {
@@ -1227,5 +1229,267 @@ mod tests {
             })
             .collect();
         assert_eq!(counts, [3, 3, 3]);
+    }
+
+    // --- Pinning tests for the survivors of the nightly mutation run 46737694385 (rule 14).
+
+    fn read_sidecar(sidecar: SidecarText) -> Option<GameSearchReading> {
+        let text = Arc::new(sidecar);
+        let frame = text.frame();
+        GameSearchReader::new(Arc::clone(&text) as Arc<_>).read(&frame)
+    }
+
+    fn drawn_line(text: &str, x: u32, y: u32, width: u32) -> TextLine {
+        TextLine {
+            text: text.to_string(),
+            region: Region {
+                x,
+                y,
+                width,
+                height: 22,
+            },
+        }
+    }
+
+    #[test]
+    fn a_selected_game_is_read_without_details_while_a_dialog_is_on_screen_by_its_button_or_by_its_message()
+     {
+        // The real "no longer available" sentence with no button: the answer alone shows the dialog.
+        let mut sidecar = SidecarText::of(SELECTED);
+        sidecar.lines.push(drawn_line(
+            "This game is no longer available to join.",
+            885,
+            474,
+            150,
+        ));
+        let reading = read_sidecar(sidecar).expect("the screen");
+        assert_eq!(reading.answer, Some(JoinAnswer::DoesNotExist));
+        assert_eq!(reading.selected, Some(2));
+        assert_eq!(
+            reading.details, None,
+            "the message alone covers the details"
+        );
+        // The button with no message: the dialog is open and says nothing named.
+        let mut sidecar = SidecarText::of(SELECTED);
+        sidecar.lines.push(drawn_line("OK", 930, 549, 60));
+        let reading = read_sidecar(sidecar).expect("the screen");
+        assert_eq!(reading.selected, Some(2));
+        assert_eq!(reading.details, None, "the button alone covers the details");
+    }
+
+    #[test]
+    fn the_selected_rows_indented_name_is_read_inside_its_painted_frame() {
+        let mut sidecar = SidecarText::of(LIST);
+        let fourth = sidecar
+            .lines
+            .iter_mut()
+            .find(|line| line.text == "Drawn 04")
+            .expect("the 4th row");
+        fourth.region.x += 14;
+        let region = fourth.region;
+        let text = Arc::new(sidecar);
+        let mut frame = text.frame();
+        let column = game_search_region(GameSearchRegion::ListColumn, frame.width, frame.height)
+            .expect("the list");
+        for y in [region.y - 2, region.bottom() + 1] {
+            for x in column.x..column.right() {
+                let at = ((y * frame.width + x) * 4) as usize;
+                frame.pixels[at..at + 3].copy_from_slice(&[250, 250, 250]);
+            }
+        }
+        let reading = GameSearchReader::new(Arc::clone(&text) as Arc<_>)
+            .read(&frame)
+            .expect("the screen");
+        assert_eq!(reading.rows.len(), 6, "{:?}", reading.refused);
+        assert_eq!(reading.selected, Some(3));
+        assert!(reading.refused.is_empty());
+    }
+
+    #[test]
+    fn a_row_is_selected_only_strictly_between_the_two_rows_of_its_frame() {
+        let text = Arc::new(SidecarText::of(LIST));
+        let names: Vec<Region> = text
+            .lines
+            .iter()
+            .filter(|line| line.text.starts_with("Drawn"))
+            .map(|line| line.region)
+            .collect();
+        let selected_with_frame = |top: u32, bottom: u32| {
+            let mut frame = text.frame();
+            let column =
+                game_search_region(GameSearchRegion::ListColumn, frame.width, frame.height)
+                    .expect("the list");
+            for y in [top, bottom] {
+                for x in column.x..column.right() {
+                    let at = ((y * frame.width + x) * 4) as usize;
+                    frame.pixels[at..at + 3].copy_from_slice(&[250, 250, 250]);
+                }
+            }
+            GameSearchReader::new(Arc::clone(&text) as Arc<_>)
+                .read(&frame)
+                .expect("the screen")
+                .selected
+        };
+        let third = names[2];
+        let middle = third.middle_y();
+        assert_eq!(selected_with_frame(middle - 12, middle + 12), Some(2));
+        assert_eq!(
+            selected_with_frame(middle, middle + 25),
+            None,
+            "the top is the middle"
+        );
+        assert_eq!(
+            selected_with_frame(middle - 25, middle),
+            None,
+            "the bottom is the middle"
+        );
+    }
+
+    #[test]
+    fn a_pixel_row_lighter_than_three_medians_but_not_than_a_hundred_is_no_frame() {
+        let text = Arc::new(SidecarText::of(LIST));
+        let third = text
+            .lines
+            .iter()
+            .find(|line| line.text == "Drawn 03")
+            .expect("a row")
+            .region;
+        let selected_with = |value: u8| {
+            let mut frame = text.frame();
+            let column =
+                game_search_region(GameSearchRegion::ListColumn, frame.width, frame.height)
+                    .expect("the list");
+            // A dark list (median 20), then the two pixel rows round the third name.
+            for y in column.y..column.bottom().min(frame.height) {
+                for x in column.x..column.right() {
+                    let at = ((y * frame.width + x) * 4) as usize;
+                    frame.pixels[at..at + 3].copy_from_slice(&[20, 20, 20]);
+                }
+            }
+            for y in [third.y - 2, third.bottom() + 1] {
+                for x in column.x..column.right() {
+                    let at = ((y * frame.width + x) * 4) as usize;
+                    frame.pixels[at..at + 3].copy_from_slice(&[value, value, value]);
+                }
+            }
+            GameSearchReader::new(Arc::clone(&text) as Arc<_>)
+                .read(&frame)
+                .map(|reading| reading.selected)
+        };
+        assert_eq!(
+            selected_with(130),
+            Some(Some(2)),
+            "130 is a frame's brightness"
+        );
+        assert_eq!(
+            selected_with(90),
+            Some(None),
+            "90 is above 3 x 20 but not above 100"
+        );
+    }
+
+    #[test]
+    fn a_digit_that_reaches_three_pixels_below_the_row_is_still_read() {
+        let mut sidecar = SidecarText::of(LIST);
+        sidecar.lines.retain(|line| {
+            !(line.text.len() == 1 && line.text.bytes().all(|b| b.is_ascii_digit()))
+        });
+        let text = Arc::new(sidecar);
+        let mut frame = text.frame();
+        let column = game_search_region(GameSearchRegion::CountColumn, frame.width, frame.height)
+            .expect("the count column");
+        let names: Vec<Region> = text
+            .lines
+            .iter()
+            .filter(|line| line.text.starts_with("Drawn"))
+            .map(|line| line.region)
+            .collect();
+        let rows = DIGITS
+            .iter()
+            .find(|(d, _)| *d == 3)
+            .map(|(_, r)| r)
+            .expect("a digit");
+        // The digit's nine pixel rows end two pixels below the row's last one: the crop reaches three below it.
+        let top = names[0].bottom() - 7;
+        for (r, row) in rows.iter().enumerate() {
+            for (c, ch) in row.bytes().enumerate() {
+                let level = b" .:-=+*#%@".iter().position(|l| *l == ch).unwrap_or(0);
+                let at = (((top + r as u32) * frame.width + column.x + 20 + c as u32) * 4) as usize;
+                let value = u8::try_from(60 + level * 20).unwrap_or(255);
+                frame.pixels[at..at + 3].copy_from_slice(&[value, value, value]);
+            }
+        }
+        let reading = GameSearchReader::new(Arc::clone(&text) as Arc<_>)
+            .read(&frame)
+            .expect("the screen");
+        assert_eq!(reading.rows.first().and_then(GameRow::players), Some(3));
+    }
+
+    /// A text source that answers from the sidecar of the screen the test last switched to (the same client size).
+    struct Switching {
+        screens: [Arc<SidecarText>; 2],
+        current: std::sync::atomic::AtomicUsize,
+    }
+
+    impl TextReader for Switching {
+        fn read(&self, image: &Rgba, region: Region) -> Result<ReadText, ReadError> {
+            self.screens[self.current.load(Ordering::Relaxed)].read(image, region)
+        }
+
+        fn read_lines(&self, image: &Rgba, region: Region) -> Vec<TextLine> {
+            self.screens[self.current.load(Ordering::Relaxed)].read_lines(image, region)
+        }
+    }
+
+    #[test]
+    fn a_reader_that_read_a_pt_br_screen_still_finds_an_english_one_and_the_other_way_round() {
+        let screens = [
+            Arc::new(SidecarText::of(PT_WINDOW)),
+            Arc::new(SidecarText::of(WINDOW)),
+        ];
+        let frame = screens[0].frame();
+        let source = Arc::new(Switching {
+            screens,
+            current: std::sync::atomic::AtomicUsize::new(0),
+        });
+        let reader = GameSearchReader::new(Arc::clone(&source) as Arc<_>);
+        for screen in [0, 1, 0, 1] {
+            source.current.store(screen, Ordering::Relaxed);
+            let reading = reader.read(&frame).expect("the screen");
+            assert_eq!(reading.rows.len(), 6, "screen {screen}");
+        }
+    }
+
+    /// The `game_search.reads` of each span the reader opens over `looks` looks at one frame.
+    fn reads_per_look(sidecar: SidecarText, looks: usize) -> Vec<String> {
+        let spans = Arc::new(Spans::default());
+        crate::test_interest::always();
+        let _guard = tracing::subscriber::set_default(Arc::clone(&spans));
+        tracing::callsite::rebuild_interest_cache();
+        let text = Arc::new(sidecar);
+        let frame = text.frame();
+        let reader = GameSearchReader::new(Arc::clone(&text) as Arc<_>);
+        for _ in 0..looks {
+            reader.read(&frame);
+        }
+        let recorded = spans.recorded.lock().expect("the span lock");
+        recorded
+            .iter()
+            .filter(|(name, _)| name == "agent.vision.game_search")
+            .filter_map(|(_, fields)| fields.get("game_search.reads").cloned())
+            .collect()
+    }
+
+    #[test]
+    fn the_reads_a_span_records_are_those_of_its_own_look_and_not_the_readers_running_total() {
+        assert_eq!(reads_per_look(SidecarText::of(LIST), 3), ["3", "3", "3"]);
+        // A named answer with no header behind it: two reads on each search look (every second look), none on the others.
+        let mut sidecar = without_header(MISSING);
+        for line in &mut sidecar.lines {
+            if line.text == "Game does not exist" {
+                line.text = "This game is no longer available to join.".to_string();
+            }
+        }
+        assert_eq!(reads_per_look(sidecar, 4), ["2", "2"]);
     }
 }
