@@ -96,7 +96,7 @@ run (Q1, Q4 of `spec.md`).
 - [x] T10 — `stream-events.md` after the cuts (fields, readers, measured bytes, each saving) (SBG-08), the load journey checks
       unchanged (RLS-18 still 15,000), `full-summary.check.mjs` expecting the new per-step fields. Gate:
       `PATH=/opt/node26/bin:$PATH pnpm format:check && PATH=/opt/node26/bin:$PATH pnpm specs:check && node --test scripts/load/check/full-summary.check.mjs`
-- [ ] T11 — The nightly's `load` run on the last commit, dispatched by the orchestrator (`gh workflow run nightly.yml --ref
+- [x] T11 — (done 2026-12-01: run 46718786940 on `phase/F3` a5196ac0, 124,005 B a player-hour at 100 players, 0 errors, all checks green; the ceiling proposal is in the phase `decisions.md`, To confirm) The nightly's `load` run on the last commit, dispatched by the orchestrator (`gh workflow run nightly.yml --ref
 feat/F3-stream-budget -f suites=load`): the PR description states bytes per player-hour at 100 players before and
       after, by event type and by route group; at or below 125,000, or what remains with its cost, and the proposed
       `load.bytes_per_player_hour` ceiling and baseline for `decisions.md → To confirm` (SBG-07). Gate: all checks of the
