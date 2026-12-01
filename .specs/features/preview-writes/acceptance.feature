@@ -73,12 +73,15 @@ Feature: Writing from a feature preview
     And "Hammer" has no ladder or era declared
 
   @PVW-05 @FR-02 @NFR-06 @api
-  Scenario Outline: A write from a preview is no weaker than one from the site
-    When Alice declares "Sorc" as ladder, Expansion from a preview's address <how>
-    Then the answer is "<status>"
+  Scenario: A write from a preview without a session is refused
+    When Alice declares "Sorc" as ladder, Expansion from a preview's address without a session
+    Then the answer is "401"
     And "Sorc" has no ladder or era declared
 
-    Examples:
-      | how                       | status |
-      | without a session         | 401    |
-      | with a body that is not JSON | 403 |
+  # The sign-out has no body schema, so its guard answers before anything else reads the body: a body that is not JSON is 403.
+  # (A declaration is checked against its schema first: Fastify answers 400 before the guard runs, and that order is unchanged.)
+  @PVW-05 @NFR-06 @api
+  Scenario: A sign-out from a preview's address with a body that is not JSON is refused
+    When Alice signs out from a preview's address with a body that is not JSON
+    Then the answer is "403"
+    And Alice is still signed in

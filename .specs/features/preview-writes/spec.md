@@ -113,6 +113,10 @@ Marked ★ are the ones the maintainer should confirm; they go to the phase `dec
   `send` and logged `Reply was already sent` at `warn` (exported, AD-100), and the address bucket of a failed credential
   (documented in the relay) was never charged. It now reads `reply.sent`. The relay tests are unchanged and green; an
   integration test pins the single answer and the clean log. Reversal: none wanted.
+- **D-07 A body that is not JSON is 403 only where the guard answers first.** Fastify validates a body against the route's schema
+  before the `preHandler` that holds the guard, so a declaration (`PATCH /v1/me/characters/:id`) sent as `text/plain` is
+  answered 400 by the validation, and the order is unchanged here (moving the CSRF guard earlier is a change of behaviour of
+  every write, not asked). `@PVW-05` proves the 403 on a route with no body schema, the sign-out, from a preview's address.
 
 ## Open questions (with the default taken)
 

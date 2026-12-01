@@ -450,7 +450,7 @@ Then(/^the room is not joinable and the reason reads "[^"]+"$/, ({ world }) => {
 });
 
 When(
-  /^(\w+) declares "([^"]+)" as (ladder|non-ladder), ((?!.* (?:from the site|without a session|from another origin)$).+)$/,
+  /^(\w+) declares "([^"]+)" as (ladder|non-ladder), ((?!.* (?:from the site|without a session|from another origin)$)(?!.* from (?:"|a preview's address )).+)$/,
   async ({ world }, name: string, characterName: string, ladder: string, era: string) => {
     const response = await fetch(
       `${world.site.api}/v1/me/characters/${await characterIdOf(world, name, characterName)}`,

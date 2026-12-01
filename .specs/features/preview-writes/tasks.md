@@ -49,11 +49,11 @@ Rules:
       character from a preview's origin (204), refuses the apex (403), a body that is not JSON (403) and no session (401), and
       with the mode off refuses the preview's origin (403). Gate: the API gate, then
       `pnpm --filter @d2rmm/api exec vitest run -c vitest.integration.config.ts src/main/__tests__/preview-writes.int.test.ts`
-- [ ] T5 — Acceptance steps (PVW-01 to PVW-05): the new phrases of `acceptance.feature` (declaring "from" an origin, a batch of
+- [x] T5 — Acceptance steps (PVW-01 to PVW-05): the new phrases of `acceptance.feature` (declaring "from" an origin, a batch of
       spans from an origin, "the relay accepts / refuses", the Battle.net player of the mode-off API), reusing the
       `preview-sign-in` steps and the stack's `previewOff()`. Gate: the acceptance gate (first run), then
       `cd tests/acceptance && pnpm exec bddgen` over the whole suite, exit 0
-- [ ] T6 — Hand-off: `pnpm contracts:check`, `pnpm specs:check`, `pnpm lint`, `pnpm typecheck`, the integration suite of the API,
+- [x] T6 — Hand-off: `pnpm contracts:check`, `pnpm specs:check`, `pnpm lint`, `pnpm typecheck`, the integration suite of the API,
       `@PVW-0` and `@IDB-1`/`@CHR-16`, a merge of `origin/phase/F3`, the push, and a report to the orchestrator with the shas and
       the pull request text the brief asks for (who can publish a preview, spec Risks). Gate:
       `pnpm --filter @d2rmm/api exec vitest run && pnpm contracts:check && pnpm specs:check`
