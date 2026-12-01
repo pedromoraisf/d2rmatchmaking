@@ -13,7 +13,7 @@ or `fix(design-system): …`.
 
 - [x] T1 — `PageShell` takes an optional `flush` prop (default off: no `.main` padding), with a unit test for both states;
       no existing story or baseline changes — gate: `pnpm --filter @d2rmm/design-system exec vitest run src/shell && node scripts/design/check-tokens.mjs`
-- [ ] T2 — `Layout` takes an optional `wide` prop (main up to 1320 px centred; the status and pairing panels in a row above
+- [x] T2 — `Layout` takes an optional `wide` prop (main up to 1320 px centred; the status and pairing panels in a row above
       the content, no 320 px column) and the room list passes it; `RoomListScreen.module.css` filters `minmax(15rem, 18.75rem)` from 64 rem up,
       so the table gets the rest; the other pages keep `.play` — gate: `pnpm --filter @d2rmm/web exec vitest run src/app src/features/room-list && pnpm --filter @d2rmm/web typecheck && pnpm --filter @d2rmm/web lint`
 

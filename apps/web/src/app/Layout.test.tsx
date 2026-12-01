@@ -188,3 +188,35 @@ describe('Layout, landing frame (SHM-01, SHM-04, SHM-09)', () => {
     );
   });
 });
+
+describe('Layout, wide frame (LYF-02, LYF-04)', () => {
+  it('puts the status panels before the content, in reading order too, when wide', () => {
+    renderInLanguage(
+      <Layout wide status={<p data-testid="panel" />}>
+        <p data-testid="content" />
+      </Layout>,
+    );
+    const panel = screen.getByTestId('panel');
+    const content = screen.getByTestId('content');
+    expect(panel.compareDocumentPosition(content) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('keeps the status column after the content when not wide', () => {
+    renderInLanguage(
+      <Layout status={<p data-testid="panel" />}>
+        <p data-testid="content" />
+      </Layout>,
+    );
+    const panel = screen.getByTestId('panel');
+    const content = screen.getByTestId('content');
+    expect(content.compareDocumentPosition(panel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('gives the landing a main without padding and the other pages the usual one', () => {
+    const { unmount } = renderInLanguage(<Layout landing>{null}</Layout>);
+    const flush = screen.getByRole('main').className;
+    unmount();
+    renderInLanguage(<Layout>{null}</Layout>);
+    expect(screen.getByRole('main').className).not.toBe(flush);
+  });
+});
