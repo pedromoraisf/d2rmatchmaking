@@ -27,7 +27,7 @@ or `fix(design-system): …`.
 
 ## Batch 3 — Proof
 
-- [ ] T5 — Step definitions `tests/acceptance/steps/layout-fix.steps.ts` for the two scenarios (bounding boxes and
+- [x] T5 — Step definitions `tests/acceptance/steps/layout-fix.steps.ts` for the two scenarios (bounding boxes and
       `scrollWidth`/`clientWidth` from the page; no screenshot) — gate: `cd tests/acceptance && pnpm exec bddgen && pnpm exec playwright test --grep "@LYF" --trace off && cd ../.. && pnpm acceptance:check`
 - [ ] T6 — Before/after numbers (scrollWidth vs clientWidth of the table box at 1280/1440/1920; mascot and hero-text left
       edges and the scene's right edge at 1280/1920), measured with a script kept outside the repository, written as text
