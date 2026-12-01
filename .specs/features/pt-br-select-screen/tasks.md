@@ -163,11 +163,14 @@ the maintainer has confirmed the cards each shows (spec, Decision 3).
       gate: `cargo nextest run -p d2rmm-agent-core --lib screen_reader && cargo nextest run -p d2rmm-agent --lib ocr_check`
       Done: `ScreenReader::anchor_counts` asks the fallback pack for a count that finds nothing; `ocr_check` counts a pt-BR print
       with the shipped reader. Pin first: `239cce20`.
-- [ ] T12 — **Waiting**: T11. Survivors and the nightly: a survivor in a reading module is killed only by a test that pins
+- [x] T12 — **Waiting**: T11. Survivors and the nightly: a survivor in a reading module is killed only by a test that pins
       the current behaviour at the mutated point with values from the prints or the drawn fixtures; a mutant no test can
       tell apart is excluded in `.cargo/mutants.toml` with `file:line`, reason and an `Evidence:` line. Mutation runs in the
       nightly only; no gate here runs it. — gate:
       `cargo nextest run -p d2rmm-agent-domain -p d2rmm-agent-core --lib`
+      Done on `test/F3-pt-br-survivors`: the 26 survivors of the nightly of `bd0d9ede` outside game-search are killed by tests, except
+      `character_screen.rs:82:60`, excluded in `.cargo/mutants.toml` with its evidence; `cargo mutants` on the touched files left no
+      other survivor.
 - [ ] T13 — **Waiting**: T11 released in a staging build and the maintainer's pt-BR client. The check on staging from an empty
       database (PBS-08, lessons 2026-11-24): a new account on staging with an empty database, the agent paired, the pt-BR game
       at the selection screen, and the characters listed on the site, in window and full screen; the result (spans
