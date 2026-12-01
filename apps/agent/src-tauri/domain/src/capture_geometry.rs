@@ -109,6 +109,22 @@ mod tests {
     }
 
     #[test]
+    fn each_single_impossible_size_makes_the_window_mode_unknown() {
+        // One condition at a time (ARR-02): a zero width, a zero height, an outer width or an outer height smaller than the client's,
+        // while the other dimensions would otherwise read as a window.
+        assert_eq!(window_mode(Some((0, 1080)), Some((1936, 1119))), "unknown");
+        assert_eq!(window_mode(Some((1920, 0)), Some((1936, 1119))), "unknown");
+        assert_eq!(
+            window_mode(Some((1920, 1080)), Some((1919, 1119))),
+            "unknown"
+        );
+        assert_eq!(
+            window_mode(Some((1920, 1080)), Some((1936, 1079))),
+            "unknown"
+        );
+    }
+
+    #[test]
     fn a_windowed_frame_keeps_the_client_area_below_the_title_bar() {
         // The whole window: 8 px borders and a 31 px title bar around a 1920×1080 client (as `window_capture` tests use).
         assert_eq!(

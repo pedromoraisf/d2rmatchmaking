@@ -6,7 +6,8 @@
   "license": "MIT",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./fixtures/room-fit-cases.json": "./fixtures/room-fit-cases.json"
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",

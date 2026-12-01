@@ -144,4 +144,16 @@ exclude_re = [
   # Evidence: `most_read_name` (`game_search.rs`): `[] => Err(Refusal::Shape)` is the one arm that returns `Shape`, the others
   # return `Ok` or `Disagree`, and `votes` gets one entry per row of `read`.
   "game_search\\.rs:\\d+:\\d+: replace match guard read\\.is_empty\\(\\) with true in agree",
+
+  # Equivalent mutant (ocr-protection): `domain/src/character_screen.rs:82:60`, `replace < with <= in Reading::inherit_known`
+  # (the place of an inherited card, `slots.partition_point(|slot| *slot < named.slot)`). `slots` holds the slots read as cards
+  # and `popup_names` only slots that were refused, so `named.slot` is never in `slots`, and `<` and `<=` split the slots at the
+  # same point. No unit test can tell the two apart.
+  # Position-bound: `inherit_known` holds a second `replace < with <=` mutant (the `difficulties.len() < 3` guard), which the
+  # tests kill, so this entry keeps its position.
+  # Evidence: `read_screen` (`character_screen.rs`) pushes a `PopupName` only in the `Err(reason)` arm, after
+  # `rejected.push(Rejection { slot, .. })`, and `inherit_known` builds `slots` from the slots with no rejection;
+  # cargo-mutants run on `character_screen.rs` after the pinning tests (`an_inherited_card_takes_the_place_of_its_slot_among_the_cards_read`)
+  # left this as the only survivor of the function.
+  "character_screen\\.rs:82:60: replace < with <= in Reading::inherit_known",
 ]

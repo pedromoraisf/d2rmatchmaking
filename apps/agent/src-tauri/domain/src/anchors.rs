@@ -743,6 +743,24 @@ mod tests {
     }
 
     #[test]
+    fn two_views_of_one_card_with_level_boxes_as_wide_keep_the_first_views_box() {
+        // card-level-box CLB-01: on a tie of widths the first view stays (the box the class is read from does not move for
+        // a view that saw no more).
+        use super::find_cards_in_variants;
+        let first = vec![
+            line("vukaDao", 1560, 118, 100),
+            line("Level 11 Sorceress", 1560, 141, 220),
+        ];
+        let second = vec![
+            line("vukaDao", 1560, 118, 100),
+            line("Level 11 Sorceress", 1566, 141, 220),
+        ];
+        let cards = find_cards_in_variants(&pack(), &[first, second], 1080);
+        assert_eq!(cards.len(), 1);
+        assert_eq!((cards[0].level.x, cards[0].level.width), (1560, 220));
+    }
+
+    #[test]
     fn two_views_of_two_cards_keep_the_cards_in_order_from_top_to_bottom() {
         use super::find_cards_in_variants;
         let first = vec![

@@ -1167,6 +1167,25 @@ mod tests {
     }
 
     #[test]
+    fn an_inherited_card_takes_the_place_of_its_slot_among_the_cards_read() {
+        // Slot 0 reads under the popup, slot 1's class does not: the card inherited for slot 1 goes after slot 0's, not before
+        // (b2, pt-br-select-screen; `popup_with_unread_classes` with the first level line left readable).
+        let mut pairs = popup_with_unread_classes();
+        for pair in &mut pairs {
+            if pair.0 == ScreenRegion::CardLevel(0) {
+                pair.1 = "Nv. 88 Maga";
+            }
+        }
+        let popup = read_pt(&brazilian_screens(), &pairs, &[0]);
+        assert_eq!(popup.cards.len(), 1, "{:?}", popup.rejected);
+        assert_eq!(popup.rejected.len(), 1);
+        let reading = popup.inherit_known(&known_list());
+        assert!(reading.rejected.is_empty());
+        let names: Vec<&str> = reading.cards.iter().map(|card| card.name()).collect();
+        assert_eq!(names, ["vukVuka", "vukaDao"]);
+    }
+
+    #[test]
     fn a_name_no_bright_list_showed_stays_refused_and_so_does_an_ambiguous_one() {
         let popup = read_pt(&brazilian_screens(), &popup_with_unread_classes(), &[0]);
         let none = popup.clone().inherit_known(&[]);

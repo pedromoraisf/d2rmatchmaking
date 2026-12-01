@@ -273,6 +273,24 @@ mod tests {
     }
 
     #[test]
+    fn a_text_as_near_to_two_words_is_the_first_of_the_list() {
+        // Two tagged words that are the same word: a tie, which `nearest_tag` settles for the first in the list.
+        let english = LanguagePack::english();
+        let party = english.word("party").expect("the English party word");
+        let words = TAGS.iter().map(|(_, key)| {
+            let word = if *key == "gameName" {
+                party
+            } else {
+                english.word(key).unwrap_or(party)
+            };
+            ((*key).to_string(), word.to_string())
+        });
+        let pack = LanguagePack::from_words("test", words).expect("the pack builds");
+        let nearest = nearest_tag(party, &pack).expect("letters");
+        assert_eq!((nearest.tag, nearest.distance), ("party", 0));
+    }
+
+    #[test]
     fn a_name_is_far_from_every_word_and_the_tag_is_still_one_of_the_list() {
         let english = LanguagePack::english();
         let nearest = nearest_tag("Zzyzxqvk", &english).expect("letters");
