@@ -12,20 +12,16 @@ const REQUEST_TIMEOUT_MS = 15_000;
 export const NAMES = {
   siteAction: 'web.action.start-test-match',
   siteRequestPrefix: 'HTTP POST ',
-  apiRequest: 'POST',
+  // The API's server spans are named by their route template and carry it as `http.route` (trace-roots TRR-02).
+  apiMatchFormed: 'POST /v1/staging/match-formed',
+  apiHeartbeat: 'POST /v1/agents/heartbeat',
+  apiObservation: 'POST /v1/lobby-rooms/:id/observations',
+  apiStream: 'GET /v1/stream',
   agentObservation: 'agent.observation.post',
   agentHttpObservation: 'agent.http.observation',
   relay: 'platform.outbox.relay',
   deliver: 'platform.stream.deliver',
 } as const;
-
-/**
- * Whether a span is the API's server span of a POST. The API names it `POST <route template>` (trace-roots TRR-02), or by the
- * method alone when no route matched; `NAMES.apiRequest` is the method.
- */
-export function isApiRequestSpan(span: { readonly name: string }): boolean {
-  return span.name === NAMES.apiRequest || span.name.startsWith(`${NAMES.apiRequest} /`);
-}
 
 /** The attributes that carry a URL, whose query string and fragment must not be exported. */
 const URL_KEYS: ReadonlySet<string> = new Set(['url.full', 'http.url', 'http.target', 'url.query']);
@@ -286,7 +282,10 @@ export function assertTraceA(trace: Trace): void {
   const request = requireOne(
     trace,
     `API request span below the site request`,
-    (span) => span.parentSpanId === siteRequest.spanId && isApiRequestSpan(span),
+    (span) =>
+      span.parentSpanId === siteRequest.spanId &&
+      span.name === NAMES.apiMatchFormed &&
+      span.attributes['http.route'] === '/v1/staging/match-formed',
   );
   requireOne(
     trace,
@@ -315,7 +314,10 @@ export function assertTraceB(trace: Trace): void {
   const request = requireOne(
     trace,
     `API request span as the child of ${NAMES.agentHttpObservation}`,
-    (span) => span.parentSpanId === call.spanId && isApiRequestSpan(span),
+    (span) =>
+      span.parentSpanId === call.spanId &&
+      span.name === NAMES.apiObservation &&
+      span.attributes['http.route'] === '/v1/lobby-rooms/:id/observations',
   );
   requireDelivery(trace, request);
 }

@@ -12,8 +12,9 @@ backend, the trace has no root. Three causes, in order of weight:
 
 1. The browser's spans never arrive on a preview: the relay refuses them (`preview-writes` PVW-02, the first feature of
    Revision 3).
-2. The browser exports in batches every 5 seconds (`packages/telemetry/src/web-sdk.ts`) and never flushes when the page is
-   hidden or closed, so the last spans of a visit are lost, and a visit that lasts less than 5 seconds sends none.
+2. The browser exports in batches every 5 seconds (`packages/telemetry/src/web-sdk.ts`). It was thought never to flush when the
+   page is hidden or closed; measured, the SDK's browser span processor does flush on `visibilitychange`, and only the
+   `pagehide` of a window that sends no `visibilitychange` is not covered (its listener is on the `document`).
 3. The API's server spans are named by their method alone (`GET`, `POST`) and carry no `http.route` (only the metrics do,
    `request-metrics.ts`), so a list of traces cannot tell one request from another, and a request refused by a guard looks
    like any other.
@@ -37,10 +38,13 @@ backend, the trace has no root. Three causes, in order of weight:
 
 ## Requirements
 
-- **TRR-01** — WHEN the page becomes hidden (`visibilitychange` with the document hidden) or is being left (`pagehide`) THEN
-  the site SHALL flush the spans it holds to the relay at once, without waiting for the batch's 5 seconds, and SHALL do it
-  at most once for the same event. WHEN telemetry is off, the site SHALL register no listener. The flush SHALL never block
-  the page and a failed flush SHALL be silent (OBS-19's rule on the exporter).
+- **TRR-01** — WHEN the page is left (`pagehide`) THEN the site SHALL flush the spans it holds to the relay at once, without
+  waiting for the batch's 5 seconds, and SHALL do it at most once for the same event. WHEN the page becomes hidden
+  (`visibilitychange` with the document hidden) the spans SHALL also be handed over at once; the SDK's browser span processor
+  already does that (it listens on `visibilitychange` and on `pagehide` of the `document`, where `pagehide` does not arrive
+  because it fires on the window), so the site adds only the `pagehide` listener on the **window**. WHEN telemetry is off, the
+  site SHALL register no listener. The flush SHALL never block the page and a failed flush SHALL be silent (OBS-19's rule on
+  the exporter).
 - **TRR-02** — Every HTTP server span of the API for a request that matched a route SHALL be named `<METHOD> <route template>`
   (for example `POST /v1/me/region`) and SHALL carry `http.route` with that template, whether the handler ran or a guard
   answered first (401, 403, 429), with the template of the route as registered (`/v1/me/characters/:id`), never the path
@@ -83,10 +87,13 @@ Marked ★ are the ones the maintainer should confirm; they go to the phase `dec
   instrumentation, the sampler and the exporters are untouched. Reversal: remove the hook.
 - **D-02 The hook sits next to the request metrics** (`platform/http`), which already read the same template and use the same
   fixed value for an unmatched route; here an unmatched route is left without the attribute rather than given a placeholder.
-- **D-03 ★ The page flushes on both `visibilitychange`→hidden and `pagehide`.** Mobile browsers fire only the first on a tab
-  switch or a close; desktop browsers fire both on a close, so the flush is made once per hide (a second call finds nothing
-  queued). `forceFlush()` of the provider is the call; the exporter's own transport decides how the bytes leave a closing page.
-  Whether the browser lets that request finish on `pagehide` is checked in the acceptance scenario, not assumed.
+- **D-03 The SDK already flushes on `visibilitychange`; the site adds `pagehide` on the window.** Found by measurement: the two
+  `@TRR-01` scenarios pass with the site's listener removed (the SDK's `BatchSpanProcessor` for browsers, `disableAutoFlush
+OnDocumentHide` unset, calls `forceFlush` on `visibilitychange` to hidden). The SDK's own `pagehide` listener is on the
+  `document`, but the event fires on the window, so only the window listener closes the case of a browser that sends
+  `pagehide` alone. The scenarios stay as a guard against losing the SDK's behaviour (a future `disableAutoFlushOnDocumentHide`
+  or a processor swap); the listener is proved by a unit test. `forceFlush()` is the call; the exporter's transport (`fetch`
+  with `keepalive`) decides how the bytes leave a closing page.
 - **D-04 The sampler is not touched.** If the proof shows the API still re-samples a not-sampled parent into a rootless trace
   that the flush and the relay do not fix, the proposal goes to the orchestrator (AD-100), not into this feature.
 - **D-05 No new attribute key.** `http.route` is a standard attribute that the redacting exporters already pass (the metrics
@@ -94,8 +101,8 @@ Marked ★ are the ones the maintainer should confirm; they go to the phase `dec
 
 ## Open questions (with the default taken)
 
-1. **Does the browser let a flush started on `pagehide` finish?** Default: yes through the exporter's transport (D-03); the
-   scenario shows it, and if it does not, the report says so with the measured loss instead of widening the feature.
+1. **Does the browser let a flush started on leaving finish?** Answered: yes. The scenario that leaves the page reads the post
+   the page made while leaving (kept by a `fetch` wrapper in `sessionStorage`) and finds its span in the backend.
 2. **Rename also the spans of the relay and `/healthz`?** Default: no, they are not traced as server spans today
    (`UNTRACED_PATHS`).
 

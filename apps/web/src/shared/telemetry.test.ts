@@ -92,20 +92,16 @@ describe('site telemetry tier (OBT-01, OBT-07)', () => {
   });
 });
 
-describe('site telemetry flush on hide (trace-roots TRR-01)', () => {
-  it('registers the hide and leave listeners on the page when telemetry is on, and none when the build turns it off', async () => {
-    const onDocument = vi.spyOn(document, 'addEventListener');
+describe('site telemetry flush on leave (trace-roots TRR-01)', () => {
+  it('registers the pagehide listener on the window when telemetry is on, and none when the build turns it off', async () => {
     const onWindow = vi.spyOn(window, 'addEventListener');
     try {
       await startSiteTelemetry({ VITE_TELEMETRY: 'off', MODE: 'test' }, window, async () => 'production');
-      expect(onDocument.mock.calls.map(([type]) => type)).not.toContain('visibilitychange');
       expect(onWindow.mock.calls.map(([type]) => type)).not.toContain('pagehide');
 
       await startSiteTelemetry({ VITE_TELEMETRY: 'on', MODE: 'test' }, window, async () => 'production');
-      expect(onDocument.mock.calls.map(([type]) => type)).toContain('visibilitychange');
       expect(onWindow.mock.calls.map(([type]) => type)).toContain('pagehide');
     } finally {
-      onDocument.mockRestore();
       onWindow.mockRestore();
     }
   });

@@ -116,36 +116,26 @@ describe('web telemetry', () => {
   });
 });
 
-/** A page that records its listeners and lets a test fire the events. */
-function fakePage() {
-  const listeners = new Map<string, Set<() => void>>();
-  const target = {
-    addEventListener(type: string, listener: () => void) {
-      listeners.set(type, (listeners.get(type) ?? new Set()).add(listener));
-    },
-    removeEventListener(type: string, listener: () => void) {
-      listeners.get(type)?.delete(listener);
-    },
-  };
-  const document = { visibilityState: 'visible', ...target };
+/** A window that records its listeners and lets a test fire `pagehide`. */
+function fakeWindow() {
+  const listeners = new Set<() => void>();
   return {
-    page: { document, window: target },
-    listenerCount: () => [...listeners.values()].reduce((sum, set) => sum + set.size, 0),
-    hide() {
-      document.visibilityState = 'hidden';
-      listeners.get('visibilitychange')?.forEach((listener) => listener());
+    window: {
+      addEventListener(_type: 'pagehide', listener: () => void) {
+        listeners.add(listener);
+      },
+      removeEventListener(_type: 'pagehide', listener: () => void) {
+        listeners.delete(listener);
+      },
     },
-    show() {
-      document.visibilityState = 'visible';
-      listeners.get('visibilitychange')?.forEach((listener) => listener());
-    },
+    listenerCount: () => listeners.size,
     leave() {
-      listeners.get('pagehide')?.forEach((listener) => listener());
+      listeners.forEach((listener) => listener());
     },
   };
 }
 
-describe('the flush when the page is hidden or left (trace-roots TRR-01)', () => {
+describe('the flush when the page is left (trace-roots TRR-01)', () => {
   beforeEach(() => {
     exported.length = 0;
     failExports.on = false;
@@ -155,23 +145,12 @@ describe('the flush when the page is hidden or left (trace-roots TRR-01)', () =>
     await new Promise((resolve) => setTimeout(resolve, 20));
   }
 
-  it('sends the queued span at once when the page becomes hidden, long before the 5 second batch', async () => {
-    const fake = fakePage();
-    handle = startWebTelemetry({ ...ENABLED, page: fake.page });
+  it('sends the queued span at once when the page is left, long before the 5 second batch', async () => {
+    const fake = fakeWindow();
+    handle = startWebTelemetry({ ...ENABLED, page: fake.window });
     navigationSpan('/profile');
     await settle();
     expect(exported).toEqual([]);
-
-    fake.hide();
-    await settle();
-
-    expect(exported).toEqual([1]);
-  });
-
-  it('sends the queued span when the page is left', async () => {
-    const fake = fakePage();
-    handle = startWebTelemetry({ ...ENABLED, page: fake.page });
-    navigationSpan('/profile');
 
     fake.leave();
     await settle();
@@ -179,37 +158,26 @@ describe('the flush when the page is hidden or left (trace-roots TRR-01)', () =>
     expect(exported).toEqual([1]);
   });
 
-  it('flushes nothing when the page becomes visible again', async () => {
-    const fake = fakePage();
-    handle = startWebTelemetry({ ...ENABLED, page: fake.page });
+  it('does not send the same span twice when the page is left twice', async () => {
+    const fake = fakeWindow();
+    handle = startWebTelemetry({ ...ENABLED, page: fake.window });
     navigationSpan('/profile');
 
-    fake.show();
-    await settle();
-
-    expect(exported).toEqual([]);
-  });
-
-  it('does not send the same span twice when the page is hidden and then left', async () => {
-    const fake = fakePage();
-    handle = startWebTelemetry({ ...ENABLED, page: fake.page });
-    navigationSpan('/profile');
-
-    fake.hide();
+    fake.leave();
     fake.leave();
     await settle();
 
     expect(exported).toEqual([1]);
   });
 
-  it('registers no listener when telemetry is off, and removes both on shutdown', async () => {
-    const off = fakePage();
-    handle = startWebTelemetry({ ...ENABLED, enabled: false, page: off.page });
+  it('registers no listener when telemetry is off, and removes it on shutdown', async () => {
+    const off = fakeWindow();
+    handle = startWebTelemetry({ ...ENABLED, enabled: false, page: off.window });
     expect(off.listenerCount()).toBe(0);
 
-    const on = fakePage();
-    handle = startWebTelemetry({ ...ENABLED, page: on.page });
-    expect(on.listenerCount()).toBe(2);
+    const on = fakeWindow();
+    handle = startWebTelemetry({ ...ENABLED, page: on.window });
+    expect(on.listenerCount()).toBe(1);
     await handle.shutdown();
     handle = undefined;
     expect(on.listenerCount()).toBe(0);
@@ -217,11 +185,11 @@ describe('the flush when the page is hidden or left (trace-roots TRR-01)', () =>
 
   it('is silent when the export fails', async () => {
     failExports.on = true;
-    const fake = fakePage();
-    handle = startWebTelemetry({ ...ENABLED, page: fake.page });
+    const fake = fakeWindow();
+    handle = startWebTelemetry({ ...ENABLED, page: fake.window });
     navigationSpan('/profile');
 
-    expect(() => fake.hide()).not.toThrow();
+    expect(() => fake.leave()).not.toThrow();
     await settle();
   });
 });

@@ -36,11 +36,10 @@ Rules:
 
 ## Batch 1 — the flush, the route and the proofs
 
-- [x] T1 — The flush on hide (TRR-01): `startWebTelemetry` takes the page target, calls `forceFlush()` on `visibilitychange` when
-      the document is hidden and on `pagehide`, registers nothing when disabled, removes both listeners on `shutdown`; tests
-      with a fake target and an in-memory exporter: a hide sends the queued span before the 5 s batch, a second event right
-      after sends nothing twice, a visible `visibilitychange` flushes nothing, disabled registers no listener, a failing
-      export is silent. Gate: the telemetry gate
+- [x] T1 — The flush on leave (TRR-01, D-03): `startWebTelemetry` takes the window, calls `forceFlush()` on its `pagehide`
+      (the SDK already flushes on `visibilitychange`), registers nothing when disabled, removes the listener on `shutdown`; tests
+      with a fake window and a recording exporter: a leave sends the queued span before the 5 s batch, a second leave sends
+      nothing twice, disabled registers no listener, a failing export is silent. Gate: the telemetry gate
 - [x] T2 — The site passes its page (TRR-01): `shared/telemetry.ts` hands `window` and `document` to the start; a test that the
       site registers the listeners only when telemetry is on. Gate: the telemetry gate
 - [x] T3 — The route on the server span (TRR-02, TRR-04): a hook that, for a request with a matched route, calls `updateName`
@@ -55,7 +54,7 @@ Rules:
       site's navigation span … within 3 seconds", "a client sends … to the traced API", "a server span named … with the route /
       with no route", reusing the traced stack's trace reader. Gate: the acceptance gate (first run), then
       `cd tests/acceptance && pnpm exec bddgen` over the whole suite, exit 0
-- [ ] T6 — Doc (TRR-05): `docs/engineering/telemetry.md` names the span's `METHOD route` and `http.route` and lists the causes of
+- [x] T6 — Doc (TRR-05): `docs/engineering/telemetry.md` names the span's `METHOD route` and `http.route` and lists the causes of
       "root span not received" (removed: the preview's refused relay, the unflushed page; left: the agent's sampling), with a
       harness test that the page names `http.route`. Gate: `pnpm test:harness` (ran once: pass)
 - [ ] T7 — Hand-off: the API gate, the telemetry gate, `pnpm contracts:check` (no route changes), `pnpm specs:check`, `pnpm lint`,

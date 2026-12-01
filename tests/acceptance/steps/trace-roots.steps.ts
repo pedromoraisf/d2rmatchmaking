@@ -131,7 +131,7 @@ Then(
   async ({ world, scenario }) => {
     const hide = hideOf(scenario.values);
     const posts = await postsOf(world, hide);
-    // The batch's own 5 seconds had not run before the hide, and the hand-off to the relay comes within 3 seconds of it:
+    // The batch's own 5 seconds had not run before the hide, and the hand-off to the relay comes within 1.5 seconds of it (the scenario says 3, with a margin):
     // a post before the hide would mean the scenario proves nothing.
     expect(
       posts.filter((post) => post.t < hide.at),
@@ -140,7 +140,7 @@ Then(
     const handedOver = posts.filter((post) => post.t >= hide.at && post.t <= hide.at + HANDOFF_MS);
     expect(
       handedOver.length,
-      'the page posts its spans to the relay within 3 seconds of being hidden',
+      'the page posts its spans to the relay within 1.5 seconds of being hidden or left',
     ).toBeGreaterThan(0);
     const backend = await startedBackend();
     if (backend === undefined) {

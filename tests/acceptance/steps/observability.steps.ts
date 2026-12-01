@@ -27,7 +27,6 @@ import {
   assertTraceA,
   assertTraceB,
   describeError,
-  isApiRequestSpan,
   leaksIn,
   linkedTraceIds,
   NAMES,
@@ -77,11 +76,6 @@ function holds(check: (trace: Trace) => void): (trace: Trace) => boolean {
   };
 }
 
-/** A span is named `name`; the API's POST server span is named by its route (trace-roots), and `NAMES.apiRequest` stands for any. */
-function namedLike(span: { readonly name: string }, name: string): boolean {
-  return name === NAMES.apiRequest ? isApiRequestSpan(span) : span.name === name;
-}
-
 /** True when the trace holds a chain of spans named `names`, each the child of the one before it. */
 function chainNamed(trace: Trace, names: readonly string[]): boolean {
   const [first, ...rest] = names;
@@ -89,12 +83,10 @@ function chainNamed(trace: Trace, names: readonly string[]): boolean {
     const [next, ...others] = remaining;
     if (next === undefined) return true;
     return trace.spans.some(
-      (child) => child.parentSpanId === parentId && namedLike(child, next) && descend(child.spanId, others),
+      (child) => child.parentSpanId === parentId && child.name === next && descend(child.spanId, others),
     );
   };
-  return trace.spans.some(
-    (span) => first !== undefined && namedLike(span, first) && descend(span.spanId, rest),
-  );
+  return trace.spans.some((span) => span.name === first && descend(span.spanId, rest));
 }
 
 /** The agent's requests the proxy recorded, as `POST /v1/...` with the trace id each one carried. */
@@ -292,7 +284,7 @@ Then(
       (record) => record.method === 'POST' && record.path === '/v1/agents/heartbeat',
     );
     const heartbeatTrace = await readTrace(running.queryUrl, traceIdOf(heartbeat.traceparent), (candidate) =>
-      chainNamed(candidate, ['agent.heartbeat', 'agent.http.heartbeat', NAMES.apiRequest]),
+      chainNamed(candidate, ['agent.heartbeat', 'agent.http.heartbeat', NAMES.apiHeartbeat]),
     ).catch(async (error: unknown) => {
       throw new Error(`${describeError(error)}\n${await traceBDiagnostics(state, running.grafanaUrl)}`);
     });
@@ -312,7 +304,7 @@ Then(
     });
     await state.agent?.stop();
     const streamTrace = await readTrace(running.queryUrl, streamId, (candidate) =>
-      chainNamed(candidate, ['agent.http.stream', 'GET']),
+      chainNamed(candidate, ['agent.http.stream', NAMES.apiStream]),
     ).catch(async (error: unknown) => {
       throw new Error(`${describeError(error)}\n${await traceBDiagnostics(state, running.grafanaUrl)}`);
     });
@@ -329,7 +321,7 @@ const RECORD_OBSERVATION = 'lobby.record-observation';
 function observationRooted(trace: Trace): boolean {
   return (
     trace.spans.some((span) => span.name === NAMES.agentObservation && span.parentSpanId === '') &&
-    chainNamed(trace, [NAMES.agentObservation, NAMES.agentHttpObservation, NAMES.apiRequest])
+    chainNamed(trace, [NAMES.agentObservation, NAMES.agentHttpObservation, NAMES.apiObservation])
   );
 }
 
