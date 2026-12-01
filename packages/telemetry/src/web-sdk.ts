@@ -34,6 +34,21 @@ export interface WebTelemetryOptions {
   readonly tier: TelemetryTier;
   /** Milliseconds from an arbitrary origin; defaults to `Date.now`. Injected by tests. */
   readonly now?: () => number;
+  /** The page whose hide and leave flush the queued spans (trace-roots TRR-01); defaults to the browser's own, none outside one. */
+  readonly page?: PageEvents | undefined;
+}
+
+/** What the browser tells about the page being hidden or left: an event target, and for the document its visibility. */
+export interface PageEvents {
+  readonly document: {
+    readonly visibilityState: string;
+    addEventListener(type: 'visibilitychange', listener: () => void): void;
+    removeEventListener(type: 'visibilitychange', listener: () => void): void;
+  };
+  readonly window: {
+    addEventListener(type: 'pagehide', listener: () => void): void;
+    removeEventListener(type: 'pagehide', listener: () => void): void;
+  };
 }
 
 export interface WebTelemetryHandle {
@@ -95,6 +110,32 @@ function tracer() {
   return trace.getTracer(WEB_TRACER_NAME);
 }
 
+/** The browser's own document and window, or undefined outside a browser (the tests that run in Node pass their own). */
+function browserPage(): PageEvents | undefined {
+  const scope = globalThis as unknown as { document?: PageEvents['document']; window?: PageEvents['window'] };
+  return scope.document === undefined || scope.window === undefined
+    ? undefined
+    : { document: scope.document, window: scope.window };
+}
+
+/**
+ * Calls `flush` when the page becomes hidden (`visibilitychange`) and when it is left (`pagehide`): a visit that ends before
+ * the batch's 5 seconds still hands its spans over (TRR-01). Returns the function that removes both listeners.
+ */
+function flushWhenHidden(page: PageEvents, flush: () => void): () => void {
+  const onVisibility = () => {
+    if (page.document.visibilityState === 'hidden') {
+      flush();
+    }
+  };
+  page.document.addEventListener('visibilitychange', onVisibility);
+  page.window.addEventListener('pagehide', flush);
+  return () => {
+    page.document.removeEventListener('visibilitychange', onVisibility);
+    page.window.removeEventListener('pagehide', flush);
+  };
+}
+
 /**
  * Starts the site's traces when `enabled`: a tracer provider with the shared sampler, a batch of redacted spans and the
  * OTLP JSON exporter at the relay path. It registers the provider and the traceparent-only propagator globally.
@@ -118,8 +159,20 @@ export function startWebTelemetry(options: WebTelemetryOptions): WebTelemetryHan
     ],
   });
   provider.register({ contextManager: new StackContextManager(), propagator });
+  // The flush never blocks the page and a failed one is silent: the exporter's own transport decides how the bytes leave a
+  // closing page (OBS-19).
+  const page = options.page ?? browserPage();
+  const stopWatching =
+    page === undefined
+      ? () => undefined
+      : flushWhenHidden(page, () => {
+          provider.forceFlush().catch(() => undefined);
+        });
   return {
-    shutdown: () => provider.shutdown(),
+    shutdown: () => {
+      stopWatching();
+      return provider.shutdown();
+    },
   };
 }
 

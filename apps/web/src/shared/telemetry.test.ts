@@ -1,7 +1,13 @@
 import type * as Web from '@d2rmm/telemetry/web';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { TelemetryTier } from '@d2rmm/telemetry';
-import { journeyAttributes, readTier, telemetryOn, traceNavigation } from './telemetry.ts';
+import {
+  journeyAttributes,
+  readTier,
+  startSiteTelemetry,
+  telemetryOn,
+  traceNavigation,
+} from './telemetry.ts';
 
 // The navigation span is read through a spy, so the test sees the path the span would carry.
 const navigationSpan = vi.hoisted(() => vi.fn<(pathname: string) => void>());
@@ -83,5 +89,24 @@ describe('site telemetry tier (OBT-01, OBT-07)', () => {
       ...ids,
       'd2r.account.battletag': 'Foo#1234',
     });
+  });
+});
+
+describe('site telemetry flush on hide (trace-roots TRR-01)', () => {
+  it('registers the hide and leave listeners on the page when telemetry is on, and none when the build turns it off', async () => {
+    const onDocument = vi.spyOn(document, 'addEventListener');
+    const onWindow = vi.spyOn(window, 'addEventListener');
+    try {
+      await startSiteTelemetry({ VITE_TELEMETRY: 'off', MODE: 'test' }, window, async () => 'production');
+      expect(onDocument.mock.calls.map(([type]) => type)).not.toContain('visibilitychange');
+      expect(onWindow.mock.calls.map(([type]) => type)).not.toContain('pagehide');
+
+      await startSiteTelemetry({ VITE_TELEMETRY: 'on', MODE: 'test' }, window, async () => 'production');
+      expect(onDocument.mock.calls.map(([type]) => type)).toContain('visibilitychange');
+      expect(onWindow.mock.calls.map(([type]) => type)).toContain('pagehide');
+    } finally {
+      onDocument.mockRestore();
+      onWindow.mockRestore();
+    }
   });
 });

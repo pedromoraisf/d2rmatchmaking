@@ -36,12 +36,12 @@ Rules:
 
 ## Batch 1 — the flush, the route and the proofs
 
-- [ ] T1 — The flush on hide (TRR-01): `startWebTelemetry` takes the page target, calls `forceFlush()` on `visibilitychange` when
+- [x] T1 — The flush on hide (TRR-01): `startWebTelemetry` takes the page target, calls `forceFlush()` on `visibilitychange` when
       the document is hidden and on `pagehide`, registers nothing when disabled, removes both listeners on `shutdown`; tests
       with a fake target and an in-memory exporter: a hide sends the queued span before the 5 s batch, a second event right
       after sends nothing twice, a visible `visibilitychange` flushes nothing, disabled registers no listener, a failing
       export is silent. Gate: the telemetry gate
-- [ ] T2 — The site passes its page (TRR-01): `shared/telemetry.ts` hands `window` and `document` to the start; a test that the
+- [x] T2 — The site passes its page (TRR-01): `shared/telemetry.ts` hands `window` and `document` to the start; a test that the
       site registers the listeners only when telemetry is on. Gate: the telemetry gate
 - [ ] T3 — The route on the server span (TRR-02, TRR-04): a hook that, for a request with a matched route, calls `updateName`
       with `METHOD template` and sets `http.route` on the active server span from `request.routeOptions.url`, in `onRequest` so a
@@ -49,7 +49,7 @@ Rules:
       span exporter over a handled route, a route with a parameter, a guard's 401 and 403, an unmatched path and a query string
       (never in the name); and a test over the real route table that every exported name is a registered template. Gate: the
       API gate
-- [ ] T4 — The attribute survives both tiers and sampling is unchanged (TRR-03, TRR-04, D-05): a telemetry test that `http.route`
+- [x] T4 — The attribute survives both tiers and sampling is unchanged (TRR-03, TRR-04, D-05): a telemetry test that `http.route`
       passes the redacting exporter in the full and the production tier; the sampler tests run unchanged. Gate: the telemetry gate
 - [ ] T5 — Acceptance steps (TRR-01, TRR-02): "opens the profile and the page is hidden / left at once", "the backend holds the
       site's navigation span … within 3 seconds", "a client sends … to the traced API", "a server span named … with the route /

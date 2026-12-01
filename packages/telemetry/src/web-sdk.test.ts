@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RedactingSpanExporter } from './sdk/redacting-exporters.ts';
 import {
   JourneyProcessor,
+  navigationSpan,
   setWebJourney,
   startWebTelemetry,
   tracingFetcher,
@@ -19,6 +20,9 @@ import {
 
 // The OTLP exporter the site creates is recorded, so a test can see whether one was created and where it posts.
 const created = vi.hoisted(() => [] as { url: string | undefined }[]);
+/** The batches the recording exporter was asked to send (the Node build of the exporter does not use `fetch`). */
+const exported = vi.hoisted(() => [] as number[]);
+const failExports = vi.hoisted(() => ({ on: false }));
 
 vi.mock('@opentelemetry/exporter-trace-otlp-http', async (importOriginal) => {
   const actual = await importOriginal<typeof OtlpTraceModule>();
@@ -26,6 +30,15 @@ vi.mock('@opentelemetry/exporter-trace-otlp-http', async (importOriginal) => {
     constructor(config?: ConstructorParameters<typeof actual.OTLPTraceExporter>[0]) {
       super(config);
       created.push({ url: config?.url });
+    }
+
+    override export(
+      spans: Parameters<InstanceType<typeof actual.OTLPTraceExporter>['export']>[0],
+      resultCallback: Parameters<InstanceType<typeof actual.OTLPTraceExporter>['export']>[1],
+    ): void {
+      exported.push(spans.length);
+      // 0 is a success and 1 a failure (ExportResultCode), written as numbers: the SDK's enum is not imported here.
+      resultCallback({ code: failExports.on ? 1 : 0 });
     }
   }
   return { ...actual, OTLPTraceExporter: RecordingOtlpTraceExporter };
@@ -100,6 +113,116 @@ describe('web telemetry', () => {
     expect(JSON.stringify(finished?.attributes)).not.toContain('probe');
     expect(finished?.spanContext().traceId).toBe(sent[0]?.headers.get('traceparent')?.split('-')[1]);
     await provider.shutdown();
+  });
+});
+
+/** A page that records its listeners and lets a test fire the events. */
+function fakePage() {
+  const listeners = new Map<string, Set<() => void>>();
+  const target = {
+    addEventListener(type: string, listener: () => void) {
+      listeners.set(type, (listeners.get(type) ?? new Set()).add(listener));
+    },
+    removeEventListener(type: string, listener: () => void) {
+      listeners.get(type)?.delete(listener);
+    },
+  };
+  const document = { visibilityState: 'visible', ...target };
+  return {
+    page: { document, window: target },
+    listenerCount: () => [...listeners.values()].reduce((sum, set) => sum + set.size, 0),
+    hide() {
+      document.visibilityState = 'hidden';
+      listeners.get('visibilitychange')?.forEach((listener) => listener());
+    },
+    show() {
+      document.visibilityState = 'visible';
+      listeners.get('visibilitychange')?.forEach((listener) => listener());
+    },
+    leave() {
+      listeners.get('pagehide')?.forEach((listener) => listener());
+    },
+  };
+}
+
+describe('the flush when the page is hidden or left (trace-roots TRR-01)', () => {
+  beforeEach(() => {
+    exported.length = 0;
+    failExports.on = false;
+  });
+
+  async function settle() {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+
+  it('sends the queued span at once when the page becomes hidden, long before the 5 second batch', async () => {
+    const fake = fakePage();
+    handle = startWebTelemetry({ ...ENABLED, page: fake.page });
+    navigationSpan('/profile');
+    await settle();
+    expect(exported).toEqual([]);
+
+    fake.hide();
+    await settle();
+
+    expect(exported).toEqual([1]);
+  });
+
+  it('sends the queued span when the page is left', async () => {
+    const fake = fakePage();
+    handle = startWebTelemetry({ ...ENABLED, page: fake.page });
+    navigationSpan('/profile');
+
+    fake.leave();
+    await settle();
+
+    expect(exported).toEqual([1]);
+  });
+
+  it('flushes nothing when the page becomes visible again', async () => {
+    const fake = fakePage();
+    handle = startWebTelemetry({ ...ENABLED, page: fake.page });
+    navigationSpan('/profile');
+
+    fake.show();
+    await settle();
+
+    expect(exported).toEqual([]);
+  });
+
+  it('does not send the same span twice when the page is hidden and then left', async () => {
+    const fake = fakePage();
+    handle = startWebTelemetry({ ...ENABLED, page: fake.page });
+    navigationSpan('/profile');
+
+    fake.hide();
+    fake.leave();
+    await settle();
+
+    expect(exported).toEqual([1]);
+  });
+
+  it('registers no listener when telemetry is off, and removes both on shutdown', async () => {
+    const off = fakePage();
+    handle = startWebTelemetry({ ...ENABLED, enabled: false, page: off.page });
+    expect(off.listenerCount()).toBe(0);
+
+    const on = fakePage();
+    handle = startWebTelemetry({ ...ENABLED, page: on.page });
+    expect(on.listenerCount()).toBe(2);
+    await handle.shutdown();
+    handle = undefined;
+    expect(on.listenerCount()).toBe(0);
+  });
+
+  it('is silent when the export fails', async () => {
+    failExports.on = true;
+    const fake = fakePage();
+    handle = startWebTelemetry({ ...ENABLED, page: fake.page });
+    navigationSpan('/profile');
+
+    expect(() => fake.hide()).not.toThrow();
+    await settle();
   });
 });
 
