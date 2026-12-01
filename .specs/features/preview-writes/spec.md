@@ -98,7 +98,9 @@ Marked ★ are the ones the maintainer should confirm; they go to the phase `dec
   too and its 401 is the first thing a tester meets, so it carries the same vocabulary. The codes are a closed set
   (PVW-06).
 - **D-03 The reason is a log line at `info` and a span attribute, `d2r.guard.reason`.** A refusal is not an error of the
-  API. The key is added to the telemetry package's attribute list (a key outside it is dropped by the exporters).
+  API. Exported logs are `warn` and above, or tied to a sampled span, at most 20 a second (AD-100): this `info` line is therefore
+  exported only when its request's trace is sampled (with its `trace_id`), and never as a flood. It carries a code of the closed
+  set and nothing from the request, so exporting it exposes nothing. The key is added to the telemetry package's attribute list (a key outside it is dropped by the exporters).
 - **D-04 The 403 and 401 bodies stay as they are.** The reason is for the operator, not the caller (no oracle); no
   contract changes.
 - **D-05 ★ A preview may write as the player whose session cookie its own address holds, and nothing more.** The cookie is

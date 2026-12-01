@@ -33,14 +33,14 @@ Rules:
 
 ## Batch 1 — the guards, the reasons and the proofs
 
-- [ ] T1 — The rule as a function (PVW-04, PVW-07): `modules/identity/index.ts` exports `parseReturnOrigin`; `GuardDeps` gets
+- [x] T1 — The rule as a function (PVW-04, PVW-07): `modules/identity/index.ts` exports `parseReturnOrigin`; `GuardDeps` gets
       `allowsOrigin: (origin: string) => boolean`; `main/app.ts` builds it (false when the mode is off); `Guards` and
       `createGuards` tests build the guards with and without it. Gate: the API gate
-- [ ] T2 — `requireSameOrigin` and `requireAgentOrSite` accept `SITE_ORIGIN` or `allowsOrigin(origin)` (PVW-01 to PVW-03):
+- [x] T2 — `requireSameOrigin` and `requireAgentOrSite` accept `SITE_ORIGIN` or `allowsOrigin(origin)` (PVW-01 to PVW-03):
       unit table over the accepted origins and every refused row of the `@PVW-03` outline plus an empty and an absent `Origin`,
       with the mode on and off; the bearer path of the relay is untouched. Gate:
       `pnpm --filter @d2rmm/api exec vitest run src/platform/http/guards.test.ts && pnpm --filter @d2rmm/api typecheck`
-- [ ] T3 — The reasons (PVW-06): `d2r.guard.reason` in the telemetry package's attribute list; each refusal of the three guards
+- [x] T3 — The reasons (PVW-06): `d2r.guard.reason` in the telemetry package's attribute list; each refusal of the three guards
       logs one `info` line with the code and sets the attribute; tests with an in-memory span exporter and a log sink for every
       code, and one asserting that no header value, origin, token or cookie is in the line or the span. Gate:
       `pnpm --filter @d2rmm/api exec vitest run src/platform/http && pnpm --filter @d2rmm/telemetry exec vitest run`
