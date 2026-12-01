@@ -10,6 +10,9 @@ export interface ChangeEraDeps {
 /** The refusals of an era change (ERC-02 … ERC-06). */
 export type ChangeEraError = 'invalid-era' | 'not-found' | 'not-declared' | 'character-in-use';
 
+/** The change-era use case, as the route takes it. */
+export type ChangeEra = ReturnType<typeof createChangeEra>;
+
 /**
  * Changes the era of a declared character of the account, the ladder kept (ERC-01). It holds no ratings port: ratings stay
  * with the character (ERC-08). The span carries the outcome and, once valid, the era asked; never a name or an id (ERC-10).

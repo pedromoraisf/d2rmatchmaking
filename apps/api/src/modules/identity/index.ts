@@ -6,7 +6,7 @@ export type { AccountRepository, SecretHasher, SessionRepository } from './appli
 export { createCharacterUseCases } from './application/character-use-cases.ts';
 export type { CharacterUseCases, CharacterUseCasesDeps } from './application/character-use-cases.ts';
 export { createChangeEra } from './application/change-era.ts';
-export type { ChangeEraDeps, ChangeEraError } from './application/change-era.ts';
+export type { ChangeEra, ChangeEraDeps, ChangeEraError } from './application/change-era.ts';
 export type { CharacterRepository, CharacterUse, StoredCharacter } from './application/character-ports.ts';
 export { createRegionOf } from './application/account-region.ts';
 export type { AccountRegion } from './domain/account.ts';

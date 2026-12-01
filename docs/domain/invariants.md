@@ -40,6 +40,11 @@ The table above holds the revised wording of INV-03, INV-04 and INV-06 since `op
   the list becomes `active` only with at least two members, every one confirmed, and a PvP room only when full (open-rooms D-04); a
   room a match formed keeps its rule.
 
+- Ladder and era are declared once per character (FR-02, CHR-15), and the API refuses a second declaration (409 `already-declared`).
+  The era alone can change afterwards, never while a queue ticket, an open ready check or an open room names the character; the
+  ladder cannot. A ticket and a room fix their era when they are made, so a change never rewrites one; ratings stay with the
+  character (INV-15). In force: `era-change`, on the maintainer's answer on PRF-03 (brief Revision 3).
+
 ## Proposed (not in force until their feature is specified)
 
 Added with FR-33…FR-36 on 2026-11-28 and settled with the conservative defaults of AD-183. They take an ID and a row

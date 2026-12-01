@@ -1,4 +1,5 @@
 // The queue use cases (design.md § Matchmaking module, application): every change to the queue runs one at a time.
+import { withSpan } from '../../../shared-kernel/index.ts';
 import type {
   Clock,
   EventBus,
@@ -139,19 +140,20 @@ export function createQueueUseCases(deps: QueueUseCaseDeps) {
     isCharacterInUse: async (input: {
       readonly accountId: string;
       readonly characterId: string;
-    }): Promise<boolean> => {
-      const ticket = await deps.store.byAccount(input.accountId);
-      if (ticket?.characterId === input.characterId) {
-        return true;
-      }
-      const check = await deps.checks.openOf(input.accountId);
-      if (check === undefined || !isOpenAt(check, deps.clock.now())) {
-        return false;
-      }
-      return check.group.members.some(
-        (member) => member.accountId === input.accountId && member.characterId === input.characterId,
-      );
-    },
+    }): Promise<boolean> =>
+      withSpan('matchmaking.is-character-in-use', {}, async (): Promise<boolean> => {
+        const ticket = await deps.store.byAccount(input.accountId);
+        if (ticket?.characterId === input.characterId) {
+          return true;
+        }
+        const check = await deps.checks.openOf(input.accountId);
+        if (check === undefined || !isOpenAt(check, deps.clock.now())) {
+          return false;
+        }
+        return check.group.members.some(
+          (member) => member.accountId === input.accountId && member.characterId === input.characterId,
+        );
+      }),
 
     /** The account's waiting ticket as the site shows it, or null when it is not queued (QUE-15). */
     myTicket: async (input: { readonly accountId: string }): Promise<QueueTicketSnapshot | null> => {
