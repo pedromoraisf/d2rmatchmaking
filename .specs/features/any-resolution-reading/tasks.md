@@ -81,7 +81,7 @@ and the lookup in T12. No task before T12 runs an acceptance gate, and the orche
 - [x] T13 — `supported_by_height` in the variations report and one log line per height
       (`src/ocr_variations/report.rs`), summed by `scripts/agent/ocr-variations-shards.mjs merge`; unit tests of both
       — gate: `cargo nextest run -p d2rmm-agent --lib && pnpm test:harness`
-- [ ] T14 — (orchestrator) The per-height metrics in `.quality-baseline.json` from the first green run after T3 and
+- [x] T14 — (orchestrator) The per-height metrics in `.quality-baseline.json` from the first green run after T3 and
       T13; the maintainer answers the gate — gate: `pnpm quality:collect && pnpm quality:ratchet --context ocr` on the
       merged report
 - [x] T15 — `domain/src/resolution_status.rs` and the 60-second rule in `core/src/view.rs`, with unit tests (proved
