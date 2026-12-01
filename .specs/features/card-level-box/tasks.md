@@ -39,7 +39,7 @@ Reference before: `ocr-real` 41 of 41 PASS; `ocr-variations` `9135 supported var
       `docs/engineering/telemetry.md`; unit tests with the in-memory exporter (a refused slot, none refused, a text that is
       not a pair is dropped) — gate: `cargo nextest run -p d2rmm-agent-core watch_screen`, then
       `cargo nextest run -p d2rmm-agent-adapters telemetry`
-- [ ] T5 — Spec checks and the whole gate: `pnpm specs:check`, `pnpm acceptance:check`, then `pnpm check`'s agent part
+- [x] T5 — Spec checks and the whole gate: `pnpm specs:check`, `pnpm acceptance:check`, then `pnpm check`'s agent part
       (`cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo nextest run --workspace`);
       push once; the orchestrator reads `ocr-real` and `ocr-variations` and the counts go to the pull request — gate:
       `pnpm specs:check`
