@@ -185,8 +185,7 @@ export function createExchangePreviewCode(deps: PreviewSignInDeps) {
       if (now.getTime() >= grant.expiresAt.getTime()) {
         return refuse('expired');
       }
-      // Stryker disable next-line ConditionalExpression: equivalent — a missing Origin is unequal to the stored string, so the `=== undefined` operand changes nothing
-      if (input.origin === undefined || input.origin !== grant.returnOrigin) {
+      if (input.origin !== grant.returnOrigin) {
         return refuse('wrong-origin');
       }
       if (
