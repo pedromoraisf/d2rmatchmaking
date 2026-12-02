@@ -9,7 +9,7 @@ import {
 } from '@opentelemetry/sdk-trace-base';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { RoomListing } from '../domain/room-listing.ts';
-import { createRoomListUseCases } from './room-list-use-cases.ts';
+import { createRoomListUseCases, type ListRoomsRequest } from './room-list-use-cases.ts';
 
 const exporter = new InMemorySpanExporter();
 
@@ -71,6 +71,21 @@ describe('the room list spans', () => {
     await useCases.listRooms({ accountId: 'account-secret', filters: {} });
 
     expect(span('lobby.room-list.query')?.attributes['d2r.room_list.filtered']).toBe(false);
+  });
+
+  it('a filter left undefined does not make the query filtered', async () => {
+    await useCases.listRooms({
+      accountId: 'account-secret',
+      filters: { activity: undefined } as unknown as ListRoomsRequest['filters'],
+    });
+
+    expect(span('lobby.room-list.query')?.attributes['d2r.room_list.filtered']).toBe(false);
+  });
+
+  it('a character taken into account makes the query filtered, with no filter at all', async () => {
+    await useCases.listRooms({ accountId: 'account-secret', filters: {}, characterId: 'character-secret' });
+
+    expect(span('lobby.room-list.query')?.attributes['d2r.room_list.filtered']).toBe(true);
   });
 
   it('the snapshot span carries the region and the rows', async () => {
