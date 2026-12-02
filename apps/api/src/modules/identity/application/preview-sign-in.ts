@@ -185,7 +185,7 @@ export function createExchangePreviewCode(deps: PreviewSignInDeps) {
       if (now.getTime() >= grant.expiresAt.getTime()) {
         return refuse('expired');
       }
-      if (input.origin === undefined || input.origin !== grant.returnOrigin) {
+      if (input.origin !== grant.returnOrigin) {
         return refuse('wrong-origin');
       }
       if (

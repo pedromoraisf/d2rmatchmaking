@@ -13,8 +13,12 @@ import { FakeClock } from '../../../shared-kernel/clock.ts';
 import { SequentialIdGenerator } from '../../../shared-kernel/id-generator.ts';
 import { SeededRandomSource } from '../../../shared-kernel/random-source.ts';
 import type { SpanAttributes, SpanDetail } from '../../../shared-kernel/index.ts';
+import type { StoredCharacter } from './character-ports.ts';
 import { createCharacterUseCases } from './character-use-cases.ts';
+import { createDeclareCharacter } from './declare-character.ts';
 import { createIdentityUseCases } from './identity-use-cases.ts';
+import { createRegionOf } from './account-region.ts';
+import { createSetRegion } from './set-region.ts';
 import { checkCallback, encodeOAuthAttempt, startOAuthAttempt } from './oauth-state.ts';
 import { hasSessionTokenShape } from './session-token.ts';
 import { FakeBattleNetOAuth } from './testing/fake-battle-net-oauth.ts';
@@ -292,5 +296,69 @@ describe('character use cases spans', () => {
       'identity.character-of',
       'identity.list-characters',
     ]);
+  });
+});
+
+describe('region spans', () => {
+  it('opens a span named region-of', async () => {
+    await createRegionOf({ accounts: new InMemoryAccountRepository() })('nobody');
+
+    expect(spanNamed('identity.region-of')).toBeDefined();
+  });
+
+  it('records the region on the set-region span, and invalid for a value outside the three', async () => {
+    const accounts = new InMemoryAccountRepository();
+    await accounts.insertTestAccount({ id: 'a1', battletag: 'Ana#test', displayName: 'Ana', testKey: 'ana' });
+    const setRegion = createSetRegion({ accounts });
+
+    await setRegion({ accountId: 'a1', region: 'mars' });
+    expect(spanNamed('identity.set-region').attributes).toEqual({ region: 'invalid' });
+
+    exporter.reset();
+    await setRegion({ accountId: 'a1', region: 'europe' });
+    expect(spanNamed('identity.set-region').attributes).toEqual({ region: 'europe' });
+  });
+});
+
+describe('declareCharacter with half a declaration (FR-02, ERC-02)', () => {
+  /** A repository whose row holds only one of the two declared values, as a row written by an earlier version could. */
+  class HalfDeclaredRepository extends InMemoryCharacterRepository {
+    readonly #half: Pick<StoredCharacter, 'ladder' | 'era'>;
+
+    constructor(half: Pick<StoredCharacter, 'ladder' | 'era'>) {
+      super();
+      this.#half = half;
+    }
+
+    override async findOne(accountId: string, characterId: string): Promise<StoredCharacter | null> {
+      const stored = await super.findOne(accountId, characterId);
+      return stored === null ? null : { ...stored, ...this.#half };
+    }
+  }
+
+  it.each([
+    ['only the ladder', { ladder: 'ladder', era: null }],
+    ['only the era', { ladder: null, era: 'lod' }],
+  ] as const)('refuses a character that already has %s declared', async (_label, half) => {
+    const characters = new HalfDeclaredRepository(half);
+    const useCases = createCharacterUseCases({
+      characters,
+      uow: new InMemoryUnitOfWork(),
+      outbox: new RecordingOutbox(),
+      clock: new FakeClock(START),
+    });
+    await useCases.recordCharacters({ accountId: 'alice', characters: [sorc] });
+    const [stored] = await characters.listByAccount('alice');
+    const characterId = stored?.id ?? '';
+
+    const result = await createDeclareCharacter({ characters })({
+      accountId: 'alice',
+      characterId,
+      ladder: 'non-ladder',
+      era: 'classic',
+    });
+
+    expect(result).toEqual({ ok: false, error: 'already-declared' });
+    expect(await characters.listByAccount('alice')).toMatchObject([{ ladder: null, era: null }]);
   });
 });
