@@ -13,7 +13,12 @@ import {
 import { migrateToLatest } from '../../platform/postgres/migrator.ts';
 import { buildApp, type AppDatabase, type BuiltApp } from '../app.ts';
 import { ClockScheduler, NodeRandomSource, RandomUuidGenerator } from '../runtime.ts';
-import { ControllableClock, registerTestControls, TEST_CONTROL_HEADER } from '../test-controls.ts';
+import {
+  ControllableClock,
+  QUIET_WAIT_MS,
+  registerTestControls,
+  TEST_CONTROL_HEADER,
+} from '../test-controls.ts';
 
 const START = new Date('2026-10-31T12:00:00.000Z');
 const SITE_ORIGIN = 'https://site.example';
@@ -593,7 +598,7 @@ describe('two APIs on one database, as the acceptance stack runs them (40P01)', 
     return open;
   }
 
-  it('the reset of one API deadlocks with a job in flight in the other API (the cause)', async () => {
+  it('the reset of one API waits for a job in flight in the other API instead of deadlocking with it', async () => {
     const { db, name } = await openAcceptanceDatabase();
     const first = await startApp(db, { name, host: 'localhost' });
     const second = await startApp(db, { name, host: 'localhost' });
@@ -604,8 +609,8 @@ describe('two APIs on one database, as the acceptance stack runs them (40P01)', 
     open();
     const answer = await resetting;
 
-    expect(answer.statusCode).toBe(503);
-    expect(answer.json()).toMatchObject({ error: 'reset-failed', step: 'truncate', pgCode: '40P01' });
+    // Before the reset waited for the database to go quiet this was 503 with pgCode 40P01 (the cause of the quiesce route).
+    expect(answer.statusCode, answer.body).toBe(204);
   });
 
   it('quiescing both APIs first waits for the job in the other one, and the reset then truncates', async () => {
@@ -690,4 +695,78 @@ describe('two APIs on one database, as the acceptance stack runs them (40P01)', 
     }
     expect(app.background.run(() => Promise.resolve())).toBe(true);
   });
+});
+
+describe('a request still running when the reset starts (40P01)', () => {
+  const post = (app: BuiltApp, url: string) =>
+    app.app.inject({ method: 'POST', url, headers: { [TEST_CONTROL_HEADER]: SECRET } });
+
+  /**
+   * A request handler in flight, as the request of an agent that was stopped is: the client is gone and the server goes on.
+   * It holds a lock on `lobby.rooms` and asks for `identity.accounts` once the gate opens; the truncate takes them in the
+   * opposite order. Quiescing the jobs, the relay and the room list does not reach it: it is a request, not a job.
+   */
+  async function requestInFlight(app: BuiltApp, db: Kysely<AppDatabase>, path: string) {
+    let open = (): void => undefined;
+    const gate = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    let started = (): void => undefined;
+    const running = new Promise<void>((resolve) => {
+      started = resolve;
+    });
+    app.app.get(path, async () => {
+      await db.transaction().execute(async (trx) => {
+        await sql`select count(*) from lobby.rooms`.execute(trx);
+        started();
+        await gate;
+        await sql`select count(*) from identity.accounts`.execute(trx);
+      });
+      return { done: true };
+    });
+    const answered = app.app.inject({ method: 'GET', url: path });
+    await running;
+    return { open, answered };
+  }
+
+  it('the reset waits for it instead of deadlocking with it', async () => {
+    const { db, name } = await openAcceptanceDatabase();
+    const app = await startApp(db, { name, host: 'localhost' });
+    const straggler = await requestInFlight(app, db, '/__straggler');
+
+    expect((await post(app, '/__test/quiesce')).statusCode).toBe(204);
+    const resetting = post(app, '/__test/reset');
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    straggler.open();
+    const answer = await resetting;
+
+    expect(answer.statusCode, answer.body).toBe(204);
+    expect((await straggler.answered).statusCode).toBe(200);
+  });
+
+  it('a request that never ends fails the reset within seconds, naming what it is doing, and no deadlock', async () => {
+    const { db, name } = await openAcceptanceDatabase();
+    const app = await startApp(db, { name, host: 'localhost' });
+    const straggler = await requestInFlight(app, db, '/__straggler');
+    const began = Date.now();
+
+    const answer = await post(app, '/__test/reset');
+
+    // It waited for the database to go quiet, then gave up on its lock before Postgres' own deadlock check (1 s).
+    expect(Date.now() - began).toBeLessThan(QUIET_WAIT_MS + 4_000);
+    expect(answer.statusCode).toBe(503);
+    const body = answer.json() as {
+      step: string;
+      pgCode?: string;
+      blockers?: { query: string; state: string }[];
+    };
+    expect(body).toMatchObject({ error: 'reset-failed', step: 'truncate', pgCode: '55P03' });
+    expect(body.blockers?.[0]).toMatchObject({ state: 'idle in transaction' });
+    expect(body.blockers?.[0]?.query).toContain('lobby.rooms');
+
+    straggler.open();
+    expect((await straggler.answered).statusCode).toBe(200);
+    // Nothing was lost: once the request ended, the reset goes through.
+    expect((await post(app, '/__test/reset')).statusCode).toBe(204);
+  }, 30_000);
 });

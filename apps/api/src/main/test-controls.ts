@@ -132,10 +132,19 @@ const TABLES = [
 
 type ResetStep = 'stop' | 'quiesce' | 'truncate' | 'sequence' | 'stores' | 'sweep';
 
+/** A session of the database that was still working when the reset gave up: what it was doing, never its data. */
+const Blocker = z.object({
+  state: z.string(),
+  waiting: z.boolean(),
+  seconds: z.number(),
+  query: z.string(),
+});
+
 const ResetFailureResponse = z.object({
   error: z.literal('reset-failed'),
   step: z.string(),
   pgCode: z.string().optional(),
+  blockers: z.array(Blocker).optional(),
 });
 
 /** The 503 body of a failed reset: the step and the Postgres error code only, never a message or data. */
@@ -156,6 +165,57 @@ function secretMatches(presented: unknown, expected: string): boolean {
   const given = Buffer.from(presented);
   const wanted = Buffer.from(expected);
   return given.length === wanted.length && timingSafeEqual(given, wanted);
+}
+
+/**
+ * How long the reset waits for the sessions of the database to finish what they are doing before it truncates. A request
+ * of an agent or a site that was stopped goes on in the API after its client is gone, and `quiesce` cannot see it: it holds
+ * locks the truncate needs, and the truncate and it end in a deadlock (40P01, 1 s, 503).
+ */
+export const QUIET_WAIT_MS = 3_000;
+/** The truncate gives up on a lock after this long, always before Postgres' own deadlock check (1 s), so it never joins a cycle. */
+export const TRUNCATE_LOCK_TIMEOUT_MS = 500;
+const QUIET_POLL_MS = 25;
+
+const OTHER_SESSIONS_AT_WORK = sql`
+  from pg_stat_activity
+  where datname = current_database()
+    and pid <> pg_backend_pid()
+    and backend_type = 'client backend'
+    and state in ('active', 'idle in transaction', 'idle in transaction (aborted)')`;
+
+/** Waits, up to `QUIET_WAIT_MS`, until no other session of this database is running a statement or holds a transaction. */
+async function waitForQuietDatabase(db: Kysely<AppDatabase>): Promise<void> {
+  const deadline = Date.now() + QUIET_WAIT_MS;
+  for (;;) {
+    const { rows } = await sql<{ n: number }>`select count(*)::int as n ${OTHER_SESSIONS_AT_WORK}`.execute(
+      db,
+    );
+    if ((rows[0]?.n ?? 0) === 0 || Date.now() >= deadline) {
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, QUIET_POLL_MS));
+  }
+}
+
+/** What the other sessions are doing, for the answer of a reset that could not take its locks (the SQL text has no values). */
+async function sessionsAtWork(db: Kysely<AppDatabase>): Promise<z.infer<typeof Blocker>[]> {
+  const { rows } = await sql<{ state: string; waiting: boolean; seconds: number; query: string }>`
+    select state, (wait_event_type = 'Lock') as waiting,
+           round(extract(epoch from (now() - coalesce(xact_start, query_start)))::numeric, 1)::float8 as seconds,
+           left(regexp_replace(query, '\\s+', ' ', 'g'), 160) as query
+    ${OTHER_SESSIONS_AT_WORK}
+    order by xact_start nulls last
+    limit 5`.execute(db);
+  return rows;
+}
+
+/** Truncates every table, giving up on a lock before the deadlock check could end the wait as a deadlock. */
+async function truncateAll(db: Kysely<AppDatabase>): Promise<void> {
+  await db.transaction().execute(async (trx) => {
+    await sql`select set_config('lock_timeout', ${`${TRUNCATE_LOCK_TIMEOUT_MS}ms`}, true)`.execute(trx);
+    await sql`truncate table ${sql.raw(TABLES.join(', '))} restart identity cascade`.execute(trx);
+  });
 }
 
 /** Registers the control routes. Call before the app listens. */
@@ -255,7 +315,8 @@ export function registerTestControls(app: FastifyInstance, deps: TestControlDeps
           step = next;
         });
         step = 'truncate';
-        await sql`truncate table ${sql.raw(TABLES.join(', '))} restart identity cascade`.execute(deps.db);
+        await waitForQuietDatabase(deps.db);
+        await truncateAll(deps.db);
         step = 'sequence';
         await sql`alter sequence lobby.game_name_seq restart with 1`.execute(deps.db);
         step = 'stores';
@@ -274,7 +335,10 @@ export function registerTestControls(app: FastifyInstance, deps: TestControlDeps
         // Test controls only: names the database error (40P01 deadlock, 55P03 lock timeout…) a bare 503 hides.
         const code = (error as { code?: unknown }).code;
         request.log.error({ errorCode: code, message: (error as Error).message }, 'acceptance reset failed');
-        return reply.code(503).send(resetFailure(error, step));
+        const failure = resetFailure(error, step);
+        // A lock that could not be taken names who holds it, while it still does: the next failure explains itself.
+        const blockers = step === 'truncate' ? await sessionsAtWork(deps.db).catch(() => []) : [];
+        return reply.code(503).send(blockers.length > 0 ? { ...failure, blockers } : failure);
       } finally {
         if (!quiescedBefore) {
           resumeWork();
