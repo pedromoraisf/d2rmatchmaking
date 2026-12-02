@@ -274,6 +274,7 @@ function sameFacts(a: RoomRowFacts, b: RoomRowFacts): boolean {
     a.core === b.core &&
     a.era === b.era &&
     a.capacity === b.capacity &&
+    // Stryker disable next-line ConditionalExpression: equivalent — the origin of a listing is the type 'platform' alone, so two rows never differ by it
     a.origin === b.origin
   );
 }
