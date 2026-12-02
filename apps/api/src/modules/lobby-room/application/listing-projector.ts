@@ -264,7 +264,7 @@ export function createListingProjector(deps: ListingProjectorDeps): ListingProje
   };
 }
 
-/** Whether two rows say the same about a room apart from its count and stage. */
+/** Whether two rows say the same about a room apart from its count and stage; its origin is fixed when the room is created, so two rows of one room never differ by it. */
 function sameFacts(a: RoomRowFacts, b: RoomRowFacts): boolean {
   return (
     a.gameName === b.gameName &&
@@ -273,8 +273,6 @@ function sameFacts(a: RoomRowFacts, b: RoomRowFacts): boolean {
     a.ladder === b.ladder &&
     a.core === b.core &&
     a.era === b.era &&
-    a.capacity === b.capacity &&
-    // Stryker disable next-line ConditionalExpression: equivalent — the origin of a listing is the type 'platform' alone, so two rows never differ by it
-    a.origin === b.origin
+    a.capacity === b.capacity
   );
 }
