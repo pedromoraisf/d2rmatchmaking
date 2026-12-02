@@ -6,7 +6,7 @@ import {
   type RoomListingChangedPayload,
 } from '../../../shared-kernel/index.ts';
 import { LobbyRoom } from '../domain/lobby-room.ts';
-import { listingOf } from '../domain/room-listing.ts';
+import { listingOf, type RoomListing } from '../domain/room-listing.ts';
 import { createListingProjector, LISTING_WINDOW_MS } from './listing-projector.ts';
 import type { RoomListMetrics } from './ports.ts';
 
@@ -59,6 +59,10 @@ async function setup(
     failPublish?: { count: number; region?: 'americas' | 'europe' | 'asia' };
     /** Holds every read of a room until the test opens the gate (a read of the database that is still running). */
     gate?: { promise: Promise<void> };
+    /** Makes the first `count` reads of a region's list fail (the read at start, or a later one). */
+    failList?: { count: number };
+    /** The reader answers with the listings of the rooms the test started with, never with what the store holds now (a stale list). */
+    staleList?: boolean;
   } = {},
 ) {
   const clock = new FakeClock(START);
@@ -67,10 +71,17 @@ async function setup(
   const published: RoomListingChangedPayload[] = [];
   const changes: [string, number][] = [];
   const errors: unknown[] = [];
+  const reads: string[] = [];
+  let listCalls = 0;
+  const initialListings = initial.flatMap((room) => {
+    const listing = listingOf(room);
+    return listing === null ? [] : [listing];
+  });
   const metrics: RoomListMetrics = { changes: (kind, count) => changes.push([kind, count]) };
   const projector = createListingProjector({
     rooms: {
       findById: async (id) => {
+        reads.push(id);
         await options.gate?.promise;
         if (options.failReads !== undefined && options.failReads.count > 0) {
           options.failReads.count -= 1;
@@ -80,13 +91,22 @@ async function setup(
       },
     },
     reader: {
-      listLive: (region) =>
-        Promise.resolve(
+      listLive: (region) => {
+        listCalls += 1;
+        if (options.failList !== undefined && options.failList.count > 0) {
+          options.failList.count -= 1;
+          return Promise.reject(new Error('database down'));
+        }
+        if (options.staleList === true) {
+          return Promise.resolve(initialListings.filter((listing) => listing.region === region));
+        }
+        return Promise.resolve(
           [...store.values()].flatMap((room) => {
             const listing = listingOf(room);
             return listing !== null && listing.region === region ? [listing] : [];
           }),
-        ),
+        );
+      },
     },
     publish: (event) => {
       const failing = options.failPublish;
@@ -112,7 +132,7 @@ async function setup(
   };
   // The projector reads the rooms listed at start before anything else; the test adds its rooms after that.
   await projector.settled();
-  return { projector, store, published, changes, errors, advance, clock };
+  return { projector, store, published, changes, errors, advance, clock, reads, listCalls: () => listCalls };
 }
 
 describe('the window (RLS-12, D-10)', () => {
@@ -651,5 +671,222 @@ describe('the acceptance reset stops the projector before it truncates (40P01)',
 
     projector.resume();
     expect((await snapshot).rooms.map((listing) => listing.id)).toEqual(['room-1']);
+  });
+});
+
+describe('what the projector keeps between windows (survivors of the nightly mutation run)', () => {
+  /** A copy of the room with some of its fields replaced (a room whose facts changed). */
+  function altered(room: LobbyRoom, patch: Record<string, unknown>): LobbyRoom {
+    return Object.assign(Object.create(Object.getPrototypeOf(room) as object) as LobbyRoom, room, patch);
+  }
+
+  it('learns the rooms already listed once: a snapshot does not forget what the watchers were sent since', async () => {
+    const room = without(open('room-1'), 'account-8');
+    const { projector, store, published, advance } = await setup([room], { staleList: true });
+    store.set('room-1', without(room, 'account-7'));
+    projector.markDirty('room-1');
+    await advance(LISTING_WINDOW_MS);
+    expect(published).toHaveLength(1);
+    expect(published[0]?.changed).toEqual([{ id: 'room-1', members: 6, stage: 'formed' }]);
+
+    await projector.snapshot('americas');
+    projector.markDirty('room-1');
+    await advance(LISTING_WINDOW_MS);
+
+    expect(published, 'the room has not changed since it was sent').toHaveLength(1);
+  });
+
+  it('does not take as already listed a room of the window it is told about when it learns the list late', async () => {
+    const failList = { count: 1 };
+    const { projector, store, published, errors, advance } = await setup([], { failList });
+    expect(errors, 'the read at start failed').toHaveLength(1);
+    const room = without(open('room-1'), 'account-8');
+    store.set(room.id, room);
+
+    projector.markDirty(room.id);
+    await advance(LISTING_WINDOW_MS);
+
+    expect(published).toHaveLength(1);
+    expect(published[0]?.added.map((row) => row.id)).toEqual(['room-1']);
+  });
+
+  it('a snapshot with nothing waiting does not read the rooms or learn the list for a window', async () => {
+    const failList = { count: 2 };
+    const { projector, errors } = await setup([], { failList });
+    expect(errors).toHaveLength(1);
+
+    await expect(projector.snapshot('americas')).rejects.toThrow('database down');
+
+    expect(errors, 'the failed read reaches the caller of the snapshot, not the window').toHaveLength(1);
+  });
+
+  it('reads a room once for the window it was marked in and not again in the next', async () => {
+    const { projector, store, reads, advance } = await setup();
+    store.set('room-1', without(open('room-1'), 'account-8'));
+    store.set('room-2', without(open('room-2'), 'account-8'));
+    projector.markDirty('room-1');
+    await advance(LISTING_WINDOW_MS);
+    projector.markDirty('room-2');
+    await advance(LISTING_WINDOW_MS);
+
+    expect(reads).toEqual(['room-1', 'room-2']);
+  });
+
+  it('a snapshot after a window does not read its rooms again', async () => {
+    const { projector, store, reads, advance } = await setup();
+    store.set('room-1', without(open('room-1'), 'account-8'));
+    projector.markDirty('room-1');
+    await advance(LISTING_WINDOW_MS);
+    await projector.snapshot('americas');
+
+    expect(reads).toEqual(['room-1']);
+  });
+
+  it('a room that left is told as left again when the bus failed the first time', async () => {
+    const room = without(open('room-1'), 'account-8');
+    const failPublish = { count: 1 };
+    const { projector, store, published, errors, advance } = await setup([room], { failPublish });
+    store.delete('room-1');
+    projector.markDirty('room-1');
+    await advance(LISTING_WINDOW_MS);
+    expect(errors).toHaveLength(1);
+    expect(published).toEqual([]);
+
+    await advance(LISTING_WINDOW_MS);
+
+    expect(published).toHaveLength(1);
+    expect(published[0]?.removed).toEqual([{ id: 'room-1', reason: 'closed' }]);
+  });
+
+  it('a room that did not change in a region that was not sent is not looked at again', async () => {
+    const first = without(open('room-1', { region: 'americas' }), 'account-8');
+    const quiet = without(open('room-2', { region: 'europe' }), 'account-8');
+    const failPublish = { count: 1, region: 'americas' as const };
+    const { projector, store, reads, advance } = await setup([first, quiet], { failPublish });
+    store.set('room-1', without(first, 'account-7'));
+    projector.markDirty('room-1');
+    projector.markDirty('room-2');
+    await advance(LISTING_WINDOW_MS);
+    await advance(LISTING_WINDOW_MS);
+
+    expect(reads).toEqual(['room-1', 'room-2', 'room-1']);
+  });
+
+  it('the regions already sent are not looked at again when a later one fails', async () => {
+    const failPublish = { count: 1, region: 'europe' as const };
+    const { projector, store, published, reads, advance } = await setup([], { failPublish });
+    store.set('room-1', without(open('room-1', { region: 'americas' }), 'account-8'));
+    store.set('room-2', without(open('room-2', { region: 'europe' }), 'account-8'));
+    projector.markDirty('room-1');
+    projector.markDirty('room-2');
+    await advance(LISTING_WINDOW_MS);
+    await advance(LISTING_WINDOW_MS);
+
+    expect(reads).toEqual(['room-1', 'room-2', 'room-2']);
+    expect(published.map((event) => event.region)).toEqual(['americas', 'europe']);
+  });
+
+  it('sends a window that adds one room and removes another, and one that adds one and changes another', async () => {
+    const leaving = without(open('room-1'), 'account-8');
+    const changing = without(open('room-2'), 'account-8');
+    const { projector, store, published, advance } = await setup([leaving, changing]);
+    store.delete('room-1');
+    store.set('room-3', without(open('room-3'), 'account-8'));
+    projector.markDirty('room-1');
+    projector.markDirty('room-3');
+    await advance(LISTING_WINDOW_MS);
+    expect(published).toHaveLength(1);
+    expect(published[0]?.added.map((row) => row.id)).toEqual(['room-3']);
+    expect(published[0]?.removed.map((row) => row.id)).toEqual(['room-1']);
+
+    store.set('room-2', without(changing, 'account-7'));
+    store.set('room-4', without(open('room-4'), 'account-8'));
+    projector.markDirty('room-2');
+    projector.markDirty('room-4');
+    await advance(LISTING_WINDOW_MS);
+    expect(published).toHaveLength(2);
+    expect(published[1]?.added.map((row) => row.id)).toEqual(['room-4']);
+    expect(published[1]?.changed.map((row) => row.id)).toEqual(['room-2']);
+  });
+
+  it('pausing twice keeps one pause: a snapshot waiting on the first is let go by one resume', async () => {
+    const { projector, store } = await setup();
+    store.set('room-1', without(open('room-1'), 'account-8'));
+    await projector.pause();
+    const snapshot = projector.snapshot('americas');
+    await projector.pause();
+    projector.resume();
+
+    // Microtasks only, no timer: a snapshot that was let go answers within a few of them; one that was lost never does.
+    let answered = false;
+    void snapshot.then(() => {
+      answered = true;
+    });
+    for (let tick = 0; tick < 50; tick += 1) {
+      await Promise.resolve();
+    }
+
+    expect(answered).toBe(true);
+  });
+
+  it('resuming with nothing marked schedules no window', async () => {
+    const failList = { count: 1 };
+    const { projector, listCalls, advance } = await setup([], { failList });
+    expect(listCalls()).toBe(1);
+    await projector.pause();
+    projector.resume();
+    await advance(LISTING_WINDOW_MS * 3);
+
+    expect(listCalls(), 'a window would learn the list again').toBe(1);
+  });
+
+  describe('a change of any fact but the count and the stage sends the row whole', () => {
+    const cases: {
+      name: string;
+      patch: (room: LobbyRoom) => Record<string, unknown>;
+      expected: Partial<RoomListing>;
+    }[] = [
+      {
+        name: 'difficulty',
+        patch: () => ({ difficulty: 'nightmare' }),
+        expected: { difficulty: 'nightmare' },
+      },
+      { name: 'activity', patch: () => ({ activity: 'chaos' }), expected: { activity: 'chaos' } },
+      {
+        name: 'ladder',
+        patch: (room) => ({ listing: { ...room.listing, ladder: 'sc-nonladder' } }),
+        expected: { ladder: 'non-ladder' },
+      },
+      {
+        name: 'core',
+        patch: (room) => ({ listing: { ...room.listing, ladder: 'hc-ladder' } }),
+        expected: { core: 'hardcore' },
+      },
+      {
+        name: 'era',
+        patch: (room) => ({ listing: { ...room.listing, era: 'rotw' } }),
+        expected: { era: 'rotw' },
+      },
+      {
+        name: 'capacity',
+        patch: (room) => ({ listing: { ...room.listing, capacity: (room.listing?.capacity ?? 0) + 1 } }),
+        expected: { capacity: 9 },
+      },
+    ];
+
+    for (const { name, patch, expected } of cases) {
+      it(`${name} alone`, async () => {
+        const room = without(open('room-1'), 'account-8');
+        const { projector, store, published, advance } = await setup([room]);
+        store.set('room-1', altered(room, patch(room)));
+        projector.markDirty('room-1');
+        await advance(LISTING_WINDOW_MS);
+
+        expect(published).toHaveLength(1);
+        expect(published[0]?.changed).toEqual([]);
+        expect(published[0]?.added).toHaveLength(1);
+        expect(published[0]?.added[0]).toMatchObject(expected);
+      });
+    }
   });
 });
