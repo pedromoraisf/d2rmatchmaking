@@ -250,6 +250,15 @@ describe('the queue size metric (QUE-16)', () => {
     expect(t.metrics.sizes.at(-1)).toStrictEqual({ attributes: hellPool, size: 0 });
   });
 
+  it('reports the pool as empty after the player leaves it to open or join a room', async () => {
+    const t = queueSetup();
+    t.readyPlayer('alice', 'c-sorc');
+    await t.queue.joinQueue({ accountId: 'alice', request: duel('c-sorc') });
+    await t.queue.exclusively((queue) => queue.leaveQueueOf('alice'));
+
+    expect(t.metrics.sizes.at(-1)).toStrictEqual({ attributes: hellPool, size: 0 });
+  });
+
   it('reports the pool as empty after the platform drops the ticket', async () => {
     const t = queueSetup();
     t.readyPlayer('alice', 'c-sorc');
