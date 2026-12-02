@@ -435,6 +435,8 @@ mod tests {
         assert_eq!(grid_tolerance(1033), 8);
         assert_eq!(grid_tolerance(720), 6, "never under 6");
         assert_eq!(grid_tolerance(2160), 17);
+        assert_eq!(fragment_reach(1033), 56, "56 px of the reference client");
+        assert_eq!(fragment_reach(2066), 112);
         assert_eq!(track_pad(1033), 24);
         assert_eq!(track_pad(2066), 48);
         let name = Region {

@@ -108,6 +108,43 @@ exclude_re = [
   # tests green, the one at 102:54 does not.
   "player_observation\\.rs:107:40: replace - with / in is_player_name",
 
+  # Equivalent mutant (ocr-protection): `domain/src/game_search.rs:380:35`, `replace - with + in best_correlation`
+  # (`dot += v * (t - t_mean)`). `v` is the cell's value minus the window's own mean, so the `v` of a window sum to zero and
+  # `sum(v * (t + t_mean))` equals `sum(v * (t - t_mean))`: the `t_mean` term drops out. No unit test can tell the two apart.
+  # Position-bound: `best_correlation` holds two `replace - with +` mutants (379:35, killed by
+  # `a_copy_of_a_template_correlates_at_one_and_a_cell_smaller_than_it_at_zero`, and 380:35) with the same name; no regex over
+  # the name separates them, so this entry keeps its position.
+  # Evidence: `best_correlation` (`game_search.rs`): `mean = sum / count` over the window and `v = cell - mean`; cargo-mutants
+  # run on the function with the pinning tests of the survivors PR (`test/F3-game-search-survivors`) left these four as the
+  # only survivors of the function (`mutants.out/missed.txt`).
+  "game_search\\.rs:380:35: replace - with \\+ in best_correlation",
+
+  # Equivalent mutant (ocr-protection): `domain/src/game_search.rs:384:26`, `replace && with || in best_correlation` (the
+  # guard `var > 0.0 && t_var > 0.0`). A window or a template with no variance makes `dot` 0 (every `v`, or every
+  # `t - t_mean`, is 0) and the quotient `0 / 0` a NaN, which `best.max(..)` drops: the guard only skips a NaN either way.
+  # No unit test can tell the two apart.
+  # Evidence: `best_correlation` (`game_search.rs`): `mean = sum / count` over the window and `v = cell - mean`; cargo-mutants
+  # run on the function with the pinning tests of the survivors PR (`test/F3-game-search-survivors`) left these four as the
+  # only survivors of the function (`mutants.out/missed.txt`).
+  "game_search\\.rs:\\d+:\\d+: replace && with \\|\\| in best_correlation",
+
+  # Equivalent mutants (ocr-protection): `domain/src/game_search.rs:384:20` and `384:35`, `replace > with >= in best_correlation`
+  # (`var > 0.0` and `t_var > 0.0`). At exactly 0 the quotient is `0 / 0`, a NaN that `best.max(..)` drops, as the original
+  # guard skips it. No unit test can tell the two apart.
+  # Evidence: `best_correlation` (`game_search.rs`): `mean = sum / count` over the window and `v = cell - mean`; cargo-mutants
+  # run on the function with the pinning tests of the survivors PR (`test/F3-game-search-survivors`) left these four as the
+  # only survivors of the function (`mutants.out/missed.txt`).
+  "game_search\\.rs:\\d+:\\d+: replace > with >= in best_correlation",
+
+  # Equivalent mutant (ocr-protection): `domain/src/game_search.rs:667:40`, `replace match guard read.is_empty() with true in
+  # agree`. `most_read_name` returns `Err(Refusal::Shape)` only for an empty list of votes, and `votes` is empty exactly when
+  # `read` is, so the guard `Err(Refusal::Shape) if read.is_empty()` is already true wherever its pattern matches; forcing it
+  # true changes nothing (forcing it false is killed by `a_row_every_variant_refuses_for_a_count_keeps_that_reason_and_not_a_shape`).
+  # No unit test can tell the two apart.
+  # Evidence: `most_read_name` (`game_search.rs`): `[] => Err(Refusal::Shape)` is the one arm that returns `Shape`, the others
+  # return `Ok` or `Disagree`, and `votes` gets one entry per row of `read`.
+  "game_search\\.rs:\\d+:\\d+: replace match guard read\\.is_empty\\(\\) with true in agree",
+
   # Equivalent mutant (ocr-protection): `domain/src/character_screen.rs:82:60`, `replace < with <= in Reading::inherit_known`
   # (the place of an inherited card, `slots.partition_point(|slot| *slot < named.slot)`). `slots` holds the slots read as cards
   # and `popup_names` only slots that were refused, so `named.slot` is never in `slots`, and `<` and `<=` split the slots at the

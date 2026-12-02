@@ -2299,4 +2299,350 @@ mod tests {
             PORTUGUESE.dialog_ok
         );
     }
+
+    // --- Pinning tests for the survivors of the nightly mutation run 46737694385 (rule 14). Each one fixes the behaviour that
+    // --- stands today at the mutated point, with values worked out by hand or measured on the drawn fixtures.
+
+    fn at(x: u32, y: u32, width: u32, height: u32) -> Region {
+        Region {
+            x,
+            y,
+            width,
+            height,
+        }
+    }
+
+    #[test]
+    fn luminance_weighs_red_green_and_blue_by_fixed_weights() {
+        assert_eq!(luma_of(0, 0, 0), 0);
+        assert_eq!(luma_of(255, 255, 255), 255);
+        assert_eq!(luma_of(255, 0, 0), 76, "255 * 299 / 1000");
+        assert_eq!(luma_of(0, 255, 0), 149, "255 * 587 / 1000");
+        assert_eq!(luma_of(0, 0, 255), 29, "255 * 114 / 1000");
+        assert_eq!(luma_of(100, 100, 100), 100);
+        assert_eq!(luma_of(10, 20, 30), 18, "(2990 + 11740 + 3420) / 1000");
+    }
+
+    #[test]
+    fn a_copy_of_a_template_correlates_at_one_and_a_cell_smaller_than_it_at_zero() {
+        let template = template_grid(&DIGIT_TEMPLATES[2].1);
+        let copy = best_correlation(&template, &template);
+        assert!(copy > 0.999, "a cell the size of the template: {copy}");
+        let narrower: Vec<Vec<f64>> = template.iter().map(|r| r[1..].to_vec()).collect();
+        assert_eq!(best_correlation(&narrower, &template), 0.0);
+        assert_eq!(best_correlation(&template[1..], &template), 0.0);
+        // Shifted by brightness and contrast, it is still the same shape.
+        let lit: Vec<Vec<f64>> = template
+            .iter()
+            .map(|r| r.iter().map(|v| v * 10.0 + 40.0).collect())
+            .collect();
+        assert!(best_correlation(&lit, &template) > 0.999);
+    }
+
+    #[test]
+    fn a_cell_that_two_digits_fit_alike_is_refused_as_a_count() {
+        // Half a 3 and half a 5 (measured: best 0.919 for the 3, 0.911 for the 5, a lead of 0.009 against 0.08 asked).
+        let three = template_grid(&DIGIT_TEMPLATES[2].1);
+        let five = template_grid(&DIGIT_TEMPLATES[4].1);
+        let cell: Vec<Vec<u8>> = (0..9)
+            .map(|r| {
+                (0..10)
+                    .map(|c| {
+                        let a = three[r].get(c).copied().unwrap_or(0.0);
+                        let b = five[r].get(c).copied().unwrap_or(0.0);
+                        ((a + b) / 2.0 * 25.0 + 20.0) as u8
+                    })
+                    .collect()
+            })
+            .collect();
+        assert_eq!(read_digit(&cell), Err(Refusal::Count));
+    }
+
+    /// A profile of `rows` rows at luminance `background`, with the `lit` rows (row, luminance) set.
+    fn frames_of(
+        rows: usize,
+        background: u32,
+        lit: &[(usize, u32)],
+        height: u32,
+    ) -> Vec<(u32, u32)> {
+        selection_frames(&profile(rows, background, lit), 0, height)
+    }
+
+    #[test]
+    fn the_median_of_the_list_is_its_middle_row_and_not_its_darkest() {
+        // Median 40 (so 3 x 40 = 120): the row at 110 is no frame row although it is lighter than 3 x the darkest (20).
+        let frames = frames_of(60, 40, &[(0, 20), (5, 170), (30, 170), (50, 110)], 1033);
+        assert_eq!(frames, [(5, 30)]);
+    }
+
+    #[test]
+    fn a_frame_row_is_lighter_than_100_and_than_three_times_the_median() {
+        let lit =
+            |luma: u32, background: u32| frames_of(60, background, &[(5, luma), (30, luma)], 1033);
+        assert!(lit(100, 20).is_empty(), "100 is not above 100");
+        assert_eq!(lit(101, 20), [(5, 30)]);
+        assert!(
+            lit(50, 10).is_empty(),
+            "above 3 x median (30) but not above 100"
+        );
+        assert!(lit(120, 40).is_empty(), "120 is not above 3 x 40");
+        assert_eq!(lit(121, 40), [(5, 30)]);
+        assert!(lit(110, 40).is_empty(), "110 is below 3 x 40");
+    }
+
+    #[test]
+    fn a_frames_span_is_scaled_by_the_clients_height_and_its_ends_count() {
+        let gap = |height: u32, gap: usize| {
+            frames_of(200, 30, &[(10, 170), (10 + gap, 170)], height).len()
+        };
+        for (height, near, far) in [(1033, 18, 34), (2066, 36, 68)] {
+            assert_eq!(gap(height, near), 1, "{height}: {near}");
+            assert_eq!(gap(height, far), 1, "{height}: {far}");
+            assert_eq!(gap(height, near - 1), 0, "{height}: {}", near - 1);
+            assert_eq!(gap(height, far + 1), 0, "{height}: {}", far + 1);
+        }
+    }
+
+    #[test]
+    fn a_bright_row_is_never_a_frame_with_itself() {
+        // At a height of 0 the span is 0 to 0: only a row paired with itself would be a frame.
+        assert!(frames_of(20, 30, &[(3, 170), (10, 170)], 0).is_empty());
+    }
+
+    #[test]
+    fn an_area_holds_the_centre_of_a_region_from_its_first_pixel_up_to_its_last() {
+        let area = at(10, 10, 20, 20);
+        // Regions whose centre is (x, y): the centre of `at(x - 1, y - 1, 2, 2)`.
+        let centred = |x: u32, y: u32| at(x - 1, y - 1, 2, 2);
+        assert!(centre_in(area, centred(10, 10)));
+        assert!(centre_in(area, centred(29, 29)));
+        assert!(centre_in(area, centred(20, 20)));
+        assert!(!centre_in(area, centred(9, 20)), "left of the area");
+        assert!(!centre_in(area, centred(30, 20)), "at its right edge");
+        assert!(!centre_in(area, centred(20, 9)), "above the area");
+        assert!(!centre_in(area, centred(20, 30)), "at its bottom edge");
+        assert!(!centre_in(area, centred(9, 9)));
+        assert!(!centre_in(area, centred(30, 30)));
+    }
+
+    #[test]
+    fn two_lines_are_on_one_row_when_they_share_more_than_half_the_shorter() {
+        let tall = at(0, 0, 10, 2);
+        assert!(
+            !on_one_row(tall, at(0, 1, 10, 2)),
+            "1 shared of 2: half is not more"
+        );
+        assert!(
+            on_one_row(at(0, 0, 10, 10), at(0, 4, 10, 10)),
+            "6 shared of 10"
+        );
+        assert!(
+            !on_one_row(at(0, 0, 10, 10), at(0, 5, 10, 10)),
+            "5 shared of 10"
+        );
+        assert!(!on_one_row(at(0, 0, 10, 10), at(0, 20, 10, 10)), "apart");
+    }
+
+    #[test]
+    fn a_line_touching_one_side_of_the_column_is_cut_by_it() {
+        let column = at(100, 100, 200, 200);
+        assert!(!touches_edge(at(150, 150, 20, 20), column));
+        assert!(touches_edge(at(100, 150, 20, 20), column), "left side only");
+        assert!(
+            touches_edge(at(280, 150, 20, 20), column),
+            "right side only"
+        );
+        assert!(touches_edge(at(150, 100, 20, 20), column), "top side only");
+        assert!(
+            touches_edge(at(150, 280, 20, 20), column),
+            "bottom side only"
+        );
+    }
+
+    /// Three rows on the grid at x 489 and a fourth whose name starts 20 px to the right (a cut name, inside the fragment's reach).
+    fn lines_with_a_cut_row() -> Vec<TextLine> {
+        let mut lines = Vec::new();
+        lines.extend(cells("Drawn 01", "1/8", 300));
+        lines.extend(cells("Drawn 02", "2/8", 340));
+        lines.extend(cells("Drawn 03", "3/8", 380));
+        lines.push(line("Cut name", 509, 420, 200));
+        lines.push(line("4/8", 980, 420, 70));
+        lines
+    }
+
+    #[test]
+    fn the_dialogs_area_removes_the_lines_in_it_and_keeps_the_others() {
+        let mut lines = Vec::new();
+        lines.extend(cells("Drawn 01", "1/8", 300));
+        lines.extend(cells("Drawn 02", "2/8", 340));
+        lines.extend(cells("Inside", "9/8", 600));
+        let area = at(400, 580, 800, 100);
+        let read = read_rows(&lines, COLUMN, Some(area), 4, 56, None);
+        let names: Vec<&str> = read
+            .rows
+            .iter()
+            .map(|row| row.result.as_ref().expect("a row").name())
+            .collect();
+        assert_eq!(names, ["Drawn 01", "Drawn 02"]);
+    }
+
+    #[test]
+    fn a_row_is_framed_only_between_the_two_bright_rows_of_the_frame() {
+        let lines = lines_with_a_cut_row();
+        let result = |frame: (u32, u32)| {
+            let read = read_rows(&lines, COLUMN, None, 4, 56, Some(frame));
+            read.rows.last().expect("the cut row").result.clone()
+        };
+        // The cut row's middle is y 431.
+        assert_eq!(
+            result((431, 500)),
+            Err(Refusal::Shape),
+            "at the top bright row"
+        );
+        assert_eq!(
+            result((360, 431)),
+            Err(Refusal::Shape),
+            "at the bottom bright row"
+        );
+        assert_eq!(result((430, 432)).map(|row| row.players()), Ok(Some(4)));
+        assert_eq!(
+            read_rows(&lines, COLUMN, None, 4, 56, None).rows[3].result,
+            Err(Refusal::Shape)
+        );
+    }
+
+    #[test]
+    fn a_name_exactly_a_tolerance_right_of_the_grid_is_on_the_grid() {
+        let mut lines = Vec::new();
+        lines.extend(cells("Drawn 01", "1/8", 300));
+        lines.extend(cells("Drawn 02", "2/8", 340));
+        lines.push(line("Drawn 03", 493, 380, 300));
+        lines.push(line("3/8", 980, 380, 70));
+        let read = read_rows(&lines, COLUMN, None, 4, 56, None);
+        assert!(!read.covered);
+        assert_eq!(
+            read.rows[2].result.as_ref().map(GameRow::name),
+            Ok("Drawn 03")
+        );
+        // One pixel more is the rest of a cut name.
+        lines[4] = line("Drawn 03", 494, 380, 300);
+        let read = read_rows(&lines, COLUMN, None, 4, 56, None);
+        assert_eq!(read.rows[2].result, Err(Refusal::Shape));
+    }
+
+    #[test]
+    fn a_row_every_variant_refuses_for_a_count_keeps_that_reason_and_not_a_shape() {
+        let count = rows_of(&cells("Drawn 01", "9/8", 235));
+        let shape = rows_of(&[line("777", 489, 235, 300)]);
+        assert_eq!(
+            agree(vec![count, shape]).rows[0].result,
+            Err(Refusal::Count)
+        );
+    }
+
+    #[test]
+    fn the_distance_to_a_phrase_skips_an_empty_word_and_reaches_a_stretch_one_longer() {
+        assert_eq!(phrase_distance("abc", ""), None, "an empty word");
+        assert_eq!(phrase_distance("", "abc"), None, "an empty read");
+        assert_eq!(
+            phrase_distance("abxcd", "abcd"),
+            Some(1),
+            "one letter too many in the read"
+        );
+        assert_eq!(phrase_distance("abcd", "abcd"), Some(0));
+    }
+
+    #[test]
+    fn a_read_may_hold_exactly_the_stray_letters_allowed_round_the_word() {
+        assert!(carries_within("abcxx", "abc", 0, 2));
+        assert!(!carries_within("abcxxx", "abc", 0, 2));
+        assert!(carries_within("ab", "abc", 1, 2), "one letter short");
+        assert!(!carries_within("a", "abc", 2, 2), "two letters short");
+    }
+
+    #[test]
+    fn a_line_that_is_not_the_tab_is_not_a_heading_for_that_alone() {
+        let variants = vec![vec![
+            line("Join Game", 1427, 58, 62),
+            line("Something else", 10, 300, 100),
+            line("Another text", 700, 600, 100),
+        ]];
+        assert!(find_marker(&ENGLISH, &variants).is_none());
+    }
+
+    #[test]
+    fn two_places_that_agree_in_the_variant_that_holds_them_span_that_variants_tab() {
+        let first = line("Entrar", 100, 50, 62);
+        let second = line("Entrar", 1427, 58, 62);
+        let variants = vec![
+            vec![first],
+            vec![
+                second,
+                line("Joaadoxee", 1426, 214, 75),
+                line("Joaadoxee", 1634, 240, 75),
+            ],
+        ];
+        let found = find_marker(&PORTUGUESE, &variants).expect("marker");
+        assert_eq!(
+            found,
+            at(1426, 58, 75, 178),
+            "the tab of the variant that has the heading"
+        );
+    }
+
+    #[test]
+    fn a_heading_two_edits_beyond_the_threshold_is_allowed_by_adding_two_edits_to_it() {
+        // A configured five-letter heading (one edit allowed): "Sxxxl" is three edits from it, which is one allowed plus two.
+        let words = GameSearchWords {
+            players_heading: "Spiel",
+            ..ENGLISH
+        };
+        let tab = line("Join Game", 1427, 58, 62);
+        let twice = vec![
+            vec![tab.clone(), line("Sxxxl", 1426, 214, 75)],
+            vec![tab.clone(), line("Sxxxl", 1428, 214, 75)],
+        ];
+        assert!(
+            find_marker(&words, &twice).is_some(),
+            "three edits at one place in two variants"
+        );
+        let four = vec![
+            vec![tab.clone(), line("Sxxxx", 1426, 214, 75)],
+            vec![tab, line("Sxxxx", 1428, 214, 75)],
+        ];
+        assert!(find_marker(&words, &four).is_none(), "four edits");
+    }
+
+    #[test]
+    fn two_boxes_are_one_place_when_their_centres_are_less_than_forty_away_in_both_directions() {
+        let base = at(100, 100, 20, 20);
+        assert!(same_place(base, at(139, 139, 20, 20)));
+        assert!(!same_place(base, at(140, 100, 20, 20)), "40 across");
+        assert!(!same_place(base, at(100, 140, 20, 20)), "40 down");
+    }
+
+    #[test]
+    fn places_are_told_apart_by_their_centres_in_either_direction() {
+        let lines = |boxes: &[(u32, u32, u32, u32)]| -> Vec<TextLine> {
+            boxes
+                .iter()
+                .map(|(x, y, width, height)| TextLine {
+                    text: "x".to_string(),
+                    region: at(*x, *y, *width, *height),
+                })
+                .collect()
+        };
+        let count = |boxes: &[(u32, u32, u32, u32)]| {
+            let owned = lines(boxes);
+            let refs: Vec<&TextLine> = owned.iter().collect();
+            distinct_places(&refs)
+        };
+        // Centres 11 apart across (50 and 61) and down: one place.
+        assert_eq!(count(&[(0, 0, 100, 100), (60, 0, 2, 100)]), 1);
+        assert_eq!(count(&[(0, 0, 100, 100), (0, 60, 100, 2)]), 1);
+        // 40 apart down only, and 40 apart across only: two places.
+        assert_eq!(count(&[(0, 0, 10, 10), (0, 40, 10, 10)]), 2);
+        assert_eq!(count(&[(0, 0, 10, 10), (40, 0, 10, 10)]), 2);
+        assert_eq!(count(&[(0, 0, 10, 10), (0, 39, 10, 10)]), 1);
+    }
 }
