@@ -134,11 +134,13 @@ function setup() {
     ladder?: 'sc-ladder' | 'sc-nonladder' | 'hc-ladder' | 'hc-nonladder';
     era?: 'lod' | 'rotw' | 'classic';
     listing?: boolean;
+    /** The accounts of the first members, instead of `seed0`, `seed1`…; the first one hosts. */
+    memberAccounts?: readonly string[];
   }) {
     const mode = options.mode ?? 'leveling';
     const members: MatchMember[] = Array.from({ length: options.present }, (_, index) => ({
-      accountId: `seed${index}`,
-      characterId: `seed${index}-c`,
+      accountId: options.memberAccounts?.[index] ?? `seed${index}`,
+      characterId: `${options.memberAccounts?.[index] ?? `seed${index}`}-c`,
       joinOrder: index,
       role: index === 0 ? ('host' as const) : ('member' as const),
       confirmed: true,
@@ -151,7 +153,7 @@ function setup() {
       mode,
       activity: mode === 'pvp' ? 'pvp' : 'baal',
       difficulty: options.difficulty ?? 'hell',
-      hostAccountId: 'seed0',
+      hostAccountId: options.memberAccounts?.[0] ?? 'seed0',
       stage: options.stage ?? 'created',
       currentRun: 1,
       gameName: name.value,
@@ -314,6 +316,28 @@ describe('createRoom (OPR-01 … OPR-04)', () => {
       error: 'in-ready-check',
     });
     expect(t.queue.left).toEqual(['ana']);
+  });
+
+  it('lets a player whose newest room expired open another one (INV-04 holds only for a room that has not ended)', async () => {
+    const t = setup();
+    await t.seed({ id: 'old', stage: 'expired', present: 2, memberAccounts: ['ana', 'bruno'] });
+
+    expect((await t.create()).ok).toBe(true);
+  });
+
+  it('lets a player whose newest room is closed open another one', async () => {
+    const t = setup();
+    await t.seed({ id: 'old', stage: 'closed', present: 2, memberAccounts: ['ana', 'bruno'] });
+
+    expect((await t.create()).ok).toBe(true);
+  });
+
+  it('does not count a room the player is no longer a member of, even when the repository hands it back', async () => {
+    const t = setup();
+    const others = await t.seed({ id: 'theirs', present: 2 });
+    t.rooms.findNewestByAccount = async () => others;
+
+    expect((await t.create()).ok).toBe(true);
   });
 
   it('answers already-in-room before in-ready-check', async () => {
@@ -725,4 +749,80 @@ describe('the ticket, the limit and the ready check around the insert (INV-04, a
       expect(t.queue.waiting.has('ana')).toBe(false);
     },
   );
+});
+
+describe('the lock of a player (OPR-01, OPR-06)', () => {
+  /** Lets every promise chain that can advance without an outside event run to where it waits (the fakes only await microtasks). */
+  async function drain(): Promise<void> {
+    for (let turn = 0; turn < 100; turn += 1) {
+      await Promise.resolve();
+    }
+  }
+
+  /** Holds the region read of `account` until the returned function is called. */
+  function holdRegionOf(t: ReturnType<typeof setup>, account: string): () => void {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const original = t.regions.regionOf.bind(t.regions);
+    t.regions.regionOf = async (accountId) => {
+      if (accountId === account) {
+        await gate;
+      }
+      return original(accountId);
+    };
+    return release;
+  }
+
+  it('does not make a player opening a room wait for another player who is opening one', async () => {
+    const t = setup();
+    const release = holdRegionOf(t, 'ana');
+    const slow = t.create();
+    let settled = false;
+    const fast = t.create({ accountId: 'bruno', characterId: 'bruno-c' }).then(() => {
+      settled = true;
+    });
+
+    await drain();
+
+    expect(settled).toBe(true);
+    release();
+    await Promise.all([slow, fast]);
+  });
+
+  it('does not make a player joining a room wait for another player who is joining one', async () => {
+    const t = setup();
+    await t.seed({ present: 2, capacity: 8 });
+    const release = holdRegionOf(t, 'ana');
+    const slow = t.join('ana', 'seeded');
+    let settled = false;
+    const fast = t.join('bruno', 'seeded').then(() => {
+      settled = true;
+    });
+
+    await drain();
+
+    expect(settled).toBe(true);
+    release();
+    await Promise.all([slow, fast]);
+  });
+
+  it('makes two requests of one player wait for each other', async () => {
+    const t = setup();
+    const release = holdRegionOf(t, 'ana');
+    const slow = t.create();
+    let settled = false;
+    const again = t.create().then((answer) => {
+      settled = true;
+      return answer;
+    });
+
+    await drain();
+
+    expect(settled).toBe(false);
+    release();
+    await slow;
+    expect(await again).toEqual({ ok: false, error: 'already-in-room' });
+  });
 });
