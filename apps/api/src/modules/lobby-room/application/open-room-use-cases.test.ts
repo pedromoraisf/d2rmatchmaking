@@ -752,7 +752,12 @@ describe('the ticket, the limit and the ready check around the insert (INV-04, a
 });
 
 describe('the lock of a player (OPR-01, OPR-06)', () => {
-  const pause = (ms: number) => new Promise<'blocked'>((resolve) => setTimeout(() => resolve('blocked'), ms));
+  /** Lets every promise chain that can advance without an outside event run to where it waits (the fakes only await microtasks). */
+  async function drain(): Promise<void> {
+    for (let turn = 0; turn < 100; turn += 1) {
+      await Promise.resolve();
+    }
+  }
 
   /** Holds the region read of `account` until the returned function is called. */
   function holdRegionOf(t: ReturnType<typeof setup>, account: string): () => void {
@@ -774,13 +779,16 @@ describe('the lock of a player (OPR-01, OPR-06)', () => {
     const t = setup();
     const release = holdRegionOf(t, 'ana');
     const slow = t.create();
+    let settled = false;
+    const fast = t.create({ accountId: 'bruno', characterId: 'bruno-c' }).then(() => {
+      settled = true;
+    });
 
-    const fast = t.create({ accountId: 'bruno', characterId: 'bruno-c' });
+    await drain();
 
-    const first = await Promise.race([fast.then(() => 'done' as const), pause(100)]);
+    expect(settled).toBe(true);
     release();
-    await slow;
-    expect(first).toBe('done');
+    await Promise.all([slow, fast]);
   });
 
   it('does not make a player joining a room wait for another player who is joining one', async () => {
@@ -788,23 +796,31 @@ describe('the lock of a player (OPR-01, OPR-06)', () => {
     await t.seed({ present: 2, capacity: 8 });
     const release = holdRegionOf(t, 'ana');
     const slow = t.join('ana', 'seeded');
+    let settled = false;
+    const fast = t.join('bruno', 'seeded').then(() => {
+      settled = true;
+    });
 
-    const fast = t.join('bruno', 'seeded');
+    await drain();
 
-    const first = await Promise.race([fast.then(() => 'done' as const), pause(100)]);
+    expect(settled).toBe(true);
     release();
-    await slow;
-    expect(first).toBe('done');
+    await Promise.all([slow, fast]);
   });
 
   it('makes two requests of one player wait for each other', async () => {
     const t = setup();
     const release = holdRegionOf(t, 'ana');
     const slow = t.create();
+    let settled = false;
+    const again = t.create().then((answer) => {
+      settled = true;
+      return answer;
+    });
 
-    const again = t.create();
+    await drain();
 
-    expect(await Promise.race([again.then(() => 'done' as const), pause(100)])).toBe('blocked');
+    expect(settled).toBe(false);
     release();
     await slow;
     expect(await again).toEqual({ ok: false, error: 'already-in-room' });
