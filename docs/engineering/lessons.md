@@ -132,6 +132,16 @@ get`.** Pull the public images with an empty config (`DOCKER_CONFIG=<dir holding
   passed, 1 failed, `screen-recognition` `reset-failed ... 40P01`, after the room list fix was merged; proved in
   `test-controls.int.test.ts` with a job in flight in a second API (the reset of the first alone answers 503 40P01; with
   quiesce first it waits for the job and answers 204).
+- **The reset must wait for the database to go quiet, not only for the API's own jobs.** A request an agent or a site
+  sent just before its scenario ended keeps running in the API after the client is gone (stopping the agent does not
+  cancel it), and its transaction takes tables in another order than the truncate: the two meet in a deadlock (40P01,
+  1 s, 503) although every job, the relay and the room list were stopped. The reset now polls `pg_stat_activity` until no
+  other session runs a statement or holds a transaction (up to 3 s), truncates with `lock_timeout` 500 ms so it never
+  joins a cycle, and on a lock it cannot take answers 503 with the sessions still at work (their state and the head of the
+  SQL, no values). Why: after the all-APIs fix the deadlock came back in CI jobs 143024923122 and 143230666057 (SNM-05
+  and screen-recognition, agent scenarios), the reset answering 503 40P01 at step `truncate` after every API had
+  quiesced; the artifact held no API log, so the holder was reached by elimination and proved with a request in flight in
+  `test-controls.int.test.ts` (503 40P01 before, 204 after). A test control that fails on a lock should say who holds it.
 - **Never key a cargo-mutants `exclude_re` on a line number.** Match the file, the mutation text and the function
   (`anchors\.rs:\d+:\d+: replace … in find_cards_in_variants`). Why: lines moved in `anchors.rs` and `layout.rs` and
   three excluded equivalent mutants came back as nightly survivors (nightly 45037822441, #167).
