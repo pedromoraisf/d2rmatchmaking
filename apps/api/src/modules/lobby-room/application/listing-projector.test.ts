@@ -817,12 +817,16 @@ describe('what the projector keeps between windows (survivors of the nightly mut
     await projector.pause();
     projector.resume();
 
-    const answer = await Promise.race([
-      snapshot,
-      new Promise<'waiting'>((resolve) => setTimeout(() => resolve('waiting'), 50)),
-    ]);
+    // Microtasks only, no timer: a snapshot that was let go answers within a few of them; one that was lost never does.
+    let answered = false;
+    void snapshot.then(() => {
+      answered = true;
+    });
+    for (let tick = 0; tick < 50; tick += 1) {
+      await Promise.resolve();
+    }
 
-    expect(answer).not.toBe('waiting');
+    expect(answered).toBe(true);
   });
 
   it('resuming with nothing marked schedules no window', async () => {
