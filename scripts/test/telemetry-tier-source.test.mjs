@@ -70,7 +70,13 @@ function filesUnder(dir, ext) {
 
 test('the staging-only key list holds the names, the read text and the BattleTag', () => {
   const keys = stagingKeys();
-  for (const key of ['d2r.ocr.text', 'd2r.ocr.names', 'd2r.character.name', 'd2r.account.battletag']) {
+  for (const key of [
+    'd2r.ocr.text',
+    'd2r.ocr.names',
+    'd2r.character.name',
+    'd2r.account.battletag',
+    'ocr.line.shapes.all',
+  ]) {
     assert.ok(keys.includes(key), `${key} is a staging-only key`);
   }
   const own = quotedAfter(readText(`${agent}/adapters/src/telemetry/sanitize.rs`), 'FULL_TIER_KEYS');
@@ -79,6 +85,7 @@ test('the staging-only key list holds the names, the read text and the BattleTag
     'd2r.character.name',
     'd2r.ocr.names',
     'd2r.ocr.text',
+    'ocr.line.shapes.all',
   ]);
 });
 

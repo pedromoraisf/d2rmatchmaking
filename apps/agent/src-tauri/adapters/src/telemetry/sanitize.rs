@@ -8,9 +8,11 @@ use std::time::Duration;
 
 use opentelemetry::trace::Status;
 use opentelemetry::{Array, KeyValue, Value};
+use opentelemetry_sdk::Resource;
 use opentelemetry_sdk::error::OTelSdkResult;
 use opentelemetry_sdk::trace::{SpanData, SpanEvents, SpanExporter, SpanLinks};
 
+use super::ocr_values::{self, LIST_MAX_CHARS, OCR_INTEGER_KEYS};
 use super::tier::TelemetryTier;
 
 /// The longest string value a span keeps, in characters (design § Agent exporter).
@@ -18,7 +20,7 @@ pub const MAX_STRING_CHARS: usize = 128;
 /// Span names must start with this prefix; any other span is dropped.
 pub const SPAN_NAME_PREFIX: &str = "agent.";
 /// The only attribute keys a span keeps. The match is exact: `http.url` is not `http.request.method`.
-pub const ALLOWED_ATTRIBUTE_KEYS: [&str; 21] = [
+pub const ALLOWED_ATTRIBUTE_KEYS: [&str; 42] = [
     "vision.screen",
     "vision.search",
     "vision.area_class",
@@ -42,12 +44,38 @@ pub const ALLOWED_ATTRIBUTE_KEYS: [&str; 21] = [
     "d2r.ocr.confidence",
     "d2r.ocr.corrections",
     "d2r.step.duration_ms",
+    // ARR-02 to ARR-04, both tiers: the frame and the window, the language and the refusal of a look, the area searched, the
+    // enlargements, and the boxes, heights, shapes, nearest tags and vocabulary words of the lines (`ocr_values`). The shape
+    // of a line matched against an expected label is sent in production; the shape of every other line is `ocr.line.shapes.all`,
+    // a full-tier key. Never a name, a raw text or a pixel.
+    "frame.width",
+    "frame.height",
+    "window.width",
+    "window.height",
+    "window.mode",
+    "frame.brightness",
+    "vision.lang",
+    "vision.refusal",
+    "vision.refusal.slots",
+    "ui.scale.guess",
+    "ui.scale.measured",
+    "ocr.area",
+    "ocr.area.box",
+    "ocr.scale",
+    "ocr.filter",
+    "ocr.lines",
+    "ocr.line.boxes",
+    "ocr.line.heights",
+    "ocr.line.shapes",
+    "ocr.nearest",
+    "ocr.words",
 ];
 /// The attribute keys only the full tier keeps (OBT-06, OBT-08): the text the OCR read and every name read on screen. In
 /// the production tier these are dropped by key, whatever the value. The agent's spans set them through the full-tier
 /// helpers only (OBT-10).
-pub const FULL_TIER_KEYS: [&str; 4] = [
+pub const FULL_TIER_KEYS: [&str; 5] = [
     "d2r.ocr.text",
+    "ocr.line.shapes.all",
     "d2r.ocr.names",
     "d2r.character.name",
     "d2r.account.battletag",
@@ -198,6 +226,9 @@ fn attribute_allowed_among(attribute: &KeyValue, tier: TelemetryTier, allowed: &
         // Any other value type, and any key without a typed arm, is decided below.
         _ => {}
     }
+    if let Some(verdict) = ocr_values::check(key, &attribute.value) {
+        return verdict;
+    }
     if key == CONFIG_VERSION_KEY {
         return matches!(&attribute.value, Value::I64(version) if (0..=CONFIG_VERSION_MAX).contains(version));
     }
@@ -229,7 +260,10 @@ pub fn sanitize_span(span: SpanData, tier: TelemetryTier) -> Option<SpanData> {
         .attributes
         .into_iter()
         .filter(|attribute| attribute_allowed(attribute, tier))
-        .map(|attribute| KeyValue::new(attribute.key, truncate_value(attribute.value)))
+        .map(|attribute| {
+            let value = truncate_value(&attribute.key, attribute.value);
+            KeyValue::new(attribute.key, value)
+        })
         .collect();
     Some(SpanData {
         attributes,
@@ -265,7 +299,9 @@ fn unsigned_integers_as_numbers(span: SpanData) -> SpanData {
 }
 
 fn whole_number_of_an_integer_key(attribute: KeyValue) -> KeyValue {
-    if !INTEGER_KEYS.contains(&attribute.key.as_str()) {
+    if !INTEGER_KEYS.contains(&attribute.key.as_str())
+        && !OCR_INTEGER_KEYS.contains(&attribute.key.as_str())
+    {
         return attribute;
     }
     let Value::String(text) = &attribute.value else {
@@ -284,7 +320,19 @@ pub fn sanitize_resource_key(key: &str) -> bool {
     ALLOWED_RESOURCE_KEYS.contains(&key)
 }
 
-fn truncate_value(value: Value) -> Value {
+/// The keys whose value is a list of up to 40 lines (`ocr_values`) and the staging-only text of the lines: they may be as long
+/// as `LIST_MAX_CHARS`; every other text is cut at `MAX_STRING_CHARS`.
+fn is_long_key(key: &str) -> bool {
+    ocr_values::OCR_KEYS.contains(&key) || matches!(key, "d2r.ocr.text" | "ocr.line.shapes.all")
+}
+
+fn truncate_value(key: &opentelemetry::Key, value: Value) -> Value {
+    let limit = if is_long_key(key.as_str()) {
+        LIST_MAX_CHARS
+    } else {
+        MAX_STRING_CHARS
+    };
+    let truncate = |text: &str| -> String { text.chars().take(limit).collect() };
     match value {
         Value::String(text) => Value::String(truncate(text.as_str()).into()),
         Value::Array(Array::String(items)) => Value::Array(Array::String(
@@ -295,10 +343,6 @@ fn truncate_value(value: Value) -> Value {
         )),
         other => other,
     }
-}
-
-fn truncate(text: &str) -> String {
-    text.chars().take(MAX_STRING_CHARS).collect()
 }
 
 fn without_status_text(status: Status) -> Status {
@@ -337,6 +381,25 @@ impl<E: SpanExporter> SpanExporter for SanitizingExporter<E> {
     fn shutdown_with_timeout(&self, timeout: Duration) -> OTelSdkResult {
         self.inner.shutdown_with_timeout(timeout)
     }
+
+    /// Hands the wrapped exporter the resource with only the allowed keys (ATF-01, ATF-02). The provider calls this on its
+    /// processors, and the agent's own queue and export loop sit outside that path, so the composition calls it directly;
+    /// without it every batch leaves with an empty resource and no `service.name`.
+    fn set_resource(&mut self, resource: &Resource) {
+        self.inner.set_resource(&allowed_resource(resource));
+    }
+}
+
+/// The resource reduced to the five allowed keys (`sanitize_resource_key`).
+fn allowed_resource(resource: &Resource) -> Resource {
+    Resource::builder_empty()
+        .with_attributes(
+            resource
+                .iter()
+                .filter(|(key, _)| sanitize_resource_key(key.as_str()))
+                .map(|(key, value)| KeyValue::new(key.clone(), value.clone())),
+        )
+        .build()
 }
 
 #[cfg(test)]
@@ -351,6 +414,7 @@ mod tests {
     use std::sync::{Arc, Mutex};
 
     use opentelemetry::{Array, InstrumentationScope, KeyValue, Value};
+    use opentelemetry_sdk::Resource;
     use opentelemetry_sdk::error::OTelSdkResult;
     use opentelemetry_sdk::trace::{SpanData, SpanEvents, SpanExporter, SpanLinks};
 
@@ -366,9 +430,13 @@ mod tests {
 
     /// Keeps what it is given, so a test reads the batch the wrapped exporter received.
     #[derive(Debug, Clone, Default)]
-    struct Recording(Arc<Mutex<Vec<SpanData>>>);
+    struct Recording(Arc<Mutex<Vec<SpanData>>>, Arc<Mutex<Option<Resource>>>);
 
     impl SpanExporter for Recording {
+        fn set_resource(&mut self, resource: &Resource) {
+            *self.1.lock().expect("the recorded resource") = Some(resource.clone());
+        }
+
         fn export(&self, batch: Vec<SpanData>) -> impl Future<Output = OTelSdkResult> + Send {
             self.0.lock().expect("the recording").extend(batch);
             async { Ok(()) }
@@ -753,6 +821,99 @@ mod tests {
     }
 
     #[test]
+    fn the_reading_keys_pass_in_both_tiers_and_the_shapes_of_every_line_in_the_full_tier_only() {
+        let reading = || {
+            vec![
+                KeyValue::new("frame.width", 1440_i64),
+                KeyValue::new("window.mode", "window"),
+                KeyValue::new("ocr.area", "card-column"),
+                KeyValue::new("ocr.line.shapes", "Aaaaaa Aaa|-"),
+                KeyValue::new("ocr.nearest", "create-new/2,-"),
+                KeyValue::new("ocr.words", "Create New"),
+            ]
+        };
+        let all = || {
+            vec![
+                KeyValue::new("ocr.line.shapes.all", "Aaaaaa Aaa|Aa_Aaaaa_aA"),
+                KeyValue::new("d2r.ocr.text", "Create New|Xx_Alice_xX"),
+            ]
+        };
+        for tier in [TelemetryTier::Production, TelemetryTier::Full] {
+            assert_eq!(in_tier(tier, reading()).len(), 6, "{tier:?}");
+        }
+        assert!(
+            in_tier(TelemetryTier::Production, all()).is_empty(),
+            "the shape of every line and the raw text never leave in production"
+        );
+        assert_eq!(
+            in_tier(TelemetryTier::Full, all()),
+            ["ocr.line.shapes.all", "d2r.ocr.text"]
+        );
+    }
+
+    #[test]
+    fn a_name_cannot_ride_in_a_key_meant_for_a_tag_a_word_or_a_shape() {
+        for tier in [TelemetryTier::Production, TelemetryTier::Full] {
+            let kept = in_tier(
+                tier,
+                vec![
+                    KeyValue::new("ocr.words", "Create New|Alice"),
+                    KeyValue::new("ocr.words", "Alice"),
+                    KeyValue::new("ocr.nearest", "alice/1"),
+                    KeyValue::new("ocr.line.shapes", "Alice|-"),
+                    KeyValue::new("ocr.area", "Alice"),
+                    KeyValue::new("window.mode", "Diablo II: Resurrected"),
+                    KeyValue::new("vision.refusal", "Alice"),
+                    KeyValue::new("ocr.line.boxes", "1,2,3,Alice"),
+                    KeyValue::new("frame.width", "Alice"),
+                ],
+            );
+            assert!(kept.is_empty(), "{tier:?}: {kept:?}");
+        }
+    }
+
+    #[test]
+    fn a_list_of_forty_lines_is_kept_whole_and_a_longer_one_is_dropped() {
+        let boxes = vec!["1544,700,120,14"; 40].join(";");
+        assert!(boxes.chars().count() > 128, "longer than an ordinary text");
+        let fixture = span(
+            "agent.vision.ocr",
+            vec![KeyValue::new("ocr.line.boxes", boxes.clone())],
+            Status::Unset,
+        );
+        let sanitized = super::sanitize_span(fixture, TelemetryTier::Production).expect("kept");
+        let kept = sanitized
+            .attributes
+            .iter()
+            .find(|attribute| attribute.key.as_str() == "ocr.line.boxes")
+            .expect("the list is kept");
+        assert_eq!(kept.value.as_str(), boxes, "not truncated");
+        let too_many = vec!["1544,700,120,14"; 41].join(";");
+        assert!(
+            in_tier(
+                TelemetryTier::Production,
+                vec![KeyValue::new("ocr.line.boxes", too_many)]
+            )
+            .is_empty()
+        );
+    }
+
+    #[test]
+    fn an_unsigned_size_from_the_tracing_bridge_is_kept_as_the_number_it_is() {
+        let fixture = span(
+            "agent.vision.capture",
+            vec![
+                KeyValue::new("frame.width", "1440"),
+                KeyValue::new("ocr.lines", "3"),
+            ],
+            Status::Unset,
+        );
+        let fixed = super::unsigned_integers_as_numbers(fixture);
+        let kept = super::sanitize_span(fixed, TelemetryTier::Production).expect("kept");
+        assert_eq!(kept.attributes.len(), 2);
+    }
+
+    #[test]
     fn the_full_tier_keys_are_on_no_production_list() {
         for key in FULL_TIER_KEYS {
             assert!(!ALLOWED_ATTRIBUTE_KEYS.contains(&key), "{key}");
@@ -853,9 +1014,17 @@ mod tests {
         // whole-number key, a text under the confidence).
         let right_type = |key: &str| match key {
             "d2r.ocr.confidence" => "f64",
-            "status" | "http.response.status_code" | "config.version" | "d2r.step.duration_ms" => {
-                "i64"
-            }
+            "status"
+            | "http.response.status_code"
+            | "config.version"
+            | "d2r.step.duration_ms"
+            | "frame.width"
+            | "frame.height"
+            | "window.width"
+            | "window.height"
+            | "frame.brightness"
+            | "ocr.lines" => "i64",
+            "ui.scale.guess" | "ui.scale.measured" => "f64",
             _ => "string",
         };
         let candidates: [(&str, Value); 4] = [
@@ -1150,6 +1319,27 @@ mod tests {
             ("d2r.ocr.confidence", Value::F64(0.5)),
             ("d2r.ocr.corrections", text("rn>m")),
             ("d2r.step.duration_ms", Value::I64(40)),
+            ("frame.width", Value::I64(1440)),
+            ("frame.height", Value::I64(900)),
+            ("window.width", Value::I64(1456)),
+            ("window.height", Value::I64(939)),
+            ("window.mode", text("window")),
+            ("frame.brightness", Value::I64(37)),
+            ("vision.lang", text("en,pt-BR")),
+            ("vision.refusal", text("level-unread,name-unread")),
+            ("vision.refusal.slots", text("0:level-unread,1:name-unread")),
+            ("ui.scale.guess", Value::F64(0.871)),
+            ("ui.scale.measured", Value::F64(0.844)),
+            ("ocr.area", text("card-column")),
+            ("ocr.area.box", text("1140,47,252,600")),
+            ("ocr.scale", text("4,4,5,5,6,6")),
+            ("ocr.filter", text("nearest,bilinear")),
+            ("ocr.lines", Value::I64(6)),
+            ("ocr.line.boxes", text("1144,47,60,14;1144,73,90,14")),
+            ("ocr.line.heights", text("14,14")),
+            ("ocr.line.shapes", text("Aaaaaa Aaa|-")),
+            ("ocr.nearest", text("create-new/2,-")),
+            ("ocr.words", text("Create New|mmbaalh-19")),
         ];
         let pii = text("john.doe@example.com C:\\Users\\john");
         for key in ALLOWED_ATTRIBUTE_KEYS {
@@ -1307,5 +1497,49 @@ mod tests {
             assert_eq!(kept.len(), 1, "{key}");
             assert_eq!(kept[0].value, Value::from(text), "{key}");
         }
+    }
+
+    #[test]
+    fn only_the_five_allowed_resource_keys_reach_the_wrapped_exporter() {
+        let recorded = Recording::default();
+        let mut exporter = SanitizingExporter::new(recorded.clone(), TelemetryTier::Production);
+        let resource = Resource::builder_empty()
+            .with_attributes([
+                KeyValue::new("service.name", "d2rmm-agent"),
+                KeyValue::new("service.version", "1.2.3"),
+                KeyValue::new("deployment.environment", "staging"),
+                KeyValue::new("d2r.agent.version", "1.2.3"),
+                KeyValue::new("d2r.telemetry.tier", "full"),
+                KeyValue::new("host.name", "DESKTOP-PLAYER"),
+                KeyValue::new("process.pid", 4242_i64),
+                KeyValue::new("process.executable.path", "C:\\Users\\player\\agent.exe"),
+            ])
+            .build();
+        exporter.set_resource(&resource);
+        let received = recorded
+            .1
+            .lock()
+            .expect("the recorded resource")
+            .clone()
+            .expect("the wrapped exporter received a resource");
+        let mut keys: Vec<String> = received
+            .iter()
+            .map(|(key, _)| key.as_str().to_string())
+            .collect();
+        keys.sort();
+        assert_eq!(
+            keys,
+            [
+                "d2r.agent.version",
+                "d2r.telemetry.tier",
+                "deployment.environment",
+                "service.name",
+                "service.version"
+            ]
+        );
+        assert_eq!(
+            received.get(&opentelemetry::Key::new("service.name")),
+            Some(Value::from("d2rmm-agent"))
+        );
     }
 }

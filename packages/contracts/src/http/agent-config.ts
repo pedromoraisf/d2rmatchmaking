@@ -54,7 +54,7 @@ export const AgentConfigRegion = z
   });
 export type AgentConfigRegion = z.infer<typeof AgentConfigRegion>;
 
-/** The words of one language the reading looks for (the Party panel's words), literals only. */
+/** The words of one language the reading looks for (the Party panel's, the chat's and the game-search screen's), literals only. */
 export const AgentConfigWords = z
   .object({
     party: Phrase.optional(),
@@ -62,6 +62,13 @@ export const AgentConfigWords = z
     password: Phrase.optional(),
     joinedGame: Phrase.optional(),
     leftGame: Phrase.optional(),
+    // The game-search screen's words (game-search-reading T15, GSR-07): the tab, the player-count heading, the dialog's button
+    // and the two answers the game gives to a join attempt. Literals only, like every phrase.
+    gameSearchTab: Phrase.optional(),
+    gameSearchPlayers: Phrase.optional(),
+    gameSearchOk: Phrase.optional(),
+    gameSearchMissing: Phrase.optional(),
+    gameSearchFull: Phrase.optional(),
   })
   .strict();
 export type AgentConfigWords = z.infer<typeof AgentConfigWords>;
@@ -92,6 +99,8 @@ export const AgentConfig = z
         hudBand: AgentConfigRegion.optional(),
         automapArea: AgentConfigRegion.optional(),
         partyArea: AgentConfigRegion.optional(),
+        // The game-search screen's list column (game-search-reading T15): never reads more pixels than its built-in area.
+        gameSearchList: AgentConfigRegion.optional(),
       })
       .strict()
       .optional(),

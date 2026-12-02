@@ -32,7 +32,26 @@ const ALLOWED_FIELDS = new Set([
   'config.version',
   // The other-game post's span (`agent.other_game.post`): whether the post went through, as a fixed word.
   'post.outcome',
+  // The game-search reader's span (game-search-reading GSR-12, ADR 037): the counts of rows read and refused and the answer's
+  // fixed word, never a row, a name or a coordinate.
+  'game_search.rows_read',
+  'game_search.rows_refused',
+  'game_search.answer',
+  // ARR-02: the capture span carries the size of the frame and of the window, how the window sits and the mean brightness:
+  // whole numbers and a fixed word, never a title, a position or a pixel (the sanitizer checks each shape, `ocr_values`).
+  'frame.width',
+  'frame.height',
+  'window.width',
+  'window.height',
+  'window.mode',
+  'frame.brightness',
+  // How many reads of the engine the look asked for (a count, accepted by the orchestrator with the placed-screen read budget).
+  'game_search.reads',
+  // ARR-09: the scale of the interface the cards found measure, on the screen reader's span: a ratio, never a coordinate.
+  'ui.scale.measured',
 ]);
+// The only values a `game_search.*` field may be recorded with: the counts and the answer's fixed word.
+const GAME_SEARCH_WORDS = new Set(['rows_read', 'rows_refused', 'answer_word', 'reads']);
 // The only values a `vision.*` field may be recorded with: the fixed-word variables of `vision_words`.
 const WORD_VARIABLES = new Set(['screen_word', 'search_word', 'area_class']);
 // The only values a `capture.*` field may be declared or recorded with: a method's fixed word, the outcome words and the
@@ -49,6 +68,24 @@ const CAPTURE_WORDS = new Set([
 // agent runs. Never a body, a field name or a value of the configuration (RCF-11).
 const CONFIG_WORDS = new Set(['outcome_word', 'version', 'tracing::field::Empty']);
 
+// The fields of the `agent.vision.ocr` span (ARR-02 to ARR-04), declared in the tier module and recorded by the diagnosing
+// reader. The last two are staging-only: the reader never names them, `detail.rs` does.
+const OCR_SPAN_FIELDS = [
+  'ocr.area',
+  'ocr.area.box',
+  'ocr.scale',
+  'ocr.filter',
+  'ocr.lines',
+  'ocr.line.boxes',
+  'ocr.line.heights',
+  'ocr.line.shapes',
+  'ocr.nearest',
+  'ocr.words',
+  'ocr.line.shapes.all',
+  'd2r.ocr.text',
+];
+const STAGING_ONLY_OCR_FIELDS = ['ocr.line.shapes.all', 'd2r.ocr.text'];
+
 // The fields of the telemetry tiers (observability-tiers OBT-05, OBT-06; ADR 037): ids, game data, confidence, a timing and,
 // in the full tier only, the names read. Only the tier module (`detail.rs`) may declare or record them on a vision span, so
 // a step cannot put a name on a span without going through the tier (OBT-10).
@@ -60,6 +97,14 @@ const TIER_FIELDS = new Set([
   'd2r.ocr.confidence',
   'd2r.ocr.names',
   'd2r.step.duration_ms',
+  // ARR-02 to ARR-04 (ADR 042): the decision of a look and what one OCR call saw. Only the tier module declares them, so the
+  // staging-only `d2r.ocr.text` and `ocr.line.shapes.all` cannot be set from a step without going through the tier. The
+  // shape of a line goes to production only for a line matched against an expected label (`reading_diagnostics`).
+  'vision.lang',
+  'vision.refusal',
+  'vision.refusal.slots',
+  'ui.scale.guess',
+  ...OCR_SPAN_FIELDS,
 ]);
 
 // The non-test part of a Rust source: tests build their own subscribers and spans.
@@ -82,6 +127,12 @@ export function visionSpanViolations(source, file = '') {
         if (!CONFIG_WORDS.has(value)) {
           violations.push(`the field ${name} is declared with ${value}, not a fixed word`);
         }
+      } else if (name.startsWith('game_search.')) {
+        const declared = span[1].match(new RegExp(`"${name.replace('.', '\\.')}"\\s*=\\s*([^,]+)`));
+        const value = declared?.[1].trim() ?? '';
+        if (value !== 'tracing::field::Empty') {
+          violations.push(`the field ${name} is declared with ${value}, not empty`);
+        }
       } else if (name.startsWith('capture.')) {
         const declared = span[1].match(new RegExp(`"${name.replace('.', '\\.')}"\\s*=\\s*([^,]+)`));
         const value = declared?.[1].trim() ?? '';
@@ -103,6 +154,9 @@ export function visionSpanViolations(source, file = '') {
     }
     if (name.startsWith('capture.') && !CAPTURE_WORDS.has(value.trim())) {
       violations.push(`the field ${name} is recorded with ${value.trim()}, not a fixed word`);
+    }
+    if (name.startsWith('game_search.') && !GAME_SEARCH_WORDS.has(value.trim())) {
+      violations.push(`the field ${name} is recorded with ${value.trim()}, not a count or a fixed word`);
     }
   }
   return violations;
@@ -133,6 +187,15 @@ test('the rule rejects a read text, a region or a coordinate in a vision span', 
   ]);
   const coordinate = `fn f() { let span = tracing::info_span!("agent.vision.read"); span.record("x", 12); }`;
   assert.deepEqual(visionSpanViolations(coordinate), ['the span records the field x']);
+  // The reads count is a count: recorded from a plain local it passes, from a name or a text it does not.
+  const reads = `fn f() { let span = tracing::info_span!("agent.vision.game_search", "game_search.reads" = tracing::field::Empty);
+    span.record("game_search.reads", reads); }`;
+  assert.deepEqual(visionSpanViolations(reads), []);
+  const readsFromName = `fn f() { let span = tracing::info_span!("agent.vision.game_search", "game_search.reads" = tracing::field::Empty);
+    span.record("game_search.reads", row_name); }`;
+  assert.deepEqual(visionSpanViolations(readsFromName), [
+    'the field game_search.reads is recorded with row_name, not a count or a fixed word',
+  ]);
 });
 
 test('the tier fields are accepted in the tier module only', () => {
@@ -200,4 +263,66 @@ test('the rule accepts the fixed words and leaves other spans alone', () => {
   assert.deepEqual(visionSpanViolations(fine), []);
   const other = `fn f() { let span = tracing::info_span!("agent.beat", text = 1); }`;
   assert.deepEqual(visionSpanViolations(other), []);
+});
+
+test('the rule sees the game-search span of the reader and accepts its counts and fixed words', () => {
+  const source = readFileSync(path.join(coreSrc, 'game_search_reader.rs'), 'utf8');
+  assert.match(nonTest(source), /info_span!\(\s*"agent\.vision\.game_search"/);
+  assert.match(nonTest(source), /span\.record\("game_search\.rows_read", rows_read\)/);
+  assert.match(nonTest(source), /span\.record\("game_search\.answer", answer_word\)/);
+  assert.deepEqual(visionSpanViolations(source, 'game_search_reader.rs'), []);
+});
+
+test('the rule rejects a row, a name or a coordinate in the game-search span', () => {
+  const span = (extra) =>
+    `fn f() { let span = tracing::info_span!("agent.vision.game_search", "game_search.rows_read" = tracing::field::Empty${extra}); }`;
+  assert.deepEqual(visionSpanViolations(span(', "game_search.name" = tracing::field::Empty')), [
+    'the span declares the field game_search.name',
+  ]);
+  assert.deepEqual(visionSpanViolations(span(', "game_search.answer" = row.name()')), [
+    'the field game_search.answer is declared with row.name(), not empty',
+  ]);
+  const recorded = `fn f() { let span = tracing::info_span!("agent.vision.game_search", "game_search.answer" = tracing::field::Empty);
+    span.record("game_search.answer", row_name); }`;
+  assert.deepEqual(visionSpanViolations(recorded), [
+    'the field game_search.answer is recorded with row_name, not a count or a fixed word',
+  ]);
+  const name = `fn f() { let span = tracing::info_span!("agent.vision.game_search"); span.record("game_search.row", name); }`;
+  assert.deepEqual(visionSpanViolations(name), [
+    'the span records the field game_search.row',
+    'the field game_search.row is recorded with name, not a count or a fixed word',
+  ]);
+  const coordinate = `fn f() { let span = tracing::info_span!("agent.vision.game_search"); span.record("x", 3); }`;
+  assert.deepEqual(visionSpanViolations(coordinate), ['the span records the field x']);
+});
+
+test('the diagnosing reader records the OCR span fields it may and never a staging-only one', () => {
+  const source = readFileSync(path.join(coreSrc, 'reading_diagnostics.rs'), 'utf8');
+  const code = nonTest(source);
+  const recorded = [...code.matchAll(/\.record\(\s*"([^"]+)"/g)].map((match) => match[1]);
+  const looped = [...code.matchAll(/\(\s*"(ocr\.[a-z.]+)"\s*,\s*&summary/g)].map((match) => match[1]);
+  const names = [...recorded, ...looped];
+  assert.ok(names.length > 0, 'the reader records the fields');
+  for (const name of names) {
+    assert.ok(OCR_SPAN_FIELDS.includes(name), `the diagnosing reader records ${name}`);
+    assert.ok(!STAGING_ONLY_OCR_FIELDS.includes(name), `${name} is staging-only: go through detail.rs`);
+  }
+  // The staging-only fields are named by the tier module and by no other source of core.
+  for (const file of readdirSync(coreSrc).filter((name) => name.endsWith('.rs'))) {
+    const text = nonTest(readFileSync(path.join(coreSrc, file), 'utf8'));
+    for (const field of STAGING_ONLY_OCR_FIELDS) {
+      if (file === TIER_MODULE) continue;
+      assert.ok(!text.includes(`"${field}"`), `${file} names the staging-only field ${field}`);
+    }
+  }
+});
+
+test('the rule rejects a staging-only OCR field outside the tier module', () => {
+  const shapes = `fn f() { let span = tracing::info_span!("agent.vision.ocr", "ocr.line.shapes.all" = tracing::field::Empty);
+    span.record("ocr.line.shapes.all", all); }`;
+  assert.deepEqual(visionSpanViolations(shapes, TIER_MODULE), []);
+  assert.deepEqual(visionSpanViolations(shapes, 'reading_diagnostics.rs'), [
+    'the span declares the field ocr.line.shapes.all',
+    'the span records the field ocr.line.shapes.all',
+  ]);
 });

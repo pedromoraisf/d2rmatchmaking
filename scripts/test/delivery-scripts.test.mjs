@@ -11,6 +11,7 @@ import {
   budgetFromEnv,
   healthzAccepts,
   jitteredMs,
+  storybookIndexAccepts,
   smokeChecks,
   wakeAndRead,
   WAKE_BUDGET_MS,
@@ -70,32 +71,85 @@ test('the preview configuration names a valid preview API origin or null', () =>
 });
 
 test('verify: pass only on a finished green ci run; an absent run passes only when it is not required', () => {
-  const done = (conclusion) => ({ status: 'completed', conclusion });
-  assert.equal(verdictOf([done('success')], { required: true }), 'pass');
-  assert.equal(verdictOf([done('failure')], { required: true }), 'fail');
-  assert.equal(verdictOf([done('cancelled')], { required: false }), 'fail');
-  assert.equal(verdictOf([{ status: 'in_progress', conclusion: null }], { required: true }), 'wait');
-  assert.equal(verdictOf([], { required: true }), 'absent');
-  assert.equal(verdictOf([], { required: false }), 'pass');
+  const done = (conclusion) => ({ status: 'completed', conclusion, event: 'push', head_branch: 'main' });
+  const key = { event: 'push', branch: 'main' };
+  assert.equal(verdictOf([done('success')], { required: true, ...key }), 'pass');
+  assert.equal(verdictOf([done('failure')], { required: true, ...key }), 'fail');
+  assert.equal(verdictOf([done('cancelled')], { required: false, ...key }), 'fail');
   assert.equal(
-    verdictOf([done('success'), done('failure')], { required: true }),
+    verdictOf([{ status: 'in_progress', conclusion: null, event: 'push', head_branch: 'main' }], {
+      required: true,
+      ...key,
+    }),
+    'wait',
+  );
+  assert.equal(verdictOf([], { required: true, ...key }), 'absent');
+  assert.equal(verdictOf([], { required: false, ...key }), 'pass');
+  assert.equal(
+    verdictOf([done('success'), done('failure')], { required: true, ...key }),
     'pass',
     'the newest run decides',
   );
 });
 
+test('verify: only the ci run of the event and branch that triggered the deploy counts', () => {
+  const run = (event, conclusion, status = 'completed', head_branch = 'phase/F3') => ({
+    event,
+    head_branch,
+    status,
+    conclusion,
+  });
+  const push = { required: true, event: 'push', branch: 'phase/F3' };
+  // Same sha, newest first: the pull_request run (merge ref) is newer than the push run (the commit).
+  assert.equal(verdictOf([run('pull_request', 'failure'), run('push', 'success')], push), 'pass');
+  assert.equal(verdictOf([run('pull_request', 'success'), run('push', 'failure')], push), 'fail');
+  assert.equal(verdictOf([run('push', 'success'), run('pull_request', 'failure')], push), 'pass');
+  assert.equal(verdictOf([run('pull_request', 'success', 'completed')], push), 'absent');
+  assert.equal(verdictOf([run('pull_request', 'success')], { ...push, required: false }), 'pass');
+  assert.equal(verdictOf([run('push', null, 'in_progress'), run('pull_request', 'success')], push), 'wait');
+  assert.equal(verdictOf([run('push', 'success', 'completed', 'main')], push), 'absent', 'another branch');
+  // A preview of a pull request reads the pull_request run.
+  assert.equal(
+    verdictOf([run('push', 'failure'), run('pull_request', 'success')], {
+      required: false,
+      event: 'pull_request',
+      branch: 'phase/F3',
+    }),
+    'pass',
+  );
+});
+
+test('verify: a required verdict without the event or the branch fails closed; an optional one does not filter', () => {
+  const runs = [
+    { event: 'pull_request', head_branch: 'phase/F3', status: 'completed', conclusion: 'success' },
+    { event: 'push', head_branch: 'phase/F3', status: 'completed', conclusion: 'failure' },
+  ];
+  for (const missing of [{}, { event: 'push' }, { branch: 'phase/F3' }, { event: '', branch: '' }]) {
+    assert.equal(verdictOf(runs, { required: true, ...missing }), 'absent', JSON.stringify(missing));
+  }
+  assert.equal(
+    verdictOf(runs, { required: false }),
+    'pass',
+    'a preview without a filter keeps the newest run',
+  );
+  assert.equal(verdictOf([], { required: false }), 'pass');
+});
+
 test('verify waits for a running ci within its budget and stops at the budget', async () => {
+  const key = { event: 'push', head_branch: 'main' };
   let t = 0;
   const wait = async (ms) => {
     t += ms;
   };
   const answers = [
-    [{ status: 'queued' }],
-    [{ status: 'in_progress' }],
-    [{ status: 'completed', conclusion: 'success' }],
+    [{ ...key, status: 'queued' }],
+    [{ ...key, status: 'in_progress' }],
+    [{ ...key, status: 'completed', conclusion: 'success' }],
   ];
   const ok = await waitForVerdict(async () => answers.shift(), {
     required: true,
+    event: 'push',
+    branch: 'main',
     budgetMs: 100,
     intervalMs: 10,
     now: () => t,
@@ -104,8 +158,10 @@ test('verify waits for a running ci within its budget and stops at the budget', 
   assert.equal(ok, 'pass');
   assert.equal(t, 20);
   t = 0;
-  const stuck = await waitForVerdict(async () => [{ status: 'in_progress' }], {
+  const stuck = await waitForVerdict(async () => [{ ...key, status: 'in_progress' }], {
     required: true,
+    event: 'push',
+    branch: 'main',
     budgetMs: 100,
     intervalMs: 30,
     now: () => t,
@@ -248,21 +304,85 @@ test('healthz is accepted only when ok, and, if a SHA is expected, only for that
   );
 });
 
+const STORY_INDEX = { v: 5, entries: { 'components-button--default': { type: 'story' } } };
+
 test('the api smoke fails when another build answers; the site smoke needs the page and the API behind it', async () => {
   const io = (version, html = true) => ({
     wait: async () => {},
     budgetMs: 0,
-    request: async (url) =>
-      url.endsWith('/') || url.endsWith('/code-signing')
+    request: async (url) => {
+      if (url.endsWith('/design-system/index.json')) {
+        return html
+          ? json(STORY_INDEX)
+          : {
+              status: 200,
+              headers: new Headers({ 'content-type': 'text/plain' }),
+              json: async () => {
+                throw new Error('not json');
+              },
+              text: async () => 'no',
+            };
+      }
+      return url.endsWith('/') || url.endsWith('/code-signing')
         ? { status: 200, headers: new Headers({ 'content-type': html ? 'text/html' : 'text/plain' }) }
-        : json({ status: 'ok', version }),
+        : json({ status: 'ok', version });
+    },
   });
   assert.deepEqual(await smokeChecks('api', 'https://api.test', SHA, io(SHA)), []);
   assert.equal((await smokeChecks('api', 'https://api.test', SHA, io('f'.repeat(40)))).length, 1);
   assert.deepEqual(await smokeChecks('site', 'https://s.test/', undefined, io('unknown')), []);
-  // A site that answers no HTML fails both the page and the code signing policy page (AGR-08).
-  assert.equal((await smokeChecks('site', 'https://s.test', undefined, io('unknown', false))).length, 2);
+  // A site that answers no HTML fails the page, the code signing policy page (AGR-08) and the Storybook index (DSY-15).
+  assert.equal((await smokeChecks('site', 'https://s.test', undefined, io('unknown', false))).length, 3);
   assert.equal((await smokeChecks('desktop', 'https://s.test', SHA, io(SHA))).length, 1);
+});
+
+test('a story index is accepted only as JSON with entries: an SPA fallback page, an empty index and an error are not', async () => {
+  assert.equal(await storybookIndexAccepts(json(STORY_INDEX)), true);
+  assert.equal(await storybookIndexAccepts(json({ v: 5, entries: {} })), false);
+  assert.equal(await storybookIndexAccepts(json({ status: 'ok' })), false);
+  assert.equal(await storybookIndexAccepts(json(STORY_INDEX, 404)), false);
+  const spaFallback = {
+    status: 200,
+    headers: new Headers({ 'content-type': 'text/html' }),
+    json: async () => {
+      throw new SyntaxError('Unexpected token < in JSON');
+    },
+  };
+  assert.equal(await storybookIndexAccepts(spaFallback), false);
+});
+
+test("the site smoke asks for the Storybook's story index and fails on the single-page fallback or a missing index (DSY-15)", async () => {
+  const asked = [];
+  const io = (storybook) => ({
+    wait: async () => {},
+    budgetMs: 0,
+    request: async (url) => {
+      asked.push(url);
+      if (url.endsWith('/design-system/index.json')) return storybook;
+      return url.endsWith('healthz')
+        ? json({ status: 'ok', version: 'unknown' })
+        : { status: 200, headers: new Headers({ 'content-type': 'text/html' }) };
+    },
+  });
+  assert.deepEqual(await smokeChecks('site', 'https://s.test', undefined, io(json(STORY_INDEX))), []);
+  assert.ok(asked.includes('https://s.test/design-system/index.json'));
+  // Pages answers the site's index.html (200 HTML) for a path that does not exist: that must not pass.
+  const fallback = {
+    status: 200,
+    headers: new Headers({ 'content-type': 'text/html' }),
+    json: async () => {
+      throw new SyntaxError('Unexpected token <');
+    },
+    text: async () => '<!doctype html><title>D2R Match Making</title>',
+  };
+  for (const answer of [fallback, { status: 404, headers: new Headers(), text: async () => 'not found' }]) {
+    const failures = await smokeChecks('site', 'https://s.test', undefined, io(answer));
+    assert.equal(failures.length, 1);
+    assert.match(
+      failures[0],
+      /Storybook https:\/\/s\.test\/design-system\/index\.json did not answer a story index/,
+    );
+  }
 });
 
 test('an agent smoke needs only the API awake: /healthz ok for any build, and a URL to ask', async () => {
@@ -322,11 +442,13 @@ test('the site smoke also needs the code signing policy page to answer 200 HTML 
     wait: async () => {},
     budgetMs: 0,
     request: async (url) =>
-      url.endsWith('/code-signing')
-        ? policy
-        : url.endsWith('/')
-          ? html
-          : { status: 200, json: async () => ({ status: 'ok', version: 'unknown' }) },
+      url.endsWith('/design-system/index.json')
+        ? json(STORY_INDEX)
+        : url.endsWith('/code-signing')
+          ? policy
+          : url.endsWith('/')
+            ? html
+            : { status: 200, json: async () => ({ status: 'ok', version: 'unknown' }) },
   });
   assert.deepEqual(await smokeChecks('site', 'https://s.test', undefined, io(html)), []);
   const missing = await smokeChecks(

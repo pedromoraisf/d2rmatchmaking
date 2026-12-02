@@ -16,6 +16,7 @@ test('SBT-01 it runs only by hand, with the inputs of the spec', () => {
   assert.deepEqual(Object.keys(wf.on), ['workflow_dispatch']);
   const inputs = Object.keys(wf.on.workflow_dispatch.inputs);
   for (const name of [
+    'scenario',
     'mode',
     'difficulty',
     'region',
@@ -30,6 +31,13 @@ test('SBT-01 it runs only by hand, with the inputs of the spec', () => {
   ]) {
     assert.ok(inputs.includes(name), `input ${name}`);
   }
+  // OPR-16: the bots queue by default, so a dispatch that names no scenario does what it always did.
+  assert.equal(wf.on.workflow_dispatch.inputs.scenario.default, 'queue');
+  assert.deepEqual(wf.on.workflow_dispatch.inputs.scenario.options, [
+    'queue',
+    'join-open-room',
+    'host-open-room',
+  ]);
   assert.equal(wf.on.workflow_dispatch.inputs.human_first.default, true);
   assert.equal(wf.on.workflow_dispatch.inputs.host_policy.default, 'bot-reports');
   assert.ok(!wf.on.workflow_dispatch.inputs.role.options.includes('teleporter'));
@@ -59,4 +67,9 @@ test('SBT-08 one run at a time that is never cut, and a timeout above the longes
   assert.equal(wf.concurrency.group, 'staging-bots');
   assert.equal(wf.concurrency['cancel-in-progress'], false);
   assert.ok(job['timeout-minutes'] > 60 && job['timeout-minutes'] <= 90);
+});
+
+test('OPR-16 the scenario reaches the script as BOTS_SCENARIO', () => {
+  const run = job.steps.find((step) => step.run?.includes('scripts/staging/bots.mjs'));
+  assert.equal(run.env.BOTS_SCENARIO, '${{ inputs.scenario }}');
 });

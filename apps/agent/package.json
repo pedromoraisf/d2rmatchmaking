@@ -25,6 +25,7 @@
     "vitest": "^5.1.1"
   },
   "dependencies": {
+    "@d2rmm/design-system": "workspace:*",
     "@tauri-apps/api": "^2.12.4",
     "i18next": "^26.5.12",
     "react": "^19.3.1",

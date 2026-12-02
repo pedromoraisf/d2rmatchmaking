@@ -1,0 +1,25 @@
+.box {
+  max-width: 100%;
+  overflow-x: auto;
+  border: var(--border-width) solid var(--color-border);
+  background: var(--color-surface-panel);
+}
+
+.box:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus);
+  outline-offset: var(--focus-ring-offset);
+}
+
+.box[aria-busy='true'] {
+  /* An inset shadow, not a border: toggling busy must not change the box's height and shift the page. */
+  box-shadow: inset 0 var(--border-width-strong) 0 var(--color-gold);
+  cursor: progress;
+}
+
+.table {
+  width: 100%;
+  min-width: 36rem;
+  border-collapse: collapse;
+  color: var(--color-text);
+  font-family: var(--font-body);
+}

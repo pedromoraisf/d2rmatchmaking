@@ -9,6 +9,7 @@ const SUMMARY_KEYS = [
   'maxConcurrentRooms',
   'bytesPerPlayerHour',
   'bytesByEventPerPlayerHour',
+  'otherBreakdownPerPlayerHour',
   'matchesPerPlayerHour',
   'bytesPerMatch',
   'p95StateLatencyMs',
@@ -41,6 +42,8 @@ const STEP_KEYS = [
   'errorRatio',
   'bytesReceived',
   'bytesByEvent',
+  'otherBreakdown',
+  'streamWireRatio',
   'matchesPerPlayerHour',
   'bytesPerMatch',
   'telemetryBytes',
@@ -412,6 +415,115 @@ test('a step with no event counts reports none, so an older run still builds', (
   const summary = run([passing(100)]);
   assert.equal(summary.steps[0].bytesByEvent, null);
   assert.equal(summary.bytesByEventPerPlayerHour, null);
+});
+
+const httpCounts = (headers, bodies) => ({
+  headers: {
+    characters: 0,
+    queue: 0,
+    'ready-check': 0,
+    'lobby-room': 0,
+    agents: 0,
+    rooms: 0,
+    other: 0,
+    ...headers,
+  },
+  bodies: {
+    characters: 0,
+    queue: 0,
+    'ready-check': 0,
+    'lobby-room': 0,
+    agents: 0,
+    rooms: 0,
+    other: 0,
+    ...bodies,
+  },
+});
+
+test('other splits into the heads and bodies of the answers and the stream overhead (SBG-01)', () => {
+  const summary = run([
+    passing(100, {
+      bytesByEvent: eventCounts({}, {}),
+      httpBytes: httpCounts({ queue: 10_000, agents: 5_000 }, { queue: 20_000, characters: 7_000 }),
+    }),
+  ]);
+  const breakdown = summary.steps[0].otherBreakdown;
+  assert.equal(breakdown.httpHeaders.queue, 10_000);
+  assert.equal(breakdown.httpBodies.characters, 7_000);
+  const other = WITHIN_BUDGET_BYTES - 110_000;
+  assert.equal(breakdown.streamOverhead, other - 42_000, 'the rest of other');
+  // 90 s window, 100 players: 400 bytes of the step are 400 / 100 / 0.025 = 160 bytes a player-hour.
+  const perHour = summary.otherBreakdownPerPlayerHour;
+  assert.equal(perHour.httpHeaders.queue, 10_000 / 100 / 0.025);
+  assert.equal(perHour.httpBodies.queue, 20_000 / 100 / 0.025);
+});
+
+test('the split has bytes in every step that has them, not only in the total', () => {
+  const steps = [25, 50, 100].map((players) =>
+    passing(players, {
+      bytesByEvent: eventCounts({}, {}),
+      httpBytes: httpCounts({ queue: players * 100 }, { queue: players * 50 }),
+    }),
+  );
+  for (const step of run(steps).steps) {
+    assert.equal(step.otherBreakdown.httpHeaders.queue, step.players * 100);
+    assert.equal(step.otherBreakdown.httpBodies.queue, step.players * 50);
+  }
+});
+
+test('the stream overhead is never negative when the answers outweigh other', () => {
+  const step = run([
+    passing(100, { bytesByEvent: eventCounts({}, {}), httpBytes: httpCounts({ queue: 900_000 }, {}) }),
+  ]).steps[0];
+  assert.equal(step.otherBreakdown.streamOverhead, 0);
+});
+
+test('a step with no HTTP counts reports no split, so an older run still builds', () => {
+  const summary = run([passing(100, { bytesByEvent: eventCounts({}, {}) })]);
+  assert.equal(summary.steps[0].otherBreakdown, null);
+  assert.equal(summary.otherBreakdownPerPlayerHour, null);
+});
+
+test('a compressed stream: the frames outweigh the wire, so each event is scaled to what reached the wire (SBG-04)', () => {
+  // The frames add up to 110 000 bytes, the HTTP answers to 30 000, and the metered total is 175 000: the streams cost 145 000
+  // on the wire, more than their 110 000 frames, so nothing is scaled. Compressed, the same frames cost 40 000.
+  const compressedTotal = 40_000 + 30_000;
+  const step = run([
+    passing(100, {
+      bytesReceived: compressedTotal,
+      bytesByEvent: eventCounts({}, {}),
+      httpBytes: httpCounts({ queue: 10_000 }, { queue: 20_000 }),
+    }),
+  ]).steps[0];
+  assert.equal(step.streamWireRatio, 40_000 / 110_000);
+  const frames = Object.values(step.bytesByEvent.site).reduce((sum, bytes) => sum + bytes, 0);
+  const agentFrames = Object.values(step.bytesByEvent.agent).reduce((sum, bytes) => sum + bytes, 0);
+  assert.ok(
+    Math.abs(frames + agentFrames - 40_000) < 1e-6,
+    'the events add up to what the streams cost on the wire',
+  );
+  assert.ok(Math.abs(step.bytesByEvent.site['room.assigned'] - (60_000 * 40_000) / 110_000) < 1e-6);
+  assert.equal(step.bytesByEvent.other, 30_000, 'other is the HTTP answers');
+  assert.equal(step.otherBreakdown.streamOverhead, 0, 'the stream overhead is inside the compressed streams');
+});
+
+test('a plain stream is not scaled, and a step without the HTTP counts is never scaled', () => {
+  const plain = run([
+    passing(100, { bytesByEvent: eventCounts({}, {}), httpBytes: httpCounts({ queue: 1_000 }, {}) }),
+  ]).steps[0];
+  assert.equal(plain.streamWireRatio, 1);
+  assert.equal(plain.bytesByEvent.site['room.assigned'], 60_000);
+  const bare = run([passing(100, { bytesByEvent: eventCounts({ 'queue.updated': 900_000 }, {}) })]).steps[0];
+  assert.equal(bare.streamWireRatio, 1);
+  assert.equal(bare.bytesByEvent.other, 0);
+});
+
+test('a negative HTTP count is refused', () => {
+  assert.throws(
+    () =>
+      run([passing(100, { bytesByEvent: eventCounts({}, {}), httpBytes: httpCounts({ queue: -1 }, {}) })]),
+    TypeError,
+  );
 });
 
 test('a negative or non-numeric event count is refused', () => {

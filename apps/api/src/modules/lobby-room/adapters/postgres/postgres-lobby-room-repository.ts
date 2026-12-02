@@ -1,13 +1,14 @@
-import type { Kysely } from 'kysely';
+import type { Kysely, Selectable } from 'kysely';
 import { sql } from 'kysely';
 import type { Clock, MatchMember, Transaction } from '../../../../shared-kernel/index.ts';
 import { GameName } from '../../domain/game-name.ts';
 import { LobbyRoom, type RoomMember } from '../../domain/lobby-room.ts';
+import { knownTags } from '../../domain/room-tags.ts';
 import type { LobbyRoomRepository, RoomRunRecord } from '../../application/ports.ts';
 import { executorOf } from './executor.ts';
 import type { LobbyDatabase } from './schema.ts';
 
-type RoomRow = LobbyDatabase['lobby.rooms'];
+type RoomRow = Selectable<LobbyDatabase['lobby.rooms']>;
 
 /** The game name's number is its trailing digits (`mm{activity}{difficulty}-{n}`, ADR 017). */
 function gameNumber(gameName: string): number {
@@ -48,6 +49,13 @@ export class PostgresLobbyRoomRepository implements LobbyRoomRepository {
         created_at: room.createdAt,
         awaiting_since: room.awaitingSince,
         closed_at: null,
+        region: room.listing?.region ?? null,
+        ladder: room.listing?.ladder ?? null,
+        era: room.listing?.era ?? null,
+        capacity: room.listing?.capacity ?? null,
+        next_game_number: room.nextGameName?.number ?? null,
+        tags: [...room.tags],
+        source: room.source,
       })
       .execute();
     await executor
@@ -68,20 +76,28 @@ export class PostgresLobbyRoomRepository implements LobbyRoomRepository {
         current_run: room.currentRun,
         host_account_id: room.hostAccountId,
         awaiting_since: room.awaitingSince,
+        next_game_number: room.nextGameName?.number ?? null,
         closed_at: over ? now : null,
       })
       .where('id', '=', room.id)
       .execute();
+    // A member the room lists is written whole: a new one is inserted (a join, OPR-06), one who left and came back is
+    // present again, and the others are unchanged but for their role and confirmations.
     for (const member of room.members) {
+      const row = toMemberRow(room.id, member, room.currentRun);
       await executor
-        .updateTable('lobby.members')
-        .set({
-          role: member.role,
-          confirmed_run: member.confirmed ? room.currentRun : null,
-          elsewhere_run: member.elsewhere ? room.currentRun : null,
-        })
-        .where('room_id', '=', room.id)
-        .where('account_id', '=', member.accountId)
+        .insertInto('lobby.members')
+        .values(row)
+        .onConflict((conflict) =>
+          conflict.columns(['room_id', 'account_id']).doUpdateSet({
+            character_id: row.character_id,
+            role: row.role,
+            join_order: row.join_order,
+            confirmed_run: row.confirmed_run,
+            elsewhere_run: row.elsewhere_run,
+            left_at: null,
+          }),
+        )
         .execute();
     }
     // A stored member the room no longer lists has left it (FR-32); the last one to leave stays listed.
@@ -145,11 +161,11 @@ export class PostgresLobbyRoomRepository implements LobbyRoomRepository {
   async runsOf(roomId: string): Promise<readonly RoomRunRecord[]> {
     const rows = await this.#db
       .selectFrom('lobby.runs')
-      .select(['number', 'game_name'])
+      .select(['number', 'game_name', 'opened_at'])
       .where('room_id', '=', roomId)
       .orderBy('number', 'asc')
       .execute();
-    return rows.map((row) => ({ run: row.number, gameName: row.game_name }));
+    return rows.map((row) => ({ run: row.number, gameName: row.game_name, openedAt: row.opened_at }));
   }
 
   async #insertRun(tx: Transaction, room: LobbyRoom, openedAt: Date): Promise<void> {
@@ -204,6 +220,9 @@ export class PostgresLobbyRoomRepository implements LobbyRoomRepository {
     if (!gameName.ok) {
       throw new Error('a stored room has an unsupported difficulty');
     }
+    const reservedName =
+      row.next_game_number === null ? null : GameName.of(row.activity, row.difficulty, row.next_game_number);
+    const reserved = reservedName?.ok === true ? reservedName.value : null;
     const restored = LobbyRoom.restore({
       id: row.id,
       matchId: row.match_id,
@@ -216,6 +235,14 @@ export class PostgresLobbyRoomRepository implements LobbyRoomRepository {
       gameName: gameName.value,
       awaitingSince: row.awaiting_since,
       createdAt: row.created_at,
+      nextGameName: reserved,
+      listing:
+        row.region !== null && row.ladder !== null && row.era !== null && row.capacity !== null
+          ? { region: row.region, ladder: row.ladder, era: row.era, capacity: row.capacity }
+          : null,
+      // A tag that left the set since it was stored is dropped on read (spec D-01).
+      tags: knownTags(row.tags),
+      source: row.source,
       members: members.map((member) => ({
         accountId: member.account_id,
         characterId: member.character_id,

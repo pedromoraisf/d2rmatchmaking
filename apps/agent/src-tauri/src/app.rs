@@ -198,6 +198,50 @@ pub fn handle_set_consent(store: &dyn ConsentStore, consent: bool) -> Result<boo
     Ok(consent)
 }
 
+/// The window's link out (AGW-10): a target name from the closed list, opened on this build channel's site. Returns whether
+/// something was opened; an unknown name opens nothing. The window never passes a URL.
+pub fn handle_open_site(
+    site_base: &str,
+    target: &str,
+    opener: &dyn crate::site_links::UrlOpener,
+) -> bool {
+    crate::site_links::open_site(site_base, target, opener)
+}
+
+/// What the window gets of the agent's state (AGW-14). With the `diagnostics-panel` feature (preview and staging builds) the
+/// view goes through as it is. Without it (production) the panel's data is dropped here, so the production binary has no
+/// path that sends it to the window: the last look's counts, the capture's numbers, the last hotkey press and the config
+/// version. Only the reason code that the "needs attention" state reads (`capture.reason`) is kept.
+#[cfg(feature = "diagnostics-panel")]
+pub fn view_for_window(view: AgentView) -> AgentView {
+    view
+}
+
+/// See the build with the feature: this one is production's.
+#[cfg(not(feature = "diagnostics-panel"))]
+pub fn view_for_window(mut view: AgentView) -> AgentView {
+    view.diagnostics = None;
+    view.last_press = None;
+    view.config_version = 0;
+    // The window keeps the reason there is no frame and the notice that the resolution is not verified yet; nothing else of the
+    // capture (ARR-08).
+    view.capture = view
+        .capture
+        .filter(|capture| capture.reason.is_some() || capture.resolution_not_verified)
+        .map(|capture| d2rmm_agent_core::view::CaptureView {
+            brightness: 0,
+            blank: false,
+            window_width: None,
+            window_height: None,
+            party: None,
+            method: "none",
+            read_rate_percent: 0,
+            reason: capture.reason,
+            resolution_not_verified: capture.resolution_not_verified,
+        });
+    view
+}
+
 /// The diagnostics store of this app: its own file in the configuration directory (OBT-15).
 pub fn diagnostics_store_in(directory: Option<PathBuf>) -> FileDiagnosticsStore {
     FileDiagnosticsStore::in_directory(directory)
@@ -290,13 +334,15 @@ mod shell {
     use super::{
         FileConsentStore, FileHotkeyStore, HotkeyRegistrar, Slot, app_context, apply_hotkey_change,
         apply_saved_diagnostics, code_name, consent_store_in, diagnostics_store_in,
-        handle_get_consent, handle_get_diagnostics, handle_get_new_code, handle_set_consent,
-        handle_set_diagnostics, is_app_url, press_of, reconcile_and_report, report_dispatch_failed,
-        wanted_hotkey,
+        handle_get_consent, handle_get_diagnostics, handle_get_new_code, handle_open_site,
+        handle_set_consent, handle_set_diagnostics, is_app_url, press_of, reconcile_and_report,
+        report_dispatch_failed, view_for_window, wanted_hotkey,
     };
     use crate::adapters::token_store::KeyringTokenStore;
+    use crate::channel::Channel;
     use crate::config;
     use crate::fixture_read;
+    use crate::tray::{TrayLabels, ensure_tray, on_window_event};
     use d2rmm_agent_adapters::http;
 
     /// The OS hotkey of a combination the player chose (RDY-07, AST-01), or `None` when it does not map to a key.
@@ -400,6 +446,38 @@ mod shell {
         handle_get_new_code(&**handle);
     }
 
+    /// Opens the system browser through the opener plugin, from Rust only: the plugin's JS permissions are never granted.
+    struct BrowserOpener<'a>(&'a AppHandle);
+
+    impl crate::site_links::UrlOpener for BrowserOpener<'_> {
+        fn open(&self, url: &str) -> bool {
+            use tauri_plugin_opener::OpenerExt;
+            self.0.opener().open_url(url, None::<&str>).is_ok()
+        }
+    }
+
+    /// The window's link out: a target name, never a URL (AGW-10). Only the player's click calls it.
+    #[tauri::command]
+    fn open_site(app: AppHandle, target: String) -> bool {
+        // A build with an unknown channel opens nothing (the self-check already fails it).
+        match Channel::of(crate::channel::build_channel()) {
+            Ok(channel) => {
+                handle_open_site(&channel.config().site_base, &target, &BrowserOpener(&app))
+            }
+            Err(_) => false,
+        }
+    }
+
+    /// The window sends the three texts of the tray menu once, translated; the tray is built from them (AGW-11). Anything
+    /// that does not clean to a name builds nothing.
+    #[tauri::command]
+    fn set_tray_menu(app: AppHandle, open_window: String, options: String, quit: String) -> bool {
+        match TrayLabels::new(&open_window, &options, &quit) {
+            Some(labels) => ensure_tray(&app, &labels).is_ok(),
+            None => false,
+        }
+    }
+
     /// The consent store of this app: the settings file in its configuration directory.
     fn consent_store(app: &AppHandle) -> FileConsentStore {
         consent_store_in(app.path().app_config_dir().ok())
@@ -499,7 +577,7 @@ mod shell {
         fn publish(&self, view: AgentView) {
             self.feed_fixture(&view);
             self.hotkey.request(&view);
-            let _ = self.app.emit(AGENT_STATE, view);
+            let _ = self.app.emit(AGENT_STATE, view_for_window(view));
         }
     }
 
@@ -615,14 +693,18 @@ mod shell {
 
         tauri::Builder::default()
             .plugin(tauri_plugin_updater::Builder::new().build())
+            .plugin(tauri_plugin_opener::init())
             .invoke_handler(tauri::generate_handler![
                 get_new_code,
                 get_consent,
                 set_consent,
                 set_hotkey,
                 get_diagnostics,
-                set_diagnostics
+                set_diagnostics,
+                open_site,
+                set_tray_menu
             ])
+            .on_window_event(on_window_event)
             .setup(move |app| {
                 let app_handle = app.handle().clone();
                 let window_sink = Arc::new(WindowSink {
@@ -703,9 +785,9 @@ mod tests {
     use super::{
         CodeRequester, FileHotkeyStore, Slot, app_context, apply_hotkey_change,
         apply_saved_diagnostics, code_name, consent_store_in, diagnostics_store_in,
-        handle_get_consent, handle_get_diagnostics, handle_get_new_code, handle_set_consent,
-        handle_set_diagnostics, is_app_url, press_of, reconcile_and_report, reconcile_slot,
-        report_dispatch_failed, wanted_hotkey,
+        handle_get_consent, handle_get_diagnostics, handle_get_new_code, handle_open_site,
+        handle_set_consent, handle_set_diagnostics, is_app_url, press_of, reconcile_and_report,
+        reconcile_slot, report_dispatch_failed, view_for_window, wanted_hotkey,
     };
     use crate::config;
 
@@ -803,6 +885,30 @@ mod tests {
         fn request_new_code(&self) {
             self.requests.set(self.requests.get() + 1);
         }
+    }
+
+    #[test]
+    fn open_site_opens_a_named_place_and_nothing_else() {
+        use crate::site_links::UrlOpener;
+        struct Opened(Cell<usize>);
+        impl UrlOpener for Opened {
+            fn open(&self, _url: &str) -> bool {
+                self.0.set(self.0.get() + 1);
+                true
+            }
+        }
+        let opened = Opened(Cell::new(0));
+        assert!(handle_open_site(
+            "https://d2rmatchmaking.pages.dev",
+            "rooms",
+            &opened
+        ));
+        assert!(!handle_open_site(
+            "https://d2rmatchmaking.pages.dev",
+            "https://x.example",
+            &opened
+        ));
+        assert_eq!(opened.0.get(), 1);
     }
 
     #[test]
@@ -1050,6 +1156,98 @@ mod tests {
             *refusing.calls.borrow(),
             [("Ctrl+Shift+Q".to_string(), false)]
         );
+    }
+
+    fn busy_view() -> d2rmm_agent_core::view::AgentView {
+        use d2rmm_agent_core::view::{
+            AgentView, CaptureView, Connectivity, DiagnosticsView, PairingView, UpdateView,
+        };
+        AgentView {
+            pairing: PairingView::Paired,
+            connectivity: Connectivity::Connected,
+            room: None,
+            update: UpdateView::Idle,
+            ready_check_open: false,
+            hotkey: "Ctrl+Shift+A".to_string(),
+            hotkey_unavailable: Some(HotkeyFailure::Refused),
+            last_press: Some(HotkeyPress::Accept),
+            diagnostics: Some(DiagnosticsView {
+                screen: "inGame",
+                frame_width: 1920,
+                frame_height: 1080,
+                cards_read: 3,
+                cards_settled: 2,
+                popup_options_found: 1,
+                rejected: Vec::new(),
+                post: "ok",
+            }),
+            capture: Some(CaptureView {
+                brightness: 90,
+                blank: false,
+                window_width: Some(1920),
+                window_height: Some(1080),
+                party: None,
+                method: "print-window",
+                read_rate_percent: 80,
+                reason: Some("nothing"),
+                resolution_not_verified: false,
+            }),
+            config_version: 7,
+        }
+    }
+
+    #[cfg(not(feature = "diagnostics-panel"))]
+    #[test]
+    fn a_build_without_the_panel_sends_the_window_no_diagnostics_data() {
+        let sent = view_for_window(busy_view());
+        assert_eq!(sent.diagnostics, None);
+        assert_eq!(sent.last_press, None);
+        assert_eq!(sent.config_version, 0);
+        let capture = sent.capture.expect("the reason is kept");
+        assert_eq!(capture.reason, Some("nothing"));
+        assert_eq!(
+            (
+                capture.brightness,
+                capture.blank,
+                capture.method,
+                capture.read_rate_percent
+            ),
+            (0, false, "none", 0)
+        );
+        assert_eq!(
+            (capture.window_width, capture.window_height, capture.party),
+            (None, None, None)
+        );
+        // What the needs-attention state reads stays.
+        assert_eq!(sent.hotkey_unavailable, Some(HotkeyFailure::Refused));
+        assert_eq!(sent.hotkey, "Ctrl+Shift+A");
+    }
+
+    #[cfg(not(feature = "diagnostics-panel"))]
+    #[test]
+    fn a_build_without_the_panel_keeps_no_capture_when_there_is_no_reason() {
+        let mut view = busy_view();
+        if let Some(capture) = view.capture.as_mut() {
+            capture.reason = None;
+        }
+        assert_eq!(view_for_window(view).capture, None);
+    }
+
+    #[cfg(feature = "diagnostics-panel")]
+    #[test]
+    fn a_build_with_the_panel_sends_the_view_as_it_is() {
+        assert_eq!(view_for_window(busy_view()), busy_view());
+    }
+
+    #[test]
+    fn the_window_is_one_fixed_320_by_440_box() {
+        let conf: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).expect("tauri.conf.json");
+        let window = &conf["app"]["windows"][0];
+        assert_eq!(window["label"], "main");
+        assert_eq!(window["width"], 320);
+        assert_eq!(window["height"], 440);
+        assert_eq!(window["resizable"], false);
     }
 
     #[test]

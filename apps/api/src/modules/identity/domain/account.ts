@@ -10,7 +10,22 @@ export interface Account {
   readonly testKey?: string;
   /** The Battle.net `sub`, the stable identifier of a Battle.net account (IDB-03). Absent on test accounts. */
   readonly bnetSub?: string;
+  /** The player's region, read from the store; a new account has the default until the profile sets it (D-02). */
+  readonly region?: AccountRegion;
 }
+
+/** The regions of the glossary. */
+export type AccountRegion = 'americas' | 'europe' | 'asia';
+
+const REGIONS: readonly string[] = ['americas', 'europe', 'asia'];
+
+/** The region a request names, or null when it is none of the glossary's three (PRF-11). */
+export function parseRegion(value: unknown): AccountRegion | null {
+  return typeof value === 'string' && REGIONS.includes(value) ? (value as AccountRegion) : null;
+}
+
+/** The region of an account that never chose one. */
+export const DEFAULT_REGION: AccountRegion = 'americas';
 
 /** An account created by Battle.net sign-in: it always has its `sub`. */
 export interface BattleNetAccount extends Account {

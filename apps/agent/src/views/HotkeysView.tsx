@@ -1,7 +1,9 @@
 // The hotkey part of the window (AST-01): the key the agent registers to accept a ready check, with a field to change it.
 // The window holds no rule: the core refuses a combination and the window shows the reason it names.
+import { Button } from '@d2rmm/design-system';
 import { useState } from 'react';
 import type { Translate } from '../shared/labels.ts';
+import styles from './Options.module.css';
 
 // The reasons the core gives for a refused combination; anything else reads as "could not save".
 const REFUSALS = [
@@ -46,11 +48,14 @@ function HotkeyRow({ current, translate, onChange }: RowProps) {
     <li>
       <label>
         {label}
-        <input type="text" value={draft} onChange={(event) => setDraft(event.target.value)} />
+        <input
+          className={styles['field']}
+          type="text"
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
+        />
       </label>
-      <button type="button" onClick={save}>
-        {saveLabel}
-      </button>
+      <Button onClick={save}>{saveLabel}</Button>
       {message === null ? null : <p role={message.failed ? 'alert' : 'status'}>{translate(message.key)}</p>}
     </li>
   );

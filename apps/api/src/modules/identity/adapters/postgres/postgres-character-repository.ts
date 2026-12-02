@@ -4,6 +4,7 @@ import {
   parseDeclaration,
   type Character,
   type Declaration,
+  type Era,
 } from '../../domain/character/character.ts';
 import type { CharacterRepository, StoredCharacter } from '../../application/character-ports.ts';
 import type { StoredFacts } from '../../domain/character/reconcile.ts';
@@ -127,6 +128,27 @@ export class PostgresCharacterRepository implements CharacterRepository {
       .set({ ladder: declaration.ladder, era: declaration.era })
       .where('account_id', '=', accountId)
       .where('id', '=', characterId)
+      // The ladder is declared once (FR-02, ERC-02): a declared row is never overwritten, so two requests cannot both win.
+      .where('ladder', 'is', null)
+      .where('era', 'is', null)
+      .executeTakeFirst();
+    return Number(result.numUpdatedRows) > 0;
+  }
+
+  async findOne(accountId: string, characterId: string): Promise<StoredCharacter | null> {
+    const stored = (await this.listByAccount(accountId)).find((character) => character.id === characterId);
+    return stored ?? null;
+  }
+
+  async setEra(accountId: string, characterId: string, era: Era): Promise<boolean> {
+    const result = await this.#db
+      .updateTable('identity.characters')
+      .set({ era })
+      .where('account_id', '=', accountId)
+      .where('id', '=', characterId)
+      // Only a declared character changes its era; the ladder column is not touched (ERC-01, ERC-03).
+      .where('ladder', 'is not', null)
+      .where('era', 'is not', null)
       .executeTakeFirst();
     return Number(result.numUpdatedRows) > 0;
   }
