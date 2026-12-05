@@ -21,7 +21,7 @@ screenshot committed. Conventional Commits `fix(<scope>): …`.
       or record it the same way — keep PCF-05's 10 per 5 minutes observable in the existing tests). Add a route test
       for "123 456" → 200 and "12345" → 400 next to the existing agents route tests — gate:
       `pnpm --filter @d2rmm/api exec vitest run src/modules/agents && pnpm --filter @d2rmm/api typecheck && pnpm arch`
-- [ ] T3 — Site (`apps/web/src/features/agents/PairingSteps.tsx`): send `normalizePairingCode(code) ?? code` (an
+- [x] T3 — Site (`apps/web/src/features/agents/PairingSteps.tsx`): send `normalizePairingCode(code) ?? code` (an
       unusable text still reaches the API, which answers `invalid-code` as today); extend `PairingSteps.test.tsx` with
       "123 456" sent as "123456" — gate:
       `pnpm --filter @d2rmm/web exec vitest run src/features/agents && pnpm --filter @d2rmm/web typecheck && pnpm --filter @d2rmm/web lint`

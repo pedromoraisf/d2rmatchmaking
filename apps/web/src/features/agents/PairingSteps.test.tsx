@@ -44,6 +44,20 @@ describe('PairingSteps', () => {
     expect(calls[0]?.init.body).toBe('{"code":"123456"}');
   });
 
+  it('sends the code without the space the agent window shows (PCF-02)', async () => {
+    const { onPaired, calls } = renderForm(200);
+    await enterCode('123 456');
+    await vi.waitFor(() => expect(onPaired).toHaveBeenCalledOnce());
+    expect(calls[0]?.init.body).toBe('{"code":"123456"}');
+  });
+
+  it('sends a text without six digits as typed, for the API to refuse', async () => {
+    const { calls } = renderForm(400);
+    await enterCode('12 34');
+    await vi.waitFor(() => expect(calls).toHaveLength(1));
+    expect(calls[0]?.init.body).toBe('{"code":"12 34"}');
+  });
+
   it('shows the invalid-code message for a 400 and does not pair', async () => {
     const { onPaired } = renderForm(400);
     await enterCode('000000');

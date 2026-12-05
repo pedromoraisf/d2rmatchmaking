@@ -1,6 +1,7 @@
 // Pairing, in three steps (FR-03, J4, SHM-08): download and install the agent, read the 6-digit code it shows after the
 // capture terms, and type the code here. The panel becomes "Agent paired" once the API binds the agent (AWS-06, AWS-08);
 // rate limits and bad codes have their own messages (AWS-07, AWS-08).
+import { normalizePairingCode } from '@d2rmm/contracts';
 import { Button, ButtonLink, Panel, StatusDot, Tag } from '@d2rmm/design-system';
 import { type FormEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -40,7 +41,8 @@ export function PairingSteps({ client, paired, onPaired, downloadUrl, installerS
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setPairing(true);
-    const result = await client.pair(code);
+    // PCF-02: send the code as stored (digits only); a text with no six digits goes as typed and the API refuses it.
+    const result = await client.pair(normalizePairingCode(code) ?? code);
     setPairing(false);
     if (result.ok) {
       setFailure(null);
