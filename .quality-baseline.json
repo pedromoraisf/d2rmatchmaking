@@ -1,0 +1,459 @@
+{
+  "$comment": "Quality ratchet (ADR 021, ADR 029). Values only tighten: `pnpm quality:ratchet --update` raises them after a green run; loosening anything needs the maintainer (the PreToolUse gate denies it). value=null means not measured yet — the first measurement sets it. contexts = where the metric is enforced (pr: every PR CI run; nightly: nightly.yml; phase: phase review).",
+  "version": 1,
+  "updated": "2026-11-12",
+  "metrics": {
+    "mutation.api.domain": {
+      "value": 100,
+      "direction": "higher",
+      "floor": 80,
+      "tolerance": 0.02,
+      "contexts": [
+        "nightly",
+        "phase"
+      ],
+      "source": {
+        "type": "stryker",
+        "path": "reports/mutation/api-domain/mutation.json"
+      }
+    },
+    "mutation.api.application": {
+      "value": 100,
+      "direction": "higher",
+      "floor": 70,
+      "tolerance": 0.02,
+      "contexts": [
+        "nightly",
+        "phase"
+      ],
+      "source": {
+        "type": "stryker",
+        "path": "reports/mutation/api-application/mutation.json"
+      }
+    },
+    "mutation.agent.core": {
+      "value": 100,
+      "direction": "higher",
+      "floor": 70,
+      "tolerance": 0.02,
+      "contexts": [
+        "nightly",
+        "phase"
+      ],
+      "source": {
+        "type": "cargo-mutants",
+        "path": "reports/mutation/agent-core/mutants.out/outcomes.json"
+      }
+    },
+    "arch.violations": {
+      "value": 0,
+      "direction": "lower",
+      "ceiling": 0,
+      "contexts": [
+        "pr",
+        "phase"
+      ],
+      "source": {
+        "type": "json",
+        "path": "reports/depcruise.json",
+        "pointer": "/summary/error"
+      }
+    },
+    "lint.warnings": {
+      "value": 0,
+      "direction": "lower",
+      "ceiling": 0,
+      "contexts": [
+        "pr",
+        "phase"
+      ],
+      "source": {
+        "type": "eslint",
+        "path": "reports/eslint.json"
+      }
+    },
+    "tests.skipped": {
+      "value": 0,
+      "direction": "lower",
+      "ceiling": 0,
+      "contexts": [
+        "pr",
+        "phase"
+      ],
+      "source": {
+        "type": "json",
+        "path": "reports/tests-summary.json",
+        "pointer": "/skipped"
+      }
+    },
+    "ci.duration_seconds": {
+      "value": 588,
+      "direction": "lower",
+      "ceiling": 900,
+      "tolerance": 0.25,
+      "ciOnly": true,
+      "contexts": [
+        "pr"
+      ],
+      "source": {
+        "type": "json",
+        "path": "reports/ci-timing.json",
+        "pointer": "/seconds"
+      }
+    },
+    "load.max_concurrent_players": {
+      "value": 400,
+      "direction": "higher",
+      "floor": 100,
+      "tolerance": 0.1,
+      "contexts": [
+        "phase"
+      ],
+      "source": {
+        "type": "json",
+        "path": "reports/load/summary.json",
+        "pointer": "/maxConcurrentPlayers"
+      }
+    },
+    "load.bytes_per_player_hour": {
+      "value": 405334,
+      "direction": "lower",
+      "ceiling": 447000,
+      "tolerance": 0.1,
+      "contexts": [
+        "phase"
+      ],
+      "source": {
+        "type": "json",
+        "path": "reports/load/summary.json",
+        "pointer": "/bytesPerPlayerHour"
+      }
+    },
+    "load.p95_state_latency_ms": {
+      "value": 27.736852000001818,
+      "direction": "lower",
+      "ceiling": 2000,
+      "tolerance": 0.15,
+      "contexts": [
+        "phase"
+      ],
+      "source": {
+        "type": "json",
+        "path": "reports/load/summary.json",
+        "pointer": "/p95StateLatencyMs"
+      }
+    },
+    "ocr.variations.wrong": {
+      "value": 49,
+      "direction": "lower",
+      "ceiling": 49,
+      "contexts": [
+        "ocr"
+      ],
+      "source": {
+        "type": "json",
+        "path": "reports/ocr-variations.json",
+        "pointer": "/supported/wrong"
+      }
+    },
+    "ocr.variations.correct": {
+      "value": 6009,
+      "direction": "higher",
+      "floor": 6009,
+      "contexts": [
+        "ocr"
+      ],
+      "source": {
+        "type": "json",
+        "path": "reports/ocr-variations.json",
+        "pointer": "/supported/correct"
+      }
+    },
+    "ocr.variations.scale-720.correct": {
+      "value": 10,
+      "direction": "higher",
+      "floor": 10,
+      "contexts": [
+        "ocr"
+      ],
+      "source": {
+        "type": "json",
+        "path": "reports/ocr-variations.json",
+        "pointer": "/supported_by_height/scale-720/correct"
+      }
+    },
+    "ocr.variations.scale-720.wrong": {
+      "value": 0,
+      "direction": "lower",
+      "ceiling": 0,
+      "contexts": [
+        "ocr"
+      ],
+      "source": {
+        "type": "json",
+        "path": "reports/ocr-variations.json",
+        "pointer": "/supported_by_height/scale-720/wrong"
+      }
+    },
+    "ocr.variations.scale-768.correct": {
+      "value": 9,
+      "direction": "higher",
+      "floor": 9,
+      "contexts": [
+        "ocr"
+      ],
+      "source": {
+        "type": "json",
+        "path": "reports/ocr-variations.json",
+        "pointer": "/supported_by_height/scale-768/correct"
+      }
+    },
+    "ocr.variations.scale-768.wrong": {
+      "value": 1,
+      "direction": "lower",
+      "ceiling": 1,
+      "contexts": [
+        "ocr"
+      ],
+      "source": {
+        "type": "json",
+        "path": "reports/ocr-variations.json",
+        "pointer": "/supported_by_height/scale-768/wrong"
+      }
+    },
+    "ocr.variations.scale-864.correct": {
+      "value": 9,
+      "direction": "higher",
+      "floor": 9,
+      "contexts": [
+        "ocr"
+      ],
+      "source": {
+        "type": "json",
+        "path": "reports/ocr-variations.json",
+        "pointer": "/supported_by_height/scale-864/correct"
+      }
+    },
+    "ocr.variations.scale-864.wrong": {
+      "value": 0,
+      "direction": "lower",
+      "ceiling": 0,
+      "contexts": [
+        "ocr"
+      ],
+      "source": {
+        "type": "json",
+        "path": "reports/ocr-variations.json",
+        "pointer": "/supported_by_height/scale-864/wrong"
+      }
+    },
+    "ocr.variations.scale-900.correct": {
+      "value": 17,
+      "direction": "higher",
+      "floor": 17,
+      "contexts": [
+        "ocr"
+      ],
+      "source": {
+        "type": "json",
+        "path": "reports/ocr-variations.json",
+        "pointer": "/supported_by_height/scale-900/correct"
+      }
+    },
+    "ocr.variations.scale-900.wrong": {
+      "value": 0,
+      "direction": "lower",
+      "ceiling": 0,
+      "contexts": [
+        "ocr"
+      ],
+      "source": {
+        "type": "json",
+        "path": "reports/ocr-variations.json",
+        "pointer": "/supported_by_height/scale-900/wrong"
+      }
+    },
+    "ocr.variations.scale-1050.correct": {
+      "value": 18,
+      "direction": "higher",
+      "floor": 18,
+      "contexts": [
+        "ocr"
+      ],
+      "source": {
+        "type": "json",
+        "path": "reports/ocr-variations.json",
+        "pointer": "/supported_by_height/scale-1050/correct"
+      }
+    },
+    "ocr.variations.scale-1050.wrong": {
+      "value": 0,
+      "direction": "lower",
+      "ceiling": 0,
+      "contexts": [
+        "ocr"
+      ],
+      "source": {
+        "type": "json",
+        "path": "reports/ocr-variations.json",
+        "pointer": "/supported_by_height/scale-1050/wrong"
+      }
+    },
+    "ocr.variations.scale-1080.correct": {
+      "value": 16,
+      "direction": "higher",
+      "floor": 16,
+      "contexts": [
+        "ocr"
+      ],
+      "source": {
+        "type": "json",
+        "path": "reports/ocr-variations.json",
+        "pointer": "/supported_by_height/scale-1080/correct"
+      }
+    },
+    "ocr.variations.scale-1080.wrong": {
+      "value": 0,
+      "direction": "lower",
+      "ceiling": 0,
+      "contexts": [
+        "ocr"
+      ],
+      "source": {
+        "type": "json",
+        "path": "reports/ocr-variations.json",
+        "pointer": "/supported_by_height/scale-1080/wrong"
+      }
+    },
+    "ocr.variations.scale-1200.correct": {
+      "value": 18,
+      "direction": "higher",
+      "floor": 18,
+      "contexts": [
+        "ocr"
+      ],
+      "source": {
+        "type": "json",
+        "path": "reports/ocr-variations.json",
+        "pointer": "/supported_by_height/scale-1200/correct"
+      }
+    },
+    "ocr.variations.scale-1200.wrong": {
+      "value": 0,
+      "direction": "lower",
+      "ceiling": 0,
+      "contexts": [
+        "ocr"
+      ],
+      "source": {
+        "type": "json",
+        "path": "reports/ocr-variations.json",
+        "pointer": "/supported_by_height/scale-1200/wrong"
+      }
+    },
+    "ocr.variations.scale-1440.correct": {
+      "value": 18,
+      "direction": "higher",
+      "floor": 18,
+      "contexts": [
+        "ocr"
+      ],
+      "source": {
+        "type": "json",
+        "path": "reports/ocr-variations.json",
+        "pointer": "/supported_by_height/scale-1440/correct"
+      }
+    },
+    "ocr.variations.scale-1440.wrong": {
+      "value": 0,
+      "direction": "lower",
+      "ceiling": 0,
+      "contexts": [
+        "ocr"
+      ],
+      "source": {
+        "type": "json",
+        "path": "reports/ocr-variations.json",
+        "pointer": "/supported_by_height/scale-1440/wrong"
+      }
+    },
+    "ocr.variations.scale-1600.correct": {
+      "value": 16,
+      "direction": "higher",
+      "floor": 16,
+      "contexts": [
+        "ocr"
+      ],
+      "source": {
+        "type": "json",
+        "path": "reports/ocr-variations.json",
+        "pointer": "/supported_by_height/scale-1600/correct"
+      }
+    },
+    "ocr.variations.scale-1600.wrong": {
+      "value": 1,
+      "direction": "lower",
+      "ceiling": 1,
+      "contexts": [
+        "ocr"
+      ],
+      "source": {
+        "type": "json",
+        "path": "reports/ocr-variations.json",
+        "pointer": "/supported_by_height/scale-1600/wrong"
+      }
+    },
+    "ocr.variations.scale-2160.correct": {
+      "value": 17,
+      "direction": "higher",
+      "floor": 17,
+      "contexts": [
+        "ocr"
+      ],
+      "source": {
+        "type": "json",
+        "path": "reports/ocr-variations.json",
+        "pointer": "/supported_by_height/scale-2160/correct"
+      }
+    },
+    "ocr.variations.scale-2160.wrong": {
+      "value": 1,
+      "direction": "lower",
+      "ceiling": 1,
+      "contexts": [
+        "ocr"
+      ],
+      "source": {
+        "type": "json",
+        "path": "reports/ocr-variations.json",
+        "pointer": "/supported_by_height/scale-2160/wrong"
+      }
+    },
+    "acceptance.failed": {
+      "value": 0,
+      "direction": "lower",
+      "ceiling": 0,
+      "contexts": [
+        "phase"
+      ],
+      "source": {
+        "type": "json",
+        "path": "reports/acceptance/results.json",
+        "pointer": "/stats/unexpected"
+      }
+    },
+    "acceptance.flaky": {
+      "value": 0,
+      "direction": "lower",
+      "ceiling": 0,
+      "contexts": [
+        "phase"
+      ],
+      "source": {
+        "type": "json",
+        "path": "reports/acceptance/results.json",
+        "pointer": "/stats/flaky"
+      }
+    }
+  }
+}

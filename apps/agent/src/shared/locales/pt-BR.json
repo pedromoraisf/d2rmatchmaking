@@ -1,0 +1,121 @@
+{
+  "room": {
+    "elsewhere": "Você está em outro jogo (não {{gameName}})",
+    "revealHint": "Abra o painel Party (P) e clique no olho para mostrar o nome do jogo."
+  },
+  "consent": {
+    "heading": "Captura de tela",
+    "captured": "O agente captura apenas a janela do jogo Diablo II: Resurrected, e somente enquanto o jogo estiver aberto e você tiver permitido. Ele nunca captura a área de trabalho nem outra janela.",
+    "sent": "O agente envia os personagens da tela de seleção de personagens (nome, classe, nível, modo, ladder, era e dificuldades desbloqueadas) e a tela que o jogo mostra.",
+    "neverLeaves": "As imagens capturadas nunca saem deste PC. Elas ficam apenas na memória.",
+    "allow": "Permitir captura",
+    "withdraw": "Retirar consentimento",
+    "allowed": "A captura está permitida neste PC.",
+    "withdrawn": "A captura está desligada. O agente não lê nada.",
+    "notSaved": "Não foi possível salvar sua escolha. Tente novamente."
+  },
+  "telemetry": {
+    "heading": "Diagnósticos",
+    "switch": "Enviar diagnósticos",
+    "noticeProduction": "Os diagnósticos ajudam os mantenedores a acompanhar um problema. Eles levam ids, o nome gerado do jogo, a tela que o agente reconheceu, como foi a leitura e tempos. Nunca levam nomes nem texto lido do jogo, e nunca uma imagem.",
+    "noticeFull": "Esta versão de teste envia diagnósticos detalhados para depuração: também os nomes dos personagens e o texto que o agente leu da janela do jogo. Esse detalhe existe apenas em versões de staging e de preview. Imagens nunca são enviadas.",
+    "effect": "A mudança vale na hora. Os batimentos e tudo o que o matchmaking precisa são enviados de qualquer jeito.",
+    "on": "Os diagnósticos estão ligados.",
+    "off": "Os diagnósticos estão desligados. O agente não envia nenhum.",
+    "notSaved": "Não foi possível salvar sua escolha. Tente de novo.",
+    "unreadable": "Não foi possível ler sua configuração de diagnósticos. A chave aparece ligada; desligue-a se não quiser enviá-los."
+  },
+  "hotkeys": {
+    "heading": "Atalhos",
+    "accept": "Aceitar a confirmação de partida",
+    "save": "Salvar",
+    "saved": "Atalho salvo.",
+    "refused": {
+      "no-modifier": "Use Ctrl ou Alt junto com a tecla.",
+      "needs-ctrl-or-alt": "Use Ctrl ou Alt com a tecla; Shift sozinho não basta.",
+      "reserved": "Essa combinação já é usada pelo Windows ou por todos os programas (como Ctrl+C, Alt+F4 ou a tecla Windows). Escolha outra.",
+      "confirming-key": "Enter, Tab, Espaço, Escape e Backspace não podem ser atalhos.",
+      "unsupported-key": "Use uma letra, um dígito ou F1 a F12 (por exemplo Ctrl+Shift+F).",
+      "not-saved": "Não foi possível salvar o atalho. Tente de novo."
+    }
+  },
+  "window": {
+    "status": {
+      "notPaired": "Não pareado",
+      "connected": "Conectado",
+      "partyFound": "Grupo encontrado",
+      "lookingForYou": "Procurando você no jogo",
+      "presenceConfirmed": "Presença confirmada",
+      "offline": "Offline",
+      "updateRequired": "Atualização necessária",
+      "updateFailed": "Falha na atualização",
+      "hotkeyRefused": "Atalho indisponível",
+      "pairingFailed": "Pareamento não salvo",
+      "noFrame": "Não consigo ler o jogo",
+      "notVerified": "Resolução ainda não verificada"
+    },
+    "line": {
+      "pair": "Digite este código no site, no seu perfil.",
+      "pairExpires": "O código expira em {{minutes}} min.",
+      "pairRequesting": "Pedindo um código de pareamento…",
+      "pairPaused": "O pareamento está pausado. Peça um novo código.",
+      "pairRateLimited": "Códigos demais pedidos. Tente de novo mais tarde.",
+      "connected": "Abra o jogo quando quiser. O agente fica de olho nele.",
+      "readyCheck": "Responda no site ou aperte {{hotkey}} no jogo.",
+      "joining": "Entre neste jogo e abra o painel do grupo.",
+      "confirmed": "Você está dentro. Não há mais nada a fazer aqui.",
+      "offline": "O agente não consegue falar com o site. Ele continua tentando sozinho.",
+      "updateRequired": "Esta versão é antiga demais. Instale o agente mais recente.",
+      "updateFailed": "A atualização não terminou. O agente vai tentar de novo.",
+      "pairingFailed": "Não foi possível salvar o pareamento neste PC. Peça um novo código.",
+      "noFrame": "O jogo está aberto, mas o agente não recebe imagem da janela dele.",
+      "notVerified": "O agente não reconhece a tela do jogo, e esta resolução ainda não foi verificada. Avise-nos se continuar falhando.",
+      "hotkeyRefused": "O atalho de aceitar ({{key}}) não pôde ser registrado: outro programa pode estar usando. Escolha outro em Opções do agente, no menu da bandeja. (motivo: {{reason}})"
+    },
+    "cta": {
+      "pair": "Parear no site",
+      "rooms": "Abrir salas",
+      "readyCheck": "Responder agora",
+      "room": "Abrir sua sala",
+      "help": "Pedir ajuda",
+      "newCode": "Pedir um novo código"
+    },
+    "footer": {
+      "settings": "Configurações",
+      "terms": "Termos",
+      "version": "v{{version}}",
+      "label": "Links do agente"
+    },
+    "codeLabel": "Código de pareamento {{code}}",
+    "gameNameLabel": "Nome do jogo",
+    "terms": {
+      "kicker": "Antes de começar",
+      "title": "O agente só lê",
+      "readsHeading": "Ele lê, da janela do jogo",
+      "reads": {
+        "gameName": "O nome do jogo no painel do grupo",
+        "characters": "A lista dos seus personagens",
+        "screen": "Em que tela o jogo está"
+      },
+      "neverHeading": "Ele nunca",
+      "never": {
+        "memory": "Mexe na memória ou na rede do jogo",
+        "input": "Clica ou digita por você no jogo",
+        "outside": "Olha fora da janela do jogo"
+      },
+      "agree": "Concordo",
+      "readFull": "Ler os termos completos de captura",
+      "back": "Voltar",
+      "fullTitle": "Termos de captura"
+    },
+    "options": {
+      "title": "Neste PC",
+      "kicker": "Opções do agente"
+    },
+    "tray": {
+      "openWindow": "Abrir janela",
+      "options": "Opções do agente…",
+      "quit": "Sair"
+    }
+  }
+}

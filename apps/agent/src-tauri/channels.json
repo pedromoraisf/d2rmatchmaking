@@ -1,0 +1,20 @@
+{
+  "preview": {
+    "identifier": "com.d2rmm.agent.preview",
+    "productName": "D2RMatchMaking Preview",
+    "updater": false,
+    "siteBase": "https://phase-preview.d2rmatchmaking.pages.dev"
+  },
+  "staging": {
+    "identifier": "com.d2rmm.agent.staging",
+    "productName": "D2RMatchMaking Staging",
+    "updater": false,
+    "siteBase": "https://staging.d2rmatchmaking.pages.dev"
+  },
+  "production": {
+    "identifier": "com.d2rmm.agent",
+    "productName": "D2RMatchMaking",
+    "updater": true,
+    "siteBase": "https://d2rmatchmaking.pages.dev"
+  }
+}

@@ -1,0 +1,19 @@
+.panel {
+  min-width: 0;
+  padding: var(--space-5);
+  border: var(--border-width) solid var(--color-border);
+  background: var(--color-surface-panel);
+  color: var(--color-text);
+  clip-path: var(--chamfer-shape);
+}
+
+.heading {
+  margin: 0 0 var(--space-4);
+  color: var(--color-text-accent);
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-display);
+  line-height: var(--leading-tight);
+  overflow-wrap: anywhere;
+}

@@ -1,0 +1,121 @@
+{
+  "room": {
+    "elsewhere": "You are in another game (not {{gameName}})",
+    "revealHint": "Open the Party panel (P) and click the eye to show the game name."
+  },
+  "consent": {
+    "heading": "Screen capture",
+    "captured": "The agent captures only the Diablo II: Resurrected game window, and only while the game runs and you have allowed it. It never captures the desktop or another window.",
+    "sent": "The agent sends the characters on the character selection screen (name, class, level, mode, ladder, era and unlocked difficulties) and the screen the game shows.",
+    "neverLeaves": "The captured images never leave this PC. They are kept in memory only.",
+    "allow": "Allow capture",
+    "withdraw": "Withdraw consent",
+    "allowed": "Capture is allowed on this PC.",
+    "withdrawn": "Capture is off. The agent reads nothing.",
+    "notSaved": "Could not save your choice. Try again."
+  },
+  "telemetry": {
+    "heading": "Diagnostics",
+    "switch": "Send diagnostics",
+    "noticeProduction": "Diagnostics help the maintainers follow a problem. They carry ids, the generated game name, the screen the agent recognised, how the read went and timings. They never carry names or text read from the game, and never an image.",
+    "noticeFull": "This test build sends detailed diagnostics for debugging: also the character names and the text the agent read from the game window. This detail exists in staging and preview builds only. Images are never sent.",
+    "effect": "The change applies at once. Heartbeats and everything matchmaking needs are sent either way.",
+    "on": "Diagnostics are on.",
+    "off": "Diagnostics are off. The agent sends none.",
+    "notSaved": "Could not save your choice. Try again.",
+    "unreadable": "Could not read your diagnostics setting. The switch is shown as on; turn it off if you do not want to send them."
+  },
+  "hotkeys": {
+    "heading": "Hotkeys",
+    "accept": "Accept a ready check",
+    "save": "Save",
+    "saved": "Hotkey saved.",
+    "refused": {
+      "no-modifier": "Use Ctrl or Alt with the key.",
+      "needs-ctrl-or-alt": "Use Ctrl or Alt with the key; Shift alone is not enough.",
+      "reserved": "That combination is already used by Windows or every program (such as Ctrl+C, Alt+F4 or the Windows key). Pick another.",
+      "confirming-key": "Enter, Tab, Space, Escape and Backspace cannot be hotkeys.",
+      "unsupported-key": "Use a letter, a digit or F1 to F12 (for example Ctrl+Shift+F).",
+      "not-saved": "Could not save the hotkey. Try again."
+    }
+  },
+  "window": {
+    "status": {
+      "notPaired": "Not paired",
+      "connected": "Connected",
+      "partyFound": "Party found",
+      "lookingForYou": "Looking for you in the game",
+      "presenceConfirmed": "Presence confirmed",
+      "offline": "Offline",
+      "updateRequired": "Update required",
+      "updateFailed": "Update failed",
+      "hotkeyRefused": "Hotkey unavailable",
+      "pairingFailed": "Pairing not saved",
+      "noFrame": "Cannot read the game",
+      "notVerified": "Resolution not verified yet"
+    },
+    "line": {
+      "pair": "Type this code on the site, in your profile.",
+      "pairExpires": "The code expires in {{minutes}} min.",
+      "pairRequesting": "Requesting a pairing code…",
+      "pairPaused": "Pairing is paused. Ask for a new code.",
+      "pairRateLimited": "Too many codes requested. Try again later.",
+      "connected": "Open the game whenever you want. The agent is watching for it.",
+      "readyCheck": "Answer on the site, or press {{hotkey}} in the game.",
+      "joining": "Join this game and open the Party panel.",
+      "confirmed": "You are in. Nothing else to do here.",
+      "offline": "The agent cannot reach the site. It keeps trying on its own.",
+      "updateRequired": "This version is too old. Install the latest agent.",
+      "updateFailed": "The update did not finish. The agent will try again.",
+      "pairingFailed": "The pairing could not be saved on this PC. Get a new code.",
+      "noFrame": "The game is running, but the agent gets no picture of its window.",
+      "notVerified": "The agent does not recognise the game screen, and this resolution has not been verified yet. Tell us if it keeps failing.",
+      "hotkeyRefused": "The accept hotkey ({{key}}) could not be registered: another program may be using it. Choose another in Agent options, from the tray menu. (reason: {{reason}})"
+    },
+    "cta": {
+      "pair": "Pair on the site",
+      "rooms": "Open rooms",
+      "readyCheck": "Answer now",
+      "room": "Open your room",
+      "help": "Get help",
+      "newCode": "Get a new code"
+    },
+    "footer": {
+      "settings": "Settings",
+      "terms": "Terms",
+      "version": "v{{version}}",
+      "label": "Agent links"
+    },
+    "codeLabel": "Pairing code {{code}}",
+    "gameNameLabel": "Game name",
+    "terms": {
+      "kicker": "Before we start",
+      "title": "The agent only reads",
+      "readsHeading": "It reads, from the game window",
+      "reads": {
+        "gameName": "The game name in the Party panel",
+        "characters": "Your character list",
+        "screen": "Which screen the game is on"
+      },
+      "neverHeading": "It never",
+      "never": {
+        "memory": "Touches game memory or network",
+        "input": "Clicks or types for you in the game",
+        "outside": "Looks outside the game window"
+      },
+      "agree": "I agree",
+      "readFull": "Read the full capture terms",
+      "back": "Back",
+      "fullTitle": "Capture terms"
+    },
+    "options": {
+      "title": "On this PC",
+      "kicker": "Agent options"
+    },
+    "tray": {
+      "openWindow": "Open window",
+      "options": "Agent options…",
+      "quit": "Quit"
+    }
+  }
+}

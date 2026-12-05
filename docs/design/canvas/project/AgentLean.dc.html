@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Desktop agent, lean version</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Alegreya+Sans:wght@400;500;700&family=Saira+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#070504}
+a{color:#e3b866}a:hover{color:#f6dfa6}
+button{font:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="width: 1240px; height: 1240px; box-sizing: border-box; padding: 64px; background: radial-gradient(ellipse at 50% 0%, #1b0f0b 0%, #0a0706 45%, #070504 80%); color: #efe6d2; font-family: 'Alegreya Sans', system-ui, sans-serif; font-size: 16px; line-height: 1.4; display: flex; flex-direction: column; gap: 32px">
+
+  <div style="display: flex; align-items: flex-end; justify-content: space-between; gap: 32px">
+    <div>
+      <div style="font-family: 'Saira Condensed', sans-serif; font-weight: 600; font-size: 15px; letter-spacing: 0.24em; color: #e3b866">08B · DESKTOP AGENT, LEAN</div>
+      <h1 style="margin: 0; font-family: 'Cinzel', serif; font-weight: 700; font-size: 38px; letter-spacing: 0.08em; line-height: 1.15">THE LOGO AND ONE WAY OUT</h1>
+    </div>
+    <div style="max-width: 520px; color: #cfc4ae; text-align: right">A fixed 320 × 440 window: the mascot, one status line and one link to the site. Rooms, ready check, settings and terms all open in the browser.</div>
+  </div>
+
+  <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 40px 48px; justify-items: center">
+    <sc-for list="{{ windows }}" as="w" hint-placeholder-count="6">
+      <section aria-label="{{ w.label }}" style="display: flex; flex-direction: column; gap: 10px">
+        <div style="font-family: 'Saira Condensed', sans-serif; font-weight: 600; font-size: 14px; letter-spacing: 0.22em; color: #a89c88">{{ w.label }}</div>
+        <div style="width: 320px; height: 440px; box-sizing: border-box; display: flex; flex-direction: column; background: radial-gradient(ellipse at 50% 30%, {{ w.glow }} 0%, #0e0a08 62%); border: 1px solid {{ w.frame }}; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6)">
+
+          <div style="height: 34px; flex: none; display: flex; align-items: center; justify-content: flex-end; padding: 0 4px">
+            <button aria-label="Minimize" style="width: 30px; height: 30px; background: none; border: none; padding: 0; color: #a89c88"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2 10h10"></path></svg></button>
+            <button aria-label="Close to tray" style="width: 30px; height: 30px; background: none; border: none; padding: 0; color: #a89c88"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M3 3l8 8M11 3l-8 8"></path></svg></button>
+          </div>
+
+          <div style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 0 24px; text-align: center">
+            <img src="{{ w.img }}" alt="D2R Match Making" style="width: 148px; height: 148px; opacity: {{ w.imgOpacity }}">
+            <div style="display: flex; align-items: center; gap: 8px; font-family: 'Saira Condensed', sans-serif; font-weight: 700; font-size: 15px; letter-spacing: 0.22em; color: {{ w.ink }}"><span style="width: 9px; height: 9px; flex: none; border-radius: 50%; background: {{ w.ink }}; box-shadow: 0 0 10px {{ w.ink }}"></span>{{ w.status }}</div>
+            <sc-if value="{{ w.hasCode }}" hint-placeholder-val="{{ false }}">
+              <div role="img" aria-label="Pairing code 482 915" style="font-family: 'Saira Condensed', sans-serif; font-weight: 700; font-size: 40px; letter-spacing: 0.14em; line-height: 1; color: #f6dfa6">482 915</div>
+            </sc-if>
+            <sc-if value="{{ w.hasName }}" hint-placeholder-val="{{ false }}">
+              <div style="font-family: ui-monospace, Menlo, monospace; font-weight: 700; font-size: 26px; line-height: 1.1; color: #f6dfa6">mmbaalh-34</div>
+            </sc-if>
+            <div style="font-size: 15px; color: #cfc4ae">{{ w.line }}</div>
+          </div>
+
+          <div style="flex: none; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 0 24px 18px">
+            <a href="{{ w.href }}" style="width: 100%; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 48px; background: {{ w.ctaFill }}; color: {{ w.ctaInk }}; font-family: 'Cinzel', serif; font-weight: 700; font-size: 14px; letter-spacing: 0.16em; text-decoration: none; clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px)">{{ w.cta }}<svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 2h7v7M12 2L3 11"></path></svg></a>
+            <div style="display: flex; align-items: center; gap: 14px; font-family: 'Saira Condensed', sans-serif; font-weight: 600; font-size: 13px; letter-spacing: 0.14em; color: #a89c88">
+              <a href="Profile.dc.html" style="color: #cfc4ae">SETTINGS</a>
+              <a href="Home.dc.html" style="color: #cfc4ae">TERMS</a>
+              <span>V0.5.0</span>
+            </div>
+          </div>
+        </div>
+      </section>
+    </sc-for>
+  </div>
+
+  <div style="color: #a89c88; font-size: 15px">The pairing code is the only thing the window must show by itself. The accept hotkey (Ctrl+Shift+A) keeps working from inside the game; the window only points to the site.</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1240,"height":1240}}'>
+class Component extends DCLogic {
+renderVals() {
+const primary = '/_blob/9cd99226fca0d8adc6528c37fac72fe2';
+const wink = '/_blob/5c5fbf763163410258c30bcaaa382e35';
+const rage = '/_blob/bdb3a9ca576992e5b68a37ec651cd570';
+const gold = 'linear-gradient(180deg, #f6dfa6 0%, #e3b866 45%, #b8873a 100%)';
+const blood = 'linear-gradient(180deg, #dd3b2d 0%, #a51d14 100%)';
+const base = { imgOpacity: 1, hasCode: false, hasName: false, frame: '#6b5230', glow: '#1a120c', ctaFill: gold, ctaInk: '#1a0f06' };
+const windows = [
+{ label: '1 · PAIR THIS PC', img: primary, status: 'NOT PAIRED', ink: '#ff8a4f', hasCode: true, line: 'Type this code on the site. Pairing accepts the capture terms.', cta: 'PAIR ON THE SITE', href: 'Profile.dc.html' },
+{ label: '2 · CONNECTED', img: primary, status: 'CONNECTED', ink: '#7bd88f', line: 'Open the game whenever you want. The agent is watching for it.', cta: 'OPEN ROOMS', href: 'Rooms.dc.html' },
+{ label: '3 · READY CHECK', img: rage, status: 'PARTY FOUND · 42 S', ink: '#ff7a5c', frame: '#a98545', glow: '#2a0d0b', line: 'Answer on the site, or press Ctrl+Shift+A in the game.', cta: 'ANSWER NOW', ctaFill: blood, ctaInk: '#fff6ea', href: 'Match.dc.html' },
+{ label: '4 · IN A ROOM, JOINING', img: wink, status: 'LOOKING FOR YOU', ink: '#ff8a4f', hasName: true, line: 'Join this game and open the Party panel.', cta: 'OPEN YOUR ROOM', href: 'Room.dc.html' },
+{ label: '5 · CONFIRMED IN GAME', img: wink, status: 'PRESENCE CONFIRMED', ink: '#7bd88f', frame: '#3f6b4a', glow: '#10251a', hasName: true, line: 'You are in. Nothing else to do here.', cta: 'OPEN YOUR ROOM', href: 'InGame.dc.html' },
+{ label: '6 · NEEDS ATTENTION', img: primary, imgOpacity: 0.45, status: 'OFFLINE', ink: '#ff8a7a', frame: '#7a2a22', line: 'The agent cannot reach the site. It keeps trying on its own.', cta: 'GET HELP', href: 'Home.dc.html' },
+].map((w) => Object.assign({}, base, w));
+return { windows };
+}
+}
+</script>
+</body>
+</html>

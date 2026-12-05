@@ -1,0 +1,71 @@
+/* The header's account slot (SHM-05): the Battle.net call, the staging test sign-in, the signed-in name and sign-out.
+   Tokens only; it wraps under the brand on a phone. */
+.panel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.signedIn {
+  align-items: center;
+}
+
+.test {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.caption {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-family: var(--font-numeric);
+  font-size: var(--text-xs);
+  letter-spacing: var(--tracking-tag);
+  text-transform: uppercase;
+}
+
+.form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2);
+}
+
+.field {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+}
+
+.input {
+  width: 100%;
+  min-width: 0;
+  min-height: 2.5rem;
+  padding: 0 var(--space-3);
+  border: var(--border-width) solid var(--color-border-control);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-panel);
+  color: var(--color-text);
+  font-family: var(--font-body);
+  font-size: var(--text-md);
+}
+
+.input:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus);
+  outline-offset: var(--focus-ring-offset);
+}
+
+.alert {
+  margin: 0;
+  flex-basis: 100%;
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  border-left: var(--border-width-strong) solid var(--color-status-error);
+  padding-left: var(--space-3);
+}

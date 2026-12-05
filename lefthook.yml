@@ -1,0 +1,60 @@
+# Local sensors (ADR 019). Installed by `pnpm install` (prepare script).
+# Never bypass with --no-verify: the Claude Code gate hook blocks it, and CI runs the same checks.
+pre-commit:
+  parallel: true
+  commands:
+    format:
+      glob: '*.{ts,tsx,js,mjs,cjs,json,md,yml,yaml,css}'
+      run: pnpm exec prettier --check {staged_files}
+    lint:
+      glob: '*.{ts,tsx,js,mjs,cjs}'
+      run: pnpm exec eslint --max-warnings 0 --no-warn-ignored {staged_files}
+    arch:
+      glob: '{apps,packages}/**/*.{ts,tsx}'
+      run: pnpm exec depcruise --config .dependency-cruiser.cjs {staged_files}
+    unit-related:
+      glob: '{apps,packages}/**/*.{ts,tsx}'
+      run: pnpm exec vitest related --run --passWithNoTests {staged_files}
+    rust-fmt:
+      glob: 'apps/agent/src-tauri/**/*.rs'
+      run: cargo fmt --manifest-path apps/agent/src-tauri/Cargo.toml --all -- --check
+    secrets:
+      # secretlint is a devDependency (no system install). CI also runs gitleaks via its GitHub Action.
+      run: pnpm exec secretlint --maskSecrets {staged_files}
+    harness-tests:
+      glob: '{scripts,.claude/hooks}/**/*.mjs'
+      run: pnpm run test:harness
+    specs:
+      glob: '.specs/**/*.md'
+      run: node scripts/specs-check.mjs
+    images:
+      # No game screenshot is ever committed (AGENTS.md "Never do"); CI proves the same in the harness tests.
+      glob: '*.{png,jpg,jpeg,webp,gif,bmp,tif,tiff,avif,heic,PNG,JPG,JPEG,WEBP}'
+      run: node scripts/check-images.mjs {staged_files}
+    ocr-lab:
+      # The one exception: AES-256 encrypted zips of real screenshots, real-prints.zip and real-prints-<n>.zip, with no file name
+      # in two of them (scripts/check-encrypted-zip.mjs; a staged zip is compared with the committed ones); CI proves the
+      # same in the harness tests.
+      glob: 'apps/agent/ocr-lab/**'
+      run: node scripts/check-encrypted-zip.mjs {staged_files}
+
+commit-msg:
+  commands:
+    conventional:
+      run: python3 .claude/skills/tlc-spec-driven/scripts/check_commit.py {1}
+
+pre-push:
+  parallel: true
+  env:
+    TURBO_TELEMETRY_DISABLED: '1'
+  commands:
+    typecheck:
+      run: pnpm exec turbo run typecheck --affected
+    test:
+      run: pnpm exec turbo run test --affected
+    rust:
+      glob: 'apps/agent/src-tauri/**/*.rs'
+      run: cargo clippy --manifest-path apps/agent/src-tauri/Cargo.toml --all-targets -- -D warnings
+    ratchet:
+      # measure first, then compare: a metric that was measured and is now missing is a regression
+      run: pnpm run quality:gate

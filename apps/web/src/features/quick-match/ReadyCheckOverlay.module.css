@@ -1,0 +1,125 @@
+/* The ready check over the blurred screen (canvas artboard 04). The dialog's own backdrop is dimmed by the design system; the
+   blur is added here so the list stays visible behind it. */
+.overlay {
+  width: min(34rem, calc(100vw - var(--space-6)));
+}
+
+.overlay::backdrop {
+  backdrop-filter: blur(7px);
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-4);
+  text-align: center;
+}
+
+.sub {
+  margin: 0;
+  color: var(--color-text-accent);
+  font-family: var(--font-numeric);
+  font-size: var(--text-sm);
+  letter-spacing: var(--tracking-tag);
+}
+
+.ring {
+  display: grid;
+  place-items: center;
+  width: 6.5rem;
+  height: 6.5rem;
+  border-radius: var(--radius-full);
+  background: conic-gradient(var(--color-gold) calc(var(--p) * 1%), var(--color-border) 0);
+}
+
+.count {
+  display: grid;
+  place-items: center;
+  width: 5.5rem;
+  height: 5.5rem;
+  border-radius: var(--radius-full);
+  background: var(--color-surface-panel);
+  color: var(--color-gold);
+  font-family: var(--font-numeric);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+}
+
+.members {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8.25rem, 1fr));
+  gap: var(--space-2);
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.member {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-2);
+  border: var(--border-width) solid var(--color-border);
+  background: var(--color-surface-raised);
+  text-align: left;
+}
+
+.member[data-accepted='true'] {
+  border-color: var(--color-status-online);
+}
+
+/* A member who has not answered is shown in the muted text colour, not dimmed with opacity: a dimmed mark fell under the AA
+   contrast (NFR-13), and the muted colour on this surface is one the design system's contrast manifest holds. */
+.mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border: var(--border-width) solid currentcolor;
+  color: var(--color-text-muted);
+  font-family: var(--font-display);
+  font-weight: var(--weight-semibold);
+}
+
+.member[data-accepted='true'] .mark {
+  color: var(--color-text);
+}
+
+.who {
+  display: grid;
+  min-width: 0;
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.state {
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+}
+
+.you {
+  margin-inline-start: auto;
+  padding: 0 var(--space-1);
+  background: var(--color-gold);
+  color: var(--color-on-gold);
+  font-family: var(--font-display);
+  font-size: var(--text-xs);
+}
+
+.note {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.key {
+  padding: 0 var(--space-1);
+  border: var(--border-width) solid var(--color-border-control);
+  color: var(--color-text);
+  font-family: var(--font-numeric);
+  white-space: nowrap;
+}
