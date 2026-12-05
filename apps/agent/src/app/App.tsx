@@ -23,6 +23,7 @@ import { loadPanel, type PanelLoader } from '../window/panelLoader.ts';
 
 const AGENT_STATE_EVENT = 'agent-state';
 const SHOW_OPTIONS_EVENT = 'show-options';
+const GET_AGENT_STATE_COMMAND = 'get_agent_state';
 const GET_NEW_CODE_COMMAND = 'get_new_code';
 const GET_CONSENT_COMMAND = 'get_consent';
 const SET_CONSENT_COMMAND = 'set_consent';
@@ -80,14 +81,28 @@ export function App({ translate }: AppProps) {
   useEffect(() => {
     let disposed = false;
     let stopListening: (() => void) | undefined;
+    // An event that arrives before the answer wins: the answer is the last view at the time of the question, so it never
+    // replaces a view an event already brought (PCF-04).
+    let eventSeen = false;
     void listen<AgentView>(AGENT_STATE_EVENT, (event) => {
+      eventSeen = true;
       setView(event.payload);
     }).then((stop) => {
       if (disposed) {
         stop();
-      } else {
-        stopListening = stop;
+        return;
       }
+      stopListening = stop;
+      // A window that loads or reloads shows the agent's state at once, without waiting for the next event. Before the
+      // first view the core answers null: the window keeps waiting for the event.
+      invoke<AgentView | null>(GET_AGENT_STATE_COMMAND).then(
+        (last) => {
+          if (!disposed && !eventSeen && typeof last === 'object' && last !== null) {
+            setView(last);
+          }
+        },
+        () => undefined,
+      );
     });
     return () => {
       disposed = true;

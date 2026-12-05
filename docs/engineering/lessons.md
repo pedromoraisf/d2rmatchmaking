@@ -209,6 +209,11 @@ get`.** Pull the public images with an empty config (`DOCKER_CONFIG=<dir holding
   real deploy is a task gate, not a later surprise. Docs say where a setting lives only after someone saw it there
   (incident 2026-11-23, `docs/engineering/incidents/`).
 
+- **Text a player copies from one app into another is a contract between them: the test types what the screen shows.**
+  A step named "the code the agent shows" must type the code as the window renders it, through the same function, not
+  the API's raw value. Why: F3 grouped the pairing code as "123 456" in the agent window, the site sent it as typed, and
+  the API refused it; `@AWS-06` stayed green because it typed `agent.code` (finding 2026-12-05, `pairing-code-fix`).
+
 - **Check a journey from an empty database, and in each supported game language.** Data saved by earlier builds can
   hide a reading that no longer works, and a reading proven on English prints says nothing about pt-BR (incident
   2026-11-24, `docs/engineering/incidents/`).

@@ -1,7 +1,7 @@
 // Agents steps of api-web-skeleton (AWS-05 to AWS-14, AWS-16, AWS-18): pairing codes, the one-time claim, pairing on the
 // site, the rate limits, the revocation of an agent, the version gate and presence. Black box: the simulated agent speaks
 // the agent endpoints over HTTP, the player acts in the browser or through the API with the session cookie.
-import { PairingCodeResponse } from '@d2rmm/contracts';
+import { formatPairingCode, PairingCodeResponse } from '@d2rmm/contracts';
 import { expect } from '@playwright/test';
 import type { GameState, HttpAnswer, SimulatedAgent } from '../support/agent-client.ts';
 import { Given, Then, When } from '../fixtures.ts';
@@ -98,13 +98,13 @@ Then(/^a second claim with the same secret is answered "(\d+)"$/, async ({ world
   record(world, again);
 });
 
-// AWS-06: the player types the code the agent shows, in the form of the site.
-When(/^"(.+)" types that code on the site$/, async ({ world }, name: string) => {
+/** The player types the code as the agent window shows it ("123 456", D3) and the pairing is recorded. */
+export async function typeShownCodeOnSite(world: World, name: string): Promise<void> {
   const code = world.shownCode;
   if (code === undefined) {
     throw new Error('no pairing code is shown in this scenario');
   }
-  const status = await typeCodeOnSite(world, name, code);
+  const status = await typeCodeOnSite(world, name, formatPairingCode(code));
   if (status === 200) {
     const agent = world.lastAgent;
     world.player(name).agents.push(agent);
@@ -112,6 +112,11 @@ When(/^"(.+)" types that code on the site$/, async ({ world }, name: string) => 
     world.lastOwner = name;
   }
   world.last = { status, body: undefined };
+}
+
+// AWS-06: the player types the code the agent shows, as the agent window shows it.
+When(/^"(.+)" types that code on the site$/, async ({ world }, name: string) => {
+  await typeShownCodeOnSite(world, name);
 });
 
 // AWS-08: a code that cannot be used. "that code" is the one the next step types.

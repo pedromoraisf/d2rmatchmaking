@@ -242,6 +242,31 @@ pub fn view_for_window(mut view: AgentView) -> AgentView {
     view
 }
 
+/// The last `AgentView` the core published, as the window gets it (PCF-04). A window that loads or reloads asks for it
+/// once instead of waiting for the next `agent-state` event; the events stay the source of every change.
+#[derive(Default)]
+pub struct LastView {
+    view: Mutex<Option<AgentView>>,
+}
+
+impl LastView {
+    /// Keeps the view the window is about to be sent, already through `view_for_window`.
+    pub fn store(&self, view: AgentView) {
+        *self
+            .view
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(view);
+    }
+
+    /// The last stored view, or `None` before the core published the first one.
+    pub fn get(&self) -> Option<AgentView> {
+        self.view
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone()
+    }
+}
+
 /// The diagnostics store of this app: its own file in the configuration directory (OBT-15).
 pub fn diagnostics_store_in(directory: Option<PathBuf>) -> FileDiagnosticsStore {
     FileDiagnosticsStore::in_directory(directory)
@@ -332,11 +357,11 @@ mod shell {
     use d2rmm_agent_domain::hotkey::HotkeyChoice;
 
     use super::{
-        FileConsentStore, FileHotkeyStore, HotkeyRegistrar, Slot, app_context, apply_hotkey_change,
-        apply_saved_diagnostics, code_name, consent_store_in, diagnostics_store_in,
-        handle_get_consent, handle_get_diagnostics, handle_get_new_code, handle_open_site,
-        handle_set_consent, handle_set_diagnostics, is_app_url, press_of, reconcile_and_report,
-        report_dispatch_failed, view_for_window, wanted_hotkey,
+        FileConsentStore, FileHotkeyStore, HotkeyRegistrar, LastView, Slot, app_context,
+        apply_hotkey_change, apply_saved_diagnostics, code_name, consent_store_in,
+        diagnostics_store_in, handle_get_consent, handle_get_diagnostics, handle_get_new_code,
+        handle_open_site, handle_set_consent, handle_set_diagnostics, is_app_url, press_of,
+        reconcile_and_report, report_dispatch_failed, view_for_window, wanted_hotkey,
     };
     use crate::adapters::token_store::KeyringTokenStore;
     use crate::channel::Channel;
@@ -439,6 +464,12 @@ mod shell {
     const MAIN_WINDOW: &str = "main";
     /// The event that carries every `AgentView` to the window.
     const AGENT_STATE: &str = "agent-state";
+
+    /// The last view the core published, or null before the first (PCF-04). The window asks once when it loads.
+    #[tauri::command]
+    fn get_agent_state(last: State<'_, Arc<LastView>>) -> Option<AgentView> {
+        last.get()
+    }
 
     /// Asks the runtime for a new pairing code.
     #[tauri::command]
@@ -547,6 +578,8 @@ mod shell {
         app: AppHandle,
         /// The hotkey registered now: accept, while a ready check is open (RDY-07).
         hotkey: MainThreadHotkey,
+        /// What `get_agent_state` answers: stored before the event is sent, so an answer is never older than an event.
+        last: Arc<LastView>,
         #[cfg(feature = "fixture-read")]
         fixture: Option<fixture_read::FixtureSink>,
     }
@@ -577,7 +610,9 @@ mod shell {
         fn publish(&self, view: AgentView) {
             self.feed_fixture(&view);
             self.hotkey.request(&view);
-            let _ = self.app.emit(AGENT_STATE, view_for_window(view));
+            let view = view_for_window(view);
+            self.last.store(view.clone());
+            let _ = self.app.emit(AGENT_STATE, view);
         }
     }
 
@@ -695,6 +730,7 @@ mod shell {
             .plugin(tauri_plugin_updater::Builder::new().build())
             .plugin(tauri_plugin_opener::init())
             .invoke_handler(tauri::generate_handler![
+                get_agent_state,
                 get_new_code,
                 get_consent,
                 set_consent,
@@ -707,8 +743,11 @@ mod shell {
             .on_window_event(on_window_event)
             .setup(move |app| {
                 let app_handle = app.handle().clone();
+                let last_view = Arc::new(LastView::default());
+                app.manage(Arc::clone(&last_view));
                 let window_sink = Arc::new(WindowSink {
                     app: app_handle.clone(),
+                    last: last_view,
                     hotkey: MainThreadHotkey {
                         app: app_handle.clone(),
                         accept: Arc::new(Slot::new()),
@@ -783,7 +822,7 @@ mod tests {
     use d2rmm_agent_core::ports::DiagnosticsStore;
 
     use super::{
-        CodeRequester, FileHotkeyStore, Slot, app_context, apply_hotkey_change,
+        CodeRequester, FileHotkeyStore, LastView, Slot, app_context, apply_hotkey_change,
         apply_saved_diagnostics, code_name, consent_store_in, diagnostics_store_in,
         handle_get_consent, handle_get_diagnostics, handle_get_new_code, handle_open_site,
         handle_set_consent, handle_set_diagnostics, is_app_url, press_of, reconcile_and_report,
@@ -1237,6 +1276,21 @@ mod tests {
     #[test]
     fn a_build_with_the_panel_sends_the_view_as_it_is() {
         assert_eq!(view_for_window(busy_view()), busy_view());
+    }
+
+    #[test]
+    fn the_window_gets_no_view_before_the_core_published_one() {
+        assert_eq!(LastView::default().get(), None);
+    }
+
+    #[test]
+    fn the_window_gets_the_last_view_the_core_published() {
+        let last = LastView::default();
+        let mut first = busy_view();
+        first.hotkey = "Ctrl+Alt+A".to_string();
+        last.store(first);
+        last.store(busy_view());
+        assert_eq!(last.get(), Some(busy_view()));
     }
 
     #[test]

@@ -142,7 +142,8 @@ async function requestAs(
   return { status: response.status, body: ((await response.json().catch(() => ({}))) as Json) ?? {} };
 }
 
-function keep(world: World, answer: Answer): Answer {
+/** Keeps an answer as the one "the answer is" steps check (also used by the pairing-code-fix steps). */
+export function keep(world: World, answer: Answer): Answer {
   stateOf(world).answer = answer;
   recordListAnswer(world, answer.status, answer.body);
   return answer;

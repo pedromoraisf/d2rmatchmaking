@@ -9,3 +9,4 @@ export * from './http/lobby.ts';
 export * from './http/rooms.ts';
 export * from './http/platform.ts';
 export * from './events/stream.ts';
+export * from './pairing-code.ts';

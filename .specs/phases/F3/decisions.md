@@ -100,6 +100,7 @@ What the maintainer should see in the review. Routine decisions live in each fea
   name catches them. Waiting on the maintainer: ceiling 49 and floor 6009, or hold #251. Future work (worker's
   proposal): log each wrong's per-view name readings in `ocr_variations` (harness only), then choose a name check
   against the session's known cards or a wider name box, pins first.
+  | `pairing-code-fix` | **Added to F3 on the maintainer's "sim" (2026-12-05)** after the preview agent could not pair: the window shows "123 456", the API refused it. The API and site compare digits only; the AWS-06 step types the code as the window formats it; the window asks the agent's current state on load. Branch `feat/F3-pairing-code-fix` | traces and the staging database showed fresh codes refused; reproduced on the staging API ("123 456" → 400, "123456" → 200) | small: one normalisation function and one Tauri command |
 
 ## Blocked
 
