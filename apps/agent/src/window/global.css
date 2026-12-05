@@ -1,7 +1,0 @@
-/* The window is exactly one 320 × 440 frame: no page margin around it, and the page colour behind it. */
-html,
-body {
-  margin: 0;
-  background: var(--color-surface-page);
-  overflow: hidden;
-}

@@ -1,4 +1,0 @@
-# Cloudflare Pages headers (copied to the site's root by Vite). The design system's Storybook is published under
-# /design-system/ with the site (DSY-15): it is for the maintainer and the contributors, not for search engines.
-/design-system/*
-  X-Robots-Tag: noindex
