@@ -28,7 +28,7 @@ screenshot committed. Conventional Commits `fix(<scope>): …`.
 
 ## Batch 2 — Agent window (PCF-03, PCF-04)
 
-- [ ] T4 — `apps/agent`: add `@d2rmm/contracts` as a dependency; `PairView.tsx` shows `formatPairingCode(code)` instead
+- [x] T4 — `apps/agent`: add `@d2rmm/contracts` as a dependency; `PairView.tsx` shows `formatPairingCode(code)` instead
       of its own slice; the window's existing tests stay green unedited — gate:
       `pnpm --filter @d2rmm/agent exec vitest run src/window && pnpm --filter @d2rmm/agent typecheck && pnpm arch`
 - [ ] T5 — Tauri command `get_agent_state` in `apps/agent/src-tauri/src/app.rs`: answers the last `AgentView` the core
