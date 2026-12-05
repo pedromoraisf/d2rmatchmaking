@@ -31,7 +31,7 @@ screenshot committed. Conventional Commits `fix(<scope>): …`.
 - [x] T4 — `apps/agent`: add `@d2rmm/contracts` as a dependency; `PairView.tsx` shows `formatPairingCode(code)` instead
       of its own slice; the window's existing tests stay green unedited — gate:
       `pnpm --filter @d2rmm/agent exec vitest run src/window && pnpm --filter @d2rmm/agent typecheck && pnpm arch`
-- [ ] T5 — Tauri command `get_agent_state` in `apps/agent/src-tauri/src/app.rs`: answers the last `AgentView` the core
+- [x] T5 — Tauri command `get_agent_state` in `apps/agent/src-tauri/src/app.rs`: answers the last `AgentView` the core
       published, through `view_for_window`, or `null` before the first; registered with the other commands and allowed
       in the window's capability. `App.tsx` invokes it once on mount and keeps listening to `agent-state` (an event
       that arrives first wins; the answer never overwrites a newer event). Rust unit test for the stored view; a

@@ -77,6 +77,50 @@ describe('App', () => {
     expect(screen.getByText('The code expires in 4 min.')).toBeTruthy();
   });
 
+  it('shows the last state at once on load, without any agent-state event (PCF-04)', async () => {
+    store({
+      ...AGREED,
+      get_agent_state: view({ pairing: { showingCode: { code: '123456', minutesLeft: 4 } } }),
+    });
+    render(<App translate={en} />);
+
+    expect((await screen.findByRole('img', { name: 'Pairing code 123456' })).textContent).toBe('123 456');
+    expect(invoke).toHaveBeenCalledWith('get_agent_state');
+  });
+
+  it('keeps waiting for the first event when the core has published no view yet (PCF-04)', async () => {
+    store({ ...AGREED, get_agent_state: null });
+    render(<App translate={en} />);
+    await screen.findByRole('status');
+
+    expect(screen.getByText('Requesting a pairing code…')).toBeTruthy();
+    publish(view({ pairing: { showingCode: { code: '654321', minutesLeft: 5 } } }));
+    expect(screen.getByRole('img', { name: 'Pairing code 654321' }).textContent).toBe('654 321');
+  });
+
+  it('never lets the answer overwrite an event that arrived before it (PCF-04)', async () => {
+    let answer: (last: AgentView) => void = () => undefined;
+    vi.mocked(invoke).mockImplementation(async (command: string) => {
+      if (command === 'get_agent_state') {
+        return new Promise<AgentView>((resolve) => {
+          answer = resolve;
+        });
+      }
+      return command === 'get_consent' ? true : undefined;
+    });
+    render(<App translate={en} />);
+    await screen.findByRole('status');
+
+    publish(view({ pairing: { showingCode: { code: '222222', minutesLeft: 5 } } }));
+    await act(async () => {
+      answer(view({ pairing: { showingCode: { code: '111111', minutesLeft: 1 } } }));
+      await Promise.resolve();
+    });
+
+    expect(screen.getByRole('img', { name: 'Pairing code 222222' })).toBeTruthy();
+    expect(screen.queryByRole('img', { name: 'Pairing code 111111' })).toBeNull();
+  });
+
   it('shows the capture terms first, with no state, until the player agrees (AGW-09, CHR-01)', async () => {
     store({ get_consent: false, set_consent: true });
     render(<App translate={en} />);
