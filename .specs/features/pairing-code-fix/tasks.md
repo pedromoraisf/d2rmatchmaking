@@ -15,7 +15,7 @@ screenshot committed. Conventional Commits `fix(<scope>): …`.
       `"123 456"`), exported from the package index, with a colocated `pairing-code.test.ts` (space, hyphen, leading and
       trailing spaces, tab, five and seven digits, empty, letters, a leading zero kept) — gate:
       `pnpm --filter @d2rmm/contracts exec vitest run src/pairing-code.test.ts && pnpm contracts:openapi && git diff --exit-code -- '*.json'`
-- [ ] T2 — `POST /v1/agents/pair` (`apps/api/src/modules/agents/adapters/http/routes.ts`): normalise the body's code
+- [x] T2 — `POST /v1/agents/pair` (`apps/api/src/modules/agents/adapters/http/routes.ts`): normalise the body's code
       with `normalizePairingCode` before the use case; `null` answers 400 `invalid-code` without calling it (the
       account's rate limit still counts the submission: call the use case with the raw text when normalisation fails,
       or record it the same way — keep PCF-05's 10 per 5 minutes observable in the existing tests). Add a route test
