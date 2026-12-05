@@ -45,4 +45,4 @@ screenshot committed. Conventional Commits `fix(<scope>): …`.
       shows it", "submits that code to the API written …" (the three forms of the outline) and "with its last digit
       removed" — gate:
       `cd tests/acceptance && pnpm exec bddgen && pnpm exec playwright test --grep "@PCF|@AWS-06|@AWS-07|@AWS-08|@AWS-09" --trace off && cd ../.. && pnpm acceptance:check`
-- [ ] T7 — Full local check — gate: `pnpm check`
+- [x] T7 — Full local check — gate: `pnpm check`

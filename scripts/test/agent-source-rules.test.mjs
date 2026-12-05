@@ -901,12 +901,14 @@ test('tauri.conf.json keeps the hardened shell', () => {
   );
 });
 
-test('the window gets exactly listen, unlisten, get_new_code, get_consent, set_consent, set_hotkey, get_diagnostics, set_diagnostics, open_site and set_tray_menu', () => {
+test('the window gets exactly listen, unlisten, get_agent_state, get_new_code, get_consent, set_consent, set_hotkey, get_diagnostics, set_diagnostics, open_site and set_tray_menu', () => {
   const capability = readJson(`${agentTauri}/capabilities/main.json`);
   assert.deepEqual(capability.windows, ['main']);
   assert.deepEqual(
     [...capability.permissions].sort(),
     [
+      // The window asks once, on mount, for the last state the core published (PCF-04): a read; it carries no input.
+      'allow-get-agent-state',
       'allow-get-consent',
       // The player's "send diagnostics" switch (OBT-14, OBT-15): read and save only; it carries no span and no secret.
       'allow-get-diagnostics',
