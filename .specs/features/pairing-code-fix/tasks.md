@@ -10,7 +10,7 @@ screenshot committed. Conventional Commits `fix(<scope>): …`.
 
 ## Batch 1 — Contracts, API and site (PCF-01, PCF-02, PCF-05)
 
-- [ ] T1 — `packages/contracts/src/pairing-code.ts`: `normalizePairingCode(raw: string): string | null` (drops every
+- [x] T1 — `packages/contracts/src/pairing-code.ts`: `normalizePairingCode(raw: string): string | null` (drops every
       non-digit, returns the six digits or `null`) and `formatPairingCode(code: string): string` (`"123456"` →
       `"123 456"`), exported from the package index, with a colocated `pairing-code.test.ts` (space, hyphen, leading and
       trailing spaces, tab, five and seven digits, empty, letters, a leading zero kept) — gate:
