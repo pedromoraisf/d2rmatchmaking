@@ -16,6 +16,10 @@ import {
   findRawValues,
   scanTree,
 } from '../lib/design-tokens.mjs';
+import { cleanGitEnv, initTempRepo, scrubGitEnv } from './lib/git-sandbox.mjs';
+
+// legacyListOnBase runs git with the inherited environment; inside a git hook that would read the real repository.
+scrubGitEnv();
 
 const kinds = (findings) => findings.map((f) => f.kind);
 
@@ -181,12 +185,8 @@ test('a base list without a numeric ceiling or a files list fails instead of pas
 
 test('the legacy list on a base: a commit without the file introduces it; a missing ref or any git error fails', () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'legacy-base-'));
-  const git = (...args) => execFileSync('git', args, { cwd: dir, encoding: 'utf8', stdio: 'pipe' });
   try {
-    git('init', '-q', '-b', 'main');
-    git('config', 'user.email', 'test@example.com');
-    git('config', 'user.name', 'test');
-    git('config', 'commit.gpgsign', 'false');
+    const git = initTempRepo(dir);
     writeFileSync(path.join(dir, 'readme.txt'), 'x');
     git('add', '-A');
     git('commit', '-q', '-m', 'without the list');
@@ -208,12 +208,8 @@ test('the legacy list on a base: a commit without the file introduces it; a miss
 
 test('--base on a commit without the list prints the introduction line and still checks the ceiling and the tree', () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'legacy-intro-'));
-  const git = (...args) => execFileSync('git', args, { cwd: dir, encoding: 'utf8', stdio: 'pipe' });
   try {
-    git('init', '-q', '-b', 'main');
-    git('config', 'user.email', 'test@example.com');
-    git('config', 'user.name', 'test');
-    git('config', 'commit.gpgsign', 'false');
+    const git = initTempRepo(dir);
     writeFileSync(path.join(dir, 'readme.txt'), 'x');
     git('add', '-A');
     git('commit', '-q', '-m', 'without the list');
@@ -222,7 +218,7 @@ test('--base on a commit without the list prints the introduction line and still
       spawnSync(process.execPath, [path.resolve('scripts/design/check-tokens.mjs'), '--base', base], {
         cwd: path.resolve('.'),
         encoding: 'utf8',
-        env: { ...process.env, GIT_DIR: path.join(dir, '.git') },
+        env: cleanGitEnv({ GIT_DIR: path.join(dir, '.git') }),
       });
     const introduced = run(ref);
     assert.equal(introduced.status, 0, introduced.stderr);

@@ -275,3 +275,10 @@ get`.** Pull the public images with an empty config (`DOCKER_CONFIG=<dir holding
   of the new commit, so a docs-only commit on an agent branch cancels a running variations run and starts a new one
   (about 70 minutes). Put every change, docs included, in the push that the variations run will prove. Why: on #242
   (2026-11-30) a spec-only commit (`b4029241`) cancelled the variations run of `14890a5f`, which was expected to survive.
+- **A test that runs git in a temporary directory must strip the inherited `GIT_*` variables: git hooks export them.**
+  Inside Lefthook's pre-commit, `GIT_DIR`, `GIT_INDEX_FILE` and, in a worktree, `GIT_WORK_TREE` point at the real
+  repository, so a child `git init` / `config` / `commit` acts there and not in the temporary directory. Use `gitIn` /
+  `initTempRepo` (or `cleanGitEnv`) from `scripts/test/lib/git-sandbox.mjs`; `git-sandbox.test.mjs` refuses a harness
+  test that skips it. Why: on 2026-12-05 `design-tokens.test.mjs`, run by the `harness-tests` hook, set `core.bare=true`,
+  `user.*` and `commit.gpgsign` on the shared repository and pushed three test commits to `feat/F3-pairing-code-fix`
+  (`06a109cf`, `eb5367cc`, `3e61044a`; `2d9afdf7` restored the tree).

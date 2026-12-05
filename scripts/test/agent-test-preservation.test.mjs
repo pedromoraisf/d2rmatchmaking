@@ -8,6 +8,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
+import { cleanGitEnv } from './lib/git-sandbox.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const BASELINE_COMMIT = 'b1519d6';
@@ -153,7 +154,7 @@ export const preservationViolations = ({ baseline, current, renamed = new Map() 
 
 // Subprocess git runs with the hook variables removed: inside Lefthook, GIT_DIR and GIT_INDEX_FILE would point at the
 // real repository and its index.
-const gitEnv = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')));
+const gitEnv = cleanGitEnv();
 const git = (...args) =>
   execFileSync('git', args, { cwd: root, env: gitEnv, encoding: 'utf8', maxBuffer: 64 << 20 });
 
