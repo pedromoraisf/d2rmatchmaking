@@ -73,9 +73,19 @@ describe('Layout', () => {
     expect(screen.getByRole('contentinfo')).toBeTruthy();
   });
 
-  it('marks the Play section as the current page', () => {
+  it('marks the Open rooms entry as the current page, in English and pt-BR (DSY-08)', () => {
     renderInLanguage(<Layout>{null}</Layout>, ['pt-BR']);
-    expect(screen.getByRole('link', { name: 'Partida' }).getAttribute('aria-current')).toBe('page');
+    expect(screen.getByRole('link', { name: 'Salas abertas' }).getAttribute('aria-current')).toBe('page');
+    cleanup();
+    renderInLanguage(<Layout>{null}</Layout>, ['en-US']);
+    expect(screen.getByRole('link', { name: 'Open rooms' }).getAttribute('aria-current')).toBe('page');
+  });
+
+  it('has no Ranking entry until F5 and a skip link to the main column (DSY-06, DSY-08)', () => {
+    renderInLanguage(<Layout>{null}</Layout>, ['en-US']);
+    expect(screen.queryByRole('link', { name: /ranking/i })).toBeNull();
+    const skip = screen.getByRole('link', { name: 'Skip to content' });
+    expect(skip.getAttribute('href')).toBe(`#${screen.getByRole('main').id}`);
   });
 
   it('puts the agent panel and the agent download in the status column', () => {
@@ -132,5 +142,81 @@ describe('the recording notice (OBT-12)', () => {
       setTier('full');
     });
     expect(screen.getByRole('note')).toBeTruthy();
+  });
+});
+
+describe('Layout, landing frame (SHM-01, SHM-04, SHM-09)', () => {
+  it('keeps the brand as the page heading by default', () => {
+    renderInLanguage(<Layout>{null}</Layout>);
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('D2R Match Making');
+  });
+
+  it('makes the brand a link to / and no heading on the landing, with its own anchors and no status column', () => {
+    renderInLanguage(<Layout landing>{null}</Layout>);
+    expect(screen.queryByRole('heading', { level: 1 })).toBeNull();
+    const banner = screen.getByRole('banner');
+    expect(within(banner).getByRole('link', { name: 'D2R Match Making' }).getAttribute('href')).toBe('/');
+    expect(within(banner).getByRole('link', { name: 'How it works' }).getAttribute('href')).toBe(
+      '#how-it-works',
+    );
+    expect(within(banner).getByRole('link', { name: 'The agent' }).getAttribute('href')).toBe('#agent');
+    expect(within(banner).queryByRole('link', { name: 'Open rooms' })).toBeNull();
+    expect(screen.queryByRole('complementary')).toBeNull();
+  });
+
+  it('draws the brand mark from the mascot file the site serves, hidden from assistive technology', () => {
+    const { container } = renderInLanguage(<Layout>{null}</Layout>);
+    const mark = container.querySelector('header img');
+    expect(mark?.getAttribute('src')).toBe('/brand/d2rmm-mascot-primary.svg');
+    expect(mark?.getAttribute('alt')).toBe('');
+  });
+
+  it('leaves the download out of the status column when the page carries it itself', () => {
+    renderInLanguage(<Layout showDownload={false}>{null}</Layout>);
+    expect(screen.queryByRole('link', { name: 'Download the agent' })).toBeNull();
+  });
+
+  it('shows the notice, the trademark line and the source link in the footer, in both languages', () => {
+    renderInLanguage(<Layout landing>{null}</Layout>, ['pt-BR']);
+    const footer = screen.getByRole('contentinfo');
+    expect(within(footer).getByText(/não é afiliado à Blizzard/u)).toBeTruthy();
+    expect(
+      within(footer).getByText('Diablo é uma marca registrada da Blizzard Entertainment, Inc.'),
+    ).toBeTruthy();
+    expect(within(footer).getByRole('link', { name: 'Código-fonte · MIT' }).getAttribute('href')).toBe(
+      'https://github.com/pedromoraisf/d2rmatchmaking',
+    );
+  });
+});
+
+describe('Layout, wide frame (LYF-02, LYF-04)', () => {
+  it('puts the status panels before the content, in reading order too, when wide', () => {
+    renderInLanguage(
+      <Layout wide status={<p data-testid="panel" />}>
+        <p data-testid="content" />
+      </Layout>,
+    );
+    const panel = screen.getByTestId('panel');
+    const content = screen.getByTestId('content');
+    expect(panel.compareDocumentPosition(content) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('keeps the status column after the content when not wide', () => {
+    renderInLanguage(
+      <Layout status={<p data-testid="panel" />}>
+        <p data-testid="content" />
+      </Layout>,
+    );
+    const panel = screen.getByTestId('panel');
+    const content = screen.getByTestId('content');
+    expect(content.compareDocumentPosition(panel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('gives the landing a main without padding and the other pages the usual one', () => {
+    const { unmount } = renderInLanguage(<Layout landing>{null}</Layout>);
+    const flush = screen.getByRole('main').className;
+    unmount();
+    renderInLanguage(<Layout>{null}</Layout>);
+    expect(screen.getByRole('main').className).not.toBe(flush);
   });
 });

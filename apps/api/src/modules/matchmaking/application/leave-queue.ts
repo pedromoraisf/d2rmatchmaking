@@ -54,3 +54,24 @@ export function createDropTicket(deps: DropTicketDeps) {
     deps.notifier.sizes(await deps.store.all());
   };
 }
+
+export interface LeaveQueueOfDeps {
+  readonly store: QueueStore;
+  readonly notifier: QueueNotifier;
+}
+
+/**
+ * Removes the account's waiting ticket, if it has one, because the account created or joined a room (INV-04 as revised,
+ * open-rooms OPR-04). The site hears it as the player's own leave. A missing ticket is not an error.
+ */
+export function createLeaveQueueOf(deps: LeaveQueueOfDeps) {
+  return async (input: { readonly accountId: string }): Promise<void> => {
+    const ticket = await deps.store.byAccount(input.accountId);
+    if (ticket === undefined) {
+      return;
+    }
+    await deps.store.remove([ticket.id]);
+    await deps.notifier.left(ticket, 'left-by-player');
+    deps.notifier.sizes(await deps.store.all());
+  };
+}

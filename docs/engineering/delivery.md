@@ -11,6 +11,12 @@ are built by the batches of `.specs/features/delivery-platform/tasks.md`.
 | API   | Render PR preview with its own Neon branch (030)   | Render `d2rmm-api`, `D2RMM_ENV=staging`      | Render `d2rmm-api-production`          |
 | agent | installer artifact `com.d2rmm.agent.preview`       | installer artifact `com.d2rmm.agent.staging` | GitHub Release `com.d2rmm.agent` (015) |
 
+The agent's channel (`D2RMM_CHANNEL`) reaches three places: the installer's identifier and product name (`channels.json`), the
+window bundle (`stage-build.yml` passes it to `pnpm --filter @d2rmm/agent build`; the diagnostics panel is built into
+preview and staging windows only, AGW-14) and the binary (`--features diagnostics-panel` for the same two channels). Each
+channel also names its site in `channels.json` (`siteBase`), which the window's links open. Production (`release-agent.yml`)
+passes none of them: no channel, no feature, no panel.
+
 The agent's production release is public only after it is signed (when signing is on) and its assets are checked as a set:
 build, then sign, then publish, in [`releases.md`](releases.md). Preview and staging installers are never GitHub Releases.
 
@@ -37,6 +43,24 @@ pull request ran, so `ci.yml` also runs on a push to `phase/**` (its concurrency
 cancelled). Pushes share one serial group (nothing is cancelled). When the phase merges into `main`, staging
 follows `main` again and the Render service branch goes back to `main`. A phase push never reaches `production`:
 promotion stays a dispatch of `main`.
+
+## The design system's Storybook
+
+The static Storybook of `packages/design-system` ships inside the site artifact, under `/design-system/` (ADR 041,
+DSY-15). `stage-build` builds it into `apps/web/dist/design-system/` right after the site and runs
+`scripts/delivery/site-artifact.mjs`, which fails the build when the pages, the three font families or the noindex
+header are missing, or when an image or a video is inside it. The site's `deploy` stage publishes that folder with the
+rest of `dist`, so the link is:
+
+| Environment | Link                                                                                                   |
+| ----------- | ------------------------------------------------------------------------------------------------------ |
+| preview     | `<preview site>/design-system/` (the phase alias for `phase/**`)                                       |
+| staging     | `https://staging.d2rmatchmaking.pages.dev/design-system/`                                              |
+| production  | `https://d2rmatchmaking.pages.dev/design-system/` (the same artifact, promoted: one build per release) |
+
+`public/_headers` sends `X-Robots-Tag: noindex` for it. The site smoke requests `/design-system/index.json` and expects a story index (JSON with entries): Pages answers a missing path with the site's own `index.html` (the single-page fallback), so a 200 HTML answer would pass vacuously. The
+checks of the package itself (story tests, visual snapshots) are the `design-system` workflow, see
+[`design-system.md`](design-system.md). Nothing here needs a new Cloudflare project, secret or setting.
 
 ## Which build answers
 
@@ -103,6 +127,16 @@ Names only, never values. Nothing below costs money: every service and database 
   - staging client: `https://staging.d2rmatchmaking.pages.dev/api/v1/auth/bnet/callback` and
     `https://phase-preview.d2rmatchmaking.pages.dev/api/v1/auth/bnet/callback` (the one fixed phase alias, DLP-08).
 - Put each client's id and secret in the matching Render service's `BNET_CLIENT_ID` and `BNET_CLIENT_SECRET`.
+- Sign-in on pull-request previews (`preview-sign-in`, F3 brief revision 1): Battle.net only returns to the addresses
+  above, so a preview (`https://<label>.d2rmatchmaking.pages.dev`) starts the sign-in through the staging callback and
+  comes back with a one-use code that lives 30 seconds. The mode is on only where the Render service sets
+  `PREVIEW_SIGN_IN_DOMAIN=d2rmatchmaking.pages.dev` (the staging service; `PREVIEW_SIGN_IN_CODE_TTL_SECONDS`, 5 to 60,
+  optional). The value is a lower case domain of at least three labels (`pages.dev` and `com` are refused: a public suffix would
+  make every site under it a preview). **Never set it on the production service**: the API refuses to start with it unless
+  `D2RMM_ENV=staging` is named (`production` and an unset `D2RMM_ENV` both refuse).
+  Until the staging service has it, previews cannot sign in; the `phase-preview` callback above stays registered until
+  the mode is confirmed working there, and may then be removed. A preview whose `/api` reaches its own API (ADR 030) is
+  not covered.
 
 ### 4. GitHub
 

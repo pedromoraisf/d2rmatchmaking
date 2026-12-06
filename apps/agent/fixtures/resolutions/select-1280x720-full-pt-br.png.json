@@ -1,0 +1,54 @@
+{
+  "gold": {
+    "height": 2,
+    "width": 14,
+    "x": 1120,
+    "y": 31
+  },
+  "height": 720,
+  "lines": [
+    {
+      "height": 13,
+      "text": "Matriarca",
+      "width": 164,
+      "x": 1041,
+      "y": 36
+    },
+    {
+      "height": 13,
+      "text": "vukVuka",
+      "width": 164,
+      "x": 1041,
+      "y": 57
+    },
+    {
+      "height": 13,
+      "text": "Nv. 88 Maga",
+      "width": 164,
+      "x": 1041,
+      "y": 72
+    },
+    {
+      "height": 13,
+      "text": "vukaDao",
+      "width": 164,
+      "x": 1041,
+      "y": 120
+    },
+    {
+      "height": 13,
+      "text": "Nv. 11 Maga",
+      "width": 164,
+      "x": 1041,
+      "y": 135
+    },
+    {
+      "height": 15,
+      "text": "Criar novo",
+      "width": 98,
+      "x": 1091,
+      "y": 615
+    }
+  ],
+  "width": 1280
+}

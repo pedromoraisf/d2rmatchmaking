@@ -175,6 +175,23 @@ describe('telemetry relay order and failure modes', () => {
     }
   });
 
+  it('a request the guard refuses is answered once and its address is charged for it (preview-writes D-06)', async () => {
+    // Each refusal below comes from the guard (a failed credential). The relay used to read the guard's answer from an awaited
+    // reply, which is `undefined` once the reply is sent: the request fell through to a second send and the address was never
+    // charged, so the credential-less request after 120 of them was not limited.
+    for (let sent = 0; sent < ADDRESS_LIMIT; sent += 1) {
+      relay.clock.advance(LOOKUP_SPACING_MS);
+      const refused = await post(relay, { headers: { authorization: 'Bearer d2rmm_a_bad' } });
+      expect(refused.statusCode, `failed credential ${sent + 1}`).toBe(401);
+      expect(JSON.parse(refused.body)).toStrictEqual({ error: 'unauthenticated' });
+    }
+
+    const limited = await post(relay, {});
+
+    expect(limited.statusCode).toBe(429);
+    expect(limited.headers['retry-after']).toMatch(/^\d+$/);
+  });
+
   it('a valid agent is accepted while the address bucket is full', async () => {
     await fillAddressBucket(relay, DEFAULT_ADDRESS);
     const refused = await post(relay, { address: DEFAULT_ADDRESS });

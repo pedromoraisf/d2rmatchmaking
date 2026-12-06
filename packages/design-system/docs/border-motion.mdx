@@ -1,0 +1,23 @@
+import { Meta } from '@storybook/addon-docs/blocks';
+import { TokenTable } from './TokenTable';
+
+<Meta title="Foundations/Border and motion" />
+
+# Border and motion
+
+Under `prefers-reduced-motion: reduce` every duration collapses to `0ms`; turn it on in your system settings to see
+the sample below stop.
+
+## Border and focus ring
+
+<TokenTable prefixes={['--border-width', '--focus-ring']} kind="border" />
+
+## Motion
+
+<TokenTable prefixes={['--duration-']} kind="duration" />
+
+<TokenTable prefixes={['--easing-']} kind="plain" />
+
+## Layers
+
+<TokenTable prefixes={['--z-']} kind="plain" />

@@ -163,7 +163,7 @@ pub fn find_cards(pack: &LanguagePack, lines: &[TextLine], frame_height: u32) ->
 
 /// The cards found in any variant's lines. A card is the same card in two variants when their level lines overlap
 /// vertically; the first variant that found it gives its regions, except that the title line of the most trusted view wins
-/// (`TitleLine::rank`). Top to bottom.
+/// (`TitleLine::rank`) and the level line of the widest view wins (the first on a tie). Top to bottom.
 pub fn find_cards_in_variants(
     pack: &LanguagePack,
     variants: &[Vec<TextLine>],
@@ -172,10 +172,17 @@ pub fn find_cards_in_variants(
     let mut cards: Vec<CardAnchor> = Vec::new();
     for lines in variants {
         for found in find_cards(pack, lines, frame_height) {
-            match cards
+            let mut same = cards
                 .iter_mut()
-                .find(|card| overlap_vertically(card.level, found.level))
+                .find(|card| overlap_vertically(card.level, found.level));
+            // The level box of the widest view: a view that read only part of the line must not decide the box the class
+            // is read again from (card-level-box CLB-01); the first view stays on a tie.
+            if let Some(card) = same.as_deref_mut()
+                && found.level.width > card.level.width
             {
+                card.level = found.level;
+            }
+            match same {
                 Some(card) if found.title.rank() > card.title.rank() => {
                     card.title = found.title;
                     card.title_unseen = found.title_unseen;
@@ -282,7 +289,7 @@ pub fn find_create_new(pack: &LanguagePack, lines: &[TextLine]) -> Option<Region
     top_down(lines)
         .into_iter()
         .find(|line| {
-            pack.is_word(&line.text, CREATE_NEW) || pack.is_squashed_word(&line.text, CREATE_NEW)
+            pack.is_word(&line.text, CREATE_NEW) || pack.is_near_word(&line.text, CREATE_NEW)
         })
         .map(|line| line.region)
 }
@@ -708,6 +715,72 @@ mod tests {
         let cards = merged(&[bare, titled]);
         assert!(!cards[0].title_unseen);
         assert!(matches!(cards[0].title, super::TitleLine::Known(_)));
+    }
+
+    #[test]
+    fn two_views_of_one_card_take_the_widest_level_box_and_the_first_name_box() {
+        // card-level-box T1 (rule 14), flipped by T3 (CLB-01): the first view that found the card gives its name box; the
+        // level box is the widest one any view saw (the first on a tie) (field test 2026-12-01: a first
+        // view of "Level 11" without the class word, 70 px wide, over a second one with the whole 220 px line).
+        use super::find_cards_in_variants;
+        let short = vec![
+            line("vukaDao", 1560, 118, 100),
+            line("Level 11", 1560, 141, 70),
+        ];
+        let whole = vec![
+            line("vukaDao", 1562, 118, 100),
+            line("Level 11 Sorceress", 1560, 141, 220),
+        ];
+        let merged = |variants: &[Vec<TextLine>]| find_cards_in_variants(&pack(), variants, 1080);
+        let cards = merged(&[short.clone(), whole.clone()]);
+        assert_eq!(cards.len(), 1);
+        assert_eq!(cards[0].level.width, 220, "the widest view's box");
+        assert_eq!(cards[0].name.x, 1560, "the first view's name box");
+        let cards = merged(&[whole, short]);
+        assert_eq!(cards.len(), 1);
+        assert_eq!(cards[0].level.width, 220, "the widest view's box");
+        assert_eq!(cards[0].name.x, 1562);
+    }
+
+    #[test]
+    fn two_views_of_one_card_with_level_boxes_as_wide_keep_the_first_views_box() {
+        // card-level-box CLB-01: on a tie of widths the first view stays (the box the class is read from does not move for
+        // a view that saw no more).
+        use super::find_cards_in_variants;
+        let first = vec![
+            line("vukaDao", 1560, 118, 100),
+            line("Level 11 Sorceress", 1560, 141, 220),
+        ];
+        let second = vec![
+            line("vukaDao", 1560, 118, 100),
+            line("Level 11 Sorceress", 1566, 141, 220),
+        ];
+        let cards = find_cards_in_variants(&pack(), &[first, second], 1080);
+        assert_eq!(cards.len(), 1);
+        assert_eq!((cards[0].level.x, cards[0].level.width), (1560, 220));
+    }
+
+    #[test]
+    fn two_views_of_two_cards_keep_the_cards_in_order_from_top_to_bottom() {
+        use super::find_cards_in_variants;
+        let first = vec![
+            line("vukVuka", 1560, 118, 100),
+            line("Level 88 Sorceress", 1560, 141, 220),
+            line("vukaDao", 1560, 210, 100),
+            line("Level 11", 1560, 233, 70),
+        ];
+        let second = vec![
+            line("vukaDao", 1560, 210, 100),
+            line("Level 11 Sorceress", 1560, 233, 220),
+        ];
+        let cards = find_cards_in_variants(&pack(), &[second, first], 1080);
+        let widths: Vec<u32> = cards.iter().map(|card| card.level.width).collect();
+        assert_eq!(
+            widths,
+            vec![220, 220],
+            "top to bottom, the first view's boxes"
+        );
+        assert!(cards[0].level.y < cards[1].level.y);
     }
 
     #[test]
@@ -1635,5 +1708,180 @@ mod name_line_tests {
             .collect();
         assert_eq!(names, ["mmbaalh-19", "mmbaalh-18"]);
         assert!(find_name_line_in_variants(&[vec![], vec![]]).is_empty());
+    }
+}
+
+/// pt-br-select-screen T10 (rule 14): the list marker's match as it is before the change, with the reads measured on the
+/// maintainer's pt-BR print (`ocr-real`, 2026-11-30): the engine returns "CRIAR Neve" for the button "Criar Novo".
+#[cfg(test)]
+mod create_new_tests {
+    use super::{find_create_new, find_create_new_in_variants};
+    use crate::language::LanguagePack;
+    use crate::vision::{Region, TextLine};
+
+    fn line(text: &str) -> TextLine {
+        TextLine {
+            text: text.to_string(),
+            region: Region {
+                x: 1646,
+                y: 897,
+                width: 142,
+                height: 13,
+            },
+        }
+    }
+
+    fn brazilian() -> LanguagePack {
+        LanguagePack::from_words(
+            "pt-BR",
+            [
+                ("party", "Grupo"),
+                ("gameName", "Nome"),
+                ("password", "Senha"),
+                ("createNew", "Criar novo"),
+            ]
+            .map(|(key, word)| (key.to_string(), word.to_string())),
+        )
+        .expect("the pack builds")
+    }
+
+    #[test]
+    fn the_marker_is_found_by_the_word_itself_in_any_case_and_spacing() {
+        for text in [
+            "Criar novo",
+            "CRIAR NOVO",
+            "CRIAR  NOVO",
+            "criarnovo",
+            "Criar Novo",
+        ] {
+            assert!(
+                find_create_new(&brazilian(), &[line(text)]).is_some(),
+                "{text}"
+            );
+        }
+        assert!(find_create_new(&LanguagePack::english(), &[line("CREATE NEW")]).is_some());
+    }
+
+    #[test]
+    fn the_real_misread_of_the_button_is_found_and_one_word_of_it_is_not() {
+        // T10 pinned "CRIAR Neve" as not found; T11 (rule 14): the whole label within the vocabulary distance is the marker.
+        for text in ["CRIAR Neve", "CRIAR NEVE", "Criar Neve"] {
+            assert!(
+                find_create_new(&brazilian(), &[line(text)]).is_some(),
+                "{text}"
+            );
+        }
+        for text in ["CRIAR", "Neve", "Criar", "Novo", ""] {
+            assert!(
+                find_create_new(&brazilian(), &[line(text)]).is_none(),
+                "{text:?}"
+            );
+        }
+        let variants = vec![vec![line("CRIAR")], vec![line("CRIAR Neve")]];
+        assert!(find_create_new_in_variants(&brazilian(), &variants).is_some());
+        let only_one_word = vec![vec![line("CRIAR")], vec![line("Neve")]];
+        assert!(find_create_new_in_variants(&brazilian(), &only_one_word).is_none());
+    }
+
+    #[test]
+    fn other_texts_of_the_screen_are_not_the_marker() {
+        for text in [
+            "ONLINE",
+            "Vida: 925",
+            "Jogar",
+            "Lobby",
+            "Opcoes",
+            "Sair de Diablo II",
+            "Nv. 88 Maga",
+        ] {
+            assert!(
+                find_create_new(&brazilian(), &[line(text)]).is_none(),
+                "{text}"
+            );
+        }
+    }
+}
+
+/// any-resolution-reading T18 (AGENTS.md rule 14, "pinning tests first"): today's label-relative positions, exactly, at the
+/// client heights of the real prints (1033, 1045, 1056 and 1080), before the measured scale of step 3 changes how they are
+/// computed. The inputs are the boxes the real 1033 prints give (`ocr-real`, run 46368383257: the first card's name line at
+/// (1576, 82) 236 x 18 and the Party label at (275, 159) 86 x 10); the pins are of what each function does with them at
+/// each height, so a change of any of them, at any of these heights, fails here and not in a reading of a real print.
+#[cfg(test)]
+mod pin_label_relative {
+    use super::{field_below, line_pad, party_track_box, title_band};
+    use crate::layout::selection_band;
+    use crate::vision::Region;
+
+    const fn r(x: u32, y: u32, width: u32, height: u32) -> Region {
+        Region {
+            x,
+            y,
+            width,
+            height,
+        }
+    }
+
+    const NAME: Region = r(1576, 82, 236, 18);
+    const LABEL: Region = r(275, 159, 86, 10);
+    const HEIGHTS: [u32; 4] = [1033, 1045, 1056, 1080];
+
+    #[test]
+    fn the_title_band_above_a_name_is_pinned_at_the_heights_of_the_real_prints() {
+        let want = [
+            r(1576, 52, 472, 18),
+            r(1576, 52, 472, 18),
+            r(1576, 52, 472, 18),
+            r(1576, 51, 472, 18),
+        ];
+        for (height, want) in HEIGHTS.into_iter().zip(want) {
+            assert_eq!(title_band(NAME, height), Some(want), "{height}");
+        }
+    }
+
+    #[test]
+    fn the_gold_band_above_a_name_is_pinned_at_the_heights_of_the_real_prints() {
+        let want = [
+            r(1690, 39, 20, 14),
+            r(1688, 38, 20, 14),
+            r(1685, 38, 20, 14),
+            r(1679, 37, 21, 15),
+        ];
+        for (height, want) in HEIGHTS.into_iter().zip(want) {
+            assert_eq!(selection_band(NAME, 1920, height), Some(want), "{height}");
+        }
+    }
+
+    #[test]
+    fn the_field_under_a_label_is_pinned_at_the_heights_of_the_real_prints() {
+        let want = [
+            r(245, 169, 156, 38),
+            r(245, 169, 158, 38),
+            r(244, 169, 159, 39),
+            r(244, 169, 163, 40),
+        ];
+        for (height, want) in HEIGHTS.into_iter().zip(want) {
+            assert_eq!(field_below(LABEL, height), want, "{height}");
+        }
+    }
+
+    #[test]
+    fn the_tracked_party_box_is_pinned_at_the_heights_of_the_real_prints() {
+        let want = [
+            r(215, 84, 340, 160),
+            r(214, 83, 344, 162),
+            r(214, 82, 347, 164),
+            r(212, 81, 356, 166),
+        ];
+        for (height, want) in HEIGHTS.into_iter().zip(want) {
+            assert_eq!(party_track_box(LABEL, 1920, height), want, "{height}");
+        }
+    }
+
+    #[test]
+    fn the_line_pad_is_three_pixels_at_every_height_of_the_real_prints() {
+        for height in HEIGHTS {
+            assert_eq!(line_pad(height), 3, "{height}");
+        }
     }
 }

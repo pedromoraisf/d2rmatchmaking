@@ -13,6 +13,7 @@ import { signInWithBattleNetThroughApi } from '../support/fake-battle-net.ts';
 import { HeadlessAgent, preparePartyFixture, setPartyPanel } from '../support/headless-agent.ts';
 import { shownEnglish, shownKeys, siteCatalogues } from '../support/journey-text.ts';
 import { HEADLESS_START_TIMEOUT_MS } from '../support/scenario-state.ts';
+import { confirmedTiles, expectShownStage, gameNameOf, partyTiles, roomScreen } from '../support/room-ui.ts';
 import { submitPairingCode, type Visitor, type World } from '../support/world.ts';
 import { accountOfVisitor, newVisitorSignedInWithBattleNet, sessionValueOf } from './identity-bnet.steps.ts';
 import {
@@ -65,17 +66,21 @@ function screenNamed(name: string): ScreenName {
   return found;
 }
 
-/** The element that shows each screen, by structure only: the same in English and in Portuguese. */
-const SCREEN_MARK: Readonly<Record<ScreenName, string>> = {
-  'signed out': '.sign-in',
-  'signed in home': '.presence',
-  pairing: '.pairing',
-  characters: '.chars',
-  'queue panel': '.queue-panel',
-  searching: '.search-panel',
-  'ready-check overlay': '.rc',
-  'room panel': '.room-panel',
-  'revoke agent': '.presence button.bad',
+/**
+ * What shows each screen, by structure and by role only: the same in English and in Portuguese. The queue form of the old
+ * matchmaking page is now the quick match step over the room list, and the searching panel is the banner over it (quick-match).
+ */
+const SCREEN_MARK: Readonly<Record<ScreenName, (page: Page) => Locator>> = {
+  'signed out': (page) => page.locator('.sign-in'),
+  'signed in home': (page) => page.locator('.presence'),
+  pairing: (page) => page.locator('.pairing'),
+  characters: (page) => page.locator('.chars'),
+  'queue panel': (page) => page.getByRole('dialog', { name: /^(Quick match|Partida rápida)$/u }),
+  searching: (page) => page.getByRole('region', { name: /^(Searching for a match|Procurando partida)$/u }),
+  'ready-check overlay': (page) =>
+    page.getByRole('dialog', { name: /^(Ready check|Confirmação de partida)$/u }),
+  'room panel': (page) => page.locator('section[aria-labelledby="room-heading"]'),
+  'revoke agent': (page) => page.locator('.presence button.bad'),
 };
 
 /** A second character the agent read and the player has not declared: it makes the characters screen show the form. */
@@ -167,7 +172,14 @@ async function openScreen(world: World, screen: ScreenName): Promise<Page> {
     // The confirmation is the screen: its button is the first mark; the revoke button opens it.
     await page.locator('.presence button.quiet').click();
   }
-  await expect(page.locator(SCREEN_MARK[screen]).first(), `the "${screen}" screen`).toBeVisible({
+  if (screen === 'queue panel') {
+    // The step that asks for what the filters lack opens from the list's "Quick match" (the empty state carries it too).
+    await page
+      .getByRole('button', { name: /^(Quick match|Partida rápida)$/u })
+      .first()
+      .click();
+  }
+  await expect(SCREEN_MARK[screen](page).first(), `the "${screen}" screen`).toBeVisible({
     timeout: API_WAIT_MS,
   });
   return page;
@@ -208,7 +220,7 @@ Then('the accessibility scan finds no WCAG 2.1 A or AA violation', async ({ worl
 });
 
 /** Every string a page shows: its leaf elements' text and the attributes a screen reader reads. */
-async function shownTexts(page: Page): Promise<string[]> {
+export async function shownTexts(page: Page): Promise<string[]> {
   return page.evaluate(() => {
     const texts = new Set<string>();
     for (const element of Array.from(document.body.querySelectorAll('*'))) {
@@ -393,14 +405,11 @@ Then(
     const { gameName } = await hostAndMember(world);
     for (const who of WHO) {
       const page = pageOf(world, who);
-      await expect(page.locator('.room-panel'), `${who}'s room panel`).toBeVisible({ timeout: API_WAIT_MS });
-      await expect(page.locator('.room-panel code.credential'), `${who}'s game name`).toHaveText(gameName);
+      await expect(roomScreen(page), `${who}'s room screen`).toBeVisible({ timeout: API_WAIT_MS });
+      await expect(gameNameOf(page), `${who}'s game name`).toHaveText(gameName);
       expect(gameName.startsWith(prefix), `the game name ${gameName} starts with ${prefix}`).toBe(true);
-      await expect(page.locator('.room-panel').getByText(noPassword, { exact: true })).toBeVisible();
-      await expect(
-        page.getByRole('list', { name: 'Members', exact: true }).getByText('Host', { exact: true }),
-        `${who} sees a host`,
-      ).toBeVisible();
+      await expect(roomScreen(page).getByText(noPassword, { exact: true })).toBeVisible();
+      await expect(partyTiles(page).getByText('Host', { exact: true }), `${who} sees a host`).toBeVisible();
     }
     const room = await roomOf(world, 'Alice');
     expect(room?.password, 'the room has no password').toBe('');
@@ -426,11 +435,6 @@ When("the other member's agent reads the game name in the Party panel", async ({
   await reveal(world, (await hostAndMember(world)).member);
 });
 
-/** The step of the stepper the room is in. */
-export function currentStep(page: Page): Locator {
-  return page.getByRole('list', { name: 'Room stages', exact: true }).locator('li[aria-current="step"]');
-}
-
 Then(
   /^both sites show the room as (Created|Active) within 2 seconds(, with both members confirmed by their agents)?$/,
   async ({ world }, label: string, both: string | null | undefined) => {
@@ -452,14 +456,13 @@ Then(
       WHO.map(async (who) => {
         const page = pageOf(world, who);
         const left = () => Math.max(1, requestedAt + SITE_LIMIT_MS - Date.now());
-        await expect(currentStep(page), `${who}'s room as ${label}`).toHaveText(label, { timeout: left() });
-        await expect(
-          page
-            .getByRole('list', { name: 'Members', exact: true })
-            .getByRole('listitem')
-            .filter({ hasText: 'Confirmed by the agent' }),
-          `${who} sees ${confirmed} member(s) confirmed`,
-        ).toHaveCount(confirmed, { timeout: left() });
+        await expectShownStage(page, label, left(), `${who}'s room as ${label}`);
+        await expect(confirmedTiles(page), `${who} sees ${confirmed} member(s) confirmed`).toHaveCount(
+          confirmed,
+          {
+            timeout: left(),
+          },
+        );
       }),
     );
   },
@@ -572,22 +575,31 @@ When(
     await signedIn;
     await expect(page.getByText('Signed in as Alice', { exact: true })).toBeVisible();
 
-    // Choose the duel: PvP, the character, Hell, the region, the format and the rules, then Find match.
-    await tabTo(world, page, page.getByRole('button', { name: 'PvP', exact: true }));
+    // Open the quick match step from the list, choose PvP, Hell, the format and the rules, then Search. The region is the
+    // player's own and the character the list's active one: the step asks for neither.
+    await tabTo(world, page, page.getByRole('button', { name: 'Quick match', exact: true }));
     await page.keyboard.press('Enter');
-    await tabTo(world, page, page.getByRole('combobox', { name: 'Character' }));
-    await tabTo(world, page, page.getByRole('radio', { name: /Normal/u }));
+    const step = page.getByRole('dialog', { name: 'Quick match', exact: true });
+    await expect(step, 'the quick match step').toBeVisible();
+    await tabTo(world, page, step.getByRole('radio', { name: 'PvP', exact: true }));
+    await page.keyboard.press('Space');
+    await tabTo(world, page, step.getByRole('radio', { name: /Normal/u }));
     // Arrow keys move the choice inside a radio group: Normal, Nightmare, Hell.
     await page.keyboard.press('ArrowRight');
     await page.keyboard.press('ArrowRight');
     keyboard.stops.push(await readFocus(page));
-    await expect(page.getByRole('radio', { name: /Hell/u }), 'Hell is chosen').toBeChecked();
-    for (const choice of ['Americas', 'Duel', 'GM']) {
-      await tabTo(world, page, page.getByRole('radio', { name: choice, exact: true }));
+    await expect(step.getByRole('radio', { name: /Hell/u }), 'Hell is chosen').toBeChecked();
+    for (const choice of ['Duel', 'GM']) {
+      await tabTo(world, page, step.getByRole('radio', { name: choice, exact: true }));
+      await page.keyboard.press('Space');
     }
-    await tabTo(world, page, page.getByRole('button', { name: 'Find match', exact: true }));
+    await tabTo(world, page, step.getByRole('button', { name: 'Search', exact: true }));
+    keyboard.stops.push(await readFocus(page));
     await page.keyboard.press('Enter');
-    await expect(page.locator('.search-panel'), 'Alice is searching').toBeVisible({ timeout: API_WAIT_MS });
+    await expect(
+      page.getByRole('region', { name: 'Searching for a match', exact: true }),
+      'Alice is searching',
+    ).toBeVisible({ timeout: API_WAIT_MS });
 
     // Bob joins behind her and accepts through the API; the ready check opens for both.
     await joinDuel(world, 'Bob', 'Sorc');
@@ -604,7 +616,7 @@ When(
     await page.keyboard.press('Enter');
 
     // The room: Tab to "Copy game name" and press Enter.
-    await expect(page.locator('.room-panel'), "Alice's room").toBeVisible({ timeout: API_WAIT_MS });
+    await expect(roomScreen(page), "Alice's room").toBeVisible({ timeout: API_WAIT_MS });
     await tabTo(world, page, page.getByRole('button', { name: 'Copy game name', exact: true }));
     await page.keyboard.press('Enter');
     await expect(page.getByText('Game name copied.', { exact: true })).toBeVisible();

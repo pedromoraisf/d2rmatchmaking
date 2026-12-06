@@ -125,6 +125,33 @@ export function parseDeclaration(input: {
   return ok({ ladder, era });
 }
 
+/** What a character holds of its declaration: both values once declared, neither before (CHR-15). */
+export interface DeclarationState {
+  readonly ladder: DeclaredLadder | null;
+  readonly era: Era | null;
+}
+
+/** The refusals of an era change: a value outside the three eras, or a character with no declaration yet (ERC-03, ERC-06). */
+export type ChangeEraRefusal = 'invalid-era' | 'not-declared';
+
+/**
+ * The declaration after the player changes the era of a declared character (ERC-01): the ladder stays, only the era
+ * moves. `changed` is false when the era asked is the one already declared (ERC-05), so nothing needs to be stored.
+ */
+export function changeEra(
+  current: DeclarationState,
+  rawEra: string,
+): Result<{ readonly declaration: Declaration; readonly changed: boolean }, ChangeEraRefusal> {
+  const era = oneOf(ERAS, rawEra);
+  if (era === undefined) {
+    return err('invalid-era');
+  }
+  if (current.ladder === null || current.era === null) {
+    return err('not-declared');
+  }
+  return ok({ declaration: { ladder: current.ladder, era }, changed: current.era !== era });
+}
+
 /**
  * Validates a whole batch: 1 to 24 cards, each valid, with unique names (CHR-09, CHR-10). Any refusal refuses the
  * batch, so the API stores none of it.

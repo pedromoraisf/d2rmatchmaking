@@ -1,0 +1,73 @@
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.label {
+  color: var(--color-text-muted);
+  font-family: var(--font-numeric);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-tag);
+  text-transform: uppercase;
+}
+
+.control {
+  position: relative;
+  display: block;
+}
+
+/* The chevron is drawn with borders, so no image and no raw colour. */
+.control::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  right: var(--space-4);
+  width: 0.5rem;
+  height: 0.5rem;
+  border-right: var(--border-width-strong) solid var(--color-text-accent);
+  border-bottom: var(--border-width-strong) solid var(--color-text-accent);
+  pointer-events: none;
+  transform: translateY(-75%) rotate(45deg);
+}
+
+.select {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0 var(--space-6) 0 var(--space-4);
+  border: var(--border-width) solid var(--color-border-control);
+  border-radius: var(--radius-sm);
+  appearance: none;
+  background: var(--color-surface-page);
+  color: var(--color-text);
+  font-family: var(--font-body);
+  font-size: var(--text-md);
+  text-overflow: ellipsis;
+}
+
+.select:hover:not(:disabled) {
+  border-color: var(--color-gold);
+}
+
+.select:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus);
+  outline-offset: var(--focus-ring-offset);
+}
+
+.select:disabled {
+  color: var(--color-text-muted);
+  border-color: var(--color-border);
+  cursor: not-allowed;
+}
+
+.select[aria-invalid='true'] {
+  border-color: var(--color-status-attention);
+}
+
+.error {
+  color: var(--color-status-attention);
+  font-size: var(--text-sm);
+}

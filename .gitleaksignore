@@ -16,3 +16,7 @@ a95557bfefb544591eefe6213f54bebfb958cb0d:scripts/test/release-assets.test.mjs:ge
 # A fake claim secret in the staging fake API's fixture (#123); the maintainer approved this line on 2026-11-21. The
 # head no longer holds it.
 57aebdb3dc180d23ff73290648cd629a446daef8:scripts/test/staging-fake-api.mjs:generic-api-key:82
+# The test fixture claim secret in the agent's translate.rs, already on phase/F3 (ddaea5df). It shows up again only
+# because commit 2d9afdf7 re-added the whole tree after an accidental commit emptied it (#268). The maintainer approved
+# this line on 2026-12-05.
+2d9afdf7d52135b719ea1a89a06f7d1d2c227970:apps/agent/src-tauri/adapters/src/http/translate.rs:generic-api-key:467

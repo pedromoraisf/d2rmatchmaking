@@ -18,6 +18,9 @@ import { z } from 'zod';
 import type { AgentsPort } from '../modules/agents/index.ts';
 import { agentsRoutes } from '../modules/agents/adapters/http/routes.ts';
 import { lobbyRoomRoutes } from '../modules/lobby-room/adapters/http/routes.ts';
+import { openRoomRoutes } from '../modules/lobby-room/adapters/http/open-room-routes.ts';
+import { roomListRoutes } from '../modules/lobby-room/adapters/http/room-list-routes.ts';
+import { PostgresRoomListReader } from '../modules/lobby-room/adapters/postgres/postgres-room-list-reader.ts';
 import { PostgresGameNameSequence } from '../modules/lobby-room/adapters/postgres/postgres-game-name-sequence.ts';
 import { PostgresLobbyRoomRepository } from '../modules/lobby-room/adapters/postgres/postgres-lobby-room-repository.ts';
 import { PostgresObservationRepository } from '../modules/lobby-room/adapters/postgres/postgres-observation-repository.ts';
@@ -25,7 +28,18 @@ import { PostgresRoomTraceContexts } from '../modules/lobby-room/adapters/postgr
 import type { LobbyDatabase } from '../modules/lobby-room/adapters/postgres/schema.ts';
 import { OtelRoomMetrics } from '../modules/lobby-room/adapters/telemetry/otel-room-metrics.ts';
 import { spanDetailFor } from './span-detail.ts';
-import { createLobbyRoomUseCases } from '../modules/lobby-room/index.ts';
+import {
+  createKeyedLock,
+  createListingProjector,
+  createLobbyRoomUseCases,
+  createOpenRoomUseCases,
+  createRoomListUseCases,
+  rowOf,
+  type OpenRoomUseCases,
+} from '../modules/lobby-room/index.ts';
+import { MemoryRoomCreationLimits } from '../modules/lobby-room/adapters/memory/memory-room-creation-limits.ts';
+import { OtelRoomListMetrics } from '../modules/lobby-room/adapters/telemetry/otel-room-list-metrics.ts';
+import { createRegionOf } from '../modules/identity/index.ts';
 import { openRoomForMatch } from './match-formed.ts';
 import { matchmakingRoutes } from '../modules/matchmaking/adapters/http/routes.ts';
 import { queueRoutes } from '../modules/matchmaking/adapters/http/queue-routes.ts';
@@ -37,7 +51,11 @@ import { PostgresPenaltyStore } from '../modules/matchmaking/adapters/postgres/p
 import type { MatchmakingDatabase } from '../modules/matchmaking/adapters/postgres/schema.ts';
 import { JOIN_LIMIT } from '../modules/matchmaking/domain/queue-limits.ts';
 import { OtelQueueMetrics } from '../modules/matchmaking/adapters/telemetry/otel-queue-metrics.ts';
-import { createMatchmakingUseCases, createQueueUseCases } from '../modules/matchmaking/index.ts';
+import {
+  LEVEL_FLOORS,
+  createMatchmakingUseCases,
+  createQueueUseCases,
+} from '../modules/matchmaking/index.ts';
 import { MemoryAgentConfigSource } from '../modules/agents/adapters/memory/memory-agent-config-source.ts';
 import { MemoryAgentTokenCache } from '../modules/agents/adapters/memory/memory-agent-token-cache.ts';
 import { MemoryPresenceStore } from '../modules/agents/adapters/memory/memory-presence-store.ts';
@@ -53,18 +71,22 @@ import { characterRoutes } from '../modules/identity/adapters/http/character-rou
 import { identityRoutes } from '../modules/identity/adapters/http/routes.ts';
 import { PostgresAccountRepository } from '../modules/identity/adapters/postgres/postgres-account-repository.ts';
 import { PostgresCharacterRepository } from '../modules/identity/adapters/postgres/postgres-character-repository.ts';
+import { previewOriginRule } from './preview-origin-rule.ts';
+import { PostgresPreviewSignInStore } from '../modules/identity/adapters/postgres/postgres-preview-sign-in-store.ts';
 import { PostgresSessionRepository } from '../modules/identity/adapters/postgres/postgres-session-repository.ts';
 import { Sha256SecretHasher } from '../modules/identity/adapters/postgres/sha256-secret-hasher.ts';
 import type { IdentityDatabase } from '../modules/identity/adapters/postgres/schema.ts';
 import { FetchBattleNetOAuth } from '../modules/identity/adapters/bnet/fetch-battle-net-oauth.ts';
 import { UnconfiguredBattleNetOAuth } from '../modules/identity/adapters/bnet/unconfigured-battle-net-oauth.ts';
+import { createChangeEra } from '../modules/identity/application/change-era.ts';
 import { createCharacterUseCases } from '../modules/identity/application/character-use-cases.ts';
 import { createIdentityUseCases } from '../modules/identity/application/identity-use-cases.ts';
-import type { BnetSettings } from './config.ts';
+import type { BnetSettings, PreviewSignInSettings } from './config.ts';
 import { atMostOnePerMinute } from '../platform/error-log.ts';
 import { InMemoryEventBus } from '../platform/event-bus.ts';
 import { answerError } from '../platform/http/answer-error.ts';
 import { registerRequestMetrics } from '../platform/http/request-metrics.ts';
+import { registerRouteSpans } from '../platform/http/route-span.ts';
 import { registerOutboxLag } from '../platform/outbox-lag.ts';
 import { createGuards } from '../platform/http/guards.ts';
 import { createObservationLimit } from '../platform/http/observation-limit.ts';
@@ -162,6 +184,8 @@ export interface AppConfig {
   readonly roomDropToleranceSeconds?: number | undefined;
   /** Battle.net sign-in settings (`BNET_*`, main/config.ts). Undefined: the login and callback routes answer 404. */
   readonly bnet?: BnetSettings | undefined;
+  /** Preview sign-in settings (PSI-07). Undefined: the mode is off and its routes answer 404. */
+  readonly previewSignIn?: PreviewSignInSettings | undefined;
 }
 
 export interface AppDeps {
@@ -203,6 +227,8 @@ export interface BuiltApp {
   readonly siteClosedTimers: { clear(): void };
   /** The scheduled database jobs. The test controls pause them for the length of a reset. */
   readonly background: BackgroundWork;
+  /** The room list's projector, which the acceptance reset pauses before it truncates (its window reads the database). */
+  readonly roomList: { pause(): Promise<void>; resume(): void };
   /** The in-memory stores of the process (ADR 006): the only state outside Postgres. */
   readonly stores: {
     readonly presence: MemoryPresenceStore;
@@ -215,7 +241,13 @@ export interface BuiltApp {
     readonly joins: MemoryJoinLimitStore;
     /** The open ready checks (RDY-09): a scenario starts with none open. */
     readonly readyChecks: MemoryReadyCheckStore;
+    /** The rooms created per account (OPR-04): a scenario starts with none counted. */
+    readonly roomCreations: MemoryRoomCreationLimits;
+    /** The route limiter's windows (preview sign-in, the read routes): a scenario starts with none counted. */
+    readonly routeLimits: { clear(): void };
   };
+  /** Creating a room and joining one from the list (FR-37, FR-26); its routes are registered with the contracts (open-rooms T6). */
+  readonly openRooms: OpenRoomUseCases;
 }
 
 /**
@@ -262,15 +294,23 @@ export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
         });
 
   const spanDetail = spanDetailFor(config.telemetryTier);
+  const accountRepository = new PostgresAccountRepository(db as unknown as Kysely<IdentityDatabase>, clock);
   const identity = createIdentityUseCases({
     spanDetail,
-    accounts: new PostgresAccountRepository(db as unknown as Kysely<IdentityDatabase>, clock),
+    accounts: accountRepository,
     sessions: new PostgresSessionRepository(db as unknown as Kysely<IdentityDatabase>),
     hasher,
     clock,
     random,
     ids,
     battleNet,
+    previewSignIn:
+      config.previewSignIn === undefined
+        ? undefined
+        : {
+            store: new PostgresPreviewSignInStore(db as unknown as Kysely<IdentityDatabase>),
+            codeTtlSeconds: config.previewSignIn.codeTtlSeconds,
+          },
     stagingEndpoints: config.stagingEndpoints,
   });
   const characters = createCharacterUseCases({
@@ -309,6 +349,9 @@ export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
     agentMinVersion: config.minAgentVersion,
     siteOrigin: config.siteOrigin,
     clock,
+    // The feature previews the write guards trust beside the site (preview-writes PVW-04): the mode's own domain, with the
+    // one rule of the preview sign-in; no mode, no other origin.
+    allowsOrigin: previewOriginRule(config.previewSignIn?.domain),
   });
 
   bus.subscribe('AgentRevoked', agents.evictRevokedAgent);
@@ -317,7 +360,10 @@ export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
   // tolerance counts from it (LBR-08). `hub` is created below; the connectivity port reads it only when called.
   const siteClosedAt = new Map<string, Date>();
   // The Lobby Room opens one room per `MatchFormed` it consumes (AWS-19, idempotent by match id).
+  const roomLock = createKeyedLock();
+  const roomMetrics = new OtelRoomMetrics(metrics.getMeter(APP_METER_NAME));
   const lobby = createLobbyRoomUseCases({
+    lock: roomLock,
     spanDetail,
     rooms: new PostgresLobbyRoomRepository(db as unknown as Kysely<LobbyDatabase>, clock),
     observations: new PostgresObservationRepository(db as unknown as Kysely<LobbyDatabase>, clock),
@@ -327,7 +373,7 @@ export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
     uow,
     outbox,
     clock,
-    roomMetrics: new OtelRoomMetrics(metrics.getMeter(APP_METER_NAME)),
+    roomMetrics,
     traceContexts: new PostgresRoomTraceContexts(db as unknown as Kysely<LobbyDatabase>),
     connectivity: {
       agentOfflineSince: agents.agentOfflineSinceOf,
@@ -349,6 +395,41 @@ export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
       await openRoomForMatch(lobby, event.event.payload, app.log);
     }
   });
+  const roomListReader = new PostgresRoomListReader(db as unknown as Kysely<LobbyDatabase>);
+  const regionOf = createRegionOf({ accounts: accountRepository });
+  // The room list's changes: a durable room event marks its room, and one window a second sends what changed as a single
+  // transient event per region, which the hub gives to the streams watching that region (room-list RLS-12 … RLS-15).
+  const roomListProjector = createListingProjector({
+    rooms: new PostgresLobbyRoomRepository(db as unknown as Kysely<LobbyDatabase>, clock),
+    reader: roomListReader,
+    publish: (event) => bus.publish({ kind: 'transient', event }),
+    clock,
+    scheduler,
+    metrics: new OtelRoomListMetrics(metrics.getMeter(APP_METER_NAME)),
+    onError: () => {
+      app.log.error(
+        'a room list window failed on the database; its rooms are looked at again in the next window',
+      );
+    },
+  });
+  for (const type of [
+    'RoomAssignmentChanged',
+    'RoomStageChanged',
+    'RoomMemberChanged',
+    'RoomRunOpened',
+  ] as const) {
+    bus.subscribe(type, (event) => {
+      const { event: domain } = event;
+      if (
+        domain.type === 'RoomAssignmentChanged' ||
+        domain.type === 'RoomStageChanged' ||
+        domain.type === 'RoomMemberChanged' ||
+        domain.type === 'RoomRunOpened'
+      ) {
+        roomListProjector.markDirty(domain.payload.roomId);
+      }
+    });
+  }
   const hub = new StreamHub({
     db: db as unknown as Kysely<PlatformDatabase>,
     bus,
@@ -357,6 +438,13 @@ export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
     scheduler,
     log: app.log,
     meter: metrics.getMeter(APP_METER_NAME),
+    roomList: {
+      regionOf,
+      snapshot: async (region) => {
+        const snapshot = await roomListProjector.snapshot(region);
+        return { seq: snapshot.seq, rooms: snapshot.rooms.map(rowOf) };
+      },
+    },
   });
   hub.subscribe();
   // A host whose agent has a stream open receives `room.assigned` live: the room waits for the host (LBR-02). An agent
@@ -372,6 +460,13 @@ export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
     }
   });
 
+  // The room list (room-list RLS-02 … RLS-09): the rooms of the player's region, read from Postgres in one statement.
+  const roomList = createRoomListUseCases({
+    reader: roomListReader,
+    regions: { regionOf },
+    characters: { characterOf: characters.characterOf },
+    floors: LEVEL_FLOORS,
+  });
   // The queue (QUE-01 … QUE-16): in memory (ADR 006). Its ports are the public methods of the other modules and the hub.
   const queueStore = new MemoryQueueStore();
   const joinLimits = new MemoryJoinLimitStore(JOIN_LIMIT);
@@ -398,6 +493,47 @@ export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
     outbox,
     bus,
     metrics: new OtelQueueMetrics(metrics.getMeter(APP_METER_NAME)),
+  });
+  // Creating a room and joining one (open-rooms): the same entry checks the queue makes, behind one port, under the lock the
+  // room's other changes hold, so a join and an observation of one room never interleave.
+  const roomCreations = new MemoryRoomCreationLimits();
+  const openRooms = createOpenRoomUseCases({
+    rooms: new PostgresLobbyRoomRepository(db as unknown as Kysely<LobbyDatabase>, clock),
+    sequence: new PostgresGameNameSequence(db as unknown as Kysely<LobbyDatabase>),
+    ids,
+    uow,
+    outbox,
+    clock,
+    traceContexts: new PostgresRoomTraceContexts(db as unknown as Kysely<LobbyDatabase>),
+    regions: { regionOf },
+    characters: { characterOf: characters.characterOf },
+    floors: LEVEL_FLOORS,
+    entry: {
+      accountRefusal: async (accountId) => {
+        if (!(await identity.isLinked(accountId))) {
+          return 'not-linked';
+        }
+        if (!(await agents.agentOnlineOf(accountId))) {
+          return 'agent-offline';
+        }
+        return hub.hasSiteStream(accountId) ? null : 'site-not-open';
+      },
+      inReadyCheck: async (accountId) => (await queue.openReadyCheckOf({ accountId })) !== null,
+    },
+    queue: { exclusive: (work) => queue.exclusively(work) },
+    limits: roomCreations,
+    roomMetrics,
+    lock: roomLock,
+  });
+  // Changing the era of a declared character (era-change): refused while a ticket, a ready check or an open room names the
+  // character. Identity defines the port; the public methods of the two modules answer it.
+  const changeEra = createChangeEra({
+    characters: new PostgresCharacterRepository(db as unknown as Kysely<IdentityDatabase>),
+    characterUse: {
+      inUse: async (accountId, characterId) =>
+        (await queue.isCharacterInUse({ accountId, characterId })) ||
+        (await lobby.isCharacterSeated(accountId, characterId)),
+    },
   });
   // A player's agent going offline or being revoked takes the ticket out of the queue (QUE-14).
   bus.subscribe('AgentPresenceChanged', async (event) => {
@@ -480,6 +616,7 @@ export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
   });
 
   registerRequestMetrics(app, metrics.getMeter(APP_METER_NAME));
+  registerRouteSpans(app);
   registerOutboxLag(metrics.getMeter(APP_METER_NAME), db as unknown as Kysely<PlatformDatabase>, clock);
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
@@ -530,11 +667,16 @@ export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
     useCases: identity,
     guards,
     stagingEndpoints: config.stagingEndpoints,
-    bnet: { enabled: config.bnet !== undefined, oauth: battleNet, siteOrigin: config.siteOrigin },
+    bnet: {
+      enabled: config.bnet !== undefined,
+      oauth: battleNet,
+      siteOrigin: config.siteOrigin,
+      previewDomain: config.previewSignIn?.domain,
+    },
     clock,
     random,
   });
-  characterRoutes(app, { useCases: characters, agents: agentsPort, guards });
+  characterRoutes(app, { useCases: characters, changeEra, agents: agentsPort, guards });
   agentsRoutes(app, { useCases: agents, guards });
   // Observations are limited for each agent and each room; the limiter is swept for as long as the app lives.
   const observationLimit = createObservationLimit({ clock });
@@ -544,6 +686,8 @@ export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
     done();
   });
   lobbyRoomRoutes(app, { useCases: lobby, guards: { ...guards, limitObservations: observationLimit.guard } });
+  roomListRoutes(app, { useCases: roomList, guards });
+  openRoomRoutes(app, { useCases: { ...openRooms, getCurrentRoom: lobby.getCurrentRoom }, guards });
   matchmakingRoutes(app, { useCases: matchmaking, guards, stagingEndpoints: config.stagingEndpoints });
   queueRoutes(app, { useCases: queue, guards });
   readyCheckRoutes(app, { useCases: queue, guards });
@@ -556,6 +700,15 @@ export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
     hub,
     siteClosedTimers,
     background,
-    stores: { ...stores, queue: queueStore, joins: joinLimits, readyChecks },
+    roomList: roomListProjector,
+    stores: {
+      ...stores,
+      queue: queueStore,
+      joins: joinLimits,
+      readyChecks,
+      roomCreations,
+      routeLimits: guards.routeLimits,
+    },
+    openRooms,
   };
 }

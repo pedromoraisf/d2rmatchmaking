@@ -19,6 +19,11 @@ export function refusalOf(config: Config): string | undefined {
   if (config.stagingEndpoints && config.environment !== 'staging') {
     return 'ENABLE_STAGING_ENDPOINTS=true needs D2RMM_ENV=staging';
   }
+  // The preview sign-in mode fails closed (PSI-07): on Render it runs only where the environment is named staging, so an
+  // unset D2RMM_ENV (which reads as `local`) never turns it on.
+  if (config.previewSignIn !== undefined && config.environment !== 'staging') {
+    return 'PREVIEW_SIGN_IN_DOMAIN needs D2RMM_ENV=staging';
+  }
   if (config.databaseUrl === undefined) {
     return 'DATABASE_URL is required';
   }
@@ -58,6 +63,7 @@ async function main(): Promise<void> {
       trustProxyHops: config.trustProxyHops,
       roomDropToleranceSeconds: config.roomDropToleranceSeconds,
       bnet: config.bnet,
+      previewSignIn: config.previewSignIn,
       buildSha: config.buildSha,
     },
     clock,

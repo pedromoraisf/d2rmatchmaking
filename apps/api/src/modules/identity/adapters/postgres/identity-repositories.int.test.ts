@@ -46,8 +46,18 @@ describe('Identity Postgres repositories', () => {
     const account = testAccount('PlayerOne');
     await accounts.insertTestAccount(account);
 
-    expect(await accounts.findTestAccount('playerone')).toEqual(account);
-    expect(await accounts.findById(account.id)).toEqual(account);
+    expect(await accounts.findTestAccount('playerone')).toEqual({ ...account, region: 'americas' });
+    expect(await accounts.findById(account.id)).toEqual({ ...account, region: 'americas' });
+  });
+
+  it('gives a new account the Americas as its region, and refuses a region outside the glossary', async () => {
+    const account = testAccount('PlayerOne');
+    await accounts.insertTestAccount(account);
+
+    expect((await accounts.findById(account.id))?.region).toBe('americas');
+    await expect(
+      database.pool.query("update identity.accounts set region = 'moon' where id = $1", [account.id]),
+    ).rejects.toMatchObject({ code: '23514' });
   });
 
   it('refuses a second account with the same test key', async () => {
@@ -92,7 +102,7 @@ describe('Identity Postgres repositories', () => {
     const account = { id: randomUUID(), battletag: 'Alice#1234', displayName: 'Alice', bnetSub: 'sub-alice' };
     await accounts.insertBattleNetAccount(account);
 
-    expect(await accounts.findByBnetSub('sub-alice')).toEqual(account);
+    expect(await accounts.findByBnetSub('sub-alice')).toEqual({ ...account, region: 'americas' });
     expect(await accounts.findByBnetSub('sub-unknown')).toBeNull();
     expect(await accounts.findTestAccount('alice')).toBeNull();
   });
@@ -131,7 +141,17 @@ describe('Identity Postgres repositories', () => {
       battletag: 'Alicia#5678',
       displayName: 'Alicia',
       bnetSub: 'sub-a',
+      region: 'americas',
     });
+  });
+
+  it('stores the region of an account, and answers false for an account that is not there (PRF-11)', async () => {
+    const account = testAccount('PlayerRegion');
+    await accounts.insertTestAccount(account);
+
+    expect(await accounts.updateRegion(account.id, 'europe')).toBe(true);
+    expect((await accounts.findById(account.id))?.region).toBe('europe');
+    expect(await accounts.updateRegion(randomUUID(), 'asia')).toBe(false);
   });
 
   it('deletes a session by its token hash and tolerates a missing one', async () => {
@@ -259,5 +279,64 @@ describe('the character repository (CHR-10, migration 0007)', () => {
     );
 
     await expect(duplicate).rejects.toMatchObject({ code: '23505' });
+  });
+
+  describe('declaring and changing the era (ERC-01, ERC-02, ERC-03)', () => {
+    async function oneCharacter(name: string) {
+      const account = testAccount(name);
+      await accounts.insertTestAccount(account);
+      const characters = new PostgresCharacterRepository(database.db);
+      await database.db
+        .transaction()
+        .execute((trx) => characters.upsertMany(asToken(trx), account.id, [card('Sorc', 85)], NOW));
+      const [stored] = await characters.listByAccount(account.id);
+      return { account, characters, characterId: stored?.id ?? '' };
+    }
+
+    it('declares an undeclared character once and never overwrites the declaration', async () => {
+      const { account, characters, characterId } = await oneCharacter('DeclareOnce');
+
+      expect(await characters.declare(account.id, characterId, { ladder: 'ladder', era: 'lod' })).toBe(true);
+      expect(
+        await characters.declare(account.id, characterId, { ladder: 'non-ladder', era: 'classic' }),
+      ).toBe(false);
+
+      expect(await characters.findOne(account.id, characterId)).toMatchObject({
+        ladder: 'ladder',
+        era: 'lod',
+      });
+    });
+
+    it('changes only the era of a declared character and keeps the ladder', async () => {
+      const { account, characters, characterId } = await oneCharacter('EraOnly');
+      await characters.declare(account.id, characterId, { ladder: 'non-ladder', era: 'classic' });
+
+      expect(await characters.setEra(account.id, characterId, 'rotw')).toBe(true);
+
+      expect(await characters.findOne(account.id, characterId)).toMatchObject({
+        ladder: 'non-ladder',
+        era: 'rotw',
+      });
+    });
+
+    it('does not set the era of an undeclared character', async () => {
+      const { account, characters, characterId } = await oneCharacter('Undeclared');
+
+      expect(await characters.setEra(account.id, characterId, 'lod')).toBe(false);
+
+      expect(await characters.findOne(account.id, characterId)).toMatchObject({ ladder: null, era: null });
+    });
+
+    it('answers false and null for another account and for an id it does not hold', async () => {
+      const { account, characters, characterId } = await oneCharacter('Owner');
+      await characters.declare(account.id, characterId, { ladder: 'ladder', era: 'lod' });
+      const other = testAccount('Intruder');
+      await accounts.insertTestAccount(other);
+
+      expect(await characters.setEra(other.id, characterId, 'classic')).toBe(false);
+      expect(await characters.setEra(account.id, randomUUID(), 'classic')).toBe(false);
+      expect(await characters.findOne(other.id, characterId)).toBeNull();
+      expect(await characters.findOne(account.id, characterId)).toMatchObject({ era: 'lod' });
+    });
   });
 });

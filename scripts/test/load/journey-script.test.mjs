@@ -48,3 +48,14 @@ test('the script keeps to what the k6 bundler takes: no optional chaining, no ob
   assert.doesNotMatch(code, /\?\./);
   assert.doesNotMatch(code, /\.\.\.[A-Za-z_]/);
 });
+
+test('every site stream watches the room list, and the agent stream does not (room-list RLS-18)', () => {
+  const site = journey.slice(
+    journey.indexOf('export function site()'),
+    journey.indexOf('export function agent()'),
+  );
+  assert.match(site, /BASE \+ '\/v1\/stream\?rooms=1'/, 'the site opens its stream with rooms=1');
+  const agent = journey.slice(journey.indexOf('export function agent()'));
+  assert.doesNotMatch(agent, /rooms=1/, 'the agent stream carries no list');
+  assert.match(agent, /BASE \+ '\/v1\/stream'/);
+});

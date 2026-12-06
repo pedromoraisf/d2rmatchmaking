@@ -9,8 +9,18 @@ import { existsSync, statSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 export const IMAGE = /\.(png|jpe?g|webp|gif|bmp|tiff?|avif|heic)$/i;
-/** Where images may be committed: the agent's icons, its drawn fixtures, and the site's own public assets. */
-export const ALLOWED_DIRS = ['apps/agent/src-tauri/icons/', 'apps/agent/fixtures/', 'apps/web/public/'];
+/**
+ * Where images may be committed: the agent's icons, its drawn fixtures, the site's own public assets, and the design
+ * system's visual baselines, which are Playwright screenshots of its Storybook stories, drawn UI only (ADR 041). The
+ * baselines folder was added on the maintainer's word (2026-11-28, "Aceito o recomendado", F3 decisions.md); the
+ * capture-name rule below applies there as everywhere.
+ */
+export const ALLOWED_DIRS = [
+  'apps/agent/src-tauri/icons/',
+  'apps/agent/fixtures/',
+  'apps/web/public/',
+  'packages/design-system/visual/__screenshots__/',
+];
 /** A drawn agent fixture is a few kilobytes; a 1920-wide game capture is megabytes. */
 export const MAX_FIXTURE_BYTES = 64 * 1024;
 /** Names that say "a capture of the game", whatever the size. */

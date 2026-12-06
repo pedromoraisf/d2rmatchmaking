@@ -8,6 +8,8 @@ pub mod contracts;
 pub mod http;
 pub mod language;
 pub mod remote_config;
+#[cfg(test)]
+mod scratch;
 pub mod telemetry;
 
 #[cfg(test)]

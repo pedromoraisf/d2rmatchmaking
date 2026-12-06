@@ -134,7 +134,7 @@ export async function joinAs(
  * Moves the stack's clock by `ms`, in steps that keep every paired agent reporting: an agent with no heartbeat for 45
  * seconds is offline (FR-31), and the scenario's clock is the one the players' waits are measured on.
  */
-async function passTime(world: World, ms: number): Promise<void> {
+export async function passTime(world: World, ms: number): Promise<void> {
   let left = ms;
   while (left > 0) {
     const step = Math.min(HEARTBEAT_EVERY_MS, left);
@@ -496,17 +496,22 @@ Then(/^(\w+)'s site shows "([^"]+)"$/, async ({ world }, name: string, text: str
 // --- Site (QUE-15) ---------------------------------------------------------------------------------------------------
 
 When(
-  /^(\w+) opens the site and, using only the keyboard, chooses (PvP|leveling), "([^"]+)" and the (\w+)$/,
-  async ({ world }, name: string, mode: string, characterName: string, region: string) => {
+  /^(\w+) opens the site and, using only the keyboard, chooses (PvP|leveling), "([^"]+)" and the (?:\w+)$/,
+  async ({ world }, name: string, mode: string, characterName: string) => {
     await openSiteFor(world, name);
     const page = pageOf(world, name);
-    await tabUntilFocused(page, page.getByRole('button', { name: mode, exact: true }));
-    await page.keyboard.press('Enter');
-    await tabUntilFocused(page, page.getByRole('combobox', { name: 'Character' }));
+    // The character is the list's "Play as"; the quick match step asks for the mode, and the region is the player's own (the
+    // Americas until the profile says another), so there is nothing to choose for it.
+    await tabUntilFocused(page, page.getByRole('combobox', { name: 'Play as' }));
     for (const letter of characterName) {
       await page.keyboard.press(letter);
     }
-    await tabUntilFocused(page, page.getByRole('radio', { name: region, exact: true }));
+    await tabUntilFocused(page, page.getByRole('button', { name: 'Quick match', exact: true }));
+    await page.keyboard.press('Enter');
+    const step = page.getByRole('dialog', { name: 'Quick match', exact: true });
+    await expect(step, 'the quick match step').toBeVisible();
+    const activity = mode === 'PvP' ? 'PvP' : 'Chaos';
+    await tabUntilFocused(page, step.getByRole('radio', { name: activity, exact: true }));
     await page.keyboard.press('Space');
   },
 );
@@ -527,11 +532,15 @@ When(
   /^(\w+) chooses (Normal|Nightmare|Hell), a (GM|BM) duel and "Find match"$/,
   async ({ world }, name: string, difficulty: string, rules: string) => {
     const page = pageOf(world, name);
-    await page.getByRole('radio', { name: new RegExp(difficulty, 'u') }).focus();
+    const step = page.getByRole('dialog', { name: 'Quick match', exact: true });
+    await step.getByRole('radio', { name: new RegExp(difficulty, 'u') }).focus();
     await page.keyboard.press('Space');
-    await page.getByRole('radio', { name: rules, exact: true }).focus();
+    await step.getByRole('radio', { name: 'Duel', exact: true }).focus();
     await page.keyboard.press('Space');
-    await tabUntilFocused(page, page.getByRole('button', { name: 'Find match', exact: true }));
+    await step.getByRole('radio', { name: rules, exact: true }).focus();
+    await page.keyboard.press('Space');
+    // "Find match" of the old page is "Search" of the quick match step.
+    await tabUntilFocused(page, step.getByRole('button', { name: 'Search', exact: true }));
     await page.keyboard.press('Enter');
   },
 );

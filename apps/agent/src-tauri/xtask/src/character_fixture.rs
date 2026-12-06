@@ -13,7 +13,7 @@ use d2rmm_agent_domain::layout::{CARD_SLOTS, ScreenRegion, screen_region, screen
 use d2rmm_agent_domain::vision::Region;
 use serde_json::{Map, Value};
 
-use crate::fixture::{FONT, HEIGHT, WIDTH, baseline_of, draw_centred, draw_line_in, encode};
+use crate::fixture::{FONT, HEIGHT, WIDTH, baseline_of, draw_centred, draw_line_wide, encode};
 use crate::repo_root;
 
 pub(crate) const BACKGROUND: [u8; 4] = [30, 28, 26, 255];
@@ -42,7 +42,7 @@ pub struct CharacterFixture {
 }
 
 /// The screens `draw-fixture characters` writes. The sidecars are committed next to them.
-pub const CHARACTER_FIXTURES: [CharacterFixture; 8] = [
+pub const CHARACTER_FIXTURES: [CharacterFixture; 10] = [
     CharacterFixture {
         file: "select-normal",
         selected: Some(0),
@@ -81,6 +81,17 @@ pub const CHARACTER_FIXTURES: [CharacterFixture; 8] = [
     CharacterFixture {
         file: "menu",
         selected: None,
+        dimmed: &[],
+    },
+    // pt-br-select-screen: the Brazilian client's selection screen and popup, drawn with the words of `resources/lang/pt-BR.json`.
+    CharacterFixture {
+        file: "select-pt-br",
+        selected: Some(0),
+        dimmed: &[],
+    },
+    CharacterFixture {
+        file: "select-pt-br-difficulty",
+        selected: Some(0),
         dimmed: &[],
     },
 ];
@@ -152,10 +163,24 @@ pub(crate) fn draw_left(
     area: Region,
     colour: [u8; 3],
 ) {
+    draw_left_wide(pixels, WIDTH, font, text, size, area, colour);
+}
+
+/// `draw_left` on a frame `width` px wide.
+pub(crate) fn draw_left_wide(
+    pixels: &mut [u8],
+    width: u32,
+    font: &FontRef<'_>,
+    text: &str,
+    size: f32,
+    area: Region,
+    colour: [u8; 3],
+) {
     let text = text.to_uppercase();
     for (dx, dy) in BOLD_PASSES {
-        draw_line_in(
+        draw_line_wide(
             pixels,
+            width,
             font,
             &text,
             size,

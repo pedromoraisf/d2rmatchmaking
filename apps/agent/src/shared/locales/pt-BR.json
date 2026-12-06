@@ -1,31 +1,7 @@
 {
-  "app": {
-    "title": "Agente do D2R Match Making"
-  },
-  "pairing": {
-    "requesting": "Solicitando um código de pareamento…",
-    "codeLabel": "Código de pareamento",
-    "codeHint": "Digite este código no site",
-    "expiresIn": "Expira em {{minutes}} min",
-    "paused": "Pareamento pausado",
-    "newCode": "Obter um novo código",
-    "rateLimited": "Muitos códigos solicitados. Tente novamente mais tarde.",
-    "paired": "Pareado",
-    "saveFailed": "Não foi possível salvar o pareamento. Tente novamente."
-  },
-  "connectivity": {
-    "unreachable": "Não foi possível contatar o servidor",
-    "connected": "Conectado"
-  },
   "room": {
-    "waiting": "Sala {{gameName}} — aguardando o jogo",
-    "confirmed": "Sala {{gameName}} — presença confirmada",
     "elsewhere": "Você está em outro jogo (não {{gameName}})",
     "revealHint": "Abra o painel Party (P) e clique no olho para mostrar o nome do jogo."
-  },
-  "update": {
-    "failed": "Falha na atualização — tentará novamente",
-    "required": "Atualização necessária"
   },
   "consent": {
     "heading": "Captura de tela",
@@ -49,77 +25,6 @@
     "notSaved": "Não foi possível salvar sua escolha. Tente de novo.",
     "unreadable": "Não foi possível ler sua configuração de diagnósticos. A chave aparece ligada; desligue-a se não quiser enviá-los."
   },
-  "readyCheck": {
-    "hotkey": "Há uma confirmação de partida: pressione {{key}} para aceitar.",
-    "unavailable": "Não foi possível registrar o atalho de aceitar ({{key}}): outro programa pode estar usando. Escolha outra combinação na seção Atalhos desta janela. (motivo: {{reason}})"
-  },
-  "diagnostics": {
-    "hotkeyPress": {
-      "none": "Último atalho pressionado: nenhum desde que o agente iniciou",
-      "accept": "Último atalho pressionado: o de aceitar",
-      "unmatched": "Último atalho pressionado: uma tecla que não é nenhum dos atalhos"
-    },
-    "heading": "Diagnóstico",
-    "config": "Configuração: versão {{version}}",
-    "screen": {
-      "unknown": "Tela: não reconhecida",
-      "characterSelect": "Tela: Seleção de personagem",
-      "inGame": "Tela: Em jogo",
-      "automapOpen": "Tela: Em jogo (automapa)"
-    },
-    "frame": "Quadro: {{width}}×{{height}}",
-    "cards": "Cartões lidos: {{read}}, confirmados: {{settled}}",
-    "popup": "Opções do pop-up encontradas: {{found}}",
-    "rejected": "Cartão {{slot}} não confirmado: {{reason}}",
-    "post": {
-      "not-sent": "Último envio: nada enviado ainda",
-      "ok": "Último envio: enviado",
-      "unauthorized": "Último envio: recusado, não autorizado",
-      "upgrade-required": "Último envio: atualização necessária",
-      "rate-limited": "Último envio: muitas requisições, tentará de novo",
-      "gone": "Último envio: não está mais disponível",
-      "pending": "Último envio: aguardando o pareamento",
-      "server": "Último envio: erro no servidor",
-      "network": "Último envio: não conseguiu falar com o servidor",
-      "invalid": "Último envio: recusado como inválido",
-      "check-ended": "Último envio: a verificação de pronto terminou",
-      "other": "Último envio: {{outcome}}"
-    },
-    "window": "Janela (com bordas): {{width}}×{{height}}",
-    "content": {
-      "blank": "Conteúdo do quadro: vazio (brilho {{brightness}})",
-      "drawn": "Conteúdo do quadro: brilho {{brightness}}"
-    },
-    "party": {
-      "none": "Painel do grupo: ainda não verificado",
-      "closed": "Painel do grupo: fechado",
-      "notRead": "Painel do grupo: aberto, campo do nome não lido",
-      "empty": "Painel do grupo: aberto, campo do nome vazio",
-      "masked": "Painel do grupo: aberto, campo do nome oculto",
-      "text": "Painel do grupo: aberto, o campo mostra outro nome",
-      "matched": "Painel do grupo: aberto, nome confere",
-      "source": {
-        "label": "Campo do grupo: lido sob o rótulo ({{variants}} variantes lidas)",
-        "labelLine": "Campo do grupo: lido na linha do rótulo ({{variants}} variantes lidas)",
-        "layoutBox": "Campo do grupo: lido na caixa do layout, rótulo não encontrado ({{variants}} variantes lidas)"
-      },
-      "closest": {
-        "edits": "Campo do grupo, leitura mais próxima: {{edits}}",
-        "far": "Campo do grupo, leitura mais próxima: distante",
-        "same": "Campo do grupo, leitura mais próxima: igual após normalizar"
-      }
-    },
-    "capture": {
-      "method": {
-        "printWindow": "Método de captura: Impressão da janela",
-        "graphicsCapture": "Método de captura: Captura gráfica",
-        "screenCrop": "Método de captura: Recorte da tela",
-        "none": "Método de captura: Nenhum"
-      },
-      "rate": "Quadros utilizáveis: {{percent}}%",
-      "nothing": "A captura não mostra nada: nenhum método de captura deu um quadro utilizável"
-    }
-  },
   "hotkeys": {
     "heading": "Atalhos",
     "accept": "Aceitar a confirmação de partida",
@@ -132,6 +37,85 @@
       "confirming-key": "Enter, Tab, Espaço, Escape e Backspace não podem ser atalhos.",
       "unsupported-key": "Use uma letra, um dígito ou F1 a F12 (por exemplo Ctrl+Shift+F).",
       "not-saved": "Não foi possível salvar o atalho. Tente de novo."
+    }
+  },
+  "window": {
+    "status": {
+      "notPaired": "Não pareado",
+      "connected": "Conectado",
+      "partyFound": "Grupo encontrado",
+      "lookingForYou": "Procurando você no jogo",
+      "presenceConfirmed": "Presença confirmada",
+      "offline": "Offline",
+      "updateRequired": "Atualização necessária",
+      "updateFailed": "Falha na atualização",
+      "hotkeyRefused": "Atalho indisponível",
+      "pairingFailed": "Pareamento não salvo",
+      "noFrame": "Não consigo ler o jogo",
+      "notVerified": "Resolução ainda não verificada"
+    },
+    "line": {
+      "pair": "Digite este código no site, no seu perfil.",
+      "pairExpires": "O código expira em {{minutes}} min.",
+      "pairRequesting": "Pedindo um código de pareamento…",
+      "pairPaused": "O pareamento está pausado. Peça um novo código.",
+      "pairRateLimited": "Códigos demais pedidos. Tente de novo mais tarde.",
+      "connected": "Abra o jogo quando quiser. O agente fica de olho nele.",
+      "readyCheck": "Responda no site ou aperte {{hotkey}} no jogo.",
+      "joining": "Entre neste jogo e abra o painel do grupo.",
+      "confirmed": "Você está dentro. Não há mais nada a fazer aqui.",
+      "offline": "O agente não consegue falar com o site. Ele continua tentando sozinho.",
+      "updateRequired": "Esta versão é antiga demais. Instale o agente mais recente.",
+      "updateFailed": "A atualização não terminou. O agente vai tentar de novo.",
+      "pairingFailed": "Não foi possível salvar o pareamento neste PC. Peça um novo código.",
+      "noFrame": "O jogo está aberto, mas o agente não recebe imagem da janela dele.",
+      "notVerified": "O agente não reconhece a tela do jogo, e esta resolução ainda não foi verificada. Avise-nos se continuar falhando.",
+      "hotkeyRefused": "O atalho de aceitar ({{key}}) não pôde ser registrado: outro programa pode estar usando. Escolha outro em Opções do agente, no menu da bandeja. (motivo: {{reason}})"
+    },
+    "cta": {
+      "pair": "Parear no site",
+      "rooms": "Abrir salas",
+      "readyCheck": "Responder agora",
+      "room": "Abrir sua sala",
+      "help": "Pedir ajuda",
+      "newCode": "Pedir um novo código"
+    },
+    "footer": {
+      "settings": "Configurações",
+      "terms": "Termos",
+      "version": "v{{version}}",
+      "label": "Links do agente"
+    },
+    "codeLabel": "Código de pareamento {{code}}",
+    "gameNameLabel": "Nome do jogo",
+    "terms": {
+      "kicker": "Antes de começar",
+      "title": "O agente só lê",
+      "readsHeading": "Ele lê, da janela do jogo",
+      "reads": {
+        "gameName": "O nome do jogo no painel do grupo",
+        "characters": "A lista dos seus personagens",
+        "screen": "Em que tela o jogo está"
+      },
+      "neverHeading": "Ele nunca",
+      "never": {
+        "memory": "Mexe na memória ou na rede do jogo",
+        "input": "Clica ou digita por você no jogo",
+        "outside": "Olha fora da janela do jogo"
+      },
+      "agree": "Concordo",
+      "readFull": "Ler os termos completos de captura",
+      "back": "Voltar",
+      "fullTitle": "Termos de captura"
+    },
+    "options": {
+      "title": "Neste PC",
+      "kicker": "Opções do agente"
+    },
+    "tray": {
+      "openWindow": "Abrir janela",
+      "options": "Opções do agente…",
+      "quit": "Sair"
     }
   }
 }

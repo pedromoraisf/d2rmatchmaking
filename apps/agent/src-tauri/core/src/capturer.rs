@@ -7,6 +7,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use d2rmm_agent_domain::capture_cascade::{CaptureMethod, Cascade, CascadeParams, Outcome, Step};
+use d2rmm_agent_domain::capture_geometry::window_mode;
 use d2rmm_agent_domain::frame_content::{FrameContent, summarize};
 
 use crate::ports::{CaptureStatus, FrameSource, MethodSource, Miss, Rgba};
@@ -70,6 +71,12 @@ impl<M: MethodSource> Capturer<M> {
             "agent.vision.capture",
             "capture.method" = method.word(),
             "capture.outcome" = tracing::field::Empty,
+            "frame.width" = tracing::field::Empty,
+            "frame.height" = tracing::field::Empty,
+            "window.width" = tracing::field::Empty,
+            "window.height" = tracing::field::Empty,
+            "window.mode" = tracing::field::Empty,
+            "frame.brightness" = tracing::field::Empty,
         );
         let taken = {
             let _entered = span.enter();
@@ -85,6 +92,7 @@ impl<M: MethodSource> Capturer<M> {
             Ok(frame) if !self.holds_the_client(&frame) => (Outcome::Failed, None),
             Ok(frame) => {
                 let content = summarize(&frame.pixels);
+                self.record_frame(&span, &frame, content);
                 if content.blank {
                     (Outcome::Blank, None)
                 } else {
@@ -95,6 +103,23 @@ impl<M: MethodSource> Capturer<M> {
         let outcome_text = outcome_word(outcome);
         span.record("capture.outcome", outcome_text);
         Some((outcome, frame))
+    }
+
+    /// The size of the frame, of the whole window and how the window sits, and the frame's mean brightness, on the capture
+    /// span (ARR-02): numbers and one fixed word, so a reading that fails can be explained from the trace alone. Never a pixel.
+    fn record_frame(&self, span: &tracing::Span, frame: &Rgba, content: FrameContent) {
+        let outer = self.methods.window_size();
+        span.record("frame.width", u64::from(frame.width));
+        span.record("frame.height", u64::from(frame.height));
+        if let Some((width, height)) = outer {
+            span.record("window.width", u64::from(width));
+            span.record("window.height", u64::from(height));
+        }
+        span.record(
+            "window.mode",
+            window_mode(Some((frame.width, frame.height)), outer),
+        );
+        span.record("frame.brightness", u64::from(content.brightness));
     }
 
     /// Whether the frame is the size of the game's client area (CAP-04, CAP-06). A source that cannot say the client's size
@@ -245,6 +270,7 @@ mod tests {
         calls: Mutex<Vec<CaptureMethod>>,
         releases: AtomicUsize,
         client: Option<(u32, u32)>,
+        outer: Mutex<Option<(u32, u32)>>,
     }
 
     impl Scripted {
@@ -255,6 +281,7 @@ mod tests {
                 calls: Mutex::new(Vec::new()),
                 releases: AtomicUsize::new(0),
                 client: Some((8, 8)),
+                outer: Mutex::new(None),
             })
         }
 
@@ -302,6 +329,10 @@ mod tests {
 
         fn client_size(&self) -> Option<(u32, u32)> {
             self.client
+        }
+
+        fn window_size(&self) -> Option<(u32, u32)> {
+            *self.outer.lock().expect("outer")
         }
 
         fn release(&self) {
@@ -385,6 +416,76 @@ mod tests {
         fn exit(&self, _span: &tracing::Id) {}
     }
 
+    /// The fields of the first `agent.vision.capture` span of `look`, as text.
+    fn first_span_of(look: impl FnOnce()) -> SpanFields {
+        let spans = Arc::new(Spans::default());
+        crate::test_interest::always();
+        let guard = tracing::subscriber::set_default(Arc::clone(&spans));
+        tracing::callsite::rebuild_interest_cache();
+        look();
+        drop(guard);
+        let recorded = spans.recorded.lock().expect("spans");
+        recorded.first().expect("one span").1.clone()
+    }
+
+    fn field(fields: &SpanFields, key: &str) -> Option<String> {
+        fields
+            .iter()
+            .rev()
+            .find(|(name, _)| name == key)
+            .map(|(_, value)| value.clone())
+    }
+
+    #[test]
+    fn a_usable_frame_carries_its_size_the_windows_size_the_mode_and_the_brightness() {
+        let script = Scripted::new(&[GraphicsCapture]);
+        script.say(GraphicsCapture, Say::Good);
+        *script.outer.lock().expect("outer") = Some((16, 12));
+        let capturer = capturer(&script);
+        let fields = first_span_of(|| {
+            capturer.capture();
+        });
+        let content = summarize(&drawn(8, 8).pixels);
+        assert_eq!(field(&fields, "frame.width").as_deref(), Some("8"));
+        assert_eq!(field(&fields, "frame.height").as_deref(), Some("8"));
+        assert_eq!(field(&fields, "window.width").as_deref(), Some("16"));
+        assert_eq!(field(&fields, "window.height").as_deref(), Some("12"));
+        assert_eq!(field(&fields, "window.mode").as_deref(), Some("window"));
+        assert_eq!(
+            field(&fields, "frame.brightness"),
+            Some(content.brightness.to_string())
+        );
+    }
+
+    #[test]
+    fn a_window_as_large_as_its_client_is_borderless_and_an_unknown_one_says_so() {
+        let script = Scripted::new(&[GraphicsCapture]);
+        script.say(GraphicsCapture, Say::Good);
+        *script.outer.lock().expect("outer") = Some((8, 8));
+        let fields = first_span_of(|| {
+            capturer(&script).capture();
+        });
+        assert_eq!(field(&fields, "window.mode").as_deref(), Some("borderless"));
+
+        *script.outer.lock().expect("outer") = None;
+        let fields = first_span_of(|| {
+            capturer(&script).capture();
+        });
+        assert_eq!(field(&fields, "window.mode").as_deref(), Some("unknown"));
+        assert_eq!(field(&fields, "window.width"), None, "no size, no field");
+    }
+
+    #[test]
+    fn a_method_that_gave_no_frame_carries_no_frame_size() {
+        let script = Scripted::new(&[GraphicsCapture]);
+        script.say(GraphicsCapture, Say::Nothing);
+        let fields = first_span_of(|| {
+            capturer(&script).capture();
+        });
+        assert_eq!(field(&fields, "frame.width"), None);
+        assert_eq!(field(&fields, "window.mode"), None);
+    }
+
     #[test]
     fn each_capture_is_one_span_with_a_fixed_method_and_outcome_and_nothing_else() {
         let script = Scripted::new(&[PrintWindow, GraphicsCapture]);
@@ -418,9 +519,18 @@ mod tests {
                 };
                 let keys: Vec<&str> = fields.iter().map(|(field, _)| field.as_str()).collect();
                 assert!(
-                    keys.iter()
-                        .all(|key| ["capture.method", "capture.outcome"].contains(key)),
-                    "only the two fixed fields: {keys:?}"
+                    keys.iter().all(|key| [
+                        "capture.method",
+                        "capture.outcome",
+                        "frame.width",
+                        "frame.height",
+                        "window.width",
+                        "window.height",
+                        "window.mode",
+                        "frame.brightness",
+                    ]
+                    .contains(key)),
+                    "only the fixed fields: {keys:?}"
                 );
                 (get("capture.method"), get("capture.outcome"))
             })

@@ -1,5 +1,7 @@
 import Fastify, { type FastifyInstance } from 'fastify';
+import { get, type IncomingMessage } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { constants, createGunzip } from 'node:zlib';
 import { context, trace } from '@opentelemetry/api';
 import { AsyncLocalStorageContextManager } from '@opentelemetry/context-async-hooks';
 import {
@@ -34,7 +36,7 @@ import { createGuards } from './http/guards.ts';
 import { InMemoryEventBus } from './event-bus.ts';
 import type { PlatformDatabase } from './postgres/database.ts';
 import { compareStreamIds } from './stream-projection.ts';
-import { StreamHub } from './stream-hub.ts';
+import { StreamHub, type RoomListFeed } from './stream-hub.ts';
 
 const START = new Date('2026-10-31T12:00:00.000Z');
 const SITE_ORIGIN = 'https://site.example';
@@ -229,7 +231,7 @@ interface Harness {
 
 let harness: Harness | undefined;
 
-async function startHarness(): Promise<Harness> {
+async function startHarness(roomList?: RoomListFeed): Promise<Harness> {
   const clock = new FakeClock(START);
   const scheduler = new FakeScheduler(clock);
   const bus = new InMemoryEventBus();
@@ -241,6 +243,7 @@ async function startHarness(): Promise<Harness> {
     scheduler,
     log: silentLog,
     meter: sseMeter,
+    ...(roomList === undefined ? {} : { roomList }),
   });
   hub.subscribe();
   const app: FastifyInstance = Fastify();
@@ -482,6 +485,79 @@ describe('GET /v1/stream', () => {
 });
 
 /** The sum of `sse.connections` for one stream kind, read through the in-memory reader. */
+/** One raw request of the stream with the given headers: the answer's head and a way to read what arrives, byte for byte. */
+async function rawStream(
+  base: string,
+  headers: Record<string, string>,
+): Promise<{ response: IncomingMessage; wire: () => Buffer; close: () => void }> {
+  const received: Buffer[] = [];
+  const response = await new Promise<IncomingMessage>((resolve, reject) => {
+    const request = get(`${base}/v1/stream`, { headers }, resolve);
+    request.on('error', reject);
+  });
+  response.on('data', (chunk: Buffer) => received.push(chunk));
+  return { response, wire: () => Buffer.concat(received), close: () => response.destroy() };
+}
+
+async function waitUntil(done: () => boolean): Promise<void> {
+  for (let waited = 0; !done(); waited += 10) {
+    if (waited > 3000) throw new Error('nothing arrived within 3 s');
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+}
+
+describe('the compressed stream (stream-budget SBG-04)', () => {
+  it('answers gzip to a client that asks, and every event is readable the moment it is written', async () => {
+    const h = running();
+    const stream = await rawStream(h.base, { ...SITE_A, 'Accept-Encoding': 'gzip' });
+    expect(stream.response.headers['content-encoding']).toBe('gzip');
+    expect(stream.response.headers.vary).toBe('Accept-Encoding');
+    expect(stream.response.headers['cache-control']).toBe('no-store, no-transform');
+
+    const inflated: string[] = [];
+    const gunzip = createGunzip({ flush: constants.Z_SYNC_FLUSH, finishFlush: constants.Z_SYNC_FLUSH });
+    gunzip.on('data', (chunk: Buffer) => inflated.push(chunk.toString('utf8')));
+    let fed = 0;
+    for (const [id, room] of [
+      [1, 'room-1'],
+      [2, 'room-2'],
+    ] as const) {
+      await h.publishDurable(id, stageChanged(room, ['account-a']));
+      await waitUntil(() => stream.wire().length > fed);
+      gunzip.write(stream.wire().subarray(fed));
+      fed = stream.wire().length;
+      await waitUntil(() => inflated.join('').includes(`"roomId":"${room}"`));
+    }
+    stream.close();
+
+    const text = inflated.join('');
+    expect(text).toContain('event: room.stage_changed');
+    expect(text.indexOf('room-1')).toBeLessThan(text.indexOf('room-2'));
+  });
+
+  it('answers plain text to a client that does not ask, and to one that refuses gzip', async () => {
+    const h = running();
+    const asks = [{}, { 'Accept-Encoding': 'identity' }, { 'Accept-Encoding': 'gzip;q=0' }];
+    for (const [index, headers] of asks.entries()) {
+      const stream = await rawStream(h.base, { ...SITE_A, ...headers });
+      expect(stream.response.headers['content-encoding']).toBeUndefined();
+      await h.publishDurable(index + 1, stageChanged('room-1', ['account-a']));
+      await waitUntil(() => stream.wire().toString('utf8').includes('event: room.stage_changed'));
+      expect(stream.wire().toString('utf8')).toContain('"roomId":"room-1"');
+      stream.close();
+    }
+  });
+
+  it('compresses the keep-alive comment too, and an agent stream the same way', async () => {
+    const h = running();
+    const stream = await rawStream(h.base, { ...AGENT_A_HEADERS, 'Accept-Encoding': 'gzip' });
+    expect(stream.response.headers['content-encoding']).toBe('gzip');
+    h.clock.advance(25_000);
+    await waitUntil(() => stream.wire().length > 0);
+    stream.close();
+  });
+});
+
 async function sseConnections(kind: 'site' | 'agent'): Promise<number> {
   await metricReader.forceFlush();
   // The exporter keeps every export: the latest one holds the current sums of a cumulative instrument.
@@ -550,5 +626,174 @@ describe('the telemetry of the stream hub', () => {
 
     await a.reader?.cancel();
     expect(await eventually(() => sseConnections('site'), before)).toBe(before);
+  });
+});
+
+describe('the room list on the stream (room-list RLS-11, RLS-14, RLS-15)', () => {
+  const row = {
+    id: 'room-1',
+    origin: 'platform' as const,
+    gameName: 'mmbaalh-12',
+    activity: 'baal' as const,
+    difficulty: 'hell' as const,
+    ladder: 'ladder' as const,
+    core: 'softcore' as const,
+    era: 'lod' as const,
+    stage: 'created' as const,
+    members: 3,
+    capacity: 8,
+    tags: [],
+  };
+  const REGION_OF: Readonly<Record<string, 'americas' | 'europe' | 'asia'>> = {
+    'account-a': 'americas',
+    'account-b': 'europe',
+  };
+  let snapshotSeq = 0;
+  let snapshotReads: string[] = [];
+  const feed: RoomListFeed = {
+    regionOf: async (accountId) => REGION_OF[accountId] ?? null,
+    snapshot: async (region) => {
+      snapshotReads.push(region);
+      return { seq: snapshotSeq, rooms: region === 'americas' ? [row] : [] };
+    },
+  };
+
+  function changed(region: 'americas' | 'europe' | 'asia', seq: number): AnyDomainEvent {
+    return {
+      type: 'RoomListingChanged',
+      payload: {
+        region,
+        seq,
+        added: [],
+        changed: [{ id: 'room-1', members: 4, stage: 'created' }],
+        removed: [],
+      },
+    };
+  }
+
+  beforeEach(async () => {
+    snapshotSeq = 0;
+    snapshotReads = [];
+    await harness?.close();
+    harness = await startHarness(feed);
+  });
+
+  it('starts a watching stream with the list of its region, with its seq (RLS-11)', async () => {
+    snapshotSeq = 5;
+    const opened = await harness?.stream('/v1/stream?rooms=1', SITE_A);
+
+    const first = await opened?.reader?.nextMessage();
+
+    expect(first?.event).toBe('rooms.snapshot');
+    expect(first?.data).toEqual({ region: 'americas', seq: 5, rooms: [row] });
+    expect(snapshotReads).toEqual(['americas']);
+  });
+
+  it('starts a stream that does not watch with no list and reads nothing (RLS-11, RLS-15)', async () => {
+    const plain = await harness?.stream('/v1/stream', SITE_A);
+    const flag = await harness?.stream('/v1/stream?rooms=0', SITE_A);
+
+    await harness?.publishTransient(changed('americas', 1));
+    await harness?.publishDurable(1, stageChanged('room-x', ['account-a']));
+
+    expect((await plain?.reader?.nextMessage())?.event).toBe('room.stage_changed');
+    expect((await flag?.reader?.nextMessage())?.event).toBe('room.stage_changed');
+    expect(snapshotReads).toEqual([]);
+  });
+
+  it('gives a change to the streams watching its region and to no other (RLS-12, RLS-15)', async () => {
+    const americas = await harness?.stream('/v1/stream?rooms=1', SITE_A);
+    const europe = await harness?.stream('/v1/stream?rooms=1', SITE_B);
+    await americas?.reader?.nextMessage();
+    await europe?.reader?.nextMessage();
+
+    await harness?.publishTransient(changed('europe', 1));
+    await harness?.publishTransient(changed('americas', 1));
+
+    const forEurope = await europe?.reader?.nextMessage();
+    const forAmericas = await americas?.reader?.nextMessage();
+    expect(forEurope).toMatchObject({ event: 'rooms.changed', data: { seq: 1 } });
+    expect(forAmericas).toMatchObject({ event: 'rooms.changed', data: { seq: 1 } });
+    await harness?.publishDurable(2, stageChanged('room-x', ['account-b']));
+    expect((await europe?.reader?.nextMessage())?.event).toBe('room.stage_changed');
+  });
+
+  it('does not send a change the snapshot already includes (RLS-14)', async () => {
+    snapshotSeq = 3;
+    const opened = await harness?.stream('/v1/stream?rooms=1', SITE_A);
+    await opened?.reader?.nextMessage();
+
+    await harness?.publishTransient(changed('americas', 3));
+    await harness?.publishTransient(changed('americas', 4));
+
+    expect(await opened?.reader?.nextMessage()).toMatchObject({ event: 'rooms.changed', data: { seq: 4 } });
+  });
+
+  it('gives a change that arrives while the list is being read, after the list (RLS-11, RLS-14)', async () => {
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await harness?.close();
+    harness = await startHarness({
+      regionOf: feed.regionOf,
+      snapshot: async (region) => {
+        await held;
+        return { seq: 1, rooms: region === 'americas' ? [row] : [] };
+      },
+    });
+    const pending = harness.stream('/v1/stream?rooms=1', SITE_A);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await harness.publishTransient(changed('americas', 2));
+    release();
+    const opened = await pending;
+
+    expect((await opened.reader?.nextMessage())?.event).toBe('rooms.snapshot');
+    expect(await opened.reader?.nextMessage()).toMatchObject({ event: 'rooms.changed', data: { seq: 2 } });
+  });
+
+  it('opens an agent stream with no list, whatever its query says', async () => {
+    const opened = await harness?.stream('/v1/stream?rooms=1', AGENT_A_HEADERS);
+
+    await harness?.publishTransient(changed('americas', 1));
+    await harness?.publishDurable(3, roomAssigned('room-y', ['account-a']));
+
+    expect((await opened?.reader?.nextMessage())?.event).toBe('room.assigned');
+    expect(snapshotReads).toEqual([]);
+  });
+
+  it('carries on without the list when the account has no region or the list cannot be read', async () => {
+    await harness?.close();
+    harness = await startHarness({
+      regionOf: async () => null,
+      snapshot: async () => {
+        throw new Error('unused');
+      },
+    });
+    const noRegion = await harness.stream('/v1/stream?rooms=1', SITE_A);
+    await harness.publishDurable(4, stageChanged('room-z', ['account-a']));
+    expect((await noRegion.reader?.nextMessage())?.event).toBe('room.stage_changed');
+
+    await harness.close();
+    harness = await startHarness({
+      regionOf: feed.regionOf,
+      snapshot: async () => {
+        throw new Error('database down');
+      },
+    });
+    const broken = await harness.stream('/v1/stream?rooms=1', SITE_A);
+    await harness.publishDurable(5, stageChanged('room-z', ['account-a']));
+    expect((await broken.reader?.nextMessage())?.event).toBe('room.stage_changed');
+  });
+
+  it('takes a new list on every connection, and replays missed durable events after it (RLS-11)', async () => {
+    await harness?.publishDurable(7, stageChanged('room-m', ['account-a']));
+    const opened = await harness?.stream('/v1/stream?rooms=1', { ...SITE_A, 'last-event-id': '6' });
+
+    const first = await opened?.reader?.nextMessage();
+    const second = await opened?.reader?.nextMessage();
+
+    expect(first?.event).toBe('rooms.snapshot');
+    expect(second).toMatchObject({ event: 'room.stage_changed', id: '7' });
   });
 });
