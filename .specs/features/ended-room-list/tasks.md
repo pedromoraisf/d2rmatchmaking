@@ -29,7 +29,7 @@ screenshot committed. Conventional Commits `fix(<scope>): …` (scopes `web`, `l
 
 ## Batch 2 — The newest-room lookup (ERL-05, ERL-06)
 
-- [ ] T3 — Migration `apps/api/migrations/0016_lobby_members_account.ts` (D4): create
+- [x] T3 — Migration `apps/api/migrations/0016_lobby_members_account.ts` (D4): create
       `lobby_members_account_idx on lobby.members (account_id) where left_at is null`, and `down` drops it; follow `0012_room_listing.ts`'s form. Add
       `'0016_lobby_members_account'` to the two expected lists of `src/platform/postgres/migrator.int.test.ts` (they pin
       every migration, as `openapi.int.test.ts` pins every route); no other line of that test changes — gate:
