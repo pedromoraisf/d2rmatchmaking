@@ -36,6 +36,32 @@ stubs login); later phases may harden or revise it. Proposed by the pre-foundati
 - The room list filters by era (classic, expansion, Reign of the Warlock). A new requirement: the maintainer adds its
   FR to the PRD; it is planned at the next kickoff, not in F3 ("aceito todos os pontos", F3 brief Revision 3).
 
+## Accepted for F4 (maintainer, 2026-12-08)
+
+A harness feature, journeys on the deployed surface: "Aceito a recomendação. Pode entrar como feature de hardness na
+F4." Why: phase reviews drifted from what the maintainer expected because the proofs ran on the local stack and the
+maintainer tested on the deploy (F1's presence fixes #73–#81 after approval; every preview write answering 403 on
+2026-12-01, F3 brief Revision 3; the pt-BR selection screen, incident 2026-11-24). It covers no PRD requirement; the
+F4 kickoff sizes it and writes its exit criterion. Order accepted, cheapest first:
+
+1. After each preview or staging deploy, a PvP journey runs against the real URL with a browser, the staging bots and
+   a new account (the staging-only test sign-in), in English and pt-BR. The same run records the evidence (video,
+   screenshots, result per exit criterion) for the feature PR. No real print is ever part of the evidence.
+2. The headless agent (real core and HTTP gateway, drawn fixture screen) runs against staging with a new account and a
+   pt-BR fixture.
+3. A spike: the real installer on a Windows runner reading a stand-in window that shows a drawn fixture. Not verified
+   yet: whether the hosted runner supports the agent's first capture method, and how the agent identifies the game
+   window.
+4. Last and optional: the journey's trace is read from Tempo by trace id, so a deploy whose site works but whose
+   telemetry is broken does not pass (the rootless traces of 2026-12-01). Steps 1 to 3 need no token. The credential
+   is decided only when they run ("Aceito.", 2026-12-08): reuse `GRAFANA_SA_TOKEN` if its role can query Tempo (not
+   verified), or a read-only token the maintainer creates.
+
+Also for the kickoff: each exit criterion of a brief carries how the maintainer will test it, and the runner runs that
+script before asking for the review. The real game stays a short field list for the maintainer (full screen,
+brightness, resolutions, one real room), done mid-phase. Not accepted here: an independent acceptance reviewer, which
+changes the roles of ADR 025 and ADR 029 and needs a new ADR.
+
 ## What the replanning of 2026-11-28 changed
 
 - The old F3 (Competition) is split. The room list (FR-25, FR-26) and the new FR-37 open F3; the score, disputes, ELO
