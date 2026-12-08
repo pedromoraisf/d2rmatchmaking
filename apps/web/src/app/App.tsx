@@ -201,6 +201,7 @@ export function App({
   // The list of open rooms comes from the stream only (RLU-06); it is shown while the player is in no room, and the stream
   // carries it (`rooms=1`) only then (D-09). Leaving the list drops it, and the next open brings a new snapshot.
   const [roomList, setRoomList] = useState<RoomListState>(EMPTY_ROOM_LIST);
+  const endedRoomShown = boot.status === 'ready' && isEndedRoom(boot.room);
   const listShown = roomListShown(
     signedIn,
     boot.status === 'ready',
@@ -574,6 +575,7 @@ export function App({
       {listShown ? (
         <RoomListScreen
           list={roomList}
+          endedNotice={endedRoomShown}
           characters={boot.characters}
           entry={{
             client,

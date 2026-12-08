@@ -498,6 +498,7 @@
   },
   "roomList": {
     "heading": "Open rooms",
+    "endedNotice": "You have no open room: your last room has ended. Join a room from the list, create one or use quick match.",
     "summary": "{{rooms}} rooms · {{players}} players inside",
     "tableLabel": "Room list",
     "columns": {

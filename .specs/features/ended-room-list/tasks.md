@@ -17,7 +17,7 @@ screenshot committed. Conventional Commits `fix(<scope>): …` (scopes `web`, `l
       stage, `closed`, `expired`, signed out). The stream keeps `rooms=1` while the list shows. `RoomArea` still renders
       the ended card above the list (ERL-03) — gate:
       `pnpm --filter @d2rmm/web exec vitest run src/app && pnpm --filter @d2rmm/web typecheck && pnpm --filter @d2rmm/web lint`
-- [ ] T2 — The notice (ERL-02, D2): a `role="status"` line in `RoomListScreen` (prop `endedNotice: boolean`, set by
+- [x] T2 — The notice (ERL-02, D2): a `role="status"` line in `RoomListScreen` (prop `endedNotice: boolean`, set by
       `App.tsx` while the newest room is ended, whether or not its card was put away), keys `roomList.endedNotice` in
       `en.json` ("You have no open room: your last room has ended. Join a room from the list, create one or use quick
       match.") and `pt-BR.json` ("Você não tem sala aberta: sua última sala foi encerrada. Entre numa sala da lista,

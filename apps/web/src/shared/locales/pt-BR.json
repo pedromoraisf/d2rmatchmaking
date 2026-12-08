@@ -498,6 +498,7 @@
   },
   "roomList": {
     "heading": "Salas abertas",
+    "endedNotice": "Você não tem sala aberta: sua última sala foi encerrada. Entre numa sala da lista, crie uma ou use a partida rápida.",
     "summary": "{{rooms}} salas · {{players}} jogadores dentro",
     "tableLabel": "Lista de salas",
     "columns": {
