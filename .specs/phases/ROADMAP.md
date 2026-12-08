@@ -52,7 +52,10 @@ F4 kickoff sizes it and writes its exit criterion. Order accepted, cheapest firs
 3. A spike: the real installer on a Windows runner reading a stand-in window that shows a drawn fixture. Not verified
    yet: whether the hosted runner supports the agent's first capture method, and how the agent identifies the game
    window.
-4. The journey's trace is read from Tempo by trace id. Needs a read token, which is the maintainer's to create.
+4. Last and optional: the journey's trace is read from Tempo by trace id, so a deploy whose site works but whose
+   telemetry is broken does not pass (the rootless traces of 2026-12-01). Steps 1 to 3 need no token. The credential
+   is decided only when they run ("Aceito.", 2026-12-08): reuse `GRAFANA_SA_TOKEN` if its role can query Tempo (not
+   verified), or a read-only token the maintainer creates.
 
 Also for the kickoff: each exit criterion of a brief carries how the maintainer will test it, and the runner runs that
 script before asking for the review. The real game stays a short field list for the maintainer (full screen,
