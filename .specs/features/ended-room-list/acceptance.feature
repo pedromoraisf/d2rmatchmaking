@@ -44,6 +44,7 @@ Feature: A player whose last room ended is back on the room list, and is told so
     Given Ana's last room is closed
     And she opens the site
     When Ana presses "Create a room"
+    And she chooses Baal, Hell and the tags "teleporter" and "fast-runs"
     And she presses "Create"
     Then she is on the room screen of her new room
     And she does not see the notice that she has no open room
