@@ -1,11 +1,11 @@
 import type { Kysely, Selectable } from 'kysely';
-import { sql } from 'kysely';
 import type { Clock, MatchMember, Transaction } from '../../../../shared-kernel/index.ts';
 import { GameName } from '../../domain/game-name.ts';
 import { LobbyRoom, type RoomMember } from '../../domain/lobby-room.ts';
 import { knownTags } from '../../domain/room-tags.ts';
 import type { LobbyRoomRepository, RoomRunRecord } from '../../application/ports.ts';
 import { executorOf } from './executor.ts';
+import { newestRoomIdQuery } from './newest-room-query.ts';
 import type { LobbyDatabase } from './schema.ts';
 
 type RoomRow = Selectable<LobbyDatabase['lobby.rooms']>;
@@ -123,19 +123,9 @@ export class PostgresLobbyRoomRepository implements LobbyRoomRepository {
     return this.#load('match_id', matchId);
   }
 
-  /** The room with the highest game name number among the rooms the account is a member of (AWS-25). */
+  /** The newest room, by creation, among the rooms the account is a current member of (AWS-25, ERL-05). */
   async findNewestByAccount(accountId: string): Promise<LobbyRoom | null> {
-    const row = await this.#db
-      .selectFrom('lobby.rooms as r')
-      .innerJoin('lobby.members as m', 'm.room_id', 'r.id')
-      .innerJoin('lobby.runs as u', (join) =>
-        join.onRef('u.room_id', '=', 'r.id').onRef('u.number', '=', 'r.current_run'),
-      )
-      .select(['r.id'])
-      .where('m.account_id', '=', accountId)
-      .where('m.left_at', 'is', null)
-      .orderBy(sql`cast(substring(u.game_name from '[0-9]+$') as int)`, 'desc')
-      .executeTakeFirst();
+    const row = await newestRoomIdQuery(this.#db, accountId).executeTakeFirst();
     return row === undefined ? null : this.findById(row.id);
   }
 

@@ -34,7 +34,7 @@ screenshot committed. Conventional Commits `fix(<scope>): …` (scopes `web`, `l
       `'0016_lobby_members_account'` to the two expected lists of `src/platform/postgres/migrator.int.test.ts` (they pin
       every migration, as `openapi.int.test.ts` pins every route); no other line of that test changes — gate:
       `pnpm --filter @d2rmm/api typecheck && pnpm --filter @d2rmm/api exec vitest run migrations src/main && pnpm arch`
-- [ ] T4 — `PostgresLobbyRoomRepository.findNewestByAccount` (D3, D5): drop the `lobby.runs` join and the game-name
+- [x] T4 — `PostgresLobbyRoomRepository.findNewestByAccount` (D3, D5): drop the `lobby.runs` join and the game-name
       expression, order by `r.created_at desc, r.id desc`, `.limit(1)`, keep `m.left_at is null`, then `findById` as
       today. Integration test in `lobby-repositories.int.test.ts` (new `describe`, existing cases unedited): three ended
       rooms then a fourth open one → the fourth; a room the account left is never answered; and, with
