@@ -11,7 +11,7 @@ screenshot committed. Conventional Commits `fix(<scope>): …` (scopes `web`, `l
 
 ## Batch 1 — Site (ERL-01…ERL-04)
 
-- [ ] T1 — `apps/web/src/app/App.tsx`: the list shows when the player has no room **or** the newest room is ended
+- [x] T1 — `apps/web/src/app/App.tsx`: the list shows when the player has no room **or** the newest room is ended
       (`screenOf(room.stage, room.run)` is `expired` or `closed`, D1): extract a pure function
       `roomListShown(signedIn, ready, room)` into `apps/web/src/app/site-state.ts` (or a new colocated module) with a unit test (no room, each open
       stage, `closed`, `expired`, signed out). The stream keeps `rooms=1` while the list shows. `RoomArea` still renders

@@ -47,7 +47,9 @@ import { clearSignInFailure, signInFailedIn } from './sign-in-failure.ts';
 import { CODE_SIGNING_PATH, REPOSITORY_URL } from './signing-policy.ts';
 import {
   applyStreamEvent,
+  isEndedRoom,
   mergeRoomRead,
+  roomListShown,
   shownRoom,
   type ReadyOutcome,
   type SiteNotice,
@@ -199,7 +201,11 @@ export function App({
   // The list of open rooms comes from the stream only (RLU-06); it is shown while the player is in no room, and the stream
   // carries it (`rooms=1`) only then (D-09). Leaving the list drops it, and the next open brings a new snapshot.
   const [roomList, setRoomList] = useState<RoomListState>(EMPTY_ROOM_LIST);
-  const listShown = signedIn && boot.status === 'ready' && boot.room === null;
+  const listShown = roomListShown(
+    signedIn,
+    boot.status === 'ready',
+    boot.status === 'ready' ? boot.room : null,
+  );
 
   // Stream events applied so far. A read that an event overtook may answer older than that event, so its answer is
   // ignored and the site reads again.
@@ -572,7 +578,7 @@ export function App({
           entry={{
             client,
             agentOnline: agentShownOnline,
-            inRoom: room !== null,
+            inRoom: room !== null && !isEndedRoom(room),
             onEntered: () => void refreshSite(),
           }}
           quickMatch={{
