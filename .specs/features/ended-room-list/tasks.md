@@ -52,4 +52,4 @@ screenshot committed. Conventional Commits `fix(<scope>): …` (scopes `web`, `l
       the list", "the site reads Ana's room", "it is the fourth room"), reusing the test controls the room-screens and
       open-rooms steps use to close and expire a room; existing steps reused as they are — gate:
       `cd tests/acceptance && pnpm exec bddgen && cd ../.. && pnpm acceptance:check && pnpm specs:check`
-- [ ] T6 — Full local check — gate: `pnpm check`
+- [x] T6 — Full local check — gate: `pnpm check`
