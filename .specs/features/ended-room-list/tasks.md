@@ -45,7 +45,7 @@ screenshot committed. Conventional Commits `fix(<scope>): …` (scopes `web`, `l
 
 ## Batch 3 — Proof
 
-- [ ] T5 — Step definitions in `tests/acceptance/steps/ended-room-list.steps.ts` for the new steps ("Ana's last room is
+- [x] T5 — Step definitions in `tests/acceptance/steps/ended-room-list.steps.ts` for the new steps ("Ana's last room is
       {word}", "Ana chose Portuguese" if no step has it, "she sees the room list with its filters, …", "she sees the
       notice …", "the notice … is in Portuguese", "she puts the ended room away", "she reloads the page", "she does not
       see the notice …", "Ana was in three rooms that ended, one after the other", "she then created a fourth room from

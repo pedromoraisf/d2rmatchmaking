@@ -131,7 +131,13 @@ When(
 );
 
 When('she presses "Create"', async ({ world }) => {
-  await formOf(pageOf(world)).getByRole('button', { name: 'Create', exact: true }).click();
+  const form = formOf(pageOf(world));
+  // A scenario that chose nothing takes the form's plainest room, the one the Then step reads: Baal on Hell (ended-room-list).
+  if ((await form.getByRole('radio', { checked: true }).count()) === 0) {
+    await form.getByRole('radio', { name: 'Baal', exact: true }).check();
+    await form.getByRole('radio', { name: 'Hell', exact: true }).check();
+  }
+  await form.getByRole('button', { name: 'Create', exact: true }).click();
 });
 
 Then('she is on the room screen of her new room', async ({ world }) => {
