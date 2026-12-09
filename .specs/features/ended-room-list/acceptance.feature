@@ -57,7 +57,8 @@ Feature: A player whose last room ended is back on the room list, and is told so
 
   @ERL-05 @ERL-06 @NFR-01 @api
   Scenario: The newest room is still the one the API answers
-    Given Ana was in three rooms that ended, one after the other
+    Given Ana's agent is paired and online and her site is open
+    And Ana was in three rooms that ended, one after the other
     And she then created a fourth room from the list
     When the site reads Ana's room
     Then it is the fourth room

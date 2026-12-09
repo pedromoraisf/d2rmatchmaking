@@ -12,8 +12,6 @@ import { API_WAIT_MS, listHeading, pageOf } from './room-list-screen.steps.ts';
 const ANA = 'Ana';
 const NOTICE_EN = /^You have no open room: your last room has ended\./;
 const NOTICE_PT = /^Você não tem sala aberta: sua última sala foi encerrada\./;
-/** The time between two rooms, so their creation instants differ as the game numbers do in production (ERL-05, D3). */
-const BETWEEN_ROOMS_MS = 60_000;
 
 /** The ids of the rooms a scenario made for Ana, oldest first. */
 const made = new WeakMap<World, string[]>();
@@ -82,7 +80,6 @@ Then('she does not see the notice that she has no open room', async ({ world }) 
 Given('Ana was in three rooms that ended, one after the other', async ({ world }) => {
   const ids: string[] = [];
   for (let round = 0; round < 3; round += 1) {
-    await world.stack.advanceClock(BETWEEN_ROOMS_MS);
     const answer = await createAs(world, ANA, 'Baal', 'Hell', []);
     expect(answer.status, `the ${round + 1}. room opens`).toBe(201);
     const roomId = String(answer.body['roomId']);
@@ -93,7 +90,6 @@ Given('Ana was in three rooms that ended, one after the other', async ({ world }
 });
 
 Given('she then created a fourth room from the list', async ({ world }) => {
-  await world.stack.advanceClock(BETWEEN_ROOMS_MS);
   const answer = await createAs(world, ANA, 'Baal', 'Hell', []);
   expect(answer.status, 'the fourth room opens').toBe(201);
   made.set(world, [...(made.get(world) ?? []), String(answer.body['roomId'])]);
