@@ -8,6 +8,7 @@ import type {
   RoomView,
   SiteStreamEvent,
 } from '@d2rmm/contracts';
+import { screenOf } from '../features/lobby-room/room-logic.ts';
 import type { RoomMemberShown, RoomShown } from '../features/lobby-room/room-shown.ts';
 
 /**
@@ -37,6 +38,18 @@ interface SiteView {
   readyCheck?: ReadyCheckView | null;
   /** How the last ready check ended, until the player dismisses it or the next check opens (QMT-07). */
   readyOutcome?: ReadyOutcome | null;
+}
+
+/** True when the room has ended (`closed` or `expired`): the player is free of it and has no open room (ERL-01, INV-04). */
+export function isEndedRoom(room: RoomShown | null): boolean {
+  if (room === null) return false;
+  const screen = screenOf(room.stage, room.run);
+  return screen === 'expired' || screen === 'closed';
+}
+
+/** The room list shows to a signed-in player with no room, or whose newest room is ended (ERL-01, D1). */
+export function roomListShown(signedIn: boolean, ready: boolean, room: RoomShown | null): boolean {
+  return signedIn && ready && (room === null || isEndedRoom(room));
 }
 
 /** The room the API read, as the panel shows it. */

@@ -14,6 +14,7 @@ import {
 import { GameName } from '../../domain/game-name.ts';
 import { LobbyRoom, type RoomChange } from '../../domain/lobby-room.ts';
 import { Observation } from '../../domain/observation.ts';
+import { newestRoomIdQuery } from './newest-room-query.ts';
 import { PostgresGameNameSequence } from './postgres-game-name-sequence.ts';
 import { PostgresLobbyRoomRepository } from './postgres-lobby-room-repository.ts';
 import { PostgresObservationRepository } from './postgres-observation-repository.ts';
@@ -629,6 +630,98 @@ describe('rooms opened from the list in Postgres (open-rooms)', () => {
     } finally {
       await database.pool.query(`update lobby.rooms set tags = '{chill}' where id = $1`, [room.id]);
       await database.pool.query(`alter table lobby.rooms add constraint rooms_tags_check ${check}`);
+    }
+  });
+});
+
+describe('the newest room of an account in Postgres (ended-room-list, ERL-05)', () => {
+  let clock: FakeClock;
+  let repository: PostgresLobbyRoomRepository;
+
+  beforeEach(() => {
+    clock = new FakeClock(NOW);
+    repository = new PostgresLobbyRoomRepository(database.db, clock);
+  });
+
+  /** A solo room of the account; the order between rooms comes from the game name number, never from an instant. */
+  async function open(accountId: string, n: number): Promise<LobbyRoom> {
+    const room = formed(
+      { ...match(), members: [{ accountId, characterId: null, joinOrder: 1, role: 'host' }] },
+      n,
+    );
+    await inTransaction((tx) => repository.insert(tx, room));
+    return room;
+  }
+
+  async function close(room: LobbyRoom): Promise<void> {
+    const closed = room.close(room.hostAccountId);
+    if (!closed.ok) {
+      throw new Error('expected a close');
+    }
+    await inTransaction((tx) => repository.save(tx, closed.value.room));
+  }
+
+  it('answers the fourth room after three that ended, one after the other', async () => {
+    const account = randomUUID();
+    for (const n of [31, 32, 33]) {
+      await close(await open(account, n));
+    }
+    const fourth = await open(account, 34);
+
+    const newest = await repository.findNewestByAccount(account);
+
+    expect(newest?.id).toBe(fourth.id);
+    expect(newest?.stage).toBe('formed');
+  });
+
+  it('answers the newest ended room while the account has no open one', async () => {
+    const account = randomUUID();
+    await close(await open(account, 41));
+    const second = await open(account, 42);
+    await close(second);
+
+    expect((await repository.findNewestByAccount(account))?.id).toBe(second.id);
+  });
+
+  it('never answers a room the account left, nor a room of another account', async () => {
+    const account = randomUUID();
+    const payload = match();
+    const room = formed(
+      {
+        ...payload,
+        members: [
+          { accountId: account, characterId: null, joinOrder: 2, role: 'member' },
+          { accountId: randomUUID(), characterId: null, joinOrder: 1, role: 'host' },
+        ],
+      },
+      51,
+    );
+    await inTransaction((tx) => repository.insert(tx, room));
+    await open(randomUUID(), 52);
+    const left = room.leave(account);
+    if (!left.ok) {
+      throw new Error('expected a leave');
+    }
+    await inTransaction((tx) => repository.save(tx, left.value.room));
+
+    expect(await repository.findNewestByAccount(account)).toBeNull();
+  });
+
+  it('reads the account through lobby_members_account_idx', async () => {
+    const account = randomUUID();
+    await open(account, 61);
+    const compiled = newestRoomIdQuery(database.db, account).compile();
+    const client = await database.pool.connect();
+    try {
+      await client.query('begin');
+      await client.query('set local enable_seqscan = off');
+      const plan = await client.query<{ 'QUERY PLAN': string }>(`explain ${compiled.sql}`, [
+        ...compiled.parameters,
+      ]);
+      await client.query('rollback');
+      expect(plan.rows.map((row) => row['QUERY PLAN']).join('\n')).toContain('lobby_members_account_idx');
+    } finally {
+      client.release();
     }
   });
 });

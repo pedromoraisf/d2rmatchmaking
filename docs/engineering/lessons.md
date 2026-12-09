@@ -214,6 +214,11 @@ get`.** Pull the public images with an empty config (`DOCKER_CONFIG=<dir holding
   the API's raw value. Why: F3 grouped the pairing code as "123 456" in the agent window, the site sent it as typed, and
   the API refused it; `@AWS-06` stayed green because it typed `agent.code` (finding 2026-12-05, `pairing-code-fix`).
 
+- **Test a screen from the states a player leaves behind, not only from an empty account.** A rule such as "show the
+  list while the player has no room" needs a scenario where the last room ended. Why: F3 hid the room list from any
+  account whose newest room was `closed`, because every list scenario started with no room and every ended-room
+  scenario stopped at the ended card (finding 2026-12-08, `ended-room-list`).
+
 - **Check a journey from an empty database, and in each supported game language.** Data saved by earlier builds can
   hide a reading that no longer works, and a reading proven on English prints says nothing about pt-BR (incident
   2026-11-24, `docs/engineering/incidents/`).

@@ -27,6 +27,15 @@
   font-size: var(--text-sm);
 }
 
+.ended {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border: var(--border-width) solid var(--color-border);
+  background: var(--color-surface-panel);
+  color: var(--color-text);
+  font-size: var(--text-sm);
+}
+
 .actions {
   display: flex;
   flex-wrap: wrap;

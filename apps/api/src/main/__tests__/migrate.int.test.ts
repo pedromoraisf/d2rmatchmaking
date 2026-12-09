@@ -33,6 +33,7 @@ describe('migrate', () => {
       '0013_lobby_next_game_number',
       '0014_open_rooms',
       '0015_preview_sign_ins',
+      '0016_lobby_members_account',
     ]);
 
     const result = await database.pool.query<{ schema_name: string }>(

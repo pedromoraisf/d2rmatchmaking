@@ -53,9 +53,17 @@ export interface RoomListScreenProps {
   characters: readonly CharacterView[];
   entry?: RoomEntryProps;
   quickMatch?: QuickMatchSlots;
+  /** The player's newest room has ended: the screen says they have no open room, only ended ones (ERL-02). */
+  endedNotice?: boolean;
 }
 
-export function RoomListScreen({ list, characters, entry, quickMatch }: RoomListScreenProps) {
+export function RoomListScreen({
+  list,
+  characters,
+  entry,
+  quickMatch,
+  endedNotice = false,
+}: RoomListScreenProps) {
   const { t } = useTranslation();
   const [filters, setFilters] = useState(NO_FILTERS);
   const [characterId, setCharacterId] = useState<string | null>(null);
@@ -82,6 +90,11 @@ export function RoomListScreen({ list, characters, entry, quickMatch }: RoomList
         <p className={styles['summary']} aria-live="polite">
           {waiting ? t('roomList.waiting') : t('roomList.summary', { rooms: entries.length, players })}
         </p>
+        {endedNotice ? (
+          <p role="status" className={styles['ended']}>
+            {t('roomList.endedNotice')}
+          </p>
+        ) : null}
         {(entry === undefined && (quickMatch === undefined || searching)) || entries.length === 0 ? null : (
           <div className={styles['actions']}>
             {entry === undefined ? null : (

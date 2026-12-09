@@ -178,3 +178,45 @@ describe('RoomListScreen language (RLU-07)', () => {
     expect(screen.getByText(/Seu personagem não se encaixa/)).toBeTruthy();
   });
 });
+
+describe('RoomListScreen ended-room notice (ERL-02)', () => {
+  it('says the player has no open room when told so, as a polite status', () => {
+    renderInLanguage(<RoomListScreen list={list(row(1))} characters={[ana]} endedNotice />);
+    const notice = screen.getByRole('status', { name: '' });
+    expect(notice.textContent).toBe(
+      'You have no open room: your last room has ended. Join a room from the list, create one or use quick match.',
+    );
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('says it in Portuguese', () => {
+    renderInLanguage(<RoomListScreen list={list(row(1))} characters={[ana]} endedNotice />, ['pt-BR']);
+    expect(screen.getByText(/Você não tem sala aberta: sua última sala foi encerrada/)).toBeTruthy();
+  });
+
+  it('shows no notice without the prop', () => {
+    renderInLanguage(<RoomListScreen list={list(row(1))} characters={[ana]} />);
+    expect(screen.queryByText(/You have no open room/)).toBeNull();
+  });
+});
+
+describe('RoomListScreen ended-room notice (ERL-02)', () => {
+  it('says the player has no open room when told so, as a polite status', () => {
+    renderInLanguage(<RoomListScreen list={list(row(1))} characters={[ana]} endedNotice />);
+    const notice = screen.getByText(
+      'You have no open room: your last room has ended. Join a room from the list, create one or use quick match.',
+    );
+    expect(notice.getAttribute('role')).toBe('status');
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('says it in Portuguese', () => {
+    renderInLanguage(<RoomListScreen list={list(row(1))} characters={[ana]} endedNotice />, ['pt-BR']);
+    expect(screen.getByText(/Você não tem sala aberta: sua última sala foi encerrada/)).toBeTruthy();
+  });
+
+  it('shows no notice without the prop', () => {
+    renderInLanguage(<RoomListScreen list={list(row(1))} characters={[ana]} />);
+    expect(screen.queryByText(/You have no open room/)).toBeNull();
+  });
+});
