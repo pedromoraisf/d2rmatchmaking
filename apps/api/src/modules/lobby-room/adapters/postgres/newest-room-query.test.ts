@@ -20,11 +20,13 @@ describe('the newest room of an account (ERL-05)', () => {
     expect(compiled.parameters).toEqual(['acc-1', 1]);
   });
 
-  it('reads the current memberships of the account and orders by a stored column of the room', () => {
+  it('reads the current memberships of the account and orders by the game name number of the current run', () => {
     expect(compiled.sql).toContain('"m"."account_id" = $1');
     expect(compiled.sql).toContain('"m"."left_at" is null');
-    expect(compiled.sql).toContain('order by "r"."created_at" desc, "r"."id" desc');
-    expect(compiled.sql).not.toContain('substring');
-    expect(compiled.sql).not.toContain('lobby"."runs');
+    expect(compiled.sql).toContain(
+      'inner join "lobby"."runs" as "u" on "u"."room_id" = "r"."id" and "u"."number" = "r"."current_run"',
+    );
+    expect(compiled.sql).toContain("order by cast(substring(u.game_name from '[0-9]+$') as int) desc");
+    expect(compiled.sql).not.toContain('created_at');
   });
 });

@@ -56,7 +56,7 @@ screenshot committed. Conventional Commits `fix(<scope>): …` (scopes `web`, `l
 
 ## Batch 4 — CI fix (D3 revised, 2026-12-09)
 
-- [ ] T7 — `newestRoomIdQuery` keeps the account filter through `lobby_members_account_idx` and `limit 1`, and orders as
+- [x] T7 — `newestRoomIdQuery` keeps the account filter through `lobby_members_account_idx` and `limit 1`, and orders as
       before this feature: inner join `lobby.runs as u` on the room's `current_run`, order by
       `cast(substring(u.game_name from '[0-9]+$') as int)` desc (the expression of `origin/phase/F3`). Update
       `newest-room-query.test.ts` to pin the join, that order and `limit 1`. In `lobby-repositories.int.test.ts`: the

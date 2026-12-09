@@ -643,9 +643,8 @@ describe('the newest room of an account in Postgres (ended-room-list, ERL-05)', 
     repository = new PostgresLobbyRoomRepository(database.db, clock);
   });
 
-  /** A solo room of the account, opened one minute after the one before, as the game numbers grow in production. */
+  /** A solo room of the account; the order between rooms comes from the game name number, never from an instant. */
   async function open(accountId: string, n: number): Promise<LobbyRoom> {
-    clock.advance(60_000);
     const room = formed(
       { ...match(), members: [{ accountId, characterId: null, joinOrder: 1, role: 'host' }] },
       n,
@@ -686,7 +685,18 @@ describe('the newest room of an account in Postgres (ended-room-list, ERL-05)', 
 
   it('never answers a room the account left, nor a room of another account', async () => {
     const account = randomUUID();
-    const room = await open(account, 51);
+    const payload = match();
+    const room = formed(
+      {
+        ...payload,
+        members: [
+          { accountId: account, characterId: null, joinOrder: 2, role: 'member' },
+          { accountId: randomUUID(), characterId: null, joinOrder: 1, role: 'host' },
+        ],
+      },
+      51,
+    );
+    await inTransaction((tx) => repository.insert(tx, room));
     await open(randomUUID(), 52);
     const left = room.leave(account);
     if (!left.ok) {
