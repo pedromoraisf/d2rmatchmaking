@@ -41,8 +41,8 @@ match button: no room list, no filters, no quick match. The staging database sho
 - **ERL-04** — WHEN the player joins or creates a room, or quick match places them in one, THEN the notice SHALL go and
   the room screen SHALL show, as today.
 - **ERL-05** — The lookup of the account's newest room SHALL return the same room as today, and SHALL: read the account's
-  current memberships through an index on `lobby.members (account_id)` limited to members who have not left; order by a
-  stored column of the room (no expression over the game name); and fetch one row (`LIMIT 1`).
+  current memberships through an index on `lobby.members (account_id)` limited to members who have not left; keep
+  today's order (the game number of the room's current run, newest first); and fetch one row (`LIMIT 1`).
 - **ERL-06** — `GET /v1/me/room` and every other route SHALL keep their contract: `openapi.json` and `asyncapi.json`
   SHALL not change. The agent's assignment (ARL-01, ARL-02) SHALL be unchanged.
 
@@ -62,10 +62,12 @@ match button: no room list, no filters, no quick match. The staging database sho
   keeps answering the newest room of any stage: the ended card needs it, and the contract does not change (ERL-06).
 - **D2** — The notice is one line in the list screen's header area, above the filters, with `role="status"`; it is not
   a dialog and has no button of its own (the list, "Create a room" and quick match are the way out).
-- **D3** — Order by `lobby.rooms.created_at desc`, then `id` as a tie-breaker. Game numbers come from one global
-  sequence (`lobby.game_name_seq`) and a player holds one non-left room at a time, so the newest room by creation is
-  the newest by game number. The in-memory repository keeps ordering by game number; the integration test seeds rooms
-  whose creation order and game numbers agree, as production does, and proves the same room is returned.
+- **D3** — The order stays today's: the game number of the current run, newest first, over the join on `lobby.runs`.
+  Revised on 2026-12-09 after the first CI run of #271: ordering by `rooms.created_at` tied whenever rooms were created
+  at the same instant (every test on a `FakeClock`, and the acceptance suite on staging, which runs on a fake clock), and
+  the `id` tie-breaker then picked a random room (`open-room-routes.int.test.ts` "limits a player to five rooms" answered
+  409). The index and `LIMIT 1` are what remove the table scan and the fetch of every row; sorting the few rooms of one
+  account by an expression costs nothing next to them. The in-memory repository already orders the same way.
 - **D4** — A new migration `0016_lobby_members_account.ts` creates
   `lobby_members_account_idx on lobby.members (account_id) where left_at is null`; no existing migration is edited.
 - **D5** — The full load after the id (`findById`) stays: it is a primary-key read, and the room aggregate needs its

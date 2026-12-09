@@ -53,3 +53,15 @@ screenshot committed. Conventional Commits `fix(<scope>): …` (scopes `web`, `l
       open-rooms steps use to close and expire a room; existing steps reused as they are — gate:
       `cd tests/acceptance && pnpm exec bddgen && cd ../.. && pnpm acceptance:check && pnpm specs:check`
 - [x] T6 — Full local check — gate: `pnpm check`
+
+## Batch 4 — CI fix (D3 revised, 2026-12-09)
+
+- [ ] T7 — `newestRoomIdQuery` keeps the account filter through `lobby_members_account_idx` and `limit 1`, and orders as
+      before this feature: inner join `lobby.runs as u` on the room's `current_run`, order by
+      `cast(substring(u.game_name from '[0-9]+$') as int)` desc (the expression of `origin/phase/F3`). Update
+      `newest-room-query.test.ts` to pin the join, that order and `limit 1`. In `lobby-repositories.int.test.ts`: the
+      "never answers a room the account left" case uses a room of two members where the account leaves and the other
+      stays (a last member who leaves closes the room and stays a member, by the domain's rule), and the cases do not
+      rely on creation instants. Then `open-room-routes.int.test.ts` "limits a player to five rooms in ten minutes with
+      429" passes unedited — gate:
+      `pnpm --filter @d2rmm/api exec vitest run src/modules/lobby-room && pnpm --filter @d2rmm/api typecheck && pnpm --filter @d2rmm/api lint && pnpm arch`
