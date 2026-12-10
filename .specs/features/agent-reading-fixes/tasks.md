@@ -42,6 +42,16 @@ push its run will prove (lessons, Harness).
 - [ ] T3 — Push the branch and open the PR into `phase/F3` (draft) so `ocr-real` runs. Read its log and write the
       evidence into this file under "Evidence" below: per lobby print the decided check and box; per resampled card the
       refusal shape. Counts and fixed words only. No other change in this push.
+- [x] T3b — `src/ocr_check.rs`: for every print that is not a game-search print (automap, chat, party, selection), print the
+      same `screen check (english words)` and `screen check (brazilian words)` lines the game-search prints get: the
+      deciding check, its box and how many variants found it, never a text. Part 2 designs its geometric rule from these
+      boxes (the automap's own "Difficulty:" line and the HUD label against the lobby's lines). Unit tests on the lines —
+      gate: `cargo nextest run -p d2rmm-agent --lib ocr_check && cargo clippy --all-targets -- -D warnings`
+- [ ] T3c — `src/ocr_check.rs`: each selection print is also read stretched in memory to exactly 1920x1080 (aspect ratio
+      ignored), beside the aspect-kept read. For each slot and variant of both reads, a line with the fixed-word class of the
+      name field (`name`, `no line`, `not a name (short|long|digits|space|other)`) and of the class/level field
+      (`level+class`, `level only`, `class only`, `neither`), each with the found line's box relative to its anchor box
+      (dx, dy, dw, dh). Never a name or a text. Unit tests on the lines — gate: as T3b
 
 ## Part 2 — the fixes [R14]
 

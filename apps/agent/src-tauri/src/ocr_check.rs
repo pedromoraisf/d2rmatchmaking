@@ -1654,9 +1654,34 @@ fn deciding_check(reader: &dyn TextReader, pack: &LanguagePack, image: &Rgba) ->
     .or_else(|| searched(ScreenRegion::HudBand, anchors::find_hud, "HUD label"))
 }
 
+/// One line per pack of the shipped pair (English, then the Brazilian fallback) naming the check that decides a frame: `{prefix}screen
+/// check ({label} words): ...`, the kind of check, its label, the decided line's box and how many variants found it. Never any text
+/// of the frame.
+pub fn screen_check_lines(
+    reader: &Arc<dyn TextReader + Send + Sync>,
+    image: &Rgba,
+    prefix: &str,
+) -> Vec<String> {
+    let shipped = crate::language_pack::shipped();
+    let mut packs = vec![("english", &shipped)];
+    if let Some(brazilian) = shipped.fallback() {
+        packs.push(("brazilian", brazilian));
+    }
+    packs
+        .into_iter()
+        .map(|(label, pack)| {
+            format!(
+                "  {prefix}screen check ({label} words): {}",
+                deciding_check(&**reader, pack, image)
+                    .unwrap_or_else(|| "none decides".to_string())
+            )
+        })
+        .collect()
+}
+
 /// What the screen reader the agent ships says of a game-search print, and why (ARF-01): the verdict, then one line per pack of the
-/// shipped pair (English, then the Brazilian fallback) naming the check that decides it. A fresh reader per print, as the
-/// agent's first look at a frame. Never any text of the frame.
+/// shipped pair naming the check that decides it. A fresh reader per print, as the agent's first look at a frame. Never any text of
+/// the frame.
 pub fn game_search_screen_lines(
     reader: &Arc<dyn TextReader + Send + Sync>,
     image: &Rgba,
@@ -1665,16 +1690,7 @@ pub fn game_search_screen_lines(
     let screens = ScreenReader::new(Arc::clone(reader), Arc::new(shipped.clone()));
     let screen = screens.read(image).screen;
     let mut lines = vec![format!("  gs screen reader says {screen:?}")];
-    let mut packs = vec![("english", &shipped)];
-    if let Some(brazilian) = shipped.fallback() {
-        packs.push(("brazilian", brazilian));
-    }
-    for (label, pack) in packs {
-        lines.push(format!(
-            "  gs screen check ({label} words): {}",
-            deciding_check(&**reader, pack, image).unwrap_or_else(|| "none decides".to_string())
-        ));
-    }
+    lines.extend(screen_check_lines(reader, image, "gs "));
     (screen, lines)
 }
 
@@ -2075,6 +2091,11 @@ pub fn check_folder(
                     for line in resampled_card_lines(&reader, &image) {
                         println!("{line}");
                     }
+                }
+                // The same deciding checks for every other print (automap, chat, party, selection): the boxes the lobby's lines are
+                // told apart from (agent-reading-fixes T3b). Boxes and counts only.
+                for line in screen_check_lines(&reader, &image, "") {
+                    println!("{line}");
                 }
                 let verdict_screens = screens_for_print(name, &english_screens, &shipped_screens);
                 // A popup print follows the bright list of its session: that list is read first, as the agent reads it before the player
@@ -3523,6 +3544,34 @@ mod tests {
         let text = lines.join("\n");
         assert_eq!(text.matches("none decides").count(), 2, "{text}");
         assert!(super::check_game_search_screen(screen).is_ok());
+    }
+
+    #[test]
+    fn a_print_that_is_not_a_game_search_print_gets_the_screen_check_lines_without_the_gs_prefix() {
+        let reader: Arc<dyn TextReader + Send + Sync> = Arc::new(AreaReader(
+            lobby_with_a_difficulty_line(placed("Difficulty: Hell", 1600, 100)),
+        ));
+        let lines = super::screen_check_lines(&reader, &pt_frame(), "");
+        assert_eq!(lines.len(), 2, "{lines:?}");
+        assert!(
+            lines[0].starts_with(
+                "  screen check (english words): area-search, automap label, box x=1600 y=100 w=200 h=16, found by 1 of 1 variants"
+            ),
+            "{lines:?}"
+        );
+        assert!(
+            lines[1].starts_with("  screen check (brazilian words): "),
+            "{lines:?}"
+        );
+        let prefixed = super::screen_check_lines(&reader, &pt_frame(), "gs ");
+        assert!(
+            prefixed[0].starts_with("  gs screen check (english words): "),
+            "{prefixed:?}"
+        );
+        let text = lines.join("\n");
+        for private in ["mmpvphell", "Lobbyhost", "mmlvlnorm", "Otherhost", "Hell"] {
+            assert!(!text.contains(private), "{private}: {text}");
+        }
     }
 
     #[test]
