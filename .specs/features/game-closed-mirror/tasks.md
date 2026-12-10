@@ -20,7 +20,7 @@ pinning tests first, then the change; `ocr-real` green and `ocr-variations` not 
       snapshot uses (e.g. `gameClosed`), beside `elsewhere`; `pnpm contracts:openapi`; Rust types regenerated if the agent
       stream changes (it should not). Gate:
       `pnpm --filter @d2rmm/contracts test && pnpm contracts:openapi`
-- [ ] T2 — `lobby-room/domain/lobby-room.ts`: a `gameClosed` member mark set by a new method (e.g. `gameStopped(accountId)`)
+- [x] T2 — `lobby-room/domain/lobby-room.ts`: a `gameClosed` member mark set by a new method (e.g. `gameStopped(accountId)`)
       for a confirmed member of a `created` or `active` room only, lifted by `observe` on the room's game name for the
       current run (as ARL-10's return); stage, host, ready check and run untouched. Domain unit tests first (each GCM-04
       case). Gate: `pnpm --filter @d2rmm/api exec vitest run src/modules/lobby-room && pnpm --filter @d2rmm/api typecheck`
