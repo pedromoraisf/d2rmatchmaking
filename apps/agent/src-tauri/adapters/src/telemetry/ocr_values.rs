@@ -13,7 +13,7 @@ use opentelemetry::Value;
 use crate::language::parse_pack;
 
 /// The keys of the reading telemetry that both tiers carry.
-pub const OCR_KEYS: [&str; 21] = [
+pub const OCR_KEYS: [&str; 24] = [
     "frame.width",
     "frame.height",
     "window.width",
@@ -23,6 +23,9 @@ pub const OCR_KEYS: [&str; 21] = [
     "vision.lang",
     "vision.refusal",
     "vision.refusal.slots",
+    "vision.refusal.boxes",
+    "vision.refusal.reads",
+    "vision.refusal.flags",
     "ui.scale.guess",
     "ui.scale.measured",
     "ocr.area",
@@ -106,6 +109,10 @@ fn text_shape_ok(key: &str, text: &str) -> bool {
                     && REFUSALS.contains(&code)
             })
         }),
+        // The field diagnostic of a refused card (ARF-07): boxes, classes of the readings with their lengths, flags; never a text.
+        "vision.refusal.boxes" => list(text, ';', MAX_SLOTS, is_refused_boxes),
+        "vision.refusal.reads" => list(text, ';', MAX_SLOTS, is_refused_reads),
+        "vision.refusal.flags" => list(text, ';', MAX_SLOTS, is_refused_flags),
         "ocr.area" => area_names().any(|name| name == text),
         "ocr.area.box" => is_box(text),
         "ocr.scale" => list(text, ',', MAX_VARIANTS, |item| {
@@ -119,6 +126,70 @@ fn text_shape_ok(key: &str, text: &str) -> bool {
         "ocr.words" => list(text, '|', MAX_ITEMS, is_public_word),
         _ => false,
     }
+}
+
+/// The text after a slot digit and a colon (`1:...`).
+fn slot_item(item: &str) -> Option<&str> {
+    let (slot, rest) = item.split_once(':')?;
+    (slot.len() == 1 && slot.bytes().all(|b| b.is_ascii_digit())).then_some(rest)
+}
+
+/// `1:c=x,y,w,h/n=x,y,w,h`: the card's box and its name line's.
+fn is_refused_boxes(item: &str) -> bool {
+    slot_item(item).is_some_and(|rest| {
+        rest.strip_prefix("c=")
+            .and_then(|rest| rest.split_once("/n="))
+            .is_some_and(|(card, name)| is_box(card) && is_box(name))
+    })
+}
+
+/// `1:unread` or `1:` the variants' classes, comma-separated: `name/7`, `not-name:too-short/2`, `round@5:o>e/7`.
+fn is_refused_reads(item: &str) -> bool {
+    slot_item(item)
+        .is_some_and(|rest| rest == "unread" || list(rest, ',', MAX_VARIANTS, is_name_read_class))
+}
+
+/// The round glyphs of a name (`character_screen::ROUND_GLYPHS`, lower case).
+const ROUND_GLYPH_CHARS: &str = "o0egbq";
+/// The reasons a read is no name (`NotName::code`).
+const NOT_NAME_REASONS: [&str; 5] = ["empty", "too-short", "too-long", "bad-char", "separator"];
+
+fn is_name_read_class(item: &str) -> bool {
+    let Some((class, length)) = item.rsplit_once('/') else {
+        return false;
+    };
+    if !digits(length, 2) {
+        return false;
+    }
+    if class == "name" {
+        return true;
+    }
+    if let Some(reason) = class.strip_prefix("not-name:") {
+        return NOT_NAME_REASONS.contains(&reason);
+    }
+    class
+        .strip_prefix("round@")
+        .and_then(|rest| rest.split_once(':'))
+        .is_some_and(|(position, glyphs)| {
+            let mut glyphs = glyphs.chars();
+            digits(position, 2)
+                && matches!(
+                    (glyphs.next(), glyphs.next(), glyphs.next(), glyphs.next()),
+                    (Some(a), Some('>'), Some(b), None)
+                        if ROUND_GLYPH_CHARS.contains(a) && ROUND_GLYPH_CHARS.contains(b)
+                )
+        })
+}
+
+/// `1:n1t1l1c0`: whether the name settled and the title, the level and the class read.
+fn is_refused_flags(item: &str) -> bool {
+    slot_item(item).is_some_and(|rest| {
+        let bytes = rest.as_bytes();
+        bytes.len() == 8
+            && b"ntlc".iter().enumerate().all(|(index, letter)| {
+                bytes[index * 2] == *letter && matches!(bytes[index * 2 + 1], b'0' | b'1')
+            })
+    })
 }
 
 /// A list of `separator`-separated items, at most `max` of them, each passing `item_ok`, and no longer than `LIST_MAX_CHARS`.
@@ -260,6 +331,50 @@ mod tests {
         assert!(ok("ocr.scale", "5,5,6,6,7,7"));
         assert!(!ok("ocr.scale", "12"));
         assert!(!ok("ocr.scale", "5,5,6,6,7,7,8"));
+    }
+
+    #[test]
+    fn the_refusal_diagnostic_is_classes_numbers_and_flags_never_a_text() {
+        assert!(ok(
+            "vision.refusal.boxes",
+            "1:c=100,200,300,80/n=110,210,150,20;2:c=1,2,3,4/n=5,6,7,8"
+        ));
+        for bad in [
+            "1:c=100,200,300/n=110,210,150,20",
+            "1:c=100,200,300,80/n=110,210,150,Alice",
+            "1:n=1,2,3,4/c=1,2,3,4",
+            "x:c=1,2,3,4/n=5,6,7,8",
+            "Alice",
+        ] {
+            assert!(!ok("vision.refusal.boxes", bad), "{bad}");
+        }
+        assert!(ok(
+            "vision.refusal.reads",
+            "1:name/7,round@6:e>o/7,not-name:bad-char/7;0:unread"
+        ));
+        for bad in [
+            "1:vukaDao/7",
+            "1:name/777",
+            "1:name",
+            "1:round@6:z>o/7",
+            "1:round@6:eo/7",
+            "1:round@666:e>o/7",
+            "1:not-name:Alice/7",
+            "1:name/7,name/7,name/7,name/7,name/7,name/7,name/7",
+            "1:",
+        ] {
+            assert!(!ok("vision.refusal.reads", bad), "{bad}");
+        }
+        assert!(ok("vision.refusal.flags", "1:n0t1l1c0;2:n1t1l1c1"));
+        for bad in [
+            "1:n2t1l1c0",
+            "1:n0t1l1",
+            "1:t0n1l1c0",
+            "1:n0t1l1c0x",
+            "1:Alice",
+        ] {
+            assert!(!ok("vision.refusal.flags", bad), "{bad}");
+        }
     }
 
     #[test]

@@ -360,6 +360,7 @@ async fn read_screen<G>(
     let started = std::time::Instant::now();
     let reader = Arc::clone(&ports.reader);
     let frame_height = frame.height;
+    let frame_width = frame.width;
     let frame = Arc::clone(frame);
     let reading = tokio::task::spawn_blocking(move || reader.read_with(&frame, &config))
         .await
@@ -376,6 +377,19 @@ async fn read_screen<G>(
     if let Some(slots) = refusal_slots(&reading.rejected) {
         span.record("vision.refusal.slots", slots);
     }
+    // A slot the known cards later settled is no longer refused: only the slots still in `rejected` are described.
+    let still_refused: Vec<_> = reading
+        .refused
+        .iter()
+        .filter(|card| reading.rejected.iter().any(|r| r.slot == card.slot))
+        .cloned()
+        .collect();
+    detail::record_refusal_detail(
+        &span,
+        detail::full_tier(),
+        (frame_width, frame_height),
+        &still_refused,
+    );
     span.record("ui.scale.guess", ui_scale_guess(frame_height));
     detail::record_duration(&span, started.elapsed());
     // The names on the selection screen: the full tier only (OBT-06).
@@ -636,6 +650,7 @@ mod tests {
     fn selecting(cards: Vec<Card>) -> FrameReading {
         FrameReading {
             screen: Screen::CharacterSelect,
+            refused: Vec::new(),
             slots_read: u8::try_from(cards.len()).expect("a few cards"),
             popup_options: 0,
             rejected: Vec::new(),
@@ -1023,6 +1038,7 @@ mod tests {
     async fn zero_settled_cards_show_the_reasons_and_the_frame_size() {
         let reading = FrameReading {
             screen: Screen::CharacterSelect,
+            refused: Vec::new(),
             cards: Vec::new(),
             slots_read: 2,
             popup_options: 3,
@@ -1070,6 +1086,7 @@ mod tests {
     async fn the_look_says_the_languages_the_refusals_and_the_scale_it_guessed() {
         let reading = FrameReading {
             screen: Screen::CharacterSelect,
+            refused: Vec::new(),
             cards: Vec::new(),
             slots_read: 3,
             popup_options: 0,
@@ -1110,6 +1127,95 @@ mod tests {
             "\"0:name-unread,1:level-unread,2:name-unread\""
         );
         assert_eq!(span.fields["ui.scale.guess"], "1.045");
+    }
+
+    fn refused_slot(slot: u8) -> d2rmm_agent_domain::character_screen::RefusedCard {
+        use d2rmm_agent_domain::character_screen::{NameClass, NameRead, RefusedCard};
+        use d2rmm_agent_domain::vision::Region;
+        let read = |text: &str| NameRead {
+            class: NameClass::Name,
+            length: text.chars().count(),
+            text: text.to_string(),
+        };
+        RefusedCard {
+            slot,
+            card: Region {
+                x: 100,
+                y: 200,
+                width: 300,
+                height: 80,
+            },
+            name_line: Region {
+                x: 110,
+                y: 210,
+                width: 150,
+                height: 20,
+            },
+            name_reads: vec![read("vukaDao"), read("vukaDae")],
+            name_settled: false,
+            title_read: true,
+            level_read: true,
+            class_read: true,
+        }
+    }
+
+    async fn characters_span_of(
+        reading: FrameReading,
+    ) -> std::collections::BTreeMap<String, String> {
+        let rig = rig(true, true, frame(), reading);
+        let probe = crate::event_probe::EventProbe::default();
+        let _guard = probe.install();
+        look(&rig, &mut None).await;
+        probe
+            .spans()
+            .into_iter()
+            .find(|span| span.message == "agent.vision.read-characters")
+            .expect("the characters span")
+            .fields
+    }
+
+    #[tokio::test]
+    async fn a_refused_card_describes_itself_on_the_span_and_production_carries_no_read_text() {
+        let reading = FrameReading {
+            screen: Screen::CharacterSelect,
+            cards: Vec::new(),
+            slots_read: 2,
+            popup_options: 0,
+            rejected: vec![Rejection {
+                slot: 1,
+                reason: RejectReason::NameDisagree,
+            }],
+            refused: vec![refused_slot(1), refused_slot(0)],
+        };
+        let fields = characters_span_of(reading).await;
+        // The process runs the production tier unless a test sets it: no read text.
+        assert!(!fields.contains_key("d2r.ocr.refused.reads"));
+        assert!(fields.values().all(|value| !value.contains("vukaDa")));
+        assert_eq!(fields["vision.refusal.slots"], "\"1:name-disagree\"");
+        assert_eq!(fields["frame.width"], frame().unwrap().width.to_string());
+        assert_eq!(fields["frame.height"], frame().unwrap().height.to_string());
+        // Only the slot still refused is described (slot 0 is not in `rejected`).
+        assert_eq!(
+            fields["vision.refusal.boxes"],
+            "\"1:c=100,200,300,80/n=110,210,150,20\""
+        );
+        assert_eq!(fields["vision.refusal.reads"], "\"1:name/7,name/7\"");
+        assert_eq!(fields["vision.refusal.flags"], "\"1:n0t1l1c1\"");
+    }
+
+    #[tokio::test]
+    async fn an_accepted_read_carries_none_of_the_new_refusal_fields() {
+        let fields = characters_span_of(selecting(vec![card("Sorc")])).await;
+        for key in [
+            "frame.width",
+            "frame.height",
+            "vision.refusal.boxes",
+            "vision.refusal.reads",
+            "vision.refusal.flags",
+            "d2r.ocr.refused.reads",
+        ] {
+            assert!(!fields.contains_key(key), "{key}");
+        }
     }
 
     #[tokio::test]

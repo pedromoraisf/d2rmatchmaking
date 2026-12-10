@@ -57,6 +57,8 @@ pub struct FrameReading {
     /// How many popup options the popup's lines showed by their word. Local diagnostics only.
     pub popup_options: u8,
     pub rejected: Vec<d2rmm_agent_domain::character_screen::Rejection>,
+    /// What each refused slot's lines read, for the look's span (ARF-07). Decides nothing.
+    pub refused: Vec<d2rmm_agent_domain::character_screen::RefusedCard>,
 }
 
 impl FrameReading {
@@ -68,6 +70,7 @@ impl FrameReading {
             slots_read: 0,
             popup_options: 0,
             rejected: Vec::new(),
+            refused: Vec::new(),
         }
     }
 }

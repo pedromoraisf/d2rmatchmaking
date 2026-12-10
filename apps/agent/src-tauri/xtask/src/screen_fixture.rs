@@ -35,6 +35,12 @@ pub const SCREEN_FIXTURES: [&str; 13] = [
     "select-pt-br-fullscreen",
 ];
 
+/// The lobby's game-search screens with the false automap line in their top-right corner (agent-reading-fixes ARF-01): a
+/// game-search screen plus a "Difficulty: Hell" ("Dificuldade: Inferno") line at the box the evidence found (x 1464, w 183, a
+/// right end of 0.858 of the width). `draw-fixture screens` writes them with the others; drawn text, no capture.
+pub const LOBBY_CORNER_FIXTURES: [&str; 2] =
+    ["game-search-lobby-corner", "game-search-pt-br-lobby-corner"];
+
 /// The directory of the screen fixtures, relative to the repository root.
 pub fn screen_fixture_dir() -> PathBuf {
     repo_root().join("apps/agent/fixtures/screens")
@@ -167,7 +173,7 @@ pub(crate) fn render_lines_png(
 pub fn draw_screen_fixtures() -> Result<Vec<PathBuf>, Box<dyn Error>> {
     let dir = screen_fixture_dir();
     let mut written = Vec::new();
-    for file in SCREEN_FIXTURES {
+    for file in SCREEN_FIXTURES.into_iter().chain(LOBBY_CORNER_FIXTURES) {
         let image = dir.join(format!("{file}.png"));
         fs::write(&image, render_screen_png(file)?)?;
         written.push(image);

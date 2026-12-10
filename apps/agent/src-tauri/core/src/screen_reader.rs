@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use d2rmm_agent_domain::anchors::{self, line_pad};
 use d2rmm_agent_domain::character_screen::{
-    BandRead, Probes, is_enabled_label, is_gold, label_brightness, luma, read_screen,
+    BandRead, Probes, is_enabled_label, is_gold, label_brightness, luma, read_screen_in_frame,
 };
 use d2rmm_agent_domain::characters::Card;
 use d2rmm_agent_domain::hud_track::{AUTOMAP_SEARCH_EVERY, LIST_SEARCH_EVERY, TrackRead, Tracker};
@@ -89,7 +89,7 @@ fn vision_words(screen: Screen, search: Option<Search>) -> [&'static str; 3] {
 }
 
 /// Finds a tracked label's line in a frame's variants.
-type FindLabel = fn(&LanguagePack, &[Vec<TextLine>]) -> Option<Region>;
+type FindLabel = fn(&LanguagePack, &[Vec<TextLine>], u32, u32) -> Option<Region>;
 
 /// What the anchors found in a frame: counts only, never a line of text (`ocr-check` prints them).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -98,6 +98,37 @@ pub struct AnchorCounts {
     pub cards: usize,
     /// The popup options found by their word (0 to 3).
     pub popup_options: usize,
+}
+
+/// The HUD label of the lines read in the bottom band of a `width` x `height` frame (`anchors::find_hud_in_variants_in_frame`).
+fn hud_label(
+    pack: &LanguagePack,
+    variants: &[Vec<TextLine>],
+    _width: u32,
+    height: u32,
+) -> Option<Region> {
+    anchors::find_hud_in_variants_in_frame(pack, variants, height)
+}
+
+/// The automap label of the lines read in the top-right area of a `width` x `height` frame
+/// (`anchors::find_automap_in_variants_in_frame`).
+fn automap_label(
+    pack: &LanguagePack,
+    variants: &[Vec<TextLine>],
+    width: u32,
+    _height: u32,
+) -> Option<Region> {
+    anchors::find_automap_in_variants_in_frame(pack, variants, width)
+}
+
+/// The list's "Create New" label: no rule of the frame's size (the lobby shows no such line).
+fn create_new_label(
+    pack: &LanguagePack,
+    variants: &[Vec<TextLine>],
+    _width: u32,
+    _height: u32,
+) -> Option<Region> {
+    anchors::find_create_new_in_variants(pack, variants)
 }
 
 impl ScreenReader {
@@ -156,7 +187,7 @@ impl ScreenReader {
             None => return Vec::new(),
         };
         let mut lines = self.reader.read_line_variants(frame, area);
-        let mut found = find(&self.language, &lines);
+        let mut found = find(&self.language, &lines, frame.width, frame.height);
         how.set(Some(if tracked && found.is_some() {
             Search::Track
         } else {
@@ -170,7 +201,7 @@ impl ScreenReader {
                 .search_area_with(frame.width, frame.height, &config.regions);
             if let Some(search) = search {
                 lines = self.reader.read_line_variants(frame, search);
-                found = find(&self.language, &lines);
+                found = find(&self.language, &lines, frame.width, frame.height);
             }
         }
         tracker
@@ -190,20 +221,13 @@ impl ScreenReader {
     ) -> Vec<Vec<TextLine>> {
         match search {
             ScreenRegion::HudBand => {
-                return self.tracked_lines(
-                    frame,
-                    &self.hud,
-                    anchors::find_hud_in_variants,
-                    1,
-                    how,
-                    config,
-                );
+                return self.tracked_lines(frame, &self.hud, hud_label, 1, how, config);
             }
             ScreenRegion::AutomapArea => {
                 return self.tracked_lines(
                     frame,
                     &self.automap,
-                    anchors::find_automap_in_variants,
+                    automap_label,
                     config.cadence.automap_search_every,
                     how,
                     config,
@@ -213,7 +237,7 @@ impl ScreenReader {
                 return self.tracked_lines(
                     frame,
                     &self.create_new,
-                    anchors::find_create_new_in_variants,
+                    create_new_label,
                     config.cadence.list_search_every,
                     how,
                     config,
@@ -378,8 +402,9 @@ impl ScreenReader {
             let readings = readings_of(self.reader.as_ref(), frame, area);
             (!readings.is_empty()).then_some(readings)
         };
-        let reading = read_screen(
+        let reading = read_screen_in_frame(
             &self.language,
+            frame.width,
             frame.height,
             text,
             |search| self.lines_of(frame, search, &how, config),
@@ -413,6 +438,7 @@ impl ScreenReader {
             slots_read: reading.slots_read,
             popup_options: reading.popup_options,
             rejected: reading.rejected,
+            refused: reading.refused,
         }
     }
 }
@@ -2661,7 +2687,7 @@ mod hud_tests {
             assert_eq!((steady.len(), automap_reads(&steady)), (1, 0), "{steady:?}");
         }
         // The line moves: the tracked box misses, the whole area is searched once, and tracking resumes.
-        *hud.lines.lock().expect("lines") = vec![difficulty(1500, 200)];
+        *hud.lines.lock().expect("lines") = vec![difficulty(1700, 200)];
         assert_eq!(screens.read(&frame).screen, Screen::AutomapOpen);
         let miss = hud.take_asked();
         assert_eq!((miss.len(), automap_reads(&miss)), (2, 1), "{miss:?}");
@@ -3219,6 +3245,7 @@ mod dim_tests {
             popup_options: 0,
             rejected: Vec::new(),
             ui_scale_permille: None,
+            refused: Vec::new(),
             popup_names: Vec::new(),
         };
         for (screen, kept) in [
