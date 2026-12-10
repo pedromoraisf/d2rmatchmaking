@@ -1600,6 +1600,11 @@ pub struct AssignmentMembersItem {
     pub confirmed: ::std::option::Option<bool>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub elsewhere: ::std::option::Option<bool>,
+    #[serde(
+        rename = "gameClosed",
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub game_closed: ::std::option::Option<bool>,
     #[serde(rename = "joinOrder")]
     pub join_order: ::std::num::NonZeroU64,
     pub role: AssignmentMembersItemRole,
@@ -3528,6 +3533,11 @@ pub struct RoomAssignedEventDataMembersItem {
     pub confirmed: ::std::option::Option<bool>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub elsewhere: ::std::option::Option<bool>,
+    #[serde(
+        rename = "gameClosed",
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub game_closed: ::std::option::Option<bool>,
     #[serde(rename = "joinOrder")]
     pub join_order: ::std::num::NonZeroU64,
     pub role: RoomAssignedEventDataMembersItemRole,
@@ -4048,6 +4058,11 @@ pub struct RoomRunOpenedEventDataMembersItem {
     pub confirmed: ::std::option::Option<bool>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub elsewhere: ::std::option::Option<bool>,
+    #[serde(
+        rename = "gameClosed",
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub game_closed: ::std::option::Option<bool>,
     #[serde(rename = "joinOrder")]
     pub join_order: ::std::num::NonZeroU64,
     pub role: RoomRunOpenedEventDataMembersItemRole,

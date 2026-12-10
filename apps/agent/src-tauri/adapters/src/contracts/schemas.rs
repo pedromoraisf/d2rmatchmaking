@@ -228,6 +228,9 @@ pub const SCHEMAS: &[(&str, &str)] = &[
           },
           "elsewhere": {
             "type": "boolean"
+          },
+          "gameClosed": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -876,6 +879,9 @@ pub const SCHEMAS: &[(&str, &str)] = &[
               },
               "elsewhere": {
                 "type": "boolean"
+              },
+              "gameClosed": {
+                "type": "boolean"
               }
             },
             "required": [
@@ -1014,6 +1020,9 @@ pub const SCHEMAS: &[(&str, &str)] = &[
                 "type": "boolean"
               },
               "elsewhere": {
+                "type": "boolean"
+              },
+              "gameClosed": {
                 "type": "boolean"
               }
             },

@@ -40,7 +40,7 @@ pinning tests first, then the change; `ocr-real` green and `ocr-variations` not 
 
 ## Batch 3 — the agent reads again (GCM-05)
 
-- [ ] T5 — [R14] `core`: when the game stops running, forget `confirmed_run` and the Party progress of the held
+- [x] T5 — [R14] `core`: when the game stops running, forget `confirmed_run` and the Party progress of the held
       assignment, keep the assignment (the window keeps ARJ-08). `party.rs`: pinning tests first of today's run state, then
       only the run-state change. Unit tests (game stops → posts again once the name is read; game keeps running → posts
       once). Gate: `cargo nextest run --workspace && cargo clippy --all-targets -- -D warnings`

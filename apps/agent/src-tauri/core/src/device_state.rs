@@ -375,10 +375,17 @@ impl DeviceState {
     }
 
     /// Records whether the game process runs, as the look found it, and shows the room again when that changed: the window says
-    /// the game is closed while it does not run, and returns to the run's state when it does (agent-rejoin-fix ARJ-08). The
-    /// confirmed run on the server is untouched: this is the window's view, not a fact of the run.
+    /// the game is closed while it does not run (agent-rejoin-fix ARJ-08).
+    ///
+    /// The system mirrors the game (game-closed-mirror GCM-05): when the game stops, the confirmed run and the Party progress
+    /// of the held assignment are forgotten, and the assignment is kept, so the Party step reads the room's game name again and
+    /// posts it once the game is back. The server marks the member game closed from the heartbeat and lifts the mark on that post.
     pub fn set_game_running(&self, running: bool) {
         if self.game_running.swap(running, Ordering::SeqCst) != running {
+            if !running {
+                lock(&self.party).game_stopped();
+                *lock(&self.confirmed_run) = None;
+            }
             self.publish_room();
         }
     }
@@ -880,16 +887,22 @@ mod tests {
 
         device.set_game_running(false);
         assert_eq!(closed_view(&device), Some(true), "the game closed");
+        // game-closed-mirror GCM-05 supersedes ARJ-08 here: the system mirrors the game, so a closed game forgets the confirmed
+        // run (the assignment stays), and the Party step confirms it again when the name is read.
         assert_eq!(
             confirmed_view(&device),
-            Some(true),
-            "the run is still confirmed"
+            Some(false),
+            "the closed game is not confirmed"
         );
-        assert!(device.run_confirmed(&held), "nothing of the run changed");
+        assert!(!device.run_confirmed(&held), "the run is forgotten");
 
         device.set_game_running(true);
         assert_eq!(closed_view(&device), Some(false), "the game runs again");
-        assert_eq!(confirmed_view(&device), Some(true));
+        assert_eq!(
+            confirmed_view(&device),
+            Some(false),
+            "waiting for the name to be read again"
+        );
     }
 
     #[test]
