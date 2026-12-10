@@ -24,7 +24,7 @@ push its run will prove (lessons, Harness).
 
 ## Part 1 — the missing verdicts and the diagnostics (one push, then read CI)
 
-- [ ] T1 — `src/ocr_check.rs`: each `maintainer-gamesearch-*` print is also read by the screen reader the agent ships
+- [x] T1 — `src/ocr_check.rs`: each `maintainer-gamesearch-*` print is also read by the screen reader the agent ships
       (English pack with the pt-BR fallback, `language_pack::shipped()` or the equivalent `ocr-check` already uses for the
       pt prints), as `watch_screen` does before it offers the frame to the game-search reader. The print **fails** when the
       screen is `AutomapOpen` or `InGame` (ARF-01). A diagnostic line per print says which check decided (`fixed-box` or

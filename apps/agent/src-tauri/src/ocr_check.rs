@@ -1565,6 +1565,119 @@ fn screens_for_print<'a>(
     }
 }
 
+/// The verdict a game-search print must earn from the screen reader the agent ships (agent-reading-fixes ARF-01): the lobby's
+/// game-search screen is neither the open automap nor the game. Any other answer (unknown, or a selection screen) passes here:
+/// whether the game-search reader then reads the print is `check_game_search`'s verdict.
+pub fn check_game_search_screen(screen: Screen) -> Result<(), String> {
+    match screen {
+        Screen::AutomapOpen | Screen::InGame => Err(format!(
+            "the screen reader reads the game-search screen as {screen:?}, so the game-search reader never sees it"
+        )),
+        _ => Ok(()),
+    }
+}
+
+/// A box as the log prints it: numbers only.
+fn box_text(area: Region) -> String {
+    format!(
+        "box x={} y={} w={} h={}",
+        area.x, area.y, area.width, area.height
+    )
+}
+
+/// Which check of `read_screen` decides a frame, for one pack, in the order it asks (the fixed automap box, the fixed Life box, the
+/// wide automap search, the HUD search; the searches only while the "Create New" box does not read): the kind of check, the label it
+/// found, the decided line's box and how many of the reader's variants found it. Never the text of a line: a lobby frame's rows
+/// are other players' game names (ARF-05).
+fn deciding_check(reader: &dyn TextReader, pack: &LanguagePack, image: &Rgba) -> Option<String> {
+    use d2rmm_agent_core::screen_reader::readings_of;
+    use d2rmm_agent_domain::language::{CREATE_NEW, DIFFICULTY_LABEL, LIFE};
+
+    let fixed = |region: ScreenRegion, key: &str, label: &str| -> Option<String> {
+        let area = screen_region(region, image.width, image.height)?;
+        let readings = readings_of(reader, image, area);
+        let found = readings
+            .iter()
+            .filter(|read| pack.begins_with(read, key))
+            .count();
+        (found > 0).then(|| {
+            format!(
+                "fixed-box, {label}, {}, found by {found} of {} variants",
+                box_text(area),
+                readings.len()
+            )
+        })
+    };
+    let searched = |region: ScreenRegion,
+                    find: fn(&LanguagePack, &[TextLine]) -> Option<Region>,
+                    label: &str|
+     -> Option<String> {
+        let area = screen_region(region, image.width, image.height)?;
+        let variants = reader.read_line_variants(image, area);
+        let boxes: Vec<Region> = variants
+            .iter()
+            .filter_map(|lines| find(pack, lines))
+            .collect();
+        boxes.first().map(|first| {
+            format!(
+                "area-search, {label}, {}, found by {} of {} variants",
+                box_text(*first),
+                boxes.len(),
+                variants.len()
+            )
+        })
+    };
+    if let Some(found) = fixed(
+        ScreenRegion::AreaDifficulty,
+        DIFFICULTY_LABEL,
+        "automap label",
+    ) {
+        return Some(found);
+    }
+    if let Some(found) = fixed(ScreenRegion::Life, LIFE, "HUD label") {
+        return Some(found);
+    }
+    let list =
+        screen_region(ScreenRegion::CreateNew, image.width, image.height).is_some_and(|area| {
+            readings_of(reader, image, area)
+                .iter()
+                .any(|read| pack.is_word(read, CREATE_NEW) || pack.is_near_word(read, CREATE_NEW))
+        });
+    if list {
+        return None;
+    }
+    searched(
+        ScreenRegion::AutomapArea,
+        anchors::find_automap,
+        "automap label",
+    )
+    .or_else(|| searched(ScreenRegion::HudBand, anchors::find_hud, "HUD label"))
+}
+
+/// What the screen reader the agent ships says of a game-search print, and why (ARF-01): the verdict, then one line per pack of the
+/// shipped pair (English, then the Brazilian fallback) naming the check that decides it. A fresh reader per print, as the
+/// agent's first look at a frame. Never any text of the frame.
+pub fn game_search_screen_lines(
+    reader: &Arc<dyn TextReader + Send + Sync>,
+    image: &Rgba,
+) -> (Screen, Vec<String>) {
+    let shipped = crate::language_pack::shipped();
+    let screens = ScreenReader::new(Arc::clone(reader), Arc::new(shipped.clone()));
+    let screen = screens.read(image).screen;
+    let mut lines = vec![format!("  gs screen reader says {screen:?}")];
+    let mut packs = vec![("english", &shipped)];
+    if let Some(brazilian) = shipped.fallback() {
+        packs.push(("brazilian", brazilian));
+    }
+    for (label, pack) in packs {
+        lines.push(format!(
+            "  gs screen check ({label} words): {}",
+            deciding_check(&**reader, pack, image).unwrap_or_else(|| "none decides".to_string())
+        ));
+    }
+    (screen, lines)
+}
+
 /// Reads the five screenshots in `dir` (and every `maintainer-party-<gamename>.png`) with `reader` (the production reader: it alone decides PASS or FAIL) and prints, per
 /// region, the text of each of `variants` (T14); prints one PASS or FAIL line per file with why, and returns the failed file
 /// names. Without `show_reads` nothing printed is a character name or a game name (the CI log is public); with it, local
@@ -1721,6 +1834,12 @@ pub fn check_folder(
                             }
                         }
                     }
+                    // The screen the agent's own screen reader says it is, and which check decides it (agent-reading-fixes ARF-01).
+                    let (screen, screen_lines) = game_search_screen_lines(&reader, &image);
+                    for line in screen_lines {
+                        println!("{line}");
+                    }
+                    let screen_verdict = check_game_search_screen(screen);
                     // A fresh reader per print: its first look searches the band, as the agent's first look does.
                     let reading = GameSearchReader::new(Arc::clone(&reader)).read(&image);
                     let counts = check_game_search(
@@ -1729,6 +1848,7 @@ pub fn check_folder(
                         game_search_expected.get(name),
                     )?;
                     println!("  {name}: {counts}");
+                    screen_verdict?;
                     return Ok(());
                 }
                 let verdict_screens = screens_for_print(name, &english_screens, &shipped_screens);
@@ -3054,5 +3174,129 @@ mod tests {
         for private in ["vukVuka", "VUKVUKA", "vukaDao", "VUKADAO"] {
             assert!(!text.contains(private), "{private}: {text}");
         }
+    }
+
+    /// Answers the text of the lines that sit in the region, one per row, and the lines themselves.
+    struct AreaReader(Vec<d2rmm_agent_domain::vision::TextLine>);
+
+    impl TextReader for AreaReader {
+        fn read(&self, _image: &Rgba, area: Region) -> Result<ReadText, ReadError> {
+            let rows: Vec<String> = self
+                .0
+                .iter()
+                .filter(|line| {
+                    area.y <= line.region.middle_y() && line.region.middle_y() < area.bottom()
+                })
+                .map(|line| line.text.clone())
+                .collect();
+            Ok(ReadText {
+                text: rows.join("\n"),
+                confidence: 0.9,
+            })
+        }
+
+        fn read_lines(
+            &self,
+            _image: &Rgba,
+            area: Region,
+        ) -> Vec<d2rmm_agent_domain::vision::TextLine> {
+            self.0
+                .iter()
+                .filter(|line| {
+                    area.y <= line.region.middle_y() && line.region.middle_y() < area.bottom()
+                })
+                .cloned()
+                .collect()
+        }
+    }
+
+    fn placed(text: &str, x: u32, y: u32) -> d2rmm_agent_domain::vision::TextLine {
+        d2rmm_agent_domain::vision::TextLine {
+            text: text.to_string(),
+            region: Region {
+                x,
+                y,
+                width: 200,
+                height: 16,
+            },
+        }
+    }
+
+    fn lobby_with_a_difficulty_line(
+        difficulty: d2rmm_agent_domain::vision::TextLine,
+    ) -> Vec<d2rmm_agent_domain::vision::TextLine> {
+        vec![
+            placed("mmpvphell-12 Lobbyhost", 300, 400),
+            placed("mmlvlnorm-7 Otherhost", 300, 430),
+            difficulty,
+        ]
+    }
+
+    #[test]
+    fn a_game_search_print_fails_when_the_screen_reader_says_automap_or_in_game() {
+        use super::check_game_search_screen;
+        assert!(check_game_search_screen(Screen::AutomapOpen).is_err());
+        assert!(check_game_search_screen(Screen::InGame).is_err());
+        assert!(check_game_search_screen(Screen::Unknown).is_ok());
+        assert!(check_game_search_screen(Screen::CharacterSelect).is_ok());
+        let error = check_game_search_screen(Screen::AutomapOpen).unwrap_err();
+        assert!(error.contains("AutomapOpen"), "{error}");
+    }
+
+    #[test]
+    fn a_lobby_with_a_difficulty_line_in_the_top_right_is_read_as_the_automap_by_the_area_search_and_the_line_holds_no_row_text()
+     {
+        let reader: Arc<dyn TextReader + Send + Sync> = Arc::new(AreaReader(
+            lobby_with_a_difficulty_line(placed("Difficulty: Hell", 1600, 100)),
+        ));
+        let (screen, lines) = super::game_search_screen_lines(&reader, &pt_frame());
+        assert_eq!(screen, Screen::AutomapOpen);
+        let text = lines.join("\n");
+        assert!(
+            text.contains(
+                "(english words): area-search, automap label, box x=1600 y=100 w=200 h=16, found by 1 of 1 variants"
+            ),
+            "{text}"
+        );
+        assert!(text.contains("gs screen reader says AutomapOpen"), "{text}");
+        for private in ["mmpvphell", "Lobbyhost", "mmlvlnorm", "Otherhost", "Hell"] {
+            assert!(!text.contains(private), "{private}: {text}");
+        }
+    }
+
+    #[test]
+    fn the_fixed_box_and_the_hud_search_are_named_as_what_decided() {
+        // The fixed "Difficulty:" box of a 1920x1080 client: right-anchored, 20 from the edge, 150 wide, at y 52.
+        let fixed: Arc<dyn TextReader + Send + Sync> = Arc::new(AreaReader(
+            lobby_with_a_difficulty_line(placed("Difficulty: Hell", 1750, 52)),
+        ));
+        let (screen, lines) = super::game_search_screen_lines(&fixed, &pt_frame());
+        assert_eq!(screen, Screen::AutomapOpen);
+        let text = lines.join("\n");
+        assert!(text.contains("fixed-box, automap label, box x="), "{text}");
+        assert!(text.contains("found by 1 of 1 variants"), "{text}");
+
+        let hud: Arc<dyn TextReader + Send + Sync> =
+            Arc::new(AreaReader(vec![placed("Life: 80 / 80", 400, 1000)]));
+        let (screen, lines) = super::game_search_screen_lines(&hud, &pt_frame());
+        assert_eq!(screen, Screen::InGame);
+        let text = lines.join("\n");
+        assert!(
+            text.contains("area-search, HUD label, box x=400 y=1000"),
+            "{text}"
+        );
+        assert!(!text.contains("80"), "{text}");
+    }
+
+    #[test]
+    fn a_lobby_without_a_difficulty_line_has_no_deciding_check_and_is_not_automap() {
+        let reader: Arc<dyn TextReader + Send + Sync> = Arc::new(AreaReader(
+            lobby_with_a_difficulty_line(placed("Join Game", 1600, 100)),
+        ));
+        let (screen, lines) = super::game_search_screen_lines(&reader, &pt_frame());
+        assert_eq!(screen, Screen::Unknown);
+        let text = lines.join("\n");
+        assert_eq!(text.matches("none decides").count(), 2, "{text}");
+        assert!(super::check_game_search_screen(screen).is_ok());
     }
 }
