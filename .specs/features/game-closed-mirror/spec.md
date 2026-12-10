@@ -34,7 +34,12 @@ princípios do projeto)". The principle is now AGENTS.md § Product principles, 
   player is back in this room's game.
 - **D4 — The agent reads again.** When the game stops running, the agent forgets the confirmed run and the Party progress
   of the assignment it holds (it keeps the assignment), so it posts the game name again when it sees it. Only the run state
-  of `party.rs` moves.
+  of `party.rs` moves. This replaces the last clause of `agent-rejoin-fix`'s ARJ-08 ("return to its run's state when the
+  game runs again"): after the game reopens, the window waits for the new confirmation instead of showing the old one,
+  which is what the principle asks. The two Rust tests that pinned the old clause (`device_state.rs`
+  `a_confirmed_room_says_the_game_is_closed_while_it_does_not_run_and_returns_when_it_runs`, `watch_screen.rs`
+  `a_look_with_no_game_marks_the_confirmed_room_closed_and_a_look_with_the_game_does_not`) follow the requirement that
+  replaced it, each with a comment naming GCM-05; no scenario changed.
 - **D5 — Conservative default, to confirm.** An agent that goes offline (no heartbeat) is not treated as a closed game in
   this feature: offline is shown as it is today. Whether an offline agent should also lift the confirmation is written in
   the phase's `decisions.md` for the maintainer.
