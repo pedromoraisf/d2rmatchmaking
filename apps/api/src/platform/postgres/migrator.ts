@@ -16,6 +16,7 @@ import * as lobbyNextGameNumber from '../../../migrations/0013_lobby_next_game_n
 import * as openRooms from '../../../migrations/0014_open_rooms.ts';
 import * as previewSignIns from '../../../migrations/0015_preview_sign_ins.ts';
 import * as lobbyMembersAccount from '../../../migrations/0016_lobby_members_account.ts';
+import * as lobbyMemberGameClosed from '../../../migrations/0017_lobby_member_game_closed.ts';
 
 /**
  * Every migration of the API, by name. Kysely applies them in name order. The list lives here, not in `main/`, so the
@@ -38,6 +39,7 @@ const MIGRATIONS: Readonly<Record<string, Migration>> = {
   '0014_open_rooms': openRooms,
   '0015_preview_sign_ins': previewSignIns,
   '0016_lobby_members_account': lobbyMembersAccount,
+  '0017_lobby_member_game_closed': lobbyMemberGameClosed,
 };
 
 const provider: MigrationProvider = {

@@ -4,7 +4,7 @@ import { StatusDot, type Status } from '../status-dot/StatusDot.tsx';
 import { Tag, type TagTone } from '../tag/Tag.tsx';
 import styles from './PartyTile.module.css';
 
-export type PartyPresence = 'waiting' | 'in-game' | 'elsewhere';
+export type PartyPresence = 'waiting' | 'in-game' | 'elsewhere' | 'game-closed';
 
 export interface PartyTileProps extends Omit<LiHTMLAttributes<HTMLLIElement>, 'children'> {
   /** The class mark: two letters of text, never an image (already translated or abbreviated by the screen). */
@@ -30,6 +30,7 @@ const STATUS: Record<PartyPresence, Status> = {
   waiting: 'attention',
   'in-game': 'online',
   elsewhere: 'offline',
+  'game-closed': 'offline',
 };
 
 /**

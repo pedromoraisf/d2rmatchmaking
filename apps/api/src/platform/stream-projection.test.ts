@@ -95,6 +95,65 @@ describe('what a site stream says of a member (stream-budget SBG-03)', () => {
   });
 });
 
+describe('the game closed mark on a site stream (game-closed-mirror GCM-01, GCM-02)', () => {
+  const closed = [
+    {
+      accountId: 'account-1',
+      characterId: 'char-1',
+      joinOrder: 1,
+      role: 'host' as const,
+      confirmed: true,
+      elsewhere: false,
+      gameClosed: true,
+    },
+    {
+      accountId: 'account-2',
+      characterId: 'char-2',
+      joinOrder: 2,
+      role: 'member' as const,
+      confirmed: true,
+      elsewhere: false,
+    },
+  ];
+
+  it('sends the mark of the member that has it, to every member, and leaves it out for the others', async () => {
+    const deliveries = await projectStreamEvent(
+      {
+        type: 'RoomMemberChanged',
+        payload: { roomId: 'r', change: 'game_closed', accountId: 'account-1', members: closed },
+      },
+      agents,
+    );
+    const toSites = deliveries.filter((delivery) => delivery.stream === 'site');
+    expect(toSites).toHaveLength(2);
+    for (const delivery of toSites) {
+      expect(delivery.event.type === 'room.member_changed' && delivery.event.data.change).toBe('game_closed');
+      expect(delivery.event.type === 'room.member_changed' && delivery.event.data.members).toStrictEqual([
+        {
+          accountId: 'account-1',
+          joinOrder: 1,
+          role: 'host',
+          confirmed: true,
+          elsewhere: false,
+          gameClosed: true,
+        },
+        { accountId: 'account-2', joinOrder: 2, role: 'member', confirmed: true, elsewhere: false },
+      ]);
+    }
+  });
+
+  it('sends no agent message for a game_closed change', async () => {
+    const deliveries = await projectStreamEvent(
+      {
+        type: 'RoomMemberChanged',
+        payload: { roomId: 'r', change: 'game_closed', accountId: 'account-1', members: closed },
+      },
+      agents,
+    );
+    expect(deliveries.filter((delivery) => delivery.stream === 'agent')).toStrictEqual([]);
+  });
+});
+
 describe('projectStreamEvent', () => {
   it('a two-member assignment yields two site and two agent recipients', async () => {
     const deliveries = await projectStreamEvent(assignment, agents);

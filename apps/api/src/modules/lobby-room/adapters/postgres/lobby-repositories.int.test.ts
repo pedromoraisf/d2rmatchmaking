@@ -265,6 +265,36 @@ describe('the room stages in Postgres (lobby-rooms)', () => {
     expect(found?.members.map((member) => member.confirmed)).toEqual([true, true, true]);
   });
 
+  it('stores the game closed mark for the current run, reads it back, and clears it with the next run (GCM-01, GCM-03)', async () => {
+    const room = trio();
+    await inTransaction((tx) => rooms.insert(tx, room));
+    const [host, second, third] = room.members.map((member) => member.accountId) as [string, string, string];
+    let current = seen(changed(room.markAssignmentDelivered(host, NOW)), host);
+    current = seen(seen(current, second), third);
+    const stopped = changed(current.gameStopped(second));
+    await save(stopped);
+
+    const found = await rooms.findById(room.id);
+    expect(found?.members.map((member) => member.gameClosed === true)).toEqual([false, true, false]);
+    expect(found?.members.map((member) => member.confirmed)).toEqual([true, true, true]);
+
+    const back = seen(stopped, second);
+    await save(back);
+    expect((await rooms.findById(room.id))?.members.some((member) => member.gameClosed === true)).toBe(false);
+
+    await save(stopped);
+    const name = GameName.of('baal', 'hell', 22);
+    if (!name.ok) {
+      throw new Error('expected a name');
+    }
+    const next = stopped.openNextRun(host, name.value, LATER);
+    if (!next.ok) {
+      throw new Error('expected a next run');
+    }
+    await save(next.value.room);
+    expect((await rooms.findById(room.id))?.members.some((member) => member.gameClosed === true)).toBe(false);
+  });
+
   it('clears the confirmations and adds the run when the next run opens', async () => {
     const room = trio();
     await inTransaction((tx) => rooms.insert(tx, room));

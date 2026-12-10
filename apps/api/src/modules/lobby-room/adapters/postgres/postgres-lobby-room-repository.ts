@@ -95,6 +95,7 @@ export class PostgresLobbyRoomRepository implements LobbyRoomRepository {
             join_order: row.join_order,
             confirmed_run: row.confirmed_run,
             elsewhere_run: row.elsewhere_run,
+            game_closed_run: row.game_closed_run,
             left_at: null,
           }),
         )
@@ -193,7 +194,15 @@ export class PostgresLobbyRoomRepository implements LobbyRoomRepository {
   async #restore(db: Kysely<LobbyDatabase>, row: RoomRow): Promise<LobbyRoom> {
     const members = await db
       .selectFrom('lobby.members')
-      .select(['account_id', 'character_id', 'role', 'join_order', 'confirmed_run', 'elsewhere_run'])
+      .select([
+        'account_id',
+        'character_id',
+        'role',
+        'join_order',
+        'confirmed_run',
+        'elsewhere_run',
+        'game_closed_run',
+      ])
       .where('room_id', '=', row.id)
       .where('left_at', 'is', null)
       .execute();
@@ -240,6 +249,7 @@ export class PostgresLobbyRoomRepository implements LobbyRoomRepository {
         role: member.role,
         confirmed: member.confirmed_run === row.current_run,
         elsewhere: member.elsewhere_run === row.current_run,
+        ...(member.game_closed_run === row.current_run ? { gameClosed: true } : {}),
       })),
     });
     if (!restored.ok) {
@@ -258,6 +268,7 @@ function toMemberRow(roomId: string, member: MatchMember | RoomMember, run: numb
     join_order: member.joinOrder,
     confirmed_run: member.confirmed === true ? run : null,
     elsewhere_run: member.elsewhere === true ? run : null,
+    game_closed_run: member.gameClosed === true ? run : null,
     left_at: null,
   };
 }

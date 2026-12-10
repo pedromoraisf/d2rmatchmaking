@@ -7,6 +7,8 @@ import type { RoomMemberShown } from './room-shown.ts';
 import styles from './PartyList.module.css';
 
 export function presenceOf(member: RoomMemberShown): PartyPresence {
+  // A closed game wins over every other mark: the system mirrors the game (GCM-02).
+  if (member.gameClosed === true) return 'game-closed';
   if (member.elsewhere === true) return 'elsewhere';
   return member.confirmed ? 'in-game' : 'waiting';
 }
@@ -15,6 +17,7 @@ const PRESENCE_KEYS: Record<PartyPresence, string> = {
   waiting: 'room.party.presence.waiting',
   'in-game': 'room.party.presence.inGame',
   elsewhere: 'room.party.presence.elsewhere',
+  'game-closed': 'room.party.presence.gameClosed',
 };
 
 export interface PartyListProps {

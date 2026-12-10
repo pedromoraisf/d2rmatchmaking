@@ -668,7 +668,11 @@ mod tests {
             look(&rig, &mut None).await;
 
             let room = rig.device.hub.snapshot().room.expect("the room is held");
-            assert!(room.confirmed, "the run stays confirmed (game {game})");
+            // game-closed-mirror GCM-05 supersedes the confirmation that stayed: a closed game forgets the confirmed run.
+            assert_eq!(
+                room.confirmed, game,
+                "the run is confirmed only while the game runs (game {game})"
+            );
             assert_eq!(room.game_closed, closed, "game running: {game}");
         }
     }

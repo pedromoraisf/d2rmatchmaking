@@ -244,6 +244,34 @@ describe('applyStreamEvent: rooms (LBR-01, LBR-04, LBR-06, LBR-07)', () => {
     ]);
   });
 
+  it('marks a member game closed on the event and lifts it on the return (GCM-01, GCM-02, GCM-03)', () => {
+    const closed = applyStreamEvent<{ agent: null; room: RoomShown | null }>(state, {
+      type: 'room.member_changed',
+      data: {
+        roomId: 'room-1',
+        change: 'game_closed',
+        accountId: 'acc-1',
+        members: [{ ...host, confirmed: true, gameClosed: true }, guest],
+      },
+    });
+    expect(closed.room?.members.map((member) => [member.confirmed, member.gameClosed])).toEqual([
+      [true, true],
+      [false, false],
+    ]);
+    expect(closed.room?.stage).toBe(state.room?.stage);
+
+    const back = applyStreamEvent(closed, {
+      type: 'room.member_changed',
+      data: {
+        roomId: 'room-1',
+        change: 'returned',
+        accountId: 'acc-1',
+        members: [{ ...host, confirmed: true }, guest],
+      },
+    });
+    expect(back.room?.members.map((member) => member.gameClosed)).toEqual([false, false]);
+  });
+
   it('adds the next run once, with nobody confirmed', () => {
     const opened: SiteStreamEvent = {
       type: 'room.run_opened',

@@ -541,6 +541,20 @@ export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
       await queue.dropTicket({ accountId: event.event.payload.accountId, reason: 'agent-offline' });
     }
   });
+  // A player's agent reporting the game not running marks the player game closed in their room, so the site mirrors the game
+  // (game-closed-mirror GCM-01). An agent that went offline is not a closed game (D5): `online` must still be true.
+  bus.subscribe('AgentPresenceChanged', async (event) => {
+    if (
+      event.event.type === 'AgentPresenceChanged' &&
+      event.event.payload.online &&
+      !event.event.payload.gameRunning
+    ) {
+      // A failure here never fails the heartbeat that published the change.
+      await lobby.onGameStopped({ accountId: event.event.payload.accountId }).catch(() => {
+        app.log.error('marking a member game closed failed');
+      });
+    }
+  });
   bus.subscribe('AgentRevoked', async (event) => {
     if (event.event.type === 'AgentRevoked') {
       await queue.dropTicket({ accountId: event.event.payload.accountId, reason: 'agent-revoked' });

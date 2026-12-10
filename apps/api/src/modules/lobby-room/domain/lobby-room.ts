@@ -26,7 +26,12 @@ import { parseTags, type RoomTag } from './room-tags.ts';
 export const AWAITING_HOST_EXPIRY_MS = 3 * 60 * 1000;
 
 /** A member of a room: the match's member and whether the member's agent confirmed the current run (INV-06). */
-export type RoomMember = MatchMember & { readonly confirmed: boolean; readonly elsewhere: boolean };
+export type RoomMember = MatchMember & {
+  readonly confirmed: boolean;
+  readonly elsewhere: boolean;
+  /** Present and true only while the member's game is closed (GCM-01); absent otherwise. */
+  readonly gameClosed?: boolean;
+};
 
 /** Stage change or assignment produced by the aggregate, with the events to write to the outbox. */
 export interface RoomChange {
@@ -101,6 +106,12 @@ export interface LobbyRoomProps {
   readonly tags: readonly RoomTag[];
   readonly source: RoomSource;
   readonly nextGameName: GameName | null;
+}
+
+function withoutGameClosed<T extends MatchMember>(member: T): Omit<T, 'gameClosed'> {
+  const copy: { -readonly [K in keyof T]: T[K] } = { ...member };
+  delete copy.gameClosed;
+  return copy;
 }
 
 function isTerminal(stage: RoomStage): boolean {
@@ -346,9 +357,10 @@ export class LobbyRoom {
         currentRun: props.currentRun,
         gameName: props.gameName,
         members: members.map((member) => ({
-          ...member,
+          ...withoutGameClosed(member),
           confirmed: member.confirmed ?? false,
           elsewhere: member.elsewhere ?? false,
+          ...(member.gameClosed === true ? { gameClosed: true } : {}),
         })),
         awaitingSince: props.stage === 'awaiting_host' ? awaitingSince : null,
         createdAt: props.createdAt,
@@ -391,9 +403,9 @@ export class LobbyRoom {
       return { outcome: 'ignored' };
     }
     const seen = this.members.find((candidate) => candidate.accountId === observation.accountId);
-    if (seen?.elsewhere === true) {
-      // Back in the room's game (ARL-10): the member is confirmed again. No stage moves.
-      return this.#setElsewhere(seen.accountId, false);
+    if (seen?.elsewhere === true || seen?.gameClosed === true) {
+      // Back in the room's game (ARL-10, GCM-03): the member is confirmed again. No stage moves.
+      return this.#lift(seen.accountId);
     }
     const isHost = observation.accountId === this.hostAccountId;
     if (isHost && (this.stage === 'formed' || this.stage === 'awaiting_host')) {
@@ -459,6 +471,36 @@ export class LobbyRoom {
     };
   }
 
+  /** The member is back in the room's game: both the "elsewhere" and the "game closed" marks go (ARL-10, GCM-03). */
+  #lift(accountId: string): ObservationOutcome {
+    const room = this.#with({
+      members: this.members.map((member) =>
+        member.accountId === accountId ? { ...withoutGameClosed(member), elsewhere: false } : member,
+      ),
+    });
+    return { outcome: 'returned', room, events: [room.#memberEvent('returned', accountId)] };
+  }
+
+  /**
+   * The member's agent reports the game not running: a confirmed member of a `created` or `active` room is marked game closed
+   * and the site shows it instead of the confirmation (GCM-01). The stage, host, ready check and run never move (GCM-04), and
+   * a repeat, an unconfirmed member, a stranger or a room in any other stage changes nothing (null). Only the member's agent
+   * reading the room's game name again lifts the mark (`observe`, GCM-03).
+   */
+  gameStopped(accountId: string): RoomChange | null {
+    const member = this.members.find((candidate) => candidate.accountId === accountId);
+    const live = this.stage === 'created' || this.stage === 'active';
+    if (!live || member === undefined || !member.confirmed || member.gameClosed) {
+      return null;
+    }
+    const room = this.#with({
+      members: this.members.map((candidate) =>
+        candidate === member ? { ...candidate, gameClosed: true } : candidate,
+      ),
+    });
+    return { room, events: [room.#memberEvent('game_closed', accountId)] };
+  }
+
   /**
    * Expires a room that is still `awaiting_host` once 3:00.000 have passed since it entered that stage, or still
    * `formed` once 3:00.000 have passed since it opened (LBR-05).
@@ -492,7 +534,11 @@ export class LobbyRoom {
       gameName: nextName,
       nextGameName: reserveAfter,
       awaitingSince: now,
-      members: this.members.map((member) => ({ ...member, confirmed: false, elsewhere: false })),
+      members: this.members.map((member) => ({
+        ...withoutGameClosed(member),
+        confirmed: false,
+        elsewhere: false,
+      })),
     });
     return ok({
       room,

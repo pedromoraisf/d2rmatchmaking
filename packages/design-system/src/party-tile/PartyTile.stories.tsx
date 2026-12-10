@@ -16,7 +16,9 @@ const meta = {
     hostLabel: 'Host',
     youLabel: 'You',
   },
-  argTypes: { presence: { control: 'inline-radio', options: ['waiting', 'in-game', 'elsewhere'] } },
+  argTypes: {
+    presence: { control: 'inline-radio', options: ['waiting', 'in-game', 'elsewhere', 'game-closed'] },
+  },
   decorators: [
     (Story) => (
       <ul style={{ margin: 0, padding: 0, width: '22rem' }}>
@@ -43,6 +45,15 @@ export const Default: Story = {
 
 export const Waiting: Story = {
   args: { presence: 'waiting', presenceLabel: 'Waiting', hostLabel: undefined },
+};
+
+export const GameClosed: Story = {
+  args: {
+    presence: 'game-closed',
+    presenceLabel: 'Game closed',
+    youLabel: undefined,
+    hostLabel: undefined,
+  },
 };
 
 export const Elsewhere: Story = {

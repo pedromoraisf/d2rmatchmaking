@@ -350,6 +350,7 @@ export function App({
             (event.type === 'room.member_changed' &&
               event.data.change !== 'confirmed' &&
               event.data.change !== 'elsewhere' &&
+              event.data.change !== 'game_closed' &&
               event.data.change !== 'returned')
           ) {
             void refreshRoom(event.data.roomId);
