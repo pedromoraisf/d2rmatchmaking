@@ -454,6 +454,37 @@ mod room_end_tests {
     }
 
     #[test]
+    fn a_leave_or_a_removal_drops_the_held_room_and_records_its_reason_without_names() {
+        for (reason, text) in [
+            (RoomEndReason::Left, "left"),
+            (RoomEndReason::Removed, "removed"),
+        ] {
+            fails_fast(move || async move {
+                let probe = EventProbe::default();
+                let _guard = probe.install();
+                let device = follow_with_reason(HELD, reason).await;
+                assert!(device.assignment.borrow().current().is_none(), "{text}");
+                assert_eq!(device.hub.snapshot().room, None, "{text}");
+                let dropped = probe.named("agent.assignment.dropped");
+                assert_eq!(dropped.len(), 1, "{text}");
+                assert_eq!(dropped[0].fields.len(), 1, "only the reason: no names");
+                assert_eq!(dropped[0].fields["reason"], format!("{text:?}"));
+            });
+        }
+    }
+
+    #[test]
+    fn a_leave_for_another_room_keeps_the_held_one_and_records_nothing() {
+        fails_fast(|| async {
+            let probe = EventProbe::default();
+            let _guard = probe.install();
+            let device = follow_with_reason(OTHER, RoomEndReason::Left).await;
+            assert!(device.assignment.borrow().current().is_some());
+            assert!(probe.named("agent.assignment.dropped").is_empty());
+        });
+    }
+
+    #[test]
     fn an_end_for_another_room_records_nothing() {
         fails_fast(|| async {
             let probe = EventProbe::default();

@@ -28,7 +28,7 @@ PR.
 
 ## Batch 2 — the agent forgets (ARJ-02, ARJ-04, ARJ-05, ARJ-06)
 
-- [ ] T3 — `adapters/src/http/sse.rs`: decode `room.assignment_ended` into the runtime's event; `core`: on it, for the
+- [x] T3 — `adapters/src/http/sse.rs`: decode `room.assignment_ended` into the runtime's event; `core`: on it, for the
       held room only, the same path as an ended room (ARL-01: drop the assignment, span event with reason `left` or
       `removed`). Unit tests (decode; held room dropped; another room ignored; span event without name) — gate:
       `cargo nextest run --workspace && cargo clippy --all-targets -- -D warnings`
