@@ -55,7 +55,7 @@ push its run will prove (lessons, Harness).
 
 ## Part 2 — the fixes [R14]
 
-- [ ] T4 — [R14] ARF-01, ARF-02: from T3's evidence, the rule that keeps the lobby from being the automap (spec D4). Pinning
+- [x] T4 — [R14] ARF-01, ARF-02: from T3's evidence, the rule that keeps the lobby from being the automap (spec D4). Pinning
       tests first (every automap, chat, party print verdict and fixture stays; the read counts per in-game and automap
       frame in `core/src/screen_reader.rs` stay), then the change. `xtask` draws `game-search-lobby-corner` and
       `game-search-pt-br-lobby-corner` (a game-search screen plus the top-right line the evidence found, at the box it
@@ -69,7 +69,7 @@ push its run will prove (lessons, Harness).
       decide (refused) — gate: `cargo nextest run --workspace && cargo clippy --all-targets -- -D warnings`
 - [ ] T6 — [R14] ARF-04: from T3's evidence, why the pt-BR class word is unread at 1080 (`class-unread` on slot 0), and the
       fix. Then T2's resampled reads become verdicts: both cards on both prints at 1080 — gate: as T5
-- [ ] T7 — Acceptance: steps for `@ARF-01` (the fixtures from T4; reuse the existing steps, add none unless one is
+- [x] T7 — Acceptance: steps for `@ARF-01` (the fixtures from T4; reuse the existing steps, add none unless one is
       missing) and `@ARF-02`; `bddgen` over the whole suite after the last step edit — gate:
       `PATH=/opt/node26/bin:$PATH pnpm exec bddgen && pnpm acceptance:check && pnpm specs:check`
 - [ ] T8 — The PR description: before and after `ocr-real` (prints passing, the new verdicts) and `ocr-variations`
@@ -103,3 +103,12 @@ this feature.
 The next `ocr-real` log adds `screen check (english|brazilian words)` lines to the automap, chat, party and selection
 prints (boxes for the geometric rule of T4), and the `stretched ...` and per-variant `name` / `level` class lines to the
 two selection prints.
+
+### T4 (the rule)
+
+- The automap area keeps only lines that end within 215 px (reference client, scaled by height) of the right edge
+  (`anchors::in_automap_corner`): real labels end at 1893-1900, drawn ones at 1750, the lobby's at 1613-1648.
+- The HUD band keeps only lines at least 14 px high (reference client) (`anchors::has_hud_label_height`): real and drawn
+  labels are 22 px, the pt-BR lobby's foot line 9 px at 1080.
+- One older test moved its fake automap line from x 1500 to 1700 (the maintainer's "Sim, mover para 1700", 2026-12-10);
+  its assertions are unchanged. T7 reuses the existing steps; no step was added.

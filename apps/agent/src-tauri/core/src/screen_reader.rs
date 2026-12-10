@@ -2743,8 +2743,8 @@ mod hud_tests {
             let steady = hud.take_asked();
             assert_eq!((steady.len(), automap_reads(&steady)), (1, 0), "{steady:?}");
         }
-        // The line moves: the tracked box misses, the whole area is searched once, and tracking resumes.
-        *hud.lines.lock().expect("lines") = vec![difficulty(1500, 200)];
+        // The line moves (still in the right corner, ARF-01): the tracked box misses, the whole area is searched once, and tracking resumes.
+        *hud.lines.lock().expect("lines") = vec![difficulty(1700, 200)];
         assert_eq!(screens.read(&frame).screen, Screen::AutomapOpen);
         let miss = hud.take_asked();
         assert_eq!((miss.len(), automap_reads(&miss)), (2, 1), "{miss:?}");
