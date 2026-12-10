@@ -207,7 +207,8 @@
       "presence": {
         "waiting": "Aguardando",
         "inGame": "No jogo",
-        "elsewhere": "Em outro jogo"
+        "elsewhere": "Em outro jogo",
+        "gameClosed": "Jogo fechado"
       },
       "hostMark": "Anfitrião",
       "youMark": "Você",

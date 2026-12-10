@@ -207,7 +207,8 @@
       "presence": {
         "waiting": "Waiting",
         "inGame": "In game",
-        "elsewhere": "In another game"
+        "elsewhere": "In another game",
+        "gameClosed": "Game closed"
       },
       "hostMark": "Host",
       "youMark": "You",

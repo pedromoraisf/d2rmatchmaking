@@ -33,7 +33,7 @@ pinning tests first, then the change; `ocr-real` green and `ocr-variations` not 
 
 ## Batch 2 — the site shows it (GCM-02, GCM-07)
 
-- [ ] T4 — `apps/web`: the room screen and the member rows show "Game closed" / "Jogo fechado" for a member with the mark
+- [x] T4 — `apps/web`: the room screen and the member rows show "Game closed" / "Jogo fechado" for a member with the mark
       (over "elsewhere" and "Confirmed by the agent"), from the snapshot and from `room.member_changed`; strings in
       `en.json` and `pt-BR.json`. Unit tests of the view. Gate:
       `pnpm --filter @d2rmm/web test && pnpm --filter @d2rmm/web typecheck && pnpm --filter @d2rmm/web lint`
