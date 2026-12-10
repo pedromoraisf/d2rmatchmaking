@@ -19,6 +19,14 @@ desktop agent** confirms presence by reading the game window. Ranking is ELO per
 The project is open source (MIT), English-first UI with pt-BR i18n. Repo docs are in English; product source docs
 (PRD, Design Doc) are kept in pt-BR as exported from the maintainer's Claude Docs.
 
+## Product principles
+
+1. **The system mirrors the game.** What the site, the room and the agent window show about a player is the state of
+   their game as the agent last read it: a closed game is shown as closed, another game as another game, never as the
+   confirmation from before. A state the game no longer shows is never kept as if it were current; the system and the
+   game must not disagree (maintainer, 2026-12-10). A feature that shows a player's state names the game signal it
+   mirrors and what it shows when that signal changes.
+
 ## Repository map
 
 ```text
