@@ -46,7 +46,7 @@ PR.
 
 ## Batch 3 — acceptance (ARJ-01…ARJ-03)
 
-- [ ] T5 — Steps for the two scenarios (reuse the ARL and open-rooms steps; add only what is missing: "Alice leaves the
+- [x] T5 — Steps for the two scenarios (reuse the ARL and open-rooms steps; add only what is missing: "Alice leaves the
       room on the site", "Alice left the room on the site and her agent no longer holds a room", "Alice joins the room
       again from the room list"). `bddgen` over the whole suite after the last step edit — gate:
       `PATH=/opt/node26/bin:$PATH pnpm exec bddgen && pnpm acceptance:check && pnpm specs:check`
