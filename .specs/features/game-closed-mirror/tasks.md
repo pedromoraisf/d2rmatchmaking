@@ -16,7 +16,7 @@ pinning tests first, then the change; `ocr-real` green and `ocr-variations` not 
 
 ## Batch 1 — the room marks the member (GCM-01, GCM-03, GCM-04, GCM-06, GCM-08)
 
-- [ ] T1 — `packages/contracts`: the member change `game_closed` in `room.member_changed`, and the member field the room
+- [x] T1 — `packages/contracts`: the member change `game_closed` in `room.member_changed`, and the member field the room
       snapshot uses (e.g. `gameClosed`), beside `elsewhere`; `pnpm contracts:openapi`; Rust types regenerated if the agent
       stream changes (it should not). Gate:
       `pnpm --filter @d2rmm/contracts test && pnpm contracts:openapi`

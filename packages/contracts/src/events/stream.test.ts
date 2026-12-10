@@ -279,6 +279,20 @@ describe('room.run_opened and room.member_changed', () => {
     }
   });
 
+  it('accepts the game_closed change with the member flag (GCM-01, GCM-06)', () => {
+    const event = {
+      type: 'room.member_changed',
+      data: {
+        roomId: '4821',
+        change: 'game_closed',
+        accountId: 'acc-host',
+        members: [{ ...members[0], confirmed: true, gameClosed: true }],
+      },
+    };
+    expect(SiteStreamEvent.parse(event)).toStrictEqual(event);
+    expect(AgentStreamEvent.safeParse(event).success).toBe(false);
+  });
+
   it('accepts the room.member_changed example on the site stream only', () => {
     expect(RoomMemberChangedEvent.parse(memberChanged)).toStrictEqual(memberChanged);
     expect(SiteStreamEvent.parse(memberChanged)).toStrictEqual(memberChanged);

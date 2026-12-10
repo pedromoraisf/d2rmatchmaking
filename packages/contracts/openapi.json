@@ -2898,6 +2898,9 @@
                           },
                           "elsewhere": {
                             "type": "boolean"
+                          },
+                          "gameClosed": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
@@ -3091,6 +3094,9 @@
                             "type": "boolean"
                           },
                           "elsewhere": {
+                            "type": "boolean"
+                          },
+                          "gameClosed": {
                             "type": "boolean"
                           },
                           "class": {
@@ -4259,6 +4265,9 @@
                           "elsewhere": {
                             "type": "boolean"
                           },
+                          "gameClosed": {
+                            "type": "boolean"
+                          },
                           "class": {
                             "anyOf": [
                               {
@@ -4828,6 +4837,9 @@
                             "type": "boolean"
                           },
                           "elsewhere": {
+                            "type": "boolean"
+                          },
+                          "gameClosed": {
                             "type": "boolean"
                           },
                           "class": {

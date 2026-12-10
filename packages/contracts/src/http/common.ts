@@ -28,6 +28,8 @@ export const Member = z.object({
   confirmed: z.boolean().optional(),
   // Whether this member's agent saw the member in another game for the current run (ARL-10). Present in a room's members only.
   elsewhere: z.boolean().optional(),
+  // Whether this member's agent reported the game not running, and the member has not been read in the room's game since (GCM-01). Present in a room's members only.
+  gameClosed: z.boolean().optional(),
 });
 export type Member = z.infer<typeof Member>;
 
