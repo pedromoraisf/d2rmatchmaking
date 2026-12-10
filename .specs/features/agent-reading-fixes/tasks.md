@@ -39,7 +39,7 @@ push its run will prove (lessons, Harness).
       how many read otherwise), never a name; for `class-unread`, how many variants read a level line and how many a
       class word. Informational in this task (it does not fail the print). Unit tests on the resample size and on the
       lines (no name in them) — gate: as T1
-- [ ] T3 — Push the branch and open the PR into `phase/F3` (draft) so `ocr-real` runs. Read its log and write the
+- [x] T3 — Push the branch and open the PR into `phase/F3` (draft) so `ocr-real` runs. Read its log and write the
       evidence into this file under "Evidence" below: per lobby print the decided check and box; per resampled card the
       refusal shape. Counts and fixed words only. No other change in this push.
 - [x] T3b — `src/ocr_check.rs`: for every print that is not a game-search print (automap, chat, party, selection), print the
@@ -78,4 +78,28 @@ push its run will prove (lessons, Harness).
 
 ## Evidence
 
-(T3 writes here.)
+Source: `ocr-real` on `c9278d72` (PR #273, job 148859531477). Counts, boxes and fixed words only. This is the "before" of
+this feature.
+
+### Lobby prints (T1's screen verdict)
+
+- All 20 lobby (`maintainer-gamesearch-*`) prints fail the screen verdict.
+- 19 read as `AutomapOpen`. The area search finds an automap-label line in the top-right: x 1464-1521, y 156-174,
+  w 92-183, h 11-14, found by 4 to 6 of 6 variants. In English prints the English words find it, in pt-BR prints the
+  Brazilian words do.
+- `maintainer-gamesearch-pt-full-answer-full` reads as `InGame`: the English HUD-label area search finds a line at
+  x 405, y 1052, w 162, h 9 (5 of 6 variants).
+
+### Selection prints, resampled (T2)
+
+- `maintainer-select-screen.png` is 1920x1033, resampled to 2007x1080: slot 0 read; slot 1 refused `name-disagree`
+  (1 reading agrees, 1 carries a round-glyph rival at position 7, 0 read otherwise, 4 read no name).
+- `maintainer-select-pt-screen.png` is 1920x1045, resampled to 1984x1080: both slots read.
+- The live client was 1920x1080, which a 2007x1080 resample does not reproduce: T3c adds a read stretched to exactly
+  1920x1080, with per-variant classes of the name and level fields.
+
+### Next run (T3b, T3c)
+
+The next `ocr-real` log adds `screen check (english|brazilian words)` lines to the automap, chat, party and selection
+prints (boxes for the geometric rule of T4), and the `stretched ...` and per-variant `name` / `level` class lines to the
+two selection prints.
