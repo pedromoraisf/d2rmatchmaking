@@ -9,7 +9,7 @@
 //! its sidecar `<png>.json` as the text of its regions (CHR-04, CHR-06, CHR-18); `consent on|off` gives or withdraws the
 //! player's consent in the agent's window (CHR-01); `capture print|graphics good|black|failed` scripts how a capture method
 //! answers and `minimize on|off` minimizes the game window (capture-cascade); a `capture` event prints when the window's
-//! capture method or reason changes. The composition runs in `run`, over injected input and output; `main`
+//! capture method or reason changes; `game open|closed` makes the game process run or not (game-closed-mirror). The composition runs in `run`, over injected input and output; `main`
 //! wraps it over stdin and stdout. The server trusts the token and nothing else (ADR 010): this process only sends data.
 
 use std::path::{Path, PathBuf};
@@ -276,12 +276,19 @@ impl WallClock for WallTime {
     }
 }
 
-/// The game is open: the process snapshot always names the game.
+/// Whether the game runs, as the `game open|closed` lines say (game-closed-mirror): open until a scenario closes it.
+static GAME_RUNNING: AtomicBool = AtomicBool::new(true);
+
+/// The process snapshot names the game while it is open, and nothing once a `game closed` line closed it.
 struct GameOpen;
 
 impl ProcessSource for GameOpen {
     fn names(&self) -> Vec<String> {
-        vec!["D2R.exe".to_string()]
+        if GAME_RUNNING.load(Ordering::SeqCst) {
+            vec!["D2R.exe".to_string()]
+        } else {
+            Vec::new()
+        }
     }
 }
 
@@ -620,6 +627,8 @@ pub enum Command {
     Capture(CaptureMethod, Behaviour),
     /// `minimize on|off`: the game window is minimized, or back.
     Minimize(bool),
+    /// `game open|closed`: the game process runs, or does not (game-closed-mirror).
+    Game(bool),
     Other,
 }
 
@@ -650,6 +659,8 @@ pub fn parse_command(line: &str) -> Command {
     match line {
         "minimize on" => Command::Minimize(true),
         "minimize off" => Command::Minimize(false),
+        "game open" => Command::Game(true),
+        "game closed" => Command::Game(false),
         "consent on" => Command::Consent(true),
         "consent off" => Command::Consent(false),
         _ => Command::Other,
@@ -989,6 +1000,7 @@ where
             Command::Consent(given) => consent.store(given, Ordering::SeqCst),
             Command::Capture(method, behaviour) => script.set(method, behaviour),
             Command::Minimize(minimized) => script.minimized.store(minimized, Ordering::SeqCst),
+            Command::Game(running) => GAME_RUNNING.store(running, Ordering::SeqCst),
             Command::Other => {}
         }
         // The agent's accept hotkey (RDY-07): the same accept path the Tauri global shortcut takes.
@@ -1348,6 +1360,16 @@ mod tests {
             .expect("the example task joins")
             .expect("the example returns Ok when its input ends");
         assert_eq!(observations.load(Ordering::SeqCst), 0, "nothing is posted");
+    }
+
+    /// `game open|closed` is a command; anything else after `game` changes nothing.
+    #[test]
+    fn the_game_lines_are_commands() {
+        use super::{Command, parse_command};
+
+        assert_eq!(parse_command("game closed"), Command::Game(false));
+        assert_eq!(parse_command("game open"), Command::Game(true));
+        assert_eq!(parse_command("game maybe"), Command::Other);
     }
 
     /// The input lines of the example: `read`, `show <png>`, `consent on|off`; any other line changes nothing.

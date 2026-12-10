@@ -47,7 +47,7 @@ pinning tests first, then the change; `ocr-real` green and `ocr-variations` not 
 
 ## Batch 4 — proof
 
-- [ ] T6 — `tests/acceptance/steps/game-closed-mirror.steps.ts`: only the missing steps ("Alice's agent reports that the
+- [x] T6 — `tests/acceptance/steps/game-closed-mirror.steps.ts`: only the missing steps ("Alice's agent reports that the
       game is (not) running", "… shows … "Game closed""); reuse the ARJ/ARL steps as written. `bddgen`,
       `pnpm acceptance:check`, `pnpm specs:check`; `docs/engineering/stream-events.md` and `docs/domain/events.md` list the
       new change. Gate: `pnpm acceptance:check && pnpm specs:check`
