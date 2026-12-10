@@ -40,6 +40,18 @@ pub struct TextLine {
     pub region: Region,
 }
 
+/// One glyph of a name line, measured on its pixels (agent-reading-fixes T5): a run of columns with ink, as numbers only.
+/// `top` and `bottom` are rows from the top and from the bottom of the line's ink; `thirds` is the ink share, in percent, of the
+/// upper, middle and lower third of the line's ink rows (an `e` has a bar through the middle, an `o` does not).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GlyphInk {
+    pub x: u32,
+    pub width: u32,
+    pub top: u32,
+    pub bottom: u32,
+    pub thirds: [u32; 3],
+}
+
 /// Text read from a region, with the reader's confidence.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ReadText {

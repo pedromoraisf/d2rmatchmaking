@@ -62,7 +62,7 @@ push its run will prove (lessons, Harness).
       found); the scenario `@ARF-01` uses them. `ocr-real`: every gamesearch print passes T1's verdict — gate:
       `cargo nextest run --workspace && cargo clippy --all-targets -- -D warnings` (the workspace run includes the
       `xtask/tests/*_is_reproducible.rs` checks of the drawn fixtures)
-- [ ] T5 — [R14] ARF-03: the round-glyph tie-break by pixels in `name_or_reason`'s path (D3): when readings split on one
+- [x] T5 — [R14] ARF-03: the round-glyph tie-break by pixels in `name_or_reason`'s path (D3): when readings split on one
       position between a round glyph and a rival, measure that glyph's pixels (an `e` has a horizontal bar through its
       middle, `o`/`0` none; `g`/`q` a descender; `b` an ascender), and settle only when the measure decides; otherwise
       keep the refusal. Unit tests on drawn glyphs of the fixture font for each pair, and one where the pixels do not
@@ -121,3 +121,12 @@ refusal is the round-glyph rule of `pt-br-select-screen` T13b (`d75954dd`, `ee82
 the maintainer's regression (the second sorceress read before). The rule cannot be loosened (D3); the pixels must decide.
 `ocr-check` now prints, for every name line it reads, the glyph runs of ink with offset, width, rows and the ink share of the
 upper, middle and lower third (numbers only), so the next `ocr-real` log gives the measures a rule is written from.
+
+### T5 — Part 2 (the rule, 2026-12-10)
+
+Measured on the second card of the English print resampled to 1080 (`ocr-real`, PR #277), seven runs of ink for the seven letters
+of the name; the last, the `o`: `top+3 bottom-1`, ink 21/55/37 %. Stretched pt-BR: `top+3 bottom-0`, 18/61/36 %; resampled pt-BR
+20/63/41 %; the capital `D` is `top+0`. `domain::character_screen::settle_round_glyph` settles two or more readings that differ
+only at one round glyph when the line holds one run of ink per letter and the glyph there stands under the capitals
+(`top >= 2`), sits on the baseline (`bottom + 1 >= the deepest glyph's bottom`) and holds at most 70 % of its ink in the middle
+third (an `e` adds a bar). Otherwise the card stays refused (D3). The measure is asked only when the readings split.

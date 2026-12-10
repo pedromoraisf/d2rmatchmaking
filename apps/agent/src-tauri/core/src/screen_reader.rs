@@ -20,7 +20,7 @@ use d2rmm_agent_domain::layout::{
 };
 use d2rmm_agent_domain::presence::Screen;
 use d2rmm_agent_domain::remote_config::Effective;
-use d2rmm_agent_domain::vision::{Region, TextLine};
+use d2rmm_agent_domain::vision::{GlyphInk, Region, TextLine};
 
 use crate::messages::FrameReading;
 use crate::ports::{FrameReader, Rgba, TextReader};
@@ -423,6 +423,12 @@ impl ScreenReader {
             Probes {
                 selected: |name| is_selected(frame, name),
                 lit: |region| is_lit(frame, region),
+                // The ink of a name line, glyph by glyph, for a name whose readings split on one round glyph (ARF-03).
+                glyphs: |name| {
+                    let area =
+                        anchors::padded(name, line_pad(frame.height), frame.width, frame.height);
+                    glyph_inks(frame, area)
+                },
                 // A title line no variant read: the card is untitled only when the band where it would be holds no ink;
                 // with ink, the band is read again like a title field (T13).
                 title_ink: |band, name| match read_band(frame, band, name) {
@@ -531,6 +537,87 @@ fn pixel(frame: &Rgba, x: u32, y: u32) -> Option<[u8; 3]> {
         Some(&[red, green, blue]) => Some([red, green, blue]),
         _ => None,
     }
+}
+
+/// The ink of a name line, glyph by glyph (agent-reading-fixes T5): pixels in, numbers out. The OCR reads a round glyph of the
+/// game's small caps as `e`, `g`, `b` or `q` in some variants; the shape of the glyph (a bar through the middle, a stem above or
+/// under it) tells them apart where the readings cannot. Pure: it reads the frame it is given and keeps nothing.
+///
+/// The glyphs of the line in `area`, left to right: ink is a pixel at least as light as the middle of the area's darkest and
+/// lightest, and a glyph is a run of columns with ink. Empty when the area holds no ink or no contrast.
+pub fn glyph_inks(image: &Rgba, area: Region) -> Vec<GlyphInk> {
+    let right = area.right().min(image.width);
+    let bottom = area.bottom().min(image.height);
+    if area.x >= right || area.y >= bottom {
+        return Vec::new();
+    }
+    let luma = |x: u32, y: u32| -> u32 {
+        let at = (y as usize * image.width as usize + x as usize) * 4;
+        let [r, g, b] =
+            [image.pixels[at], image.pixels[at + 1], image.pixels[at + 2]].map(u32::from);
+        (299 * r + 587 * g + 114 * b) / 1000
+    };
+    let mut lowest = u32::MAX;
+    let mut highest = 0;
+    for y in area.y..bottom {
+        for x in area.x..right {
+            let value = luma(x, y);
+            lowest = lowest.min(value);
+            highest = highest.max(value);
+        }
+    }
+    if highest - lowest < 40 {
+        return Vec::new();
+    }
+    let threshold = (lowest + highest) / 2;
+    let ink = |x: u32, y: u32| luma(x, y) >= threshold;
+    let column_has_ink = |x: u32| (area.y..bottom).any(|y| ink(x, y));
+    let rows_with_ink: Vec<u32> = (area.y..bottom)
+        .filter(|&y| (area.x..right).any(|x| ink(x, y)))
+        .collect();
+    let (Some(&first), Some(&last)) = (rows_with_ink.first(), rows_with_ink.last()) else {
+        return Vec::new();
+    };
+    let span = last - first + 1;
+    let mut glyphs = Vec::new();
+    let mut x = area.x;
+    while x < right {
+        if !column_has_ink(x) {
+            x += 1;
+            continue;
+        }
+        let start = x;
+        while x < right && column_has_ink(x) {
+            x += 1;
+        }
+        let rows: Vec<u32> = (first..=last)
+            .filter(|&y| (start..x).any(|column| ink(column, y)))
+            .collect();
+        let (Some(&top), Some(&low)) = (rows.first(), rows.last()) else {
+            continue;
+        };
+        let mut counts = [0u32; 3];
+        for y in first..=last {
+            let third = (((y - first) * 3) / span).min(2) as usize;
+            counts[third] += (start..x).filter(|&column| ink(column, y)).count() as u32;
+        }
+        let rows_of = |third: usize| {
+            (first..=last)
+                .filter(|&y| (((y - first) * 3) / span).min(2) as usize == third)
+                .count() as u32
+        };
+        let share = |third: usize| {
+            (counts[third] * 100 / ((x - start) * rows_of(third).max(1)).max(1)).min(100)
+        };
+        glyphs.push(GlyphInk {
+            x: start - area.x,
+            width: x - start,
+            top: top - first,
+            bottom: last - low,
+            thirds: [share(0), share(1), share(2)],
+        });
+    }
+    glyphs
 }
 
 #[cfg(test)]
@@ -3485,5 +3572,71 @@ mod config_threaded {
         // Outside the range the agent's own limits hold, whatever the configuration says.
         assert_eq!(tracked_box(1000), wide);
         assert_eq!(tracked_box(0), narrow);
+    }
+}
+
+#[cfg(test)]
+mod glyph_tests {
+    use d2rmm_agent_domain::vision::Region;
+
+    use super::glyph_inks;
+    use crate::ports::Rgba;
+
+    /// A 30x12 dark frame with light glyphs drawn on it: a ring (an `o`), a ring with a bar through its middle (an `e`) and a
+    /// ring with a stem under it (a `g`), each 5 wide and 7 high, 2 columns apart, the last one 3 rows lower.
+    pub(super) fn drawn_glyphs() -> Rgba {
+        let mut pixels = vec![0u8; 30 * 12 * 4];
+        let mut paint = |x: usize, y: usize| {
+            let at = (y * 30 + x) * 4;
+            pixels[at..at + 4].copy_from_slice(&[230, 230, 230, 255]);
+        };
+        for (origin, kind) in [(1usize, 'o'), (8, 'e'), (15, 'g')] {
+            for y in 1..8 {
+                for x in 0..5 {
+                    let edge = y == 1 || y == 7 || x == 0 || x == 4;
+                    let bar = kind == 'e' && y == 5;
+                    if edge || bar {
+                        paint(origin + x, y);
+                    }
+                }
+            }
+            if kind == 'g' {
+                for y in 8..11 {
+                    paint(origin + 4, y);
+                }
+            }
+        }
+        Rgba {
+            width: 30,
+            height: 12,
+            pixels,
+        }
+    }
+
+    #[test]
+    fn the_glyph_inks_of_a_drawn_line_tell_a_ring_from_a_barred_ring_and_a_descender() {
+        let area = Region {
+            x: 0,
+            y: 0,
+            width: 30,
+            height: 12,
+        };
+        let glyphs = glyph_inks(&drawn_glyphs(), area);
+        assert_eq!(glyphs.len(), 3, "{glyphs:?}");
+        assert_eq!(
+            glyphs
+                .iter()
+                .map(|glyph| (glyph.x, glyph.width))
+                .collect::<Vec<_>>(),
+            [(1, 5), (8, 5), (15, 5)]
+        );
+        // The line's ink spans rows 1 to 10: the `o` and the `e` end three rows short of it, the `g` reaches it.
+        assert_eq!((glyphs[0].top, glyphs[0].bottom), (0, 3));
+        assert_eq!((glyphs[2].top, glyphs[2].bottom), (0, 0));
+        // The barred ring has more ink in the middle third than the plain ring.
+        assert!(glyphs[1].thirds[1] > glyphs[0].thirds[1], "{glyphs:?}");
+        // The ring and the stem leave the lower third: the `g`'s lower third holds ink, the `o`'s none.
+        assert_eq!(glyphs[0].thirds[2], 0, "{glyphs:?}");
+        assert!(glyphs[2].thirds[2] > 0, "{glyphs:?}");
     }
 }

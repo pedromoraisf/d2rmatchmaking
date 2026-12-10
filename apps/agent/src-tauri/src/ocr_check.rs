@@ -1910,99 +1910,10 @@ fn relative_box(found: Region, anchor: Region) -> String {
     )
 }
 
-/// One glyph of a name line, measured on its pixels (agent-reading-fixes T5, diagnostic): a column run of ink, as numbers only.
-/// `top` and `bottom` are rows from the top and from the bottom of the line's ink; `thirds` is the ink share, in percent, of the
-/// upper, middle and lower third of the line's ink rows (an `e` has a bar through the middle, an `o` does not).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct GlyphInk {
-    pub x: u32,
-    pub width: u32,
-    pub top: u32,
-    pub bottom: u32,
-    pub thirds: [u32; 3],
-}
-
-/// The glyphs of the line in `area`, left to right: ink is a pixel at least as light as the middle of the area's darkest and
-/// lightest, and a glyph is a run of columns with ink. Empty when the area holds no ink or no contrast.
-pub fn glyph_inks(image: &Rgba, area: Region) -> Vec<GlyphInk> {
-    let right = area.right().min(image.width);
-    let bottom = area.bottom().min(image.height);
-    if area.x >= right || area.y >= bottom {
-        return Vec::new();
-    }
-    let luma = |x: u32, y: u32| -> u32 {
-        let at = (y as usize * image.width as usize + x as usize) * 4;
-        let [r, g, b] =
-            [image.pixels[at], image.pixels[at + 1], image.pixels[at + 2]].map(u32::from);
-        (299 * r + 587 * g + 114 * b) / 1000
-    };
-    let mut lowest = u32::MAX;
-    let mut highest = 0;
-    for y in area.y..bottom {
-        for x in area.x..right {
-            let value = luma(x, y);
-            lowest = lowest.min(value);
-            highest = highest.max(value);
-        }
-    }
-    if highest - lowest < 40 {
-        return Vec::new();
-    }
-    let threshold = (lowest + highest) / 2;
-    let ink = |x: u32, y: u32| luma(x, y) >= threshold;
-    let column_has_ink = |x: u32| (area.y..bottom).any(|y| ink(x, y));
-    let rows_with_ink: Vec<u32> = (area.y..bottom)
-        .filter(|&y| (area.x..right).any(|x| ink(x, y)))
-        .collect();
-    let (Some(&first), Some(&last)) = (rows_with_ink.first(), rows_with_ink.last()) else {
-        return Vec::new();
-    };
-    let span = last - first + 1;
-    let mut glyphs = Vec::new();
-    let mut x = area.x;
-    while x < right {
-        if !column_has_ink(x) {
-            x += 1;
-            continue;
-        }
-        let start = x;
-        while x < right && column_has_ink(x) {
-            x += 1;
-        }
-        let rows: Vec<u32> = (first..=last)
-            .filter(|&y| (start..x).any(|column| ink(column, y)))
-            .collect();
-        let (Some(&top), Some(&low)) = (rows.first(), rows.last()) else {
-            continue;
-        };
-        let mut counts = [0u32; 3];
-        for y in first..=last {
-            let third = (((y - first) * 3) / span).min(2) as usize;
-            counts[third] += (start..x).filter(|&column| ink(column, y)).count() as u32;
-        }
-        let rows_of = |third: usize| {
-            (first..=last)
-                .filter(|&y| (((y - first) * 3) / span).min(2) as usize == third)
-                .count() as u32
-        };
-        let share = |third: usize| {
-            (counts[third] * 100 / ((x - start) * rows_of(third).max(1)).max(1)).min(100)
-        };
-        glyphs.push(GlyphInk {
-            x: start - area.x,
-            width: x - start,
-            top: top - first,
-            bottom: last - low,
-            thirds: [share(0), share(1), share(2)],
-        });
-    }
-    glyphs
-}
-
 /// The lines the log prints for one name line's glyphs: how many, then each one's offset, width, rows and thirds. Numbers only: no
 /// letter, no name, no pixel.
 pub fn glyph_ink_lines(image: &Rgba, area: Region, label: &str, slot: usize) -> Vec<String> {
-    let glyphs = glyph_inks(image, area);
+    let glyphs = d2rmm_agent_core::screen_reader::glyph_inks(image, area);
     let mut lines = vec![format!(
         "  {label} slot {slot} name glyphs: {} runs of ink",
         glyphs.len()
@@ -4044,33 +3955,6 @@ mod tests {
     }
 
     #[test]
-    fn the_glyph_inks_of_a_drawn_line_tell_a_ring_from_a_barred_ring_and_a_descender() {
-        let area = Region {
-            x: 0,
-            y: 0,
-            width: 30,
-            height: 12,
-        };
-        let glyphs = super::glyph_inks(&drawn_glyphs(), area);
-        assert_eq!(glyphs.len(), 3, "{glyphs:?}");
-        assert_eq!(
-            glyphs
-                .iter()
-                .map(|glyph| (glyph.x, glyph.width))
-                .collect::<Vec<_>>(),
-            [(1, 5), (8, 5), (15, 5)]
-        );
-        // The line's ink spans rows 1 to 10: the `o` and the `e` end three rows short of it, the `g` reaches it.
-        assert_eq!((glyphs[0].top, glyphs[0].bottom), (0, 3));
-        assert_eq!((glyphs[2].top, glyphs[2].bottom), (0, 0));
-        // The barred ring has more ink in the middle third than the plain ring.
-        assert!(glyphs[1].thirds[1] > glyphs[0].thirds[1], "{glyphs:?}");
-        // The ring and the stem leave the lower third: the `g`'s lower third holds ink, the `o`'s none.
-        assert_eq!(glyphs[0].thirds[2], 0, "{glyphs:?}");
-        assert!(glyphs[2].thirds[2] > 0, "{glyphs:?}");
-    }
-
-    #[test]
     fn a_flat_area_has_no_glyphs_and_the_log_lines_hold_only_numbers() {
         let flat = Rgba {
             width: 30,
@@ -4083,7 +3967,7 @@ mod tests {
             width: 30,
             height: 12,
         };
-        assert!(super::glyph_inks(&flat, area).is_empty());
+        assert!(d2rmm_agent_core::screen_reader::glyph_inks(&flat, area).is_empty());
         // An area outside the frame is empty too.
         let outside = Region {
             x: 40,
@@ -4091,7 +3975,7 @@ mod tests {
             width: 10,
             height: 5,
         };
-        assert!(super::glyph_inks(&drawn_glyphs(), outside).is_empty());
+        assert!(d2rmm_agent_core::screen_reader::glyph_inks(&drawn_glyphs(), outside).is_empty());
         let lines = super::glyph_ink_lines(&drawn_glyphs(), area, "stretched", 1);
         assert_eq!(lines[0], "  stretched slot 1 name glyphs: 3 runs of ink");
         assert!(
