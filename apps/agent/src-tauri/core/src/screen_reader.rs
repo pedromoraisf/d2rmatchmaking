@@ -2346,7 +2346,7 @@ mod hud_tests {
 
     #[test]
     fn the_lobby_lines_the_words_read_as_the_automap_or_the_hud_label_leave_the_screen_unknown() {
-        // ARF-01: the boxes `ocr-real` measured on the maintainer's game-search prints (PR #273, job 148871365514).
+        // ARF-01: the boxes `ocr-real` measured on the maintainer's lobby prints (PR #273, job 148871365514).
         for (line, height) in [
             (placed("Difficulty: Hell", 1476, 174, 149, 11), 1080),
             (placed("Difficulty: Hell", 1464, 156, 150, 12), 1045),

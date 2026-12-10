@@ -327,7 +327,7 @@ pub fn find_automap_in_variants(pack: &LanguagePack, variants: &[Vec<TextLine>])
 
 /// How far from the client's right edge the automap's label line may end, on the reference client (ARF-01). The automap's
 /// text column is right-aligned: its "Difficulty:" line ends at 1893 to 1900 of 1920 on the maintainer's prints (and at 1750
-/// on the drawn fixtures), while the lobby's game-search screen shows a line its words also read as the label that ends at
+/// on the drawn fixtures), while the lobby's game list screen shows a line its words also read as the label that ends at
 /// 1613 to 1648 (`ocr-real`, PR #273, job 148871365514). 215 px sits halfway between the drawn fixtures and the lobby.
 pub const AUTOMAP_LABEL_REACH: u32 = 215;
 
