@@ -26,6 +26,9 @@
         "AgentRoomStageChanged": {
           "$ref": "#/components/messages/AgentRoomStageChanged"
         },
+        "AgentRoomAssignmentEnded": {
+          "$ref": "#/components/messages/AgentRoomAssignmentEnded"
+        },
         "RoomRunOpened": {
           "$ref": "#/components/messages/RoomRunOpened"
         },
@@ -587,6 +590,47 @@
               "required": [
                 "roomId",
                 "stage"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "type",
+            "data"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "AgentRoomAssignmentEnded": {
+        "name": "room.assignment_ended",
+        "contentType": "application/json",
+        "payload": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "room.assignment_ended"
+            },
+            "data": {
+              "type": "object",
+              "properties": {
+                "roomId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                },
+                "reason": {
+                  "type": "string",
+                  "enum": [
+                    "left",
+                    "removed"
+                  ]
+                }
+              },
+              "required": [
+                "roomId",
+                "reason"
               ],
               "additionalProperties": false
             }

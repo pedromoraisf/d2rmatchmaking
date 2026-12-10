@@ -17,7 +17,7 @@ PR.
 
 ## Batch 1 — the API tells the agent (ARJ-01, ARJ-07)
 
-- [ ] T1 — `packages/contracts`: the agent stream message `room.assignment_ended` `{ roomId, reason: 'left' | 'removed' }`
+- [x] T1 — `packages/contracts`: the agent stream message `room.assignment_ended` `{ roomId, reason: 'left' | 'removed' }`
       in the agent stream union; `pnpm contracts:openapi` (asyncapi regenerated; openapi unchanged); the Rust generated
       types regenerated the way the repository does it (find the script; run it once first). Contract tests — gate:
       `pnpm --filter @d2rmm/contracts test && pnpm contracts:openapi && git diff --exit-code -- packages/contracts/openapi.json`
