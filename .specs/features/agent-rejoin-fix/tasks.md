@@ -21,7 +21,7 @@ PR.
       in the agent stream union; `pnpm contracts:openapi` (asyncapi regenerated; openapi unchanged); the Rust generated
       types regenerated the way the repository does it (find the script; run it once first). Contract tests — gate:
       `pnpm --filter @d2rmm/contracts test && pnpm contracts:openapi && git diff --exit-code -- packages/contracts/openapi.json`
-- [ ] T2 — `apps/api/src/platform/stream-projection.ts`: on `RoomMemberChanged` with change `left` or `removed`, the
+- [x] T2 — `apps/api/src/platform/stream-projection.ts`: on `RoomMemberChanged` with change `left` or `removed`, the
       member's current agent (`agents.currentAgentOf`) gets `room.assignment_ended`; a confirmation or a host change sends
       the agent nothing new. Unit tests in `stream-projection.test.ts` (left, removed, confirmed, no agent) — gate:
       `pnpm --filter @d2rmm/api exec vitest run src/platform && pnpm --filter @d2rmm/api typecheck && pnpm --filter @d2rmm/api lint && pnpm arch`
