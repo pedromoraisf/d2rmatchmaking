@@ -40,9 +40,11 @@ screenshot committed. Conventional Commits `fix(<scope>): …`.
 
 ## Batch 3 — Proof
 
-- [ ] T6 — Step definitions: in `tests/acceptance/steps/agents.steps.ts` the step "types that code on the site" types
+- [x] T6 — Step definitions: in `tests/acceptance/steps/agents.steps.ts` the step "types that code on the site" types
       `formatPairingCode(code)` (D3); new `tests/acceptance/steps/pairing-code-fix.steps.ts` for "as the agent window
       shows it", "submits that code to the API written …" (the three forms of the outline) and "with its last digit
       removed" — gate:
-      `cd tests/acceptance && pnpm exec bddgen && pnpm exec playwright test --grep "@PCF|@AWS-06|@AWS-07|@AWS-08|@AWS-09" --trace off && cd ../.. && pnpm acceptance:check`
+      `cd tests/acceptance && pnpm exec bddgen && pnpm exec playwright test --grep "@PCF|@AWS-06|@AWS-07|@AWS-08|@AWS-09" --trace off && cd ../.. && pnpm acceptance:check`.
+      Done: the steps are in `pairing-code-fix.steps.ts` and `agents.steps.ts` (#268); every `@PCF` and `@AWS-06…09` scenario
+      passed in the `integration` job of `phase/F3` at 7425643c (job 147974718682, 764 passed), checked 2026-12-10.
 - [x] T7 — Full local check — gate: `pnpm check`

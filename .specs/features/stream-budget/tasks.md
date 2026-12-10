@@ -61,8 +61,10 @@ run (Q1, Q4 of `spec.md`).
       (`QueuePanel` takes `characters` from its state and re-reads on `characters.updated`). measure.md gives the number both
       ways. Unit tests first. Gate:
       `PATH=/opt/node26/bin:$PATH node --test scripts/test/load/*.test.mjs scripts/test/load-scripts.test.mjs scripts/test/nightly*.test.mjs && PATH=/opt/node26/bin:$PATH pnpm test:harness`
-- [ ] T7 — HELD (orchestrator, 2026-11-29): the `Connection` and `Keep-Alive` heads of every answer (about 28,000 on the meter) change
-      the meter and perhaps not Render's bill: it waits for a staging check of what the proxy sends the client.
+- ~~T7 — the `Connection` and `Keep-Alive` heads of every answer (about 28,000 on the meter)~~ — not done (orchestrator,
+  2026-12-10): held since 2026-11-29 for a staging check of what the proxy sends the client, and no longer needed: the
+  load run already measures 124,005 B a player-hour at 100 players, under the 125,000 target (SBG, brief input 3). Recorded
+  in the phase `decisions.md` to confirm.
 - ~~T7c — other header and body cuts (SBG-05)~~ — none planned: heads are already 116 to 181 bytes, and the `POST /v1/queue/tickets` body
   cut was declined (the site reads it). SBG-05 stays a requirement the held T7 and the contracts batch (T9) may still serve.
 
