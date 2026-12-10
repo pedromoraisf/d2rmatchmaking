@@ -91,6 +91,31 @@ fn vision_words(screen: Screen, search: Option<Search>) -> [&'static str; 3] {
 /// Finds a tracked label's line in a frame's variants.
 type FindLabel = fn(&LanguagePack, &[Vec<TextLine>]) -> Option<Region>;
 
+/// Keeps the lines of a tracked search area that may hold its label, by where they sit in the frame (ARF-01).
+type KeepLines = fn(Vec<Vec<TextLine>>, &Rgba) -> Vec<Vec<TextLine>>;
+
+/// A tracked label: how its line is found, and which lines of its area may hold it.
+#[derive(Clone, Copy)]
+struct Label {
+    find: FindLabel,
+    keep: KeepLines,
+}
+
+/// The automap area's lines that end in the right corner: the lobby's line its words read as the label does not (ARF-01).
+fn automap_corner_lines_of(variants: Vec<Vec<TextLine>>, frame: &Rgba) -> Vec<Vec<TextLine>> {
+    anchors::automap_corner_lines(variants, frame.width, frame.height)
+}
+
+/// The HUD band's lines as high as the HUD's label: the lobby's foot line its words read as the label is not (ARF-01).
+fn hud_label_lines_of(variants: Vec<Vec<TextLine>>, frame: &Rgba) -> Vec<Vec<TextLine>> {
+    anchors::hud_label_lines(variants, frame.height)
+}
+
+/// Every line: the "Create New" area keeps what it read.
+fn all_lines(variants: Vec<Vec<TextLine>>, _frame: &Rgba) -> Vec<Vec<TextLine>> {
+    variants
+}
+
 /// What the anchors found in a frame: counts only, never a line of text (`ocr-check` prints them).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct AnchorCounts {
@@ -130,7 +155,7 @@ impl ScreenReader {
         &self,
         frame: &Rgba,
         tracker: &Mutex<Tracker>,
-        find: FindLabel,
+        label: Label,
         every: u32,
         how: &Cell<Option<Search>>,
         config: &Effective,
@@ -155,7 +180,9 @@ impl ScreenReader {
             Some(TrackRead::Search(area)) => (area, false),
             None => return Vec::new(),
         };
-        let mut lines = self.reader.read_line_variants(frame, area);
+        let Label { find, keep } = label;
+        let read = |area: Region| keep(self.reader.read_line_variants(frame, area), frame);
+        let mut lines = read(area);
         let mut found = find(&self.language, &lines);
         how.set(Some(if tracked && found.is_some() {
             Search::Track
@@ -169,7 +196,7 @@ impl ScreenReader {
                 .unwrap_or_else(PoisonError::into_inner)
                 .search_area_with(frame.width, frame.height, &config.regions);
             if let Some(search) = search {
-                lines = self.reader.read_line_variants(frame, search);
+                lines = read(search);
                 found = find(&self.language, &lines);
             }
         }
@@ -193,7 +220,10 @@ impl ScreenReader {
                 return self.tracked_lines(
                     frame,
                     &self.hud,
-                    anchors::find_hud_in_variants,
+                    Label {
+                        find: anchors::find_hud_in_variants,
+                        keep: hud_label_lines_of,
+                    },
                     1,
                     how,
                     config,
@@ -203,7 +233,10 @@ impl ScreenReader {
                 return self.tracked_lines(
                     frame,
                     &self.automap,
-                    anchors::find_automap_in_variants,
+                    Label {
+                        find: anchors::find_automap_in_variants,
+                        keep: automap_corner_lines_of,
+                    },
                     config.cadence.automap_search_every,
                     how,
                     config,
@@ -213,7 +246,10 @@ impl ScreenReader {
                 return self.tracked_lines(
                     frame,
                     &self.create_new,
-                    anchors::find_create_new_in_variants,
+                    Label {
+                        find: anchors::find_create_new_in_variants,
+                        keep: all_lines,
+                    },
                     config.cadence.list_search_every,
                     how,
                     config,
@@ -2294,6 +2330,53 @@ mod hud_tests {
 
     fn band_reads(asked: &[Region]) -> usize {
         asked.iter().filter(|area| area.width == 1920).count()
+    }
+
+    fn placed(text: &str, x: u32, y: u32, width: u32, height: u32) -> TextLine {
+        TextLine {
+            text: text.to_string(),
+            region: Region {
+                x,
+                y,
+                width,
+                height,
+            },
+        }
+    }
+
+    #[test]
+    fn the_lobby_lines_the_words_read_as_the_automap_or_the_hud_label_leave_the_screen_unknown() {
+        // ARF-01: the boxes `ocr-real` measured on the maintainer's game-search prints (PR #273, job 148871365514).
+        for (line, height) in [
+            (placed("Difficulty: Hell", 1476, 174, 149, 11), 1080),
+            (placed("Difficulty: Hell", 1464, 156, 150, 12), 1045),
+            (placed("Difficulty: Hell", 1465, 157, 183, 14), 1045),
+            (placed("Difficulty: Hell", 1521, 157, 92, 11), 1045),
+            (placed("Life: 925 / 925", 405, 1052, 162, 9), 1080),
+        ] {
+            let hud = Hud::new(vec![line.clone()]);
+            assert_eq!(
+                reader(&hud).read(&frame(1920, height)).screen,
+                Screen::Unknown,
+                "{line:?} at {height}"
+            );
+        }
+        // ARF-02: the real labels next to them still decide.
+        for (line, height, screen) in [
+            (
+                placed("Difficulty: Hell", 1701, 85, 192, 11),
+                1045,
+                Screen::AutomapOpen,
+            ),
+            (
+                placed("Life: 925 / 925", 405, 836, 162, 22),
+                1045,
+                Screen::InGame,
+            ),
+        ] {
+            let hud = Hud::new(vec![line]);
+            assert_eq!(reader(&hud).read(&frame(1920, height)).screen, screen);
+        }
     }
 
     #[test]
