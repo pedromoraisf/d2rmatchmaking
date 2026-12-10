@@ -282,6 +282,57 @@ pub fn find_hud_in_variants(pack: &LanguagePack, variants: &[Vec<TextLine>]) -> 
     variants.iter().find_map(|lines| find_hud(pack, lines))
 }
 
+/// The least height of a HUD label line, in thousandths of the client height (1.4 %). Measured on the real prints (`ocr-real`,
+/// 2026-12): the HUD's "Life:" label is 21 to 22 px high on the 1033 to 1045 high clients (about 2.0 % of the client), and
+/// the false line the game-search lobby shows in the HUD band ("maintainer-gamesearch-pt-full-answer-full", English words) is
+/// 9 px high (about 0.85 % of the client).
+pub const HUD_LABEL_MIN_HEIGHT_PERMILLE: u32 = 14;
+
+/// The least right end of an automap label line, in thousandths of the client width (90 %): the line must end in the right
+/// part of the client. Measured on the real prints (`ocr-real`, 2026-12): the automap's "Difficulty:" line ends at x 1900
+/// (fixed box, 1920 wide client) and 1893 (area search), a ratio of 0.986 or more; the false line of the lobby's game-search
+/// screen ends at x 1613 to 1648, a ratio of 0.859 or less, on all 20 game-search prints. The line sits between the two with
+/// room on both sides; the drawn boxes of the unit tests (right end 0.911) are above it.
+pub const AUTOMAP_LABEL_MIN_RIGHT_END_PERMILLE: u32 = 900;
+
+/// Whether a line of the bottom band can be the HUD label by its size: at least `HUD_LABEL_MIN_HEIGHT_PERMILLE` of the client
+/// height high.
+fn is_hud_sized(region: Region, frame_height: u32) -> bool {
+    u64::from(region.height) * 1000
+        >= u64::from(HUD_LABEL_MIN_HEIGHT_PERMILLE) * u64::from(frame_height)
+}
+
+/// Whether a line of the top-right area can be the automap label by its place: its right end is at least
+/// `AUTOMAP_LABEL_MIN_RIGHT_END_PERMILLE` of the client width from the left.
+fn is_automap_placed(region: Region, frame_width: u32) -> bool {
+    (u64::from(region.x) + u64::from(region.width)) * 1000
+        >= u64::from(AUTOMAP_LABEL_MIN_RIGHT_END_PERMILLE) * u64::from(frame_width)
+}
+
+/// `find_hud` for a frame of a known size: a line shorter than `HUD_LABEL_MIN_HEIGHT_PERMILLE` of the client height is not the
+/// label (the game-search lobby shows a small line there), so the box the tracker remembers is never that line's.
+pub fn find_hud_in_frame(
+    pack: &LanguagePack,
+    lines: &[TextLine],
+    frame_height: u32,
+) -> Option<Region> {
+    top_down(lines)
+        .into_iter()
+        .find(|line| is_hud_line(pack, &line.text) && is_hud_sized(line.region, frame_height))
+        .map(|line| line.region)
+}
+
+/// `find_hud_in_variants` for a frame of a known size.
+pub fn find_hud_in_variants_in_frame(
+    pack: &LanguagePack,
+    variants: &[Vec<TextLine>],
+    frame_height: u32,
+) -> Option<Region> {
+    variants
+        .iter()
+        .find_map(|lines| find_hud_in_frame(pack, lines, frame_height))
+}
+
 /// The first line of `lines` (top to bottom) that is the pack's "Create New" button, found anywhere in the bottom-right area
 /// (`ScreenRegion::CreateNewArea`), not at one fixed place: the character list's marker. The line must be the word itself
 /// (the rule of the fixed box), so another line of the area is never taken for it. Its box is what the tracker remembers.
@@ -323,6 +374,33 @@ pub fn find_automap(pack: &LanguagePack, lines: &[TextLine]) -> Option<Region> {
 /// The automap's label line in any variant's lines: the first variant that found one gives its box.
 pub fn find_automap_in_variants(pack: &LanguagePack, variants: &[Vec<TextLine>]) -> Option<Region> {
     variants.iter().find_map(|lines| find_automap(pack, lines))
+}
+
+/// `find_automap` for a frame of a known size: a line that does not end in the right part of the client
+/// (`AUTOMAP_LABEL_MIN_RIGHT_END_PERMILLE`) is not the label (the game-search lobby shows one further left), so the box the
+/// tracker remembers is never that line's.
+pub fn find_automap_in_frame(
+    pack: &LanguagePack,
+    lines: &[TextLine],
+    frame_width: u32,
+) -> Option<Region> {
+    top_down(lines)
+        .into_iter()
+        .find(|line| {
+            is_automap_line(pack, &line.text) && is_automap_placed(line.region, frame_width)
+        })
+        .map(|line| line.region)
+}
+
+/// `find_automap_in_variants` for a frame of a known size.
+pub fn find_automap_in_variants_in_frame(
+    pack: &LanguagePack,
+    variants: &[Vec<TextLine>],
+    frame_width: u32,
+) -> Option<Region> {
+    variants
+        .iter()
+        .find_map(|lines| find_automap_in_frame(pack, lines, frame_width))
 }
 
 /// A line of the automap's text column that shows a game name (GNR-06): where the line sits and the text that has the shape of
@@ -1498,6 +1576,72 @@ mod hud_tests {
             let lines = [boxed("Life: 925 / 925", x, y, width, height)];
             assert_eq!(find_hud(&english, &lines), Some(lines[0].region));
         }
+    }
+
+    #[test]
+    fn the_real_labels_pass_the_frame_rules_and_the_lobby_lines_do_not() {
+        use super::{
+            find_automap_in_frame, find_automap_in_variants_in_frame, find_hud_in_frame,
+            find_hud_in_variants_in_frame,
+        };
+        let english = LanguagePack::english();
+        // The real automap boxes end at 1900 and 1893 of 1920 (0.986 or more).
+        for (x, y, width, height) in [(1750, 52, 150, 16), (1701, 85, 192, 11)] {
+            let lines = [boxed("Difficulty: Hell", x, y, width, height)];
+            assert_eq!(
+                find_automap_in_frame(&english, &lines, 1920),
+                Some(lines[0].region)
+            );
+        }
+        // The lobby's false line: x 1464, w 183 ends at 1647 (0.858); x 1521, w 92 at 1613.
+        for (x, width) in [(1464, 183), (1521, 92), (1465, 183)] {
+            let lines = [boxed("Difficulty: Hell", x, 156, width, 14)];
+            assert_eq!(find_automap_in_frame(&english, &lines, 1920), None);
+        }
+        // A true line after a false one is the one found, and any variant may give it.
+        let false_line = boxed("Difficulty: Hell", 1464, 156, 183, 14);
+        let real = boxed("Difficulty: Hell", 1701, 85, 192, 11);
+        assert_eq!(
+            find_automap_in_frame(&english, &[false_line.clone(), real.clone()], 1920),
+            Some(real.region)
+        );
+        assert_eq!(
+            find_automap_in_variants_in_frame(
+                &english,
+                &[vec![false_line], vec![real.clone()]],
+                1920
+            ),
+            Some(real.region)
+        );
+        // The real HUD label: 21 px high on a 1033 high client (2.0 %).
+        let label = [boxed("Life: 925 / 925", 400, 826, 161, 21)];
+        assert_eq!(
+            find_hud_in_frame(&english, &label, 1033),
+            Some(label[0].region)
+        );
+        // The lobby's false line: 9 px high on a 1080 high client (0.83 %).
+        let small = [boxed("Life: 925 / 925", 405, 1052, 162, 9)];
+        assert_eq!(find_hud_in_frame(&english, &small, 1080), None);
+        assert_eq!(
+            find_hud_in_variants_in_frame(&english, &[small.to_vec(), label.to_vec()], 1033),
+            Some(label[0].region)
+        );
+    }
+
+    #[test]
+    fn the_frame_rules_stop_at_their_thresholds() {
+        use super::{find_automap_in_frame, find_hud_in_frame};
+        let english = LanguagePack::english();
+        // 90 % of 1920 is 1728: a right end of 1727 is out, 1728 is in.
+        let at = |end: u32| [boxed("Difficulty: Hell", end - 100, 60, 100, 14)];
+        assert_eq!(find_automap_in_frame(&english, &at(1727), 1920), None);
+        assert!(find_automap_in_frame(&english, &at(1728), 1920).is_some());
+        // 1.4 % of 1080 is 15.12: 15 px is out, 16 is in; of 1033 it is 14.46: 14 is out, 15 is in.
+        let high = |height: u32| [boxed("Life: 925 / 925", 400, 826, 160, height)];
+        assert_eq!(find_hud_in_frame(&english, &high(15), 1080), None);
+        assert!(find_hud_in_frame(&english, &high(16), 1080).is_some());
+        assert_eq!(find_hud_in_frame(&english, &high(14), 1033), None);
+        assert!(find_hud_in_frame(&english, &high(15), 1033).is_some());
     }
 
     #[test]

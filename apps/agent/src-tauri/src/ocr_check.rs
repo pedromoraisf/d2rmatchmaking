@@ -1609,7 +1609,7 @@ fn deciding_check(reader: &dyn TextReader, pack: &LanguagePack, image: &Rgba) ->
         })
     };
     let searched = |region: ScreenRegion,
-                    find: fn(&LanguagePack, &[TextLine]) -> Option<Region>,
+                    find: &dyn Fn(&LanguagePack, &[TextLine]) -> Option<Region>,
                     label: &str|
      -> Option<String> {
         let area = screen_region(region, image.width, image.height)?;
@@ -1648,10 +1648,16 @@ fn deciding_check(reader: &dyn TextReader, pack: &LanguagePack, image: &Rgba) ->
     }
     searched(
         ScreenRegion::AutomapArea,
-        anchors::find_automap,
+        &|pack, lines| anchors::find_automap_in_frame(pack, lines, image.width),
         "automap label",
     )
-    .or_else(|| searched(ScreenRegion::HudBand, anchors::find_hud, "HUD label"))
+    .or_else(|| {
+        searched(
+            ScreenRegion::HudBand,
+            &|pack, lines| anchors::find_hud_in_frame(pack, lines, image.height),
+            "HUD label",
+        )
+    })
 }
 
 /// One line per pack of the shipped pair (English, then the Brazilian fallback) naming the check that decides a frame: `{prefix}screen

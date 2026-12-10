@@ -278,6 +278,57 @@ pub struct Probes<S, L, I> {
 pub fn read_screen<T, A, F, S, L, I>(
     pack: &LanguagePack,
     frame_height: u32,
+    text: T,
+    lines: A,
+    field: F,
+    probes: Probes<S, L, I>,
+) -> Reading
+where
+    T: FnMut(ScreenRegion) -> Readings,
+    A: FnMut(ScreenRegion) -> Vec<Vec<TextLine>>,
+    F: FnMut(Region) -> Readings,
+    S: FnMut(Region) -> bool,
+    L: FnMut(Region) -> bool,
+    I: FnMut(Region, Region) -> BandRead,
+{
+    read_screen_sized(pack, None, frame_height, text, lines, field, probes)
+}
+
+/// `read_screen` for a frame whose width is known: the automap's label must end in the right part of the client and the HUD's
+/// label must be as high as the real one (`anchors::AUTOMAP_LABEL_MIN_RIGHT_END_PERMILLE`, `HUD_LABEL_MIN_HEIGHT_PERMILLE`),
+/// so the game-search lobby's own lines are not taken for them (ARF-01, ARF-02).
+pub fn read_screen_in_frame<T, A, F, S, L, I>(
+    pack: &LanguagePack,
+    frame_width: u32,
+    frame_height: u32,
+    text: T,
+    lines: A,
+    field: F,
+    probes: Probes<S, L, I>,
+) -> Reading
+where
+    T: FnMut(ScreenRegion) -> Readings,
+    A: FnMut(ScreenRegion) -> Vec<Vec<TextLine>>,
+    F: FnMut(Region) -> Readings,
+    S: FnMut(Region) -> bool,
+    L: FnMut(Region) -> bool,
+    I: FnMut(Region, Region) -> BandRead,
+{
+    read_screen_sized(
+        pack,
+        Some(frame_width),
+        frame_height,
+        text,
+        lines,
+        field,
+        probes,
+    )
+}
+
+fn read_screen_sized<T, A, F, S, L, I>(
+    pack: &LanguagePack,
+    frame_width: Option<u32>,
+    frame_height: u32,
     mut text: T,
     mut lines: A,
     mut field: F,
@@ -311,15 +362,28 @@ where
     // The automap's "Difficulty:" line, searched for by its word in the top-right area when the fixed box above missed (the
     // same window and full-screen drift as the HUD); before the HUD, because an open automap shows the HUD too. The
     // character list never shows it.
-    if !list && anchors::find_automap_in_variants(pack, &lines(ScreenRegion::AutomapArea)).is_some()
-    {
-        return Reading::without_cards(Screen::AutomapOpen);
+    if !list {
+        let area = lines(ScreenRegion::AutomapArea);
+        let found = match frame_width {
+            Some(width) => anchors::find_automap_in_variants_in_frame(pack, &area, width),
+            None => anchors::find_automap_in_variants(pack, &area),
+        };
+        if found.is_some() {
+            return Reading::without_cards(Screen::AutomapOpen);
+        }
     }
     // The HUD's Life or Mana label, searched for by its word in the bottom band: D2R does not scale its HUD linearly
     // between a window and full screen, so the fixed box above misses one of them (0.3.0). The character list never
     // shows it, so a frame with the list does not read the band.
-    if !list && anchors::find_hud_in_variants(pack, &lines(ScreenRegion::HudBand)).is_some() {
-        return Reading::without_cards(Screen::InGame);
+    if !list {
+        let band = lines(ScreenRegion::HudBand);
+        let found = match frame_width {
+            Some(_) => anchors::find_hud_in_variants_in_frame(pack, &band, frame_height),
+            None => anchors::find_hud_in_variants(pack, &band),
+        };
+        if found.is_some() {
+            return Reading::without_cards(Screen::InGame);
+        }
     }
     // The list's "Create New" button, searched for by its word in the bottom-right area when the fixed box above missed (the
     // same window and full-screen drift): only a frame that is neither the automap nor in game gets here, so an in-game
@@ -3365,5 +3429,75 @@ mod measured_scale {
         assert_eq!(reading.screen, Screen::CharacterSelect);
         assert_eq!(reading.ui_scale_permille, None);
         assert_eq!(bands[0].y, 85 - 31);
+    }
+}
+
+#[cfg(test)]
+mod lobby_lines_tests {
+    use super::{BandRead, Probes, read_screen_in_frame};
+    use crate::language::LanguagePack;
+    use crate::layout::ScreenRegion;
+    use crate::presence::Screen;
+    use crate::vision::{Region, TextLine};
+
+    fn boxed(text: &str, x: u32, y: u32, width: u32, height: u32) -> TextLine {
+        TextLine {
+            text: text.to_string(),
+            region: Region {
+                x,
+                y,
+                width,
+                height,
+            },
+        }
+    }
+
+    /// Reads a frame of `width` x `height` whose automap area and HUD band hold the given lines; every marker box reads nothing.
+    fn screen_of(width: u32, height: u32, automap: Vec<TextLine>, band: Vec<TextLine>) -> Screen {
+        read_screen_in_frame(
+            &LanguagePack::english(),
+            width,
+            height,
+            |_| None,
+            |search| match search {
+                ScreenRegion::AutomapArea => vec![automap.clone()],
+                ScreenRegion::HudBand => vec![band.clone()],
+                _ => Vec::new(),
+            },
+            |_| None,
+            Probes {
+                selected: |_| false,
+                lit: |_| false,
+                title_ink: |_, _| BandRead::NoInk,
+            },
+        )
+        .screen
+    }
+
+    #[test]
+    fn the_real_labels_read_as_the_automap_and_in_game() {
+        let automap = |x, y, width, height| vec![boxed("Difficulty: Hell", x, y, width, height)];
+        let hud = vec![boxed("Life: 925 / 925", 400, 826, 161, 21)];
+        for lines in [automap(1701, 85, 192, 11), automap(1750, 52, 150, 16)] {
+            assert_eq!(
+                screen_of(1920, 1080, lines, Vec::new()),
+                Screen::AutomapOpen
+            );
+        }
+        assert_eq!(screen_of(1920, 1033, Vec::new(), hud), Screen::InGame);
+    }
+
+    #[test]
+    fn the_lobby_lines_are_not_the_automap_or_in_game() {
+        // The game-search lobby's own lines (`ocr-real` 2026-12): "Difficulty" at x 1464, w 183, and a 9 px high label.
+        let lobby_automap = vec![boxed("Difficulty: Hell", 1464, 156, 183, 14)];
+        let lobby_hud = vec![boxed("Life: 925 / 925", 405, 1052, 162, 9)];
+        for (automap, band) in [
+            (lobby_automap.clone(), lobby_hud.clone()),
+            (Vec::new(), lobby_hud),
+            (lobby_automap, Vec::new()),
+        ] {
+            assert_eq!(screen_of(1920, 1080, automap, band), Screen::Unknown);
+        }
     }
 }

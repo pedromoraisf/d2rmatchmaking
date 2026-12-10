@@ -55,7 +55,7 @@ push its run will prove (lessons, Harness).
 
 ## Part 2 — the fixes [R14]
 
-- [ ] T4 — [R14] ARF-01, ARF-02: from T3's evidence, the rule that keeps the lobby from being the automap (spec D4). Pinning
+- [x] T4 — [R14] ARF-01, ARF-02: from T3's evidence, the rule that keeps the lobby from being the automap (spec D4). Pinning
       tests first (every automap, chat, party print verdict and fixture stays; the read counts per in-game and automap
       frame in `core/src/screen_reader.rs` stay), then the change. `xtask` draws `game-search-lobby-corner` and
       `game-search-pt-br-lobby-corner` (a game-search screen plus the top-right line the evidence found, at the box it
@@ -103,3 +103,26 @@ this feature.
 The next `ocr-real` log adds `screen check (english|brazilian words)` lines to the automap, chat, party and selection
 prints (boxes for the geometric rule of T4), and the `stretched ...` and per-variant `name` / `level` class lines to the
 two selection prints.
+
+### The boxes behind T4's rule (`ocr-real` on `c87212c7`, job 148871365514)
+
+Boxes and counts only.
+
+- Real automap "Difficulty:" label line: fixed box x=1750 y=52 w=150 h=16 (`maintainer-party-masked`, 1920 wide; right end
+  1900); area search x=1701 y=85 w=192 h=11 (`maintainer-chat-pt-joined-open-1`; right end 1893). Both end within 27 px of
+  the client's right edge (ratio 0.986 or more).
+- The lobby's false automap line: x 1464-1521, w 92-183, right end 1613-1648 (ratio 0.859 or less), on all 20
+  game-search prints, English and pt-BR, window and full screen.
+- Real HUD label: fixed box x=400-405 y=826-838 w=160-162 h=21-22 on 1033 to 1045 high clients (about 2.0 % of the client
+  height); area search on the mana side x=1360 y=826-838 w=166 h=21.
+- The lobby's false HUD line (`maintainer-gamesearch-pt-full-answer-full`, English words): x=405 y=1052 w=162 h=9 (about
+  0.85 % of the client height).
+- Selection prints stretched to exactly 1920x1080: both prints read both cards in every slot; only the aspect-kept resample
+  of the English print (2007x1080) refuses slot 1 (`name-disagree`, 4 variants "not a name (other)"). The live refusals are
+  not reproduced by the prints (T5 and T6 wait on the maintainer).
+
+T4's rule: the automap label counts only when its right end is at least 0.90 of the client width (real label 0.986 or more,
+the lobby's line 0.859 or less); the HUD label only when its height is at least 1.4 % of the client height (real about
+2.0 %, the lobby's line about 0.85 %). One existing unit test moved a drawn fake position (see the commit):
+`a_tracked_automap_costs_one_read_of_its_box_and_a_miss_one_extra_area_search`, `difficulty(1500, 200)` to
+`difficulty(1700, 200)`, every asserted count unchanged (maintainer-approved, 2026-12-10, rule 3).
