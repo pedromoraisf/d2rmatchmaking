@@ -20,7 +20,7 @@ pub const MAX_STRING_CHARS: usize = 128;
 /// Span names must start with this prefix; any other span is dropped.
 pub const SPAN_NAME_PREFIX: &str = "agent.";
 /// The only attribute keys a span keeps. The match is exact: `http.url` is not `http.request.method`.
-pub const ALLOWED_ATTRIBUTE_KEYS: [&str; 42] = [
+pub const ALLOWED_ATTRIBUTE_KEYS: [&str; 45] = [
     "vision.screen",
     "vision.search",
     "vision.area_class",
@@ -57,6 +57,9 @@ pub const ALLOWED_ATTRIBUTE_KEYS: [&str; 42] = [
     "vision.lang",
     "vision.refusal",
     "vision.refusal.slots",
+    "vision.refusal.boxes",
+    "vision.refusal.reads",
+    "vision.refusal.flags",
     "ui.scale.guess",
     "ui.scale.measured",
     "ocr.area",
@@ -73,10 +76,11 @@ pub const ALLOWED_ATTRIBUTE_KEYS: [&str; 42] = [
 /// The attribute keys only the full tier keeps (OBT-06, OBT-08): the text the OCR read and every name read on screen. In
 /// the production tier these are dropped by key, whatever the value. The agent's spans set them through the full-tier
 /// helpers only (OBT-10).
-pub const FULL_TIER_KEYS: [&str; 5] = [
+pub const FULL_TIER_KEYS: [&str; 6] = [
     "d2r.ocr.text",
     "ocr.line.shapes.all",
     "d2r.ocr.names",
+    "d2r.ocr.refused.reads",
     "d2r.character.name",
     "d2r.account.battletag",
 ];
@@ -323,7 +327,11 @@ pub fn sanitize_resource_key(key: &str) -> bool {
 /// The keys whose value is a list of up to 40 lines (`ocr_values`) and the staging-only text of the lines: they may be as long
 /// as `LIST_MAX_CHARS`; every other text is cut at `MAX_STRING_CHARS`.
 fn is_long_key(key: &str) -> bool {
-    ocr_values::OCR_KEYS.contains(&key) || matches!(key, "d2r.ocr.text" | "ocr.line.shapes.all")
+    ocr_values::OCR_KEYS.contains(&key)
+        || matches!(
+            key,
+            "d2r.ocr.text" | "ocr.line.shapes.all" | "d2r.ocr.refused.reads"
+        )
 }
 
 fn truncate_value(key: &opentelemetry::Key, value: Value) -> Value {
@@ -852,6 +860,34 @@ mod tests {
     }
 
     #[test]
+    fn the_refusal_diagnostic_passes_in_both_tiers_and_the_read_texts_in_the_full_tier_only() {
+        let classes = || {
+            vec![
+                KeyValue::new("vision.refusal.boxes", "1:c=1,2,3,4/n=5,6,7,8"),
+                KeyValue::new("vision.refusal.reads", "1:name/7,round@6:e>o/7"),
+                KeyValue::new("vision.refusal.flags", "1:n0t1l1c0"),
+            ]
+        };
+        for tier in [TelemetryTier::Production, TelemetryTier::Full] {
+            assert_eq!(in_tier(tier, classes()).len(), 3, "{tier:?}");
+            assert!(
+                in_tier(
+                    tier,
+                    vec![KeyValue::new("vision.refusal.reads", "1:vukaDao|vukaDae")]
+                )
+                .is_empty(),
+                "a text is no class, {tier:?}"
+            );
+        }
+        let texts = || vec![KeyValue::new("d2r.ocr.refused.reads", "1:vukaDao|vukaDae")];
+        assert!(in_tier(TelemetryTier::Production, texts()).is_empty());
+        assert_eq!(
+            in_tier(TelemetryTier::Full, texts()),
+            ["d2r.ocr.refused.reads"]
+        );
+    }
+
+    #[test]
     fn a_name_cannot_ride_in_a_key_meant_for_a_tag_a_word_or_a_shape() {
         for tier in [TelemetryTier::Production, TelemetryTier::Full] {
             let kept = in_tier(
@@ -1328,6 +1364,12 @@ mod tests {
             ("vision.lang", text("en,pt-BR")),
             ("vision.refusal", text("level-unread,name-unread")),
             ("vision.refusal.slots", text("0:level-unread,1:name-unread")),
+            (
+                "vision.refusal.boxes",
+                text("1:c=100,200,300,80/n=110,210,150,20"),
+            ),
+            ("vision.refusal.reads", text("1:name/7,round@6:e>o/7")),
+            ("vision.refusal.flags", text("1:n0t1l1c0")),
             ("ui.scale.guess", Value::F64(0.871)),
             ("ui.scale.measured", Value::F64(0.844)),
             ("ocr.area", text("card-column")),

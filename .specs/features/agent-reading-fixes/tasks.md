@@ -62,7 +62,7 @@ push its run will prove (lessons, Harness).
       found); the scenario `@ARF-01` uses them. `ocr-real`: every gamesearch print passes T1's verdict — gate:
       `cargo nextest run --workspace && cargo clippy --all-targets -- -D warnings` (the workspace run includes the
       `xtask/tests/*_is_reproducible.rs` checks of the drawn fixtures)
-- [ ] T4b — [R14] ARF-07: the field diagnostic of a refused card on `agent.vision.read-characters` (spec D1b). Pinning
+- [x] T4b — [R14] ARF-07: the field diagnostic of a refused card on `agent.vision.read-characters` (spec D1b). Pinning
       tests first that the span's existing fields stay as they are; then the new per-slot, per-variant fields, the read
       texts only in the full tier (see `docs/engineering/telemetry.md`, ADR 037, and add the new keys to its table). No
       change to what a card reads or refuses. Unit tests with the in-memory span exporter in both tiers — gate:

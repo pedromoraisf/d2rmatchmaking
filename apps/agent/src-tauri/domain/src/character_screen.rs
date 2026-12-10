@@ -33,6 +33,9 @@ pub struct Reading {
     /// The refused slots of a frame with the popup open whose name settles alone (pt-br-select-screen b2): the name the dimmed
     /// card still shows, for `Reading::inherit_known`. Empty when the popup is closed.
     pub popup_names: Vec<PopupName>,
+    /// What each refused slot's name line and level line read, variant by variant: the field diagnostic of a refusal. It
+    /// decides nothing: the refusal above is settled before it is built.
+    pub refused: Vec<RefusedCard>,
 }
 
 /// A card slot refused under the open popup whose name line settles, and what the popup says of it. The name is a character's: it
@@ -136,6 +139,7 @@ impl Reading {
             rejected: Vec::new(),
             ui_scale_permille: None,
             popup_names: Vec::new(),
+            refused: Vec::new(),
         }
     }
 }
@@ -404,6 +408,7 @@ where
     let mut cards = Vec::new();
     let mut rejected = Vec::new();
     let mut popup_names = Vec::new();
+    let mut refused = Vec::new();
     let mut slots_read = 0;
     let mut popup_applied = false;
     let column = lines(ScreenRegion::CardColumn);
@@ -448,10 +453,12 @@ where
             popup_applied = true;
         }
         let settled_name = popup_open.then(|| name_or_reason(name.as_deref()));
+        let spare = (title.clone(), name.clone(), level.clone());
         let card = match read_card(pack, title, name, level) {
             Ok(card) => card,
             Err(reason) => {
                 rejected.push(Rejection { slot, reason });
+                refused.push(refused_card(pack, slot, &anchor, spare));
                 if let Some(Ok(name)) = settled_name {
                     popup_names.push(PopupName {
                         slot,
@@ -479,7 +486,200 @@ where
         rejected,
         ui_scale_permille,
         popup_names,
+        refused,
     }
+}
+
+/// What one OCR variant read on a refused card's name line, as a class (ARF-07). The class is a fixed word; the text is the
+/// raw read, which only the full telemetry tier may carry.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NameClass {
+    /// The variant read a name.
+    Name,
+    /// The variant read text that is no name, and why.
+    NotName(NotName),
+    /// The variant read a name that differs from the settled one by one round glyph: `position` (0-based) in the name, the
+    /// glyph this variant read and the glyph of the settled name (lower case).
+    Round {
+        position: usize,
+        read: char,
+        settled: char,
+    },
+}
+
+/// Why a read is no name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NotName {
+    Empty,
+    TooShort,
+    TooLong,
+    /// A character that is no letter, `-` or `_`.
+    BadChar,
+    /// A `-` or `_` that is first, last, doubled or a second one.
+    Separator,
+}
+
+impl NotName {
+    /// The code the span carries.
+    pub const fn code(self) -> &'static str {
+        match self {
+            Self::Empty => "empty",
+            Self::TooShort => "too-short",
+            Self::TooLong => "too-long",
+            Self::BadChar => "bad-char",
+            Self::Separator => "separator",
+        }
+    }
+}
+
+/// One OCR variant's read of a name line.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NameRead {
+    pub class: NameClass,
+    /// The length of the read, in characters, once its words are joined.
+    pub length: usize,
+    /// The raw text of the read: a character's name, never logged and never put on a span outside the full tier.
+    pub text: String,
+}
+
+/// A refused slot: where its lines are and what its readings showed (ARF-07). It decides nothing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RefusedCard {
+    pub slot: u8,
+    /// The box around the card's lines (title when known, name and level).
+    pub card: Region,
+    pub name_line: Region,
+    /// One entry per OCR variant of the name line; empty when the name line was not read at all.
+    pub name_reads: Vec<NameRead>,
+    /// Whether the name readings settle on a name.
+    pub name_settled: bool,
+    pub title_read: bool,
+    pub level_read: bool,
+    pub class_read: bool,
+}
+
+type Spare = (Option<(TitleSource, Vec<String>)>, Readings, Readings);
+
+/// The diagnostic of a refused slot, from the readings the refusal was settled on.
+fn refused_card(
+    pack: &LanguagePack,
+    slot: u8,
+    anchor: &anchors::CardAnchor,
+    (title, name, level): Spare,
+) -> RefusedCard {
+    let mut card = union(anchor.name, anchor.level);
+    if let anchors::TitleLine::Known(region) = anchor.title {
+        card = union(card, region);
+    }
+    let level_readings = level.as_deref().unwrap_or(&[]);
+    RefusedCard {
+        slot,
+        card,
+        name_line: anchor.name,
+        name_reads: name_reads(name.as_deref()),
+        name_settled: name
+            .as_deref()
+            .is_some_and(|readings| read_name_readings(readings).is_some()),
+        title_read: title
+            .as_ref()
+            .and_then(|(source, readings)| read_title_readings(pack, *source, readings))
+            .is_some(),
+        level_read: level_readings
+            .iter()
+            .any(|read| level_of(read, pack).is_some()),
+        class_read: level_readings
+            .iter()
+            .any(|read| parse_level_and_class(read, pack).is_some()),
+    }
+}
+
+/// The smallest region holding both.
+fn union(a: Region, b: Region) -> Region {
+    let (x, y) = (a.x.min(b.x), a.y.min(b.y));
+    let (right, bottom) = (
+        (a.x + a.width).max(b.x + b.width),
+        (a.y + a.height).max(b.y + b.height),
+    );
+    Region {
+        x,
+        y,
+        width: right - x,
+        height: bottom - y,
+    }
+}
+
+/// The class of each variant's read of a name line, against the name the readings settle on (when they do).
+fn name_reads(readings: Option<&[String]>) -> Vec<NameRead> {
+    let Some(readings) = readings else {
+        return Vec::new();
+    };
+    let settled = read_name_readings(readings);
+    readings
+        .iter()
+        .map(|read| {
+            let joined = joined_name_line(read);
+            let class = match read_name_line(read) {
+                Some(name) => settled
+                    .as_deref()
+                    .and_then(|settled| round_rival(&name, settled))
+                    .unwrap_or(NameClass::Name),
+                None => NameClass::NotName(not_a_name(&joined)),
+            };
+            NameRead {
+                class,
+                length: joined.chars().count(),
+                text: read.clone(),
+            }
+        })
+        .collect()
+}
+
+/// The words of a name line joined as `read_name_line` joins them, for the length and the reason of a read that is no name.
+fn joined_name_line(read: &str) -> String {
+    let mut words = read.split_whitespace().peekable();
+    if words
+        .peek()
+        .is_some_and(|first| matches!(*first, "i" | "l" | "|"))
+    {
+        words.next();
+    }
+    words.collect::<String>()
+}
+
+/// Why a joined read is no name (it breaks the name rule of `is_character_name`).
+fn not_a_name(joined: &str) -> NotName {
+    let length = joined.chars().count();
+    if length == 0 {
+        NotName::Empty
+    } else if length < 2 {
+        NotName::TooShort
+    } else if length > 15 {
+        NotName::TooLong
+    } else if joined
+        .chars()
+        .any(|c| !(c.is_ascii_alphabetic() || c == '-' || c == '_'))
+    {
+        NotName::BadChar
+    } else {
+        NotName::Separator
+    }
+}
+
+/// `Round` when `name` differs from `settled` by exactly one round glyph (as `differs_by_one_round_glyph`).
+fn round_rival(name: &str, settled: &str) -> Option<NameClass> {
+    if !differs_by_one_round_glyph(name, settled) {
+        return None;
+    }
+    let (a, b): (Vec<char>, Vec<char>) = (
+        name.to_uppercase().chars().collect(),
+        settled.to_uppercase().chars().collect(),
+    );
+    let position = a.iter().zip(&b).position(|(left, right)| left != right)?;
+    Some(NameClass::Round {
+        position,
+        read: a[position].to_ascii_lowercase(),
+        settled: b[position].to_ascii_lowercase(),
+    })
 }
 
 /// How many of the popup's three difficulty words must read for the popup to count as open.
@@ -1386,6 +1586,109 @@ mod tests {
             Some(readings(names)),
             Some(readings(&["Nv. 88 Maga", "Nv. 88 Maga", "Nv. 88 Maga"])),
         )
+    }
+
+    // agent-reading-fixes T4b (rule 14): the field diagnostic of a refused card. It decides nothing: the refusal is the one the
+    // readings gave before, and an accepted card has no entry.
+    fn two_cards(second_name: &[&str]) -> Reading {
+        let three = |text: &'static str| -> [&'static str; 3] { [text, text, text] };
+        Scene::of(&[
+            (ScreenRegion::CreateNew, &three("Create New")),
+            (ScreenRegion::CardTitle(0), &three("Matriarch")),
+            (ScreenRegion::CardName(0), &three("vukVuka")),
+            (ScreenRegion::CardLevel(0), &three("Level 88 Sorceress")),
+            (ScreenRegion::CardTitle(1), &three("")),
+            (ScreenRegion::CardName(1), second_name),
+            (ScreenRegion::CardLevel(1), &three("Level 11 Sorceress")),
+        ])
+        .read(&[], &[])
+    }
+
+    #[test]
+    fn a_refused_card_carries_what_each_variant_read_and_an_accepted_one_carries_nothing() {
+        use super::{NameClass, NotName};
+        let accepted = two_cards(&["vukaDao", "vukaDao", "vukaDao"]);
+        assert!(accepted.rejected.is_empty());
+        assert!(accepted.refused.is_empty());
+
+        let refused = two_cards(&["vukaDao", "vukaDao", "vukaDae"]);
+        // The refusal is what it was before the diagnostic.
+        assert_eq!(refused.cards.len(), 1);
+        assert_eq!(refused.rejected.len(), 1);
+        assert_eq!(refused.rejected[0].slot, 1);
+        assert_eq!(refused.rejected[0].reason, RejectReason::NameDisagree);
+        // The diagnostic.
+        assert_eq!(refused.refused.len(), 1);
+        let card = &refused.refused[0];
+        assert_eq!(card.slot, 1);
+        assert_eq!(card.name_line, area(ScreenRegion::CardName(1)));
+        let (name, level) = (
+            area(ScreenRegion::CardName(1)),
+            area(ScreenRegion::CardLevel(1)),
+        );
+        assert!(card.card.x <= name.x.min(level.x));
+        assert!(card.card.y <= name.y.min(level.y));
+        assert!(card.card.bottom() >= name.bottom().max(level.bottom()));
+        assert_eq!(
+            card.name_reads
+                .iter()
+                .map(|read| (read.class.clone(), read.length, read.text.as_str()))
+                .collect::<Vec<_>>(),
+            vec![
+                (NameClass::Name, 7, "vukaDao"),
+                (NameClass::Name, 7, "vukaDao"),
+                (
+                    NameClass::Round {
+                        position: 6,
+                        read: 'e',
+                        settled: 'o'
+                    },
+                    7,
+                    "vukaDae"
+                ),
+            ]
+        );
+        assert!(card.name_settled && card.title_read && card.level_read && card.class_read);
+
+        // A read that is no name says why; a name line nothing read has no variants.
+        let noisy = two_cards(&["vukaDao", "vukaDao", "v"]);
+        assert_eq!(noisy.refused.len(), 0, "two readings agree: settled");
+        let unclear = two_cards(&["vuk4Dao", "vukaDao", "vuk4D"]);
+        assert_eq!(unclear.rejected[0].reason, RejectReason::NameDisagree);
+        assert_eq!(
+            unclear.refused[0]
+                .name_reads
+                .iter()
+                .map(|read| read.class.clone())
+                .collect::<Vec<_>>(),
+            vec![
+                NameClass::NotName(NotName::BadChar),
+                NameClass::Name,
+                NameClass::NotName(NotName::BadChar),
+            ]
+        );
+        assert!(!unclear.refused[0].name_settled);
+    }
+
+    #[test]
+    fn the_reason_a_read_is_no_name() {
+        use super::{NotName, not_a_name};
+        assert_eq!(not_a_name(""), NotName::Empty);
+        assert_eq!(not_a_name("v"), NotName::TooShort);
+        assert_eq!(not_a_name("abcdefghijklmnop"), NotName::TooLong);
+        assert_eq!(not_a_name("vuk4Dao"), NotName::BadChar);
+        assert_eq!(not_a_name("vuka-"), NotName::Separator);
+        assert_eq!(not_a_name("-vuka"), NotName::Separator);
+        assert_eq!(not_a_name("vu-ka-d"), NotName::Separator);
+        for reason in [
+            NotName::Empty,
+            NotName::TooShort,
+            NotName::TooLong,
+            NotName::BadChar,
+            NotName::Separator,
+        ] {
+            assert!(!reason.code().is_empty());
+        }
     }
 
     // pt-br-select-screen T13a (rule 14): how a card's name settles before the round-glyph rule. The `o@6` class of the real prints

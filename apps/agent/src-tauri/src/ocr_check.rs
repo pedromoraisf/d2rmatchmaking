@@ -2473,6 +2473,7 @@ mod tests {
     fn reading(cards: Vec<Character>) -> FrameReading {
         FrameReading {
             screen: Screen::CharacterSelect,
+            refused: Vec::new(),
             slots_read: 0,
             popup_options: 0,
             rejected: Vec::new(),
@@ -3455,6 +3456,7 @@ mod tests {
 
         let shown = FrameReading {
             screen: Screen::CharacterSelect,
+            refused: Vec::new(),
             slots_read: 2,
             popup_options: 3,
             rejected: vec![

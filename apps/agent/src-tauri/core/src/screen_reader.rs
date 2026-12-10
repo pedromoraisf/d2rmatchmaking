@@ -438,6 +438,7 @@ impl ScreenReader {
             slots_read: reading.slots_read,
             popup_options: reading.popup_options,
             rejected: reading.rejected,
+            refused: reading.refused,
         }
     }
 }
@@ -3244,6 +3245,7 @@ mod dim_tests {
             popup_options: 0,
             rejected: Vec::new(),
             ui_scale_permille: None,
+            refused: Vec::new(),
             popup_names: Vec::new(),
         };
         for (screen, kept) in [

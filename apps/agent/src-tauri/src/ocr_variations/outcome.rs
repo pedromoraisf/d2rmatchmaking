@@ -585,6 +585,7 @@ mod tests {
     fn reading(screen: Screen, cards: Vec<Character>) -> FrameReading {
         FrameReading {
             screen,
+            refused: Vec::new(),
             slots_read: 0,
             popup_options: 0,
             rejected: Vec::new(),
