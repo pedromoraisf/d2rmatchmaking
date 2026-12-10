@@ -19,6 +19,14 @@ import {
 
 const kinds = (findings) => findings.map((f) => f.kind);
 
+// A git hook exports `GIT_DIR`, `GIT_INDEX_FILE` and other `GIT_*` variables (in a worktree, `GIT_DIR` points at the real
+// repository). The tests below run git on scratch repositories, and with those variables a `git init`, `config` or `commit`
+// wrote into the real repository instead: it set `core.bare`, a test identity and two commits on the branch being committed
+// (2026-12-10, agent-rejoin-fix). Every git call of this file, and of the code it tests, runs without them.
+for (const name of Object.keys(process.env).filter((key) => key.startsWith('GIT_'))) {
+  Reflect.deleteProperty(process.env, name);
+}
+
 test('a hex colour, rgb(), hsl() and a named colour in CSS are raw colours', () => {
   assert.deepEqual(kinds(findInCss('a { color: #fff; }')), ['colour']);
   assert.deepEqual(kinds(findInCss('a { background: rgba(0, 0, 0, 0.2); }')), ['colour']);
