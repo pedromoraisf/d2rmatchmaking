@@ -16,6 +16,9 @@ export function createFakeApi({
   staleRoles = false,
   assignmentHeld = true,
   streamDelayMs = 0,
+  // The stream goes on after the request's abort, sending keep-alives, as a stream through the egress proxy did on staging
+  // (2026-12-10): only cancelling the body ends it.
+  deafToAbort = false,
 } = {}) {
   const calls = [];
   let accounts = 0;
@@ -43,6 +46,7 @@ export function createFakeApi({
   /** The agent stream carries the ready check, the assignment and the end of the room; the site stream carries the stages. */
   function stream(url, init) {
     const agent = String(init.headers?.Authorization ?? '').startsWith('Bearer ');
+    let keepAlive;
     return new Response(
       new ReadableStream({
         start(controller) {
@@ -69,9 +73,19 @@ export function createFakeApi({
             if (agentDelayMs > 0) setTimeout(deliver, agentDelayMs);
             else deliver();
           }
+          if (deafToAbort) {
+            keepAlive = setInterval(
+              () => controller.enqueue(new TextEncoder().encode(': keep-alive\n\n')),
+              10,
+            );
+            return;
+          }
           init.signal?.addEventListener('abort', () => controller.error(new Error('aborted')), {
             once: true,
           });
+        },
+        cancel() {
+          clearInterval(keepAlive);
         },
       }),
       { status: 200, headers: { 'content-type': 'text/event-stream' } },

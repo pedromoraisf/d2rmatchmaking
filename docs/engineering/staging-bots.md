@@ -44,7 +44,8 @@ variables are the inputs of the table under "Inputs", and an empty one takes its
 $env:STAGING_API_URL="https://d2rmm-api.onrender.com"; $env:SITE_ORIGIN="https://staging.d2rmatchmaking.pages.dev"; $env:BOTS_MODE="pvp"; $env:BOTS_MINUTES="15"; node scripts/staging/bots.mjs
 ```
 
-Queue yourself first, as in "How to run". Ctrl+C makes the bots leave before the script ends. The safety is the same: the
+Queue yourself first, as in "How to run". Ctrl+C makes the bots leave before the script ends; a second Ctrl+C, or 90
+seconds without the leave finishing, ends the script at once. The safety is the same: the
 script refuses any API whose `/v1/config` does not say `stagingEndpoints: true`.
 
 ## Inputs
@@ -69,7 +70,8 @@ script refuses any API whose `/v1/config` does not say `stagingEndpoints: true`.
   agent speaks the real contract: heartbeat every 15 s, a site stream and an agent stream, ready-check accept after 2 to 10 s,
   and one `GAME_NAME_SEEN` with the room's name. It sends no screenshot and nothing a real agent would not.
 - The job summary lists the bucket, the bots' names, the room and its stages, and how each bot left. It prints no token or cookie.
-- At the end each bot leaves the room or queue, deletes its agent (which revokes its token) and signs out.
+- At the end each bot leaves the room or queue, deletes its agent (which revokes its token) and signs out. The bots leave
+  at the same time, and a step that takes over 15 seconds is logged as failed (`bot.left-step-failed`) so the rest still run.
 - A run of N bots spends N of the 10 pairing codes one IP may ask per hour. A second large run from the same runner IP inside
   the hour can be refused with `rate-limited`; wait for the hour. The limit is not raised for the bots.
 - A second dispatch waits for the first to finish; it never cuts a cleanup.

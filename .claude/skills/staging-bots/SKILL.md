@@ -59,8 +59,8 @@ BOTS_MINUTES=<minutes> nohup node scripts/staging/bots.mjs > <scratchpad>/bots-<
 ## 4. When it goes wrong
 
 - **The user declined the ready check, or a ready check failed**: the bots stay in that attempt and do not requeue. Stop
-  the run (`pkill -INT -f scripts/staging/bots.mjs`; if it does not exit within a few seconds, `pkill -KILL`), start a
-  fresh one, and tell the user to stay in the queue. The queue count on the site drops while the old bots leave: expected.
+  the run (`pkill -INT -f scripts/staging/bots.mjs`; the bots leave within about a minute, and a second `pkill -INT` ends
+  the script at once), start a fresh one, and tell the user to stay in the queue. The queue count on the site drops while the old bots leave: expected.
 - **No ready check**: compare the bucket (ladder, era, hardcore, region, activity, minimum level ≤ 90) with the user's.
 - **`/v1/config` refused or the API sleeps**: the free API wakes in 30–60 s; `curl -s https://d2rmm-api.onrender.com/healthz`
   first.

@@ -127,7 +127,11 @@ So the server already has everything a bot needs. **This feature adds no server 
   3. `POST /v1/auth/logout` for its session;
   4. closing its streams.
      A failed step SHALL be logged and SHALL NOT stop the others. The exit code is non-zero when any cleanup step failed,
-     and after the cleanup no token of the run SHALL be valid.
+     and after the cleanup no token of the run SHALL be valid. The bots SHALL leave at the same time, each running its own
+     steps in order; a step that does not end within 15 seconds SHALL count as failed; closing a stream SHALL cancel its
+     body, not only abort its request. The first SIGINT or SIGTERM starts the leave; a second one, or 90 seconds without
+     the leave ending, SHALL end the process with 130 (staging, 2026-12-10: a stream through the egress proxy went on after
+     its abort and the run ended only with SIGKILL).
 - **SBT-11** — The run SHALL write no secret. Session cookies and agent tokens live in process memory only, are never
   printed, never written to a file, an artifact or the job summary, and are masked in the workflow's log. The job summary
   SHALL list, for the maintainer: the mode and bucket, the bots' names, the group that formed, the room's name and

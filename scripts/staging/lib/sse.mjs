@@ -35,11 +35,19 @@ export async function openStream({ fetch: send, url, headers, signal }) {
     await response.body?.cancel().catch(() => undefined);
     return { status: response.status, events: (async function* () {})() };
   }
+  // The abort cancels the body itself: through the egress proxy a stream went on after its request's abort (staging,
+  // 2026-12-10), and a reader waiting on it never ended.
+  const reader = response.body.getReader();
+  const cancel = () => reader.cancel().catch(() => undefined);
+  if (signal?.aborted) cancel();
+  else signal?.addEventListener('abort', cancel, { once: true });
   async function* events() {
     const decoder = new TextDecoder();
     let buffer = '';
     try {
-      for await (const chunk of response.body) {
+      while (!signal?.aborted) {
+        const { done, value: chunk } = await reader.read();
+        if (done) break;
         buffer += decoder.decode(chunk, { stream: true }).replace(/\r\n/g, '\n');
         let end = buffer.indexOf('\n\n');
         while (end !== -1) {
@@ -51,6 +59,8 @@ export async function openStream({ fetch: send, url, headers, signal }) {
       }
     } catch (error) {
       if (!signal?.aborted) throw error;
+    } finally {
+      signal?.removeEventListener('abort', cancel);
     }
   }
   return { status: 200, events: events() };

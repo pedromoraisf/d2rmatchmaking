@@ -6,7 +6,7 @@ import { appendFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { readConfig, tagOf } from './config.mjs';
 import { createBot } from './lib/bot.mjs';
-import { leave, exitCodeOf } from './lib/cleanup.mjs';
+import { exitCodeOf, handleInterrupts, leaveAll, LEAVE_STEP_MS } from './lib/cleanup.mjs';
 import { createClient } from './lib/http.mjs';
 import { createLog, summaryOf } from './lib/log.mjs';
 import { buildPlan } from './lib/plan.mjs';
@@ -36,6 +36,7 @@ export async function run({
   random = Math.random,
   signal,
   writeSummary,
+  leaveStepMs = LEAVE_STEP_MS,
 }) {
   const log = createLog({ write });
   let plan;
@@ -101,7 +102,11 @@ export async function run({
     }
     await Promise.race([
       Promise.all(bots.map((bot) => bot.ended)),
-      new Promise((resolve) => stop.signal.addEventListener('abort', resolve, { once: true })),
+      // An abort that already happened (a SIGINT during the wait for a human) fires no event: it must not be waited for.
+      new Promise((resolve) => {
+        if (stop.signal.aborted) resolve();
+        else stop.signal.addEventListener('abort', resolve, { once: true });
+      }),
     ]);
   } catch (error) {
     code = 1;
@@ -109,8 +114,11 @@ export async function run({
   } finally {
     clearTimeout(deadline);
     stop.abort();
-    const results = [];
-    for (const bot of bots) results.push(await leave({ name: bot.name, steps: bot.leaveSteps(), log }));
+    const results = await leaveAll({
+      bots: bots.map((bot) => ({ name: bot.name, steps: bot.leaveSteps() })),
+      log,
+      stepMs: leaveStepMs,
+    });
     const outcomes = bots.map((bot) => ({
       ...bot.outcome(),
       left: results.find((result) => result.name === bot.name)?.failed.length ? 'with failures' : 'clean',
@@ -125,7 +133,11 @@ export async function run({
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const config = readConfig();
   const interrupt = new AbortController();
-  for (const signalName of ['SIGINT', 'SIGTERM']) process.on(signalName, () => interrupt.abort());
+  handleInterrupts({
+    on: (signalName, handler) => process.on(signalName, handler),
+    abort: () => interrupt.abort(),
+    exit: (code) => process.exit(code),
+  });
   const code = await run({
     config,
     fetch: globalThis.fetch,

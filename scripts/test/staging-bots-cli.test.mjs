@@ -192,3 +192,55 @@ test('SBT-07 a host whose assignment event listed no host still posts, because t
   assert.equal(code, 0);
   assert.equal(observationsOf(fake).length, 1, 'the host posted although the event named nobody host');
 });
+
+test('SBT-10 a cancelled run leaves cleanly and in bounded time, even when a stream goes on after its abort', async () => {
+  // Staging, 2026-12-10: through the egress proxy a stream went on after the abort, the leave waited on it for good, and only
+  // SIGKILL ended the run. The reader now cancels the body, and a step that still hangs fails at its limit.
+  const fake = createFakeApi({ deafToAbort: true, closeRoom: false });
+  const interrupt = new AbortController();
+  const out = [];
+  const started = Date.now();
+  setTimeout(() => interrupt.abort(), 300);
+  const code = await run({
+    config: config(),
+    fetch: fake.fetch,
+    write: (text) => out.push(text),
+    sleep: fastSleep,
+    random: () => 0,
+    signal: interrupt.signal,
+    leaveStepMs: 2_000,
+  });
+  const lines = out
+    .join('')
+    .trim()
+    .split('\n')
+    .map((line) => JSON.parse(line));
+  assert.ok(Date.now() - started < 5_000, 'the run ended well before the minutes ran out');
+  assert.equal(code, 0, 'every leave step worked');
+  assert.ok(
+    lines.some((line) => line.event === 'bot.left-step' && line.step === 'streams'),
+    'the streams closed',
+  );
+  assert.equal(fake.state.agents.size, 0, 'the agent is deleted, so no token of the run is valid');
+});
+
+test('SBT-10 a run cancelled while the sentinel waits for a human still leaves: the ticket goes and every agent is deleted', async () => {
+  // Staging, 2026-12-10: a SIGINT during the wait for a human left the run waiting on an abort that had already happened,
+  // so no bot left until the grace ended the process.
+  const fake = createFakeApi({ pool: 1, roomScript: false });
+  const stop = new AbortController();
+  const finished = runWith(fake, { inputs: { mode: 'leveling', activity: 'baal', bots: '2' } }, stop.signal);
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  stop.abort();
+  const result = await Promise.race([
+    finished,
+    new Promise((resolve) => setTimeout(() => resolve('still running'), 3_000)),
+  ]);
+  assert.notEqual(result, 'still running', 'the run ends once the bots have left');
+  assert.equal(result.code, 0);
+  assert.ok(
+    fake.calls.some((call) => call.method === 'DELETE' && call.path.startsWith('/v1/queue/tickets/')),
+    'the sentinel left the queue',
+  );
+  assert.equal(fake.state.agents.size, 0, 'every bot left');
+});
