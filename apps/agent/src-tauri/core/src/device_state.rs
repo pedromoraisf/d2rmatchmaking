@@ -273,8 +273,16 @@ impl DeviceState {
 
     /// Stores the assignment the API states (`Some`) or forgets the current one (`None`). A newer assignment replaces the
     /// older one.
+    ///
+    /// The confirmed run goes with its assignment (agent-rejoin-fix ARJ-02, ARJ-04): `None`, or an assignment of another room
+    /// or run, forgets it; the same assignment again keeps it and the Party progress (ARJ-05).
     pub fn replace_assignment(&self, assignment: Option<Assignment>) {
         lock(&self.party).follow(assignment.as_ref());
+        lock(&self.confirmed_run).take_if(|(room, run)| {
+            !assignment
+                .as_ref()
+                .is_some_and(|held| room == held.room.as_str() && *run == held.run)
+        });
         if assignment.is_none() {
             lock(&self.elsewhere).forget();
         }
@@ -485,6 +493,7 @@ impl DeviceState {
                 DeviceEffect::ClearRoom => {
                     self.assignment.send_modify(RoomAssignment::clear);
                     lock(&self.party).follow(None);
+                    *lock(&self.confirmed_run) = None;
                     self.hub.set_room(None);
                 }
                 // The retry epoch moved with the aggregate; a waiting retry compares it and drops its observation.
@@ -752,5 +761,93 @@ mod tests {
         device.handle_api_error(&ApiError::UpgradeRequired, &tokens);
         assert!(*device.update_required.borrow(), "a 426 sets the flag");
         assert_eq!(device.epoch(), 1);
+    }
+
+    fn confirmed_view(device: &DeviceState) -> Option<bool> {
+        device.hub.snapshot().room.map(|room| room.confirmed)
+    }
+
+    fn assignment_of(room: &str, run: u64) -> Assignment {
+        Assignment {
+            room: RoomId::new(room),
+            run: NonZeroU64::new(run).expect("a non-zero run"),
+            expected_game_name: GameName::new("mmbaalh-12"),
+            members: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn a_dropped_assignment_takes_its_confirmation_with_it_and_the_same_run_handed_again_is_not_confirmed()
+     {
+        let (device, _tokens) = paired();
+        let held = assignment();
+        device.replace_assignment(Some(held.clone()));
+        device.confirm_run(held.room.as_str(), held.run);
+        assert!(device.run_confirmed(&held));
+        assert_eq!(confirmed_view(&device), Some(true));
+
+        device.replace_assignment(None);
+        device.publish_room();
+        assert_eq!(confirmed_view(&device), None, "no room is held");
+
+        device.replace_assignment(Some(held.clone()));
+        device.publish_room();
+        assert!(!device.run_confirmed(&held), "ARJ-04: not confirmed again");
+        assert_eq!(confirmed_view(&device), Some(false), "the window waits");
+
+        device.confirm_run(held.room.as_str(), held.run);
+        assert_eq!(
+            confirmed_view(&device),
+            Some(true),
+            "ARL-03: a new acceptance"
+        );
+    }
+
+    #[test]
+    fn an_assignment_of_another_room_or_run_forgets_the_confirmation_for_good() {
+        let held = assignment();
+        for other in [
+            assignment_of(held.room.as_str(), 2),
+            assignment_of("7d9f2c1e-0000-4000-8000-000000000002", 1),
+        ] {
+            let (device, _tokens) = paired();
+            device.replace_assignment(Some(held.clone()));
+            device.confirm_run(held.room.as_str(), held.run);
+
+            device.replace_assignment(Some(other));
+            device.replace_assignment(Some(held.clone()));
+
+            assert!(
+                !device.run_confirmed(&held),
+                "the earlier run was forgotten when another came"
+            );
+        }
+    }
+
+    #[test]
+    fn the_same_assignment_again_keeps_the_confirmation() {
+        let (device, _tokens) = paired();
+        let held = assignment();
+        device.replace_assignment(Some(held.clone()));
+        device.confirm_run(held.room.as_str(), held.run);
+
+        device.replace_assignment(Some(held.clone()));
+        device.publish_room();
+
+        assert!(device.run_confirmed(&held), "ARJ-05: nothing changed");
+        assert_eq!(confirmed_view(&device), Some(true));
+    }
+
+    #[test]
+    fn clearing_the_room_forgets_the_confirmation() {
+        let (device, tokens) = paired();
+        let held = assignment();
+        device.replace_assignment(Some(held.clone()));
+        device.confirm_run(held.room.as_str(), held.run);
+
+        device.on_unauthorized(&tokens);
+        device.replace_assignment(Some(held.clone()));
+
+        assert!(!device.run_confirmed(&held), "ClearRoom forgets the run");
     }
 }

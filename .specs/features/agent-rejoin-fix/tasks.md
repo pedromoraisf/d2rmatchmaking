@@ -32,7 +32,7 @@ PR.
       held room only, the same path as an ended room (ARL-01: drop the assignment, span event with reason `left` or
       `removed`). Unit tests (decode; held room dropped; another room ignored; span event without name) — gate:
       `cargo nextest run --workspace && cargo clippy --all-targets -- -D warnings`
-- [ ] T4 — [R14] `core/src/device_state.rs`: `confirmed_run` cleared by `replace_assignment(None)`, `ClearRoom` and an
+- [x] T4 — [R14] `core/src/device_state.rs`: `confirmed_run` cleared by `replace_assignment(None)`, `ClearRoom` and an
       assignment of another room or run; the window view shows waiting until a new acceptance. `core/src/party.rs`: pinning
       tests first that a dropped assignment then the same run handed again resets `posted` (it does today through
       `follow(None)`; pin it), and that the same assignment twice with no end keeps `posted` and posts once (ARJ-05). Change
