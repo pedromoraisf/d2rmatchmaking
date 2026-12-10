@@ -75,6 +75,18 @@ export const RoomMemberChangedEvent = z.object({
 });
 export type RoomMemberChangedEvent = z.infer<typeof RoomMemberChangedEvent>;
 
+// The member's own agent hears that the member no longer holds the room: they left it, or were removed from it (agent-rejoin-fix
+// ARJ-01). The room and the reason only: no member, name or account id travels (stream-egress SEG-01). The agent drops that
+// room's assignment the way it drops an ended room (ARL-01).
+export const AgentRoomAssignmentEndedEvent = z.object({
+  type: z.literal('room.assignment_ended'),
+  data: z.object({
+    roomId: Id,
+    reason: z.enum(['left', 'removed']),
+  }),
+});
+export type AgentRoomAssignmentEndedEvent = z.infer<typeof AgentRoomAssignmentEndedEvent>;
+
 export const AgentPresenceChangedEvent = z.object({
   type: z.literal('agent.presence_changed'),
   data: z.object({
@@ -181,12 +193,14 @@ export const SiteStreamEvent = z.discriminatedUnion('type', [
 ]);
 export type SiteStreamEvent = z.infer<typeof SiteStreamEvent>;
 
-// The agent stream carries the assignment, the end of a room (`room.stage_changed` to `expired` or `closed`, ARL-01) and the
+// The agent stream carries the assignment, the end of a room (`room.stage_changed` to `expired` or `closed`, ARL-01), the end of the member's own place in it
+// (`room.assignment_ended`, a leave or a removal) and the
 // ready check's start and end (the agent answers its hotkey, RDY-07); it never receives presence of itself or of others.
 export const AgentStreamEvent = z.discriminatedUnion('type', [
   AgentRoomAssignedEvent,
   AgentRoomStageChangedEvent,
   AgentRoomRunOpenedEvent,
+  AgentRoomAssignmentEndedEvent,
   AgentReadyCheckStartedEvent,
   ReadyCheckResolvedEvent,
 ]);

@@ -30,6 +30,10 @@ export const CONNECTED_VIEW: AgentView = { ...BASE };
 export const READY_CHECK_VIEW: AgentView = { ...BASE, readyCheckOpen: true };
 export const JOINING_VIEW: AgentView = { ...BASE, room: room({ needsReveal: true }) };
 export const ELSEWHERE_VIEW: AgentView = { ...BASE, room: room({ matched: true, elsewhere: true }) };
+export const GAME_CLOSED_VIEW: AgentView = {
+  ...BASE,
+  room: room({ matched: true, confirmed: true, gameClosed: true }),
+};
 export const CONFIRMED_VIEW: AgentView = { ...BASE, room: room({ matched: true, confirmed: true }) };
 
 export const ATTENTION_VIEWS = {

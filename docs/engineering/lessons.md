@@ -245,6 +245,11 @@ get`.** Pull the public images with an empty config (`DOCKER_CONFIG=<dir holding
 
 ## Harness
 
+- **A test that runs git on a scratch repository runs it without the `GIT_*` variables.** A git hook exports them, and in a
+  worktree `GIT_DIR` points at the real repository: `scripts/test/design-tokens.test.mjs` ran `git init`, `config` and
+  `commit` in a temporary folder from the pre-commit hook and wrote into the real one instead (it set `core.bare`, a test
+  identity and two commits on the branch being committed, 2026-12-10). The test file now drops every `GIT_*` variable first.
+
 - **Do not build a gate on a subagent's report or on a tight `git` timeout.** Why: `verdict.mjs` never saw the reports
   (they arrive as a separate message), and 2 s git reads timed out under load and exhausted a session (ADR 029).
 - **The gate reads the whole shell command, heredocs included.** A commit message or PR body that names an env file

@@ -1,11 +1,13 @@
 // AGW-02, AGW-08: one pure function picks the screen, with this order: terms, needs attention, ready check, presence
 // confirmed, joining, connected, pair this PC.
 import { describe, expect, it } from 'vitest';
+import type { RoomState } from '../shared/labels.ts';
 import {
   ATTENTION_VIEWS,
   CONFIRMED_VIEW,
   CONNECTED_VIEW,
   ELSEWHERE_VIEW,
+  GAME_CLOSED_VIEW,
   JOINING_VIEW,
   PAIR_VIEW,
   READY_CHECK_VIEW,
@@ -22,6 +24,21 @@ describe('windowState (AGW-02)', () => {
     ['confirmed', CONFIRMED_VIEW],
   ] as const)('shows %s for its view', (screen, view) => {
     expect(windowState(view, true)).toStrictEqual({ screen });
+  });
+
+  it('never shows a confirmed room as "you are in" while the game is closed, and returns when it runs (ARJ-08)', () => {
+    expect(windowState(GAME_CLOSED_VIEW, true)).toStrictEqual({ screen: 'joining' });
+    expect(
+      windowState(
+        { ...GAME_CLOSED_VIEW, room: { ...(GAME_CLOSED_VIEW.room as RoomState), gameClosed: false } },
+        true,
+      ),
+    ).toStrictEqual({ screen: 'confirmed' });
+    const neverConfirmed = {
+      ...JOINING_VIEW,
+      room: { ...(JOINING_VIEW.room as RoomState), gameClosed: true },
+    };
+    expect(windowState(neverConfirmed, true)).toStrictEqual({ screen: 'joining' });
   });
 
   it('shows the pairing screen before the core publishes its first state', () => {

@@ -83,13 +83,16 @@ export function ReadyCheckView({
 
 // The room's name is the one the view already carries, never another (AGW-06).
 export function JoiningView({ room, version, translate, onOpen, panel }: StateProps & { room: RoomState }) {
-  const status = translate('window.status.lookingForYou');
+  const closed = room.gameClosed === true;
+  const status = translate(closed ? 'window.status.gameClosed' : 'window.status.lookingForYou');
   const nameLabel = translate('window.gameNameLabel');
-  const line =
-    room.elsewhere === true
-      ? translate('room.elsewhere', { gameName: room.gameName })
-      : translate('window.line.joining');
-  const reveal = revealLabel(room);
+  let line = translate('window.line.joining');
+  if (closed) {
+    line = translate('window.line.gameClosed');
+  } else if (room.elsewhere === true) {
+    line = translate('room.elsewhere', { gameName: room.gameName });
+  }
+  const reveal = closed ? null : revealLabel(room);
   const revealText = reveal === null ? null : translateLabel(translate, reveal);
   const cta = translate('window.cta.room');
   return (

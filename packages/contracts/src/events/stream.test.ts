@@ -8,6 +8,7 @@ import {
   AgentReadyCheckStartedEvent,
   AgentRoomAssignedEvent,
   AgentRoomRunOpenedEvent,
+  AgentRoomAssignmentEndedEvent,
   AgentRoomStageChangedEvent,
   RoomStageChangedEvent,
   SiteStreamEvent,
@@ -78,6 +79,26 @@ describe('stream events', () => {
     expect(AgentStreamEvent.safeParse({ type: 'room.stage_changed', data: { roomId: '4821' } }).success).toBe(
       false,
     );
+  });
+
+  it('gives the agent the end of its place in a room: the room and the reason only (ARJ-01)', () => {
+    for (const reason of ['left', 'removed']) {
+      const ended = { type: 'room.assignment_ended', data: { roomId: '4821', reason } };
+      expect(AgentRoomAssignmentEndedEvent.parse(ended)).toStrictEqual(ended);
+      expect(AgentStreamEvent.parse(ended)).toStrictEqual(ended);
+      expect(SiteStreamEvent.safeParse(ended).success).toBe(false);
+    }
+    const withMember = {
+      type: 'room.assignment_ended',
+      data: { roomId: '4821', reason: 'left', accountId: 'a-1', members: [] },
+    };
+    expect(AgentRoomAssignmentEndedEvent.parse(withMember)).toStrictEqual({
+      type: 'room.assignment_ended',
+      data: { roomId: '4821', reason: 'left' },
+    });
+    for (const data of [{ roomId: '4821' }, { roomId: '4821', reason: 'expired' }, { reason: 'left' }]) {
+      expect(AgentStreamEvent.safeParse({ type: 'room.assignment_ended', data }).success).toBe(false);
+    }
   });
 
   it('gives the agent an assignment with an empty member list, and keeps the full list for the site (SEG-03)', () => {

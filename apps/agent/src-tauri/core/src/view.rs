@@ -47,6 +47,10 @@ pub struct RoomView {
     /// clears it, and so does a new run or a dropped room.
     #[serde(skip_serializing_if = "is_false")]
     pub elsewhere: bool,
+    /// The game is not running (agent-rejoin-fix ARJ-08). Sent only when true; the window then says the game is closed, whatever
+    /// the run's state, and returns to it when the game runs again.
+    #[serde(skip_serializing_if = "is_false")]
+    pub game_closed: bool,
 }
 
 fn is_false(value: &bool) -> bool {
@@ -333,6 +337,7 @@ mod tests {
                 matched: false,
                 confirmed: false,
                 elsewhere: false,
+                game_closed: false,
             }),
             update: UpdateView::Idle,
             ready_check_open: true,
@@ -366,6 +371,7 @@ mod tests {
             matched: true,
             confirmed,
             elsewhere: false,
+            game_closed: false,
         };
 
         assert_eq!(
@@ -386,6 +392,7 @@ mod tests {
             matched: true,
             confirmed: true,
             elsewhere,
+            game_closed: false,
         };
 
         assert_eq!(

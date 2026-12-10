@@ -11,6 +11,7 @@ import {
   FIXTURE_VERSION,
   JOINING_VIEW,
   ELSEWHERE_VIEW,
+  GAME_CLOSED_VIEW,
 } from './fixtures.ts';
 import { AttentionView, ConfirmedView, ConnectedView, JoiningView, ReadyCheckView } from './StateViews.tsx';
 import { LANGUAGES } from './testSupport.ts';
@@ -21,6 +22,7 @@ afterEach(cleanup);
 const joiningRoom = JOINING_VIEW.room as RoomState;
 const elsewhereRoom = ELSEWHERE_VIEW.room as RoomState;
 const confirmedRoom = CONFIRMED_VIEW.room as RoomState;
+const closedRoom = GAME_CLOSED_VIEW.room as RoomState;
 const ALT_Q = 'Alt+Q';
 const HOTKEY_REFUSED: AttentionCause = 'hotkeyRefused';
 const CAUSES = Object.keys(ATTENTION_VIEWS) as AttentionCause[];
@@ -61,6 +63,19 @@ describe.each(LANGUAGES)('the states in %s', (_language, t) => {
     expect(screen.getByText(t('room.elsewhere', { gameName: FIXTURE_GAME_NAME }))).toBeTruthy();
     expect(screen.queryByText(t('window.line.joining'))).toBeNull();
     expect(screen.queryByText(t('room.revealHint'))).toBeNull();
+  });
+
+  it('game closed: says so, never "you are in", with the name and the room link (ARJ-08)', () => {
+    const onOpen = vi.fn();
+    render(<JoiningView {...base} room={closedRoom} onOpen={onOpen} />);
+    expect(screen.getByRole('status').textContent).toBe(t('window.status.gameClosed'));
+    expect(screen.getByLabelText(t('window.gameNameLabel')).textContent).toBe(FIXTURE_GAME_NAME);
+    expect(screen.getByText(t('window.line.gameClosed'))).toBeTruthy();
+    expect(screen.queryByText(t('window.line.confirmed'))).toBeNull();
+    expect(screen.queryByText(t('window.line.joining'))).toBeNull();
+    expect(screen.queryByText(t('room.revealHint'))).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: t('window.cta.room') }));
+    expect(onOpen).toHaveBeenCalledWith('room');
   });
 
   it('presence confirmed: the name, the closing line and a link to the room (AGW-07)', () => {

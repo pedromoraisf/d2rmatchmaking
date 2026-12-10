@@ -650,6 +650,23 @@ mod tests {
     }
 
     #[test]
+    fn a_dropped_assignment_then_the_same_run_handed_again_starts_afresh() {
+        // agent-rejoin-fix ARJ-03: `follow(None)` forgets the run, so the same run handed again is a new one and claims again.
+        let mut progress = PartyProgress::default();
+        progress.follow(Some(&assignment(1, "mmbaalh-12")));
+        assert!(progress.claim(&key(1, "mmbaalh-12")));
+
+        progress.follow(None);
+        progress.follow(Some(&assignment(1, "mmbaalh-12")));
+
+        assert!(!progress.matched(), "the rejoined run has not matched");
+        assert!(
+            progress.claim(&key(1, "mmbaalh-12")),
+            "and posts for itself"
+        );
+    }
+
+    #[test]
     fn the_hint_shows_while_masked_and_not_matched() {
         let mut progress = PartyProgress::default();
         progress.follow(Some(&assignment(1, "mmbaalh-12")));
@@ -1105,6 +1122,53 @@ mod look_tests {
         let posted = posts(&rig.gateway);
         assert_eq!(posted.len(), 2, "the next run posts for itself");
         assert_eq!(posted[1].run.get(), 2);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_same_run_handed_again_after_a_drop_posts_again_and_is_confirmed_again() {
+        // agent-rejoin-fix ARJ-03: the player left (the assignment dropped) and joined the same run again.
+        let rig = rig();
+        rig.device
+            .replace_assignment(Some(assignment(1, "mmcowsh-1")));
+        rig.gateway.script_post_observation([Ok(()), Ok(())]);
+        show(&rig.panel, "PARTY", "mmcowsh-1");
+        look_at(&rig).await;
+        assert!(room(&rig).is_some_and(|room| room.confirmed));
+
+        rig.device.replace_assignment(None);
+        rig.device.publish_room();
+        assert_eq!(room(&rig), None, "the dropped room shows no line");
+
+        rig.device
+            .replace_assignment(Some(assignment(1, "mmcowsh-1")));
+        rig.device.publish_room();
+        assert!(
+            room(&rig).is_some_and(|room| !room.confirmed && !room.matched),
+            "the same run is waiting again, not confirmed"
+        );
+        look_at(&rig).await;
+
+        assert_eq!(posts(&rig.gateway).len(), 2, "one more observation");
+        assert!(room(&rig).is_some_and(|room| room.confirmed && room.matched));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_same_assignment_twice_with_no_end_between_posts_once_and_stays_confirmed() {
+        // agent-rejoin-fix ARJ-05: a stream replay or reconnect hands the held assignment again.
+        let rig = rig();
+        rig.device
+            .replace_assignment(Some(assignment(1, "mmcowsh-1")));
+        rig.gateway.script_post_observation([Ok(()), Ok(())]);
+        show(&rig.panel, "PARTY", "mmcowsh-1");
+        look_at(&rig).await;
+
+        rig.device
+            .replace_assignment(Some(assignment(1, "mmcowsh-1")));
+        rig.device.publish_room();
+        look_at(&rig).await;
+
+        assert_eq!(posts(&rig.gateway).len(), 1, "posted once");
+        assert!(room(&rig).is_some_and(|room| room.confirmed && room.matched));
     }
 
     #[tokio::test(start_paused = true)]

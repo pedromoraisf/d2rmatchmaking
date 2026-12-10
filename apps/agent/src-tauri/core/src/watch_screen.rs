@@ -80,7 +80,10 @@ pub async fn tick<G: ApiGateway + Send + Sync>(
     ports: &ScreenPorts<G>,
     posted: &mut Option<Vec<Card>>,
 ) {
-    let Some(frame) = capture(ports) else {
+    // One process snapshot per look: the capture and the window's room line read the same answer (agent-rejoin-fix ARJ-08).
+    let running = game_running(&ports.processes.names());
+    device.set_game_running(running);
+    let Some(frame) = capture(ports, running) else {
         detail::set_look_failed(false);
         device.hub.end_unrecognised_spell();
         show_nothing_read(device);
@@ -317,8 +320,8 @@ fn method_word(status: CaptureStatus) -> &'static str {
 
 /// The game window's frame, when the player has consented, the game runs and a frame came. `None` otherwise: in each case
 /// nothing is captured past the check that failed (CHR-01, CHR-02, CHR-03).
-fn capture<G>(ports: &ScreenPorts<G>) -> Option<Rgba> {
-    if !ports.consent.load() || !game_running(&ports.processes.names()) {
+fn capture<G>(ports: &ScreenPorts<G>, running: bool) -> Option<Rgba> {
+    if !ports.consent.load() || !running {
         // No capture session stays open without consent or a game (CAP-05).
         ports.frames.release();
         return None;
@@ -650,6 +653,24 @@ mod tests {
 
     async fn look(rig: &Rig, posted: &mut Option<Vec<Card>>) {
         tick(&rig.device, &rig.ports, posted).await;
+    }
+
+    #[tokio::test]
+    async fn a_look_with_no_game_marks_the_confirmed_room_closed_and_a_look_with_the_game_does_not()
+    {
+        // agent-rejoin-fix ARJ-08: the window must not say "you are in" while D2R.exe does not run.
+        for (game, closed) in [(false, true), (true, false)] {
+            let rig = rig(true, game, frame(), selecting(vec![card("Sorc")]));
+            let held = assignment();
+            rig.device.replace_assignment(Some(held.clone()));
+            rig.device.confirm_run(held.room.as_str(), held.run);
+
+            look(&rig, &mut None).await;
+
+            let room = rig.device.hub.snapshot().room.expect("the room is held");
+            assert!(room.confirmed, "the run stays confirmed (game {game})");
+            assert_eq!(room.game_closed, closed, "game running: {game}");
+        }
     }
 
     #[tokio::test]

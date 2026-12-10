@@ -304,6 +304,51 @@ describe('projectStreamEvent', () => {
     });
   });
 
+  const withLeaver: CurrentAgentLookup = {
+    currentAgentOf: async (accountId) =>
+      accountId === 'account-3' ? 'agent-3' : (agentOf[accountId] ?? null),
+  };
+
+  it("a leave tells the leaving member's agent, with the room and the reason only; no other change does (ARJ-01)", async () => {
+    const left: AnyDomainEvent = {
+      type: 'RoomMemberChanged',
+      payload: { roomId: 'room-1', change: 'left', accountId: 'account-3', members },
+    };
+
+    const deliveries = await projectStreamEvent(left, withLeaver);
+    const toAgents = deliveries.filter((delivery) => delivery.stream === 'agent');
+
+    expect(toAgents).toStrictEqual([
+      {
+        stream: 'agent',
+        agentId: 'agent-3',
+        event: { type: 'room.assignment_ended', data: { roomId: 'room-1', reason: 'left' } },
+      },
+    ]);
+    expect(JSON.stringify(toAgents)).not.toContain('account-');
+    for (const change of ['confirmed', 'host_changed', 'elsewhere', 'returned', 'joined'] as const) {
+      const others = await projectStreamEvent(
+        { type: 'RoomMemberChanged', payload: { roomId: 'room-1', change, accountId: 'account-3', members } },
+        withLeaver,
+      );
+      expect(
+        others.filter((delivery) => delivery.stream === 'agent'),
+        change,
+      ).toStrictEqual([]);
+    }
+  });
+
+  it('a leave sends no agent message when the member has no current agent', async () => {
+    const left: AnyDomainEvent = {
+      type: 'RoomMemberChanged',
+      payload: { roomId: 'room-1', change: 'left', accountId: 'account-3', members },
+    };
+
+    const deliveries = await projectStreamEvent(left, { currentAgentOf: async () => null });
+
+    expect(deliveries.every((delivery) => delivery.stream === 'site')).toBe(true);
+  });
+
   it('a join goes to every member\u2019s site, the joiner\u2019s included (OPR-11)', async () => {
     const joined: AnyDomainEvent = {
       type: 'RoomMemberChanged',

@@ -320,11 +320,14 @@ pub trait ApiGateway {
     ) -> impl Future<Output = Result<Option<ReadyCheckOpen>, ApiError>> + Send;
 }
 
-/// Why a room ended: the stage the API moved it to.
+/// Why the agent's room ended: the stage the API moved it to, or the player's own place in it ending (`Left`, `Removed`,
+/// agent-rejoin-fix ARJ-01).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RoomEndReason {
     Expired,
     Closed,
+    Left,
+    Removed,
 }
 
 impl RoomEndReason {
@@ -333,6 +336,8 @@ impl RoomEndReason {
         match self {
             Self::Expired => "expired",
             Self::Closed => "closed",
+            Self::Left => "left",
+            Self::Removed => "removed",
         }
     }
 }

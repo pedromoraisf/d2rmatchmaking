@@ -17,6 +17,7 @@ import {
   RoomRunOpenedEvent,
   RoomStageChangedEvent,
   AgentRoomStageChangedEvent,
+  AgentRoomAssignmentEndedEvent,
   RoomsChangedEvent,
   RoomsSnapshotEvent,
 } from './events/stream.ts';
@@ -55,6 +56,7 @@ const STREAM_MESSAGES = {
   AgentRoomRunOpened: { name: 'room.run_opened', schema: AgentRoomRunOpenedEvent },
   AgentReadyCheckStarted: { name: 'ready_check.started', schema: AgentReadyCheckStartedEvent },
   AgentRoomStageChanged: { name: 'room.stage_changed', schema: AgentRoomStageChangedEvent },
+  AgentRoomAssignmentEnded: { name: 'room.assignment_ended', schema: AgentRoomAssignmentEndedEvent },
   RoomRunOpened: { name: 'room.run_opened', schema: RoomRunOpenedEvent },
   RoomMemberChanged: { name: 'room.member_changed', schema: RoomMemberChangedEvent },
   AgentPresenceChanged: { name: 'agent.presence_changed', schema: AgentPresenceChangedEvent },
@@ -81,6 +83,7 @@ const JSON_SCHEMA_SOURCES = {
   'agent-event-room-assigned.json': AgentRoomAssignedEvent,
   'agent-event-room-run-opened.json': AgentRoomRunOpenedEvent,
   'agent-event-room-stage-changed.json': AgentRoomStageChangedEvent,
+  'agent-event-room-assignment-ended.json': AgentRoomAssignmentEndedEvent,
   'record-characters-request.json': RecordCharactersRequest,
   'agent-event-ready-check-started.json': AgentReadyCheckStartedEvent,
   'agent-event-ready-check-resolved.json': ReadyCheckResolvedEvent,
