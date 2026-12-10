@@ -1466,6 +1466,40 @@ mod hud_tests {
         assert!(find_automap_in_variants(&english, &variants).is_some());
     }
 
+    fn boxed(text: &str, x: u32, y: u32, width: u32, height: u32) -> TextLine {
+        TextLine {
+            text: text.to_string(),
+            region: Region {
+                x,
+                y,
+                width,
+                height,
+            },
+        }
+    }
+
+    #[test]
+    fn the_real_automap_label_boxes_are_found_on_a_1920_wide_frame() {
+        // Pinned on the real prints (`ocr-real` 2026-12): the fixed box (x 1750, y 52, 150 x 16) and the area search
+        // (x 1701, y 85, 192 x 11); both end within 27 px of the client's right edge.
+        use super::find_automap;
+        let english = LanguagePack::english();
+        for (x, y, width, height) in [(1750, 52, 150, 16), (1701, 85, 192, 11)] {
+            let lines = [boxed("Difficulty: Hell", x, y, width, height)];
+            assert_eq!(find_automap(&english, &lines), Some(lines[0].region));
+        }
+    }
+
+    #[test]
+    fn the_real_hud_label_box_is_found_on_a_1033_high_frame() {
+        // Pinned on the real prints: the label is x 400-405, y 826-838, 160-162 x 21-22 on 1033 to 1045 high clients.
+        let english = LanguagePack::english();
+        for (x, y, width, height) in [(400, 826, 160, 21), (405, 838, 162, 22)] {
+            let lines = [boxed("Life: 925 / 925", x, y, width, height)];
+            assert_eq!(find_hud(&english, &lines), Some(lines[0].region));
+        }
+    }
+
     #[test]
     fn other_text_of_the_area_is_not_the_automap_marker() {
         use super::{find_automap, find_automap_in_variants};
