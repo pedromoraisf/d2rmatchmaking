@@ -32,7 +32,7 @@ push its run will prove (lessons, Harness).
       it, never its text. Unit tests on the verdict and on the line (a sidecar frame with a lobby row and a "Difficulty"
       line: the line holds no row text). This verdict is expected to fail on CI until T4 — gate:
       `cargo nextest run -p d2rmm-agent --lib ocr_check && cargo clippy --all-targets -- -D warnings`
-- [ ] T2 — `src/ocr_check.rs`: each selection print (`maintainer-select-screen.png`, `maintainer-select-pt-screen.png`)
+- [x] T2 — `src/ocr_check.rs`: each selection print (`maintainer-select-screen.png`, `maintainer-select-pt-screen.png`)
       is also read resampled, in memory, to a 1080-high client at its aspect ratio (D1), keeping its own verdict at its own
       size. For the resampled read, a diagnostic line per card slot: the refusal code, and for a `name-disagree` slot the
       shape of the split (how many readings agree, how many carry a round-glyph rival and at which character position,

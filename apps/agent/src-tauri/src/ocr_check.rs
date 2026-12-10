@@ -1678,6 +1678,222 @@ pub fn game_search_screen_lines(
     (screen, lines)
 }
 
+/// The height of the client the second read of a selection print is resampled to: a full-screen 1920x1080 client (D1).
+pub const RESAMPLED_HEIGHT: u32 = 1080;
+
+/// The size a print of `width` x `height` has at a 1080-high client, at its own aspect ratio (width rounded).
+pub fn resampled_size(width: u32, height: u32) -> (u32, u32) {
+    if height == 0 {
+        return (width, height);
+    }
+    let scaled = (u64::from(width) * u64::from(RESAMPLED_HEIGHT) + u64::from(height) / 2)
+        / u64::from(height);
+    (u32::try_from(scaled).unwrap_or(u32::MAX), RESAMPLED_HEIGHT)
+}
+
+/// The print resampled in memory to a 1080-high client (never written anywhere).
+pub fn resampled_to_client(image: &Rgba) -> Rgba {
+    let (width, height) = resampled_size(image.width, image.height);
+    crate::ocr_variations::transforms::resize(image, width, height)
+}
+
+/// The letters the game's round glyph reads as in some variants (`character_screen::ROUND_GLYPHS`, upper case).
+const ROUND_LETTERS: [char; 5] = ['O', 'E', 'G', 'B', 'Q'];
+
+/// The shape of the readings of one name line: how many agree on the settled spelling, which positions (1-based) the round-glyph
+/// rivals differ at, how many name something else, how many name nothing. Counts only: the name never leaves this function.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NameSplit {
+    pub agree: usize,
+    pub rival_positions: Vec<usize>,
+    pub other: usize,
+    pub unread: usize,
+}
+
+/// One reading as a name, as the card reader takes it: a lone leading stroke dropped, the words joined, upper case.
+fn name_of_reading(read: &str) -> Option<String> {
+    let mut words = read.split_whitespace().peekable();
+    if words
+        .peek()
+        .is_some_and(|first| matches!(*first, "i" | "l" | "|"))
+    {
+        words.next();
+    }
+    d2rmm_agent_domain::character_screen::read_name(&words.collect::<String>())
+        .map(|name| name.to_uppercase())
+}
+
+/// The shape of the split of `readings` (see `NameSplit`).
+pub fn name_split(readings: &[String]) -> NameSplit {
+    let names: Vec<Option<String>> = readings.iter().map(|read| name_of_reading(read)).collect();
+    let mut tallies: Vec<(&String, usize)> = Vec::new();
+    for name in names.iter().flatten() {
+        match tallies.iter_mut().find(|(seen, _)| *seen == name) {
+            Some((_, count)) => *count += 1,
+            None => tallies.push((name, 1)),
+        }
+    }
+    let settled = tallies.iter().fold(
+        None::<(&String, usize)>,
+        |best, &(name, count)| match best {
+            Some((_, most)) if most >= count => best,
+            _ => Some((name, count)),
+        },
+    );
+    let mut split = NameSplit {
+        agree: 0,
+        rival_positions: Vec::new(),
+        other: 0,
+        unread: names.iter().filter(|name| name.is_none()).count(),
+    };
+    let Some((settled, _)) = settled else {
+        return split;
+    };
+    let settled: Vec<char> = settled.chars().collect();
+    for name in names.iter().flatten() {
+        let chars: Vec<char> = name.chars().collect();
+        if chars.len() != settled.len() {
+            split.other += 1;
+            continue;
+        }
+        let differing: Vec<usize> = (0..chars.len())
+            .filter(|&at| chars[at] != settled[at])
+            .collect();
+        match differing.as_slice() {
+            [] => split.agree += 1,
+            [at] if ROUND_LETTERS.contains(&chars[*at])
+                && ROUND_LETTERS.contains(&settled[*at]) =>
+            {
+                split.rival_positions.push(at + 1);
+            }
+            _ => split.other += 1,
+        }
+    }
+    split.rival_positions.sort_unstable();
+    split
+}
+
+/// The line the log prints for a split: counts and positions, never a letter.
+pub fn name_split_line(slot: usize, split: &NameSplit) -> String {
+    let positions: Vec<String> = split
+        .rival_positions
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    format!(
+        "  resampled slot {slot}: {} readings agree, {} carry a round-glyph rival{}, {} read otherwise, {} read no name",
+        split.agree,
+        split.rival_positions.len(),
+        if positions.is_empty() {
+            String::new()
+        } else {
+            format!(" at position {}", positions.join(","))
+        },
+        split.other,
+        split.unread
+    )
+}
+
+/// How many readings of a level field read a level line (the level word then a level) and how many read a class word too.
+pub fn level_split(pack: &LanguagePack, readings: &[String]) -> (usize, usize) {
+    use d2rmm_agent_domain::character_screen::{parse_level_and_class, read_level};
+
+    let level = readings
+        .iter()
+        .filter(|read| {
+            let mut words = read.split_whitespace();
+            words.next().is_some_and(|word| pack.is_level_word(word))
+                && words.next().and_then(read_level).is_some()
+        })
+        .count();
+    let class = readings
+        .iter()
+        .filter(|read| parse_level_and_class(read, pack).is_some())
+        .count();
+    (level, class)
+}
+
+/// The diagnostic lines of a selection print read again at a 1080-high client, informational only (agent-reading-fixes T2): the
+/// print's size and the resampled size, the reading's summary, then per card slot the refusal code, and for `name-disagree` the
+/// shape of the split of the name readings, for `class-unread` how many variants read a level line and how many a class word.
+/// Counts and fixed words only: no name, no text of a card.
+pub fn resampled_card_lines(
+    reader: &Arc<dyn TextReader + Send + Sync>,
+    image: &Rgba,
+) -> Vec<String> {
+    use d2rmm_agent_domain::character_screen::RejectReason;
+
+    let resampled = resampled_to_client(image);
+    let shipped = crate::language_pack::shipped();
+    let screens = ScreenReader::new(Arc::clone(reader), Arc::new(shipped.clone()));
+    let reading = screens.read(&resampled);
+    let mut out = vec![
+        format!(
+            "  resampled read: print {}x{}, resampled to {}x{} in memory",
+            image.width, image.height, resampled.width, resampled.height
+        ),
+        format!("  resampled read: {}", reading_summary(&reading)),
+    ];
+    let Some(column) = screen_region(ScreenRegion::CardColumn, resampled.width, resampled.height)
+    else {
+        return out;
+    };
+    let variants = reader.read_line_variants(&resampled, column);
+    // The pack that finds the most cards places the slots, as the reader's own or its fallback pack does.
+    let mut packs = vec![&shipped];
+    packs.extend(shipped.fallback());
+    let mut placed: Vec<anchors::CardAnchor> = Vec::new();
+    let mut placing = &shipped;
+    for pack in packs {
+        let found = anchors::find_cards_in_variants(pack, &variants, resampled.height);
+        if found.len() > placed.len() {
+            placed = found;
+            placing = pack;
+        }
+    }
+    for slot in 0..usize::from(reading.slots_read) {
+        let rejection = reading
+            .rejected
+            .iter()
+            .find(|rejection| usize::from(rejection.slot) == slot);
+        let Some(rejection) = rejection else {
+            out.push(format!("  resampled slot {slot}: read"));
+            continue;
+        };
+        out.push(format!(
+            "  resampled slot {slot}: refused {}",
+            rejection.reason.code()
+        ));
+        let Some(anchor) = placed.get(slot) else {
+            continue;
+        };
+        let readings = |region: Region| -> Vec<String> {
+            let area = anchors::padded(
+                region,
+                anchors::line_pad(resampled.height),
+                resampled.width,
+                resampled.height,
+            );
+            d2rmm_agent_core::screen_reader::readings_of(&**reader, &resampled, area)
+        };
+        match rejection.reason {
+            RejectReason::NameDisagree => {
+                out.push(name_split_line(slot, &name_split(&readings(anchor.name))));
+            }
+            RejectReason::ClassUnread => {
+                let level = readings(anchor.level);
+                let (levels, classes) = level_split(placing, &level);
+                out.push(format!(
+                    "  resampled slot {slot}: {} variants, {levels} read a level line, {classes} read a class word",
+                    level.len()
+                ));
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
 /// Reads the five screenshots in `dir` (and every `maintainer-party-<gamename>.png`) with `reader` (the production reader: it alone decides PASS or FAIL) and prints, per
 /// region, the text of each of `variants` (T14); prints one PASS or FAIL line per file with why, and returns the failed file
 /// names. Without `show_reads` nothing printed is a character name or a game name (the CI log is public); with it, local
@@ -1850,6 +2066,15 @@ pub fn check_folder(
                     println!("  {name}: {counts}");
                     screen_verdict?;
                     return Ok(());
+                }
+                // The selection print read again at a 1080-high client, in memory (D1): informational, never a verdict.
+                if matches!(
+                    name,
+                    "maintainer-select-screen.png" | "maintainer-select-pt-screen.png"
+                ) {
+                    for line in resampled_card_lines(&reader, &image) {
+                        println!("{line}");
+                    }
                 }
                 let verdict_screens = screens_for_print(name, &english_screens, &shipped_screens);
                 // A popup print follows the bright list of its session: that list is read first, as the agent reads it before the player
@@ -3298,5 +3523,150 @@ mod tests {
         let text = lines.join("\n");
         assert_eq!(text.matches("none decides").count(), 2, "{text}");
         assert!(super::check_game_search_screen(screen).is_ok());
+    }
+
+    #[test]
+    fn the_resampled_size_keeps_the_aspect_ratio_at_a_1080_high_client() {
+        use super::resampled_size;
+        assert_eq!(resampled_size(1920, 1080), (1920, 1080));
+        assert_eq!(resampled_size(1280, 720), (1920, 1080));
+        assert_eq!(resampled_size(1920, 1033), (2007, 1080));
+        assert_eq!(resampled_size(1600, 900), (1920, 1080));
+        assert_eq!(resampled_size(2560, 1440), (1920, 1080));
+        assert_eq!(resampled_size(5, 0), (5, 0));
+    }
+
+    #[test]
+    fn the_resampled_print_has_the_new_size_and_the_original_is_untouched() {
+        let small = Rgba {
+            width: 16,
+            height: 9,
+            pixels: vec![200; 16 * 9 * 4],
+        };
+        let resampled = super::resampled_to_client(&small);
+        assert_eq!((resampled.width, resampled.height), (1920, 1080));
+        assert_eq!(resampled.pixels.len(), 1920 * 1080 * 4);
+        assert_eq!(
+            (small.width, small.height, small.pixels.len()),
+            (16, 9, 576)
+        );
+    }
+
+    fn names(reads: &[&str]) -> Vec<String> {
+        reads.iter().map(|read| (*read).to_string()).collect()
+    }
+
+    #[test]
+    fn a_name_split_counts_the_agreeing_the_round_glyph_rivals_and_the_rest_and_holds_no_name() {
+        use super::{NameSplit, name_split, name_split_line};
+        let split = name_split(&names(&[
+            "vukaDao",
+            "vukaDao",
+            "i vukaDao",
+            "vukaDag",
+            "vuka Dag",
+            "vukaDxo",
+            "",
+            "12",
+        ]));
+        assert_eq!(
+            split,
+            NameSplit {
+                agree: 3,
+                rival_positions: vec![7, 7],
+                other: 1,
+                unread: 2
+            }
+        );
+        let line = name_split_line(
+            1,
+            &name_split(&names(&["vukaDao", "vukaDoo", "vukaDao", "vukaDag"])),
+        );
+        assert_eq!(
+            line,
+            "  resampled slot 1: 2 readings agree, 1 carry a round-glyph rival at position 7, 1 read otherwise, 0 read no name"
+        );
+        for private in ["vuka", "VUKA", "Dao", "DAO"] {
+            assert!(!line.contains(private), "{private}: {line}");
+        }
+        assert_eq!(
+            name_split(&[]),
+            NameSplit {
+                agree: 0,
+                rival_positions: Vec::new(),
+                other: 0,
+                unread: 0
+            }
+        );
+    }
+
+    #[test]
+    fn a_level_split_counts_the_level_lines_and_the_class_words() {
+        let shipped = crate::language_pack::shipped();
+        let brazilian = shipped.fallback().expect("the Brazilian fallback");
+        let reads = names(&["Nv. 11 Maga", "Nv. 11", "Nv. 11 Xyzzy", "11", ""]);
+        assert_eq!(super::level_split(brazilian, &reads), (3, 1));
+    }
+
+    /// A reader whose variants of the second card's name differ: four read `vukaDao`, two `vukaDag`; every other region reads its lines.
+    struct SplitReader(Vec<d2rmm_agent_domain::vision::TextLine>);
+
+    impl TextReader for SplitReader {
+        fn read(&self, image: &Rgba, area: Region) -> Result<ReadText, ReadError> {
+            AreaReader(self.0.clone()).read(image, area)
+        }
+
+        fn read_variants(&self, image: &Rgba, area: Region) -> Vec<ReadText> {
+            let base = AreaReader(self.0.clone()).read(image, area).expect("reads");
+            (0..6)
+                .map(|variant| ReadText {
+                    text: if variant >= 4 {
+                        base.text.replace("vukaDao", "vukaDag")
+                    } else {
+                        base.text.clone()
+                    },
+                    confidence: 0.9,
+                })
+                .collect()
+        }
+
+        fn read_lines(
+            &self,
+            image: &Rgba,
+            area: Region,
+        ) -> Vec<d2rmm_agent_domain::vision::TextLine> {
+            AreaReader(self.0.clone()).read_lines(image, area)
+        }
+    }
+
+    #[test]
+    fn the_resampled_card_lines_name_the_size_the_refusal_and_the_split_and_no_name() {
+        let reader: Arc<dyn TextReader + Send + Sync> = Arc::new(SplitReader(pt_select_lines()));
+        let print = Rgba {
+            width: 1920,
+            height: 1080,
+            pixels: vec![0; 1920 * 1080 * 4],
+        };
+        let lines = super::resampled_card_lines(&reader, &print);
+        let text = lines.join("\n");
+        assert!(
+            text.contains("resampled read: print 1920x1080, resampled to 1920x1080 in memory"),
+            "{text}"
+        );
+        assert!(
+            text.contains("resampled slot 1: refused name-disagree"),
+            "{text}"
+        );
+        assert!(
+            text.contains(
+                "resampled slot 1: 4 readings agree, 2 carry a round-glyph rival at position 7,7, 0 read otherwise, 0 read no name"
+            ),
+            "{text}"
+        );
+        for private in [
+            "vukVuka", "VUKVUKA", "vukaDao", "VUKADAO", "vukaDag", "Maga",
+        ] {
+            assert!(!text.contains(private), "{private}: {text}");
+        }
     }
 }
