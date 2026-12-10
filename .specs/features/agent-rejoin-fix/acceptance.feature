@@ -3,6 +3,7 @@
 # not-scenario: ARJ-04 — proved by Rust unit tests on the device state and the window view
 # not-scenario: ARJ-05 — proved by Rust unit tests in core (the same assignment twice: one observation, still confirmed)
 # not-scenario: ARJ-06 — proved by Rust unit tests with the in-memory span exporter
+# not-scenario: ARJ-08 — proved by Rust unit tests on the device state and the window view (the headless agent has no window)
 # not-scenario: ARJ-07 — the contracts drift check in CI
 
 Feature: A player who leaves a room and joins it again is confirmed again

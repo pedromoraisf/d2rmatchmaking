@@ -44,6 +44,12 @@ The API is right: `LobbyRoom.observe` confirms a member who joined an `active` r
   (ARL-03).
 - **D4 — A repeated delivery is harmless**: the same assignment delivered again without an end between (a stream replay or
   reconnect, seen for a PvP bot at 02:37:35Z) keeps the progress and the confirmation as they are, and posts nothing twice.
+- **D6 — A closed game is shown in the window, not on the server** (maintainer, 2026-12-10, with a print of the window:
+  "eu fechei o jogo e ainda estou com presença confirmada"). The window's "presence confirmed — you are in" looks only at
+  the held room and run (`DeviceState::publish_room`), never at whether the game runs. Conservative default: while the game
+  is not running, the window says the game is closed (the run stays confirmed on the server, as a fact of the run; the room
+  rules do not change). Whether closing the game should also undo the confirmation on the site is the maintainer's to
+  decide (phase `decisions.md`, waiting).
 - **D5 — No reset of the Party progress on a repeated delivery alone** (the conservative reading of D4): the rejoin is
   fixed by D1 and D2, which end the assignment between the leave and the join.
 
@@ -62,6 +68,8 @@ The API is right: `LobbyRoom.observe` confirms a member who joined an `active` r
   keep its progress and confirmation and SHALL NOT post the same observation twice.
 - **ARJ-06** (rule 10) — The agent SHALL record the dropped assignment as a span event with the reason `left` or
   `removed` (ARL-07's event), with no name.
+- **ARJ-08** (FR-16) — WHILE the game is not running, THE agent window SHALL NOT say the player is in the game: it SHALL
+  say the game is closed, for a confirmed run too, and return to its run's state when the game runs again.
 - **ARJ-07** (ADR 020) — `asyncapi.json` SHALL carry the new message, regenerated and committed; `openapi.json` SHALL NOT
   change.
 
@@ -80,4 +88,5 @@ The API is right: `LobbyRoom.observe` confirms a member who joined an `active` r
 | ARJ-04 | Rust unit tests on `DeviceState` and the window view                                                                    |
 | ARJ-05 | Rust unit tests (same assignment twice: one observation, still confirmed)                                               |
 | ARJ-06 | Rust unit tests with the in-memory span exporter                                                                        |
+| ARJ-08 | Rust unit tests on the device state and the window view (game closed after a confirmation; opened again); locales       |
 | ARJ-07 | `pnpm contracts:openapi` drift check in CI                                                                              |
