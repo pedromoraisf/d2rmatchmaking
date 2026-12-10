@@ -50,5 +50,5 @@ PR.
       room on the site", "Alice left the room on the site and her agent no longer holds a room", "Alice joins the room
       again from the room list"). `bddgen` over the whole suite after the last step edit — gate:
       `PATH=/opt/node26/bin:$PATH pnpm exec bddgen && pnpm acceptance:check && pnpm specs:check`
-- [ ] T6 — Push, open the PR into `phase/F3` with the CI-only proofs listed (integration, acceptance, `ocr-real`,
+- [x] T6 — Push, open the PR into `phase/F3` with the CI-only proofs listed (integration, acceptance, `ocr-real`,
       `ocr-variations` with before and after counts).
