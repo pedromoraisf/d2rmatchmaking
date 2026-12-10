@@ -112,3 +112,12 @@ two selection prints.
   labels are 22 px, the pt-BR lobby's foot line 9 px at 1080.
 - One older test moved its fake automap line from x 1500 to 1700 (the maintainer's "Sim, mover para 1700", 2026-12-10);
   its assertions are unchanged. T7 reuses the existing steps; no step was added.
+
+### T5 — Part 1 (diagnostic, 2026-12-10)
+
+`ocr-real` on PR #277 (a3424e1b) shows the English selection print resampled to 2007x1080 refusing slot 1 `name-disagree`:
+1 reading agrees, 1 carries a round-glyph rival at position 7, 4 read no name; stretched to 1920x1080 it reads both. The
+refusal is the round-glyph rule of `pt-br-select-screen` T13b (`d75954dd`, `ee8273af`, `f5f46b52`, 2026-11-30), not in 0.3.0:
+the maintainer's regression (the second sorceress read before). The rule cannot be loosened (D3); the pixels must decide.
+`ocr-check` now prints, for every name line it reads, the glyph runs of ink with offset, width, rows and the ink share of the
+upper, middle and lower third (numbers only), so the next `ocr-real` log gives the measures a rule is written from.
