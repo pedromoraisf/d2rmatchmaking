@@ -46,6 +46,11 @@ um personagem no sistema. Ele não está reconhecendo minha outra maga, level 11
   `ocr-check`, in memory only (never written to disk, never uploaded). D2R does not scale its interface linearly between a
   window and full screen, so a resample is an approximation: the final proof of ARF-04 is the maintainer's own test with the
   pull request's test installer, in English and in pt-BR, before the merge.
+- **D1b — The second card is diagnosed in the field** (maintainer, 2026-12-10: "Opção 2"). The prints read both cards at
+  their size and stretched to 1920×1080; only the aspect-kept English resample refuses slot 1, so they do not reproduce
+  the live refusal (`1:name-disagree` in English, `0:class-unread,1:name-disagree` in pt-BR, staging 2026-12-10). The agent
+  of this pull request carries a reading diagnostic of each refused card on `agent.vision.read-characters` (ARF-07); the
+  maintainer runs the PR's test installer, and ARF-03/ARF-04's fix (T5, T6) follows from what those spans show.
 - **D2 — Diagnose first.** Part 1 changes no non-test line of a reading module: it adds the missing verdicts and the
   diagnostic lines to `ocr-check` and is pushed alone, so CI's Windows OCR shows what the lobby's top-right reads and why
   the 1080 cards are refused. Part 2 changes the reading modules from that evidence, with the rule-14 proof.
@@ -68,6 +73,11 @@ um personagem no sistema. Ele não está reconhecendo minha outra maga, level 11
 - **ARF-04** (FR-02) — WHEN the selection screen is shown at 1920×1080 full screen, with the client in English or in
   pt-BR, THE agent SHALL read both cards of the maintainer's prints (VUKVUKA, Sorceress, 88, Matriarch / Matriarca;
   vukaDao, Sorceress, 11, no title), as it does on the prints at their own size.
+- **ARF-07** (FR-02, rule 10, ADR 037) — WHEN a selection-screen card is refused THEN the agent SHALL record, on that
+  read's `agent.vision.read-characters` span, per refused slot: the refusal reason, the card and name-line boxes, the
+  frame size, and per OCR variant the reading's class (name, not a name, round-glyph rival with its position) and length;
+  in the **full** tier only (preview, staging, local) also each variant's read name text under `d2r.ocr.names`' rules.
+  The production tier SHALL carry no read text.
 - **ARF-05** (NFR-04, ADR 040) — The new `ocr-check` lines SHALL print counts, boxes and fixed words only: never another
   player's game name from a lobby print, never a frame or a crop. No screenshot is committed.
 - **ARF-06** — `openapi.json`, `asyncapi.json` and the agent's crate list SHALL NOT change.
@@ -79,11 +89,12 @@ um personagem no sistema. Ele não está reconhecendo minha outra maga, level 11
 
 ## Proof
 
-| Req    | Proof                                                                                                                   |
-| ------ | ----------------------------------------------------------------------------------------------------------------------- |
-| ARF-01 | `ocr-real`: each `maintainer-gamesearch-*` print gets a screen verdict (not automap, not in game); scenario `@ARF-01`   |
-| ARF-02 | `ocr-real` green on every print as before; existing automap/in-game scenarios and unit tests unchanged and green        |
-| ARF-03 | unit tests of the tie-break on drawn glyphs; `ocr-variations` correct up and wrong within the ratchet, counts in the PR |
-| ARF-04 | `ocr-real`: both selection prints at their size and resampled to 1080 read both cards; the maintainer's live test (D1)  |
-| ARF-05 | unit tests on the new diagnostic lines (no text of a lobby row, no name); `scripts/check-images.mjs`                    |
-| ARF-06 | `pnpm contracts:openapi` leaves no diff; `Cargo.toml` files unchanged                                                   |
+| Req    | Proof                                                                                                                                         |
+| ------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| ARF-01 | `ocr-real`: each `maintainer-gamesearch-*` print gets a screen verdict (not automap, not in game); scenario `@ARF-01`                         |
+| ARF-02 | `ocr-real` green on every print as before; existing automap/in-game scenarios and unit tests unchanged and green                              |
+| ARF-03 | unit tests of the tie-break on drawn glyphs; `ocr-variations` correct up and wrong within the ratchet, counts in the PR                       |
+| ARF-04 | `ocr-real`: both selection prints at their size and resampled to 1080 read both cards; the maintainer's live test (D1)                        |
+| ARF-05 | unit tests on the new diagnostic lines (no text of a lobby row, no name); `scripts/check-images.mjs`                                          |
+| ARF-07 | unit tests with the in-memory span exporter in both tiers (full: texts present; production: none); the maintainer's run of the test installer |
+| ARF-06 | `pnpm contracts:openapi` leaves no diff; `Cargo.toml` files unchanged                                                                         |

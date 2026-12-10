@@ -62,6 +62,12 @@ push its run will prove (lessons, Harness).
       found); the scenario `@ARF-01` uses them. `ocr-real`: every gamesearch print passes T1's verdict — gate:
       `cargo nextest run --workspace && cargo clippy --all-targets -- -D warnings` (the workspace run includes the
       `xtask/tests/*_is_reproducible.rs` checks of the drawn fixtures)
+- [ ] T4b — [R14] ARF-07: the field diagnostic of a refused card on `agent.vision.read-characters` (spec D1b). Pinning
+      tests first that the span's existing fields stay as they are; then the new per-slot, per-variant fields, the read
+      texts only in the full tier (see `docs/engineering/telemetry.md`, ADR 037, and add the new keys to its table). No
+      change to what a card reads or refuses. Unit tests with the in-memory span exporter in both tiers — gate:
+      `cargo nextest run --workspace && cargo clippy --all-targets -- -D warnings`. **T5 and T6 wait for the maintainer's
+      run of this PR's test installer** and the spans it sends.
 - [ ] T5 — [R14] ARF-03: the round-glyph tie-break by pixels in `name_or_reason`'s path (D3): when readings split on one
       position between a round glyph and a rival, measure that glyph's pixels (an `e` has a horizontal bar through its
       middle, `o`/`0` none; `g`/`q` a descender; `b` an ascender), and settle only when the measure decides; otherwise
