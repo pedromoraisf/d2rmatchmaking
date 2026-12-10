@@ -24,7 +24,7 @@ pinning tests first, then the change; `ocr-real` green and `ocr-variations` not 
       for a confirmed member of a `created` or `active` room only, lifted by `observe` on the room's game name for the
       current run (as ARL-10's return); stage, host, ready check and run untouched. Domain unit tests first (each GCM-04
       case). Gate: `pnpm --filter @d2rmm/api exec vitest run src/modules/lobby-room && pnpm --filter @d2rmm/api typecheck`
-- [ ] T3 — `lobby-room/application`: on `AgentPresenceChanged` with `gameRunning: false`, find the account's live room
+- [x] T3 — `lobby-room/application`: on `AgentPresenceChanged` with `gameRunning: false`, find the account's live room
       (through the module's ports) and apply T2, saving and publishing `RoomMemberChanged` `game_closed`; the persistence
       adapter stores the mark (a new migration if the member row needs a column; never edit a committed one); the room
       snapshot and `stream-projection.ts` carry it. Span attribute: the change name only. Unit tests (use case with fakes,

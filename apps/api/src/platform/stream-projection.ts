@@ -33,6 +33,7 @@ function siteMember(member: {
   readonly role: 'host' | 'member';
   readonly confirmed?: boolean;
   readonly elsewhere?: boolean;
+  readonly gameClosed?: boolean;
 }): SiteMember {
   return {
     accountId: member.accountId,
@@ -40,6 +41,7 @@ function siteMember(member: {
     role: member.role,
     ...(member.confirmed === undefined ? {} : { confirmed: member.confirmed }),
     ...(member.elsewhere === undefined ? {} : { elsewhere: member.elsewhere }),
+    ...(member.gameClosed === true ? { gameClosed: true } : {}),
   };
 }
 

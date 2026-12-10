@@ -40,6 +40,8 @@ export interface LobbyDatabase {
     confirmed_run: number | null;
     /** The run for which this member's agent saw the member in another game (ARL-10); null otherwise. */
     elsewhere_run: number | null;
+    /** The run for which this member's agent reported the game not running (GCM-01); null otherwise. */
+    game_closed_run: Generated<number | null>;
     /** When the member left the room (FR-32); null while they are in it. */
     left_at: Date | null;
   };
