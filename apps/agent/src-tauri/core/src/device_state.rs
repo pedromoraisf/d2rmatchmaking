@@ -73,6 +73,9 @@ pub struct DeviceState {
     /// `true` from the look that finds the screen out of the game until a look finds it in the game again: the Party look
     /// kept for the run describes the game, so the window stops showing it meanwhile.
     party_look_left_behind: AtomicBool,
+    /// Whether the game process runs, as the last look found it (agent-rejoin-fix ARJ-08). `true` until a look finds it gone, so
+    /// a window that has not looked yet never claims the game is closed.
+    game_running: AtomicBool,
     /// The accept hotkey the agent registers (RDY-07, AST-01); the app sets it from its local file at start.
     hotkey: Mutex<HotkeyChoice>,
 }
@@ -108,6 +111,7 @@ impl DeviceState {
             confirmed_run: Mutex::new(None),
             elsewhere: Mutex::new(Watch::default()),
             party_look_left_behind: AtomicBool::new(false),
+            game_running: AtomicBool::new(true),
             hotkey: Mutex::new(HotkeyChoice::default_accept()),
         }
     }
@@ -362,10 +366,20 @@ impl DeviceState {
                 confirmed,
                 elsewhere: confirmed
                     && lock(&self.elsewhere).is_elsewhere(assignment.room.as_str(), assignment.run),
+                game_closed: !self.game_running.load(Ordering::SeqCst),
             }
         });
         if self.hub.snapshot().room != room {
             self.hub.set_room(room);
+        }
+    }
+
+    /// Records whether the game process runs, as the look found it, and shows the room again when that changed: the window says
+    /// the game is closed while it does not run, and returns to the run's state when it does (agent-rejoin-fix ARJ-08). The
+    /// confirmed run on the server is untouched: this is the window's view, not a fact of the run.
+    pub fn set_game_running(&self, running: bool) {
+        if self.game_running.swap(running, Ordering::SeqCst) != running {
+            self.publish_room();
         }
     }
 
@@ -673,6 +687,7 @@ mod tests {
             matched: false,
             confirmed: false,
             elsewhere: false,
+            game_closed: false,
         }));
         let epoch = device.epoch();
 
@@ -849,5 +864,57 @@ mod tests {
         device.replace_assignment(Some(held.clone()));
 
         assert!(!device.run_confirmed(&held), "ClearRoom forgets the run");
+    }
+
+    fn closed_view(device: &DeviceState) -> Option<bool> {
+        device.hub.snapshot().room.map(|room| room.game_closed)
+    }
+
+    #[test]
+    fn a_confirmed_room_says_the_game_is_closed_while_it_does_not_run_and_returns_when_it_runs() {
+        let (device, _tokens) = paired();
+        let held = assignment();
+        device.replace_assignment(Some(held.clone()));
+        device.confirm_run(held.room.as_str(), held.run);
+        assert_eq!(closed_view(&device), Some(false));
+
+        device.set_game_running(false);
+        assert_eq!(closed_view(&device), Some(true), "the game closed");
+        assert_eq!(
+            confirmed_view(&device),
+            Some(true),
+            "the run is still confirmed"
+        );
+        assert!(device.run_confirmed(&held), "nothing of the run changed");
+
+        device.set_game_running(true);
+        assert_eq!(closed_view(&device), Some(false), "the game runs again");
+        assert_eq!(confirmed_view(&device), Some(true));
+    }
+
+    #[test]
+    fn a_room_never_confirmed_says_the_game_is_closed_too_and_a_window_that_has_not_looked_does_not()
+     {
+        let (device, _tokens) = paired();
+        device.replace_assignment(Some(assignment()));
+        device.publish_room();
+        assert_eq!(closed_view(&device), Some(false), "no look yet: not closed");
+
+        device.set_game_running(false);
+
+        assert_eq!(closed_view(&device), Some(true));
+        assert_eq!(confirmed_view(&device), Some(false));
+    }
+
+    #[test]
+    fn a_room_held_after_the_game_closed_starts_closed_and_no_room_shows_no_line() {
+        let (device, _tokens) = paired();
+        device.set_game_running(false);
+        assert_eq!(closed_view(&device), None, "no room, no line");
+
+        device.replace_assignment(Some(assignment()));
+        device.publish_room();
+
+        assert_eq!(closed_view(&device), Some(true));
     }
 }

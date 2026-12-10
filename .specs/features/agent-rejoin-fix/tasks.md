@@ -38,7 +38,7 @@ PR.
       `follow(None)`; pin it), and that the same assignment twice with no end keeps `posted` and posts once (ARJ-05). Change
       only the run state if a pin fails — gate: as T3
 
-- [ ] T4b — ARJ-08 (D6): the window's room view knows whether the game runs (the same `game_running` check `beat.rs` and
+- [x] T4b — ARJ-08 (D6): the window's room view knows whether the game runs (the same `game_running` check `beat.rs` and
       `watch_screen.rs` use); while it does not, the view says the game is closed instead of "you are in", with new strings
       in the window's en and pt-BR locales, and returns to the run's state when the game runs again. Unit tests (confirmed
       then closed; closed then opened; never confirmed and closed) — gate: as T3, plus

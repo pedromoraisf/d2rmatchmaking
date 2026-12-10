@@ -61,7 +61,8 @@ export function windowState(view: AgentView | null, consent: boolean): WindowSta
   if (view.readyCheckOpen) {
     return { screen: 'readyCheck' };
   }
-  if (view.room?.confirmed === true && view.room.elsewhere !== true) {
+  // A closed game is never "you are in" (ARJ-08): the joining screen says it is closed.
+  if (view.room?.confirmed === true && view.room.elsewhere !== true && view.room.gameClosed !== true) {
     return { screen: 'confirmed' };
   }
   if (view.room !== null) {

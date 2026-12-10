@@ -5,6 +5,7 @@ import type { TelemetryTier } from '../views/TelemetryView.tsx';
 import {
   ATTENTION_VIEWS,
   CONFIRMED_VIEW,
+  GAME_CLOSED_VIEW,
   ELSEWHERE_VIEW,
   FIXTURE_HOTKEY,
   FIXTURE_VERSION,
@@ -71,6 +72,17 @@ export const Joining = joining.en;
 export const JoiningPtBR = joining.ptBR;
 export const JoiningElsewhere = elsewhere.en;
 export const JoiningElsewherePtBR = elsewhere.ptBR;
+
+const gameClosed = inBothLanguages((translate) => (
+  <JoiningView
+    room={GAME_CLOSED_VIEW.room as RoomState}
+    version={FIXTURE_VERSION}
+    translate={translate}
+    onOpen={noop}
+  />
+));
+export const GameClosed = gameClosed.en;
+export const GameClosedPtBR = gameClosed.ptBR;
 
 const confirmed = inBothLanguages((translate) => (
   <ConfirmedView

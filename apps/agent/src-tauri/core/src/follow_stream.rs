@@ -255,6 +255,7 @@ mod tests {
                     matched: false,
                     confirmed: false,
                     elsewhere: false,
+                    game_closed: false,
                 }),
                 "the latest room.assigned wins"
             );
