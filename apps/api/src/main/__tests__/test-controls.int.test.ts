@@ -3,7 +3,7 @@
 import { digestOf } from '../../modules/agents/adapters/file/agent-config-file.ts';
 import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { Writable } from 'node:stream';
-import { Kysely, PostgresDialect, sql } from 'kysely';
+import { Kysely, PostgresDialect, sql, type KyselyPlugin } from 'kysely';
 import pg from 'pg';
 import { afterAll, afterEach, beforeAll, describe, expect, inject, it } from 'vitest';
 import {
@@ -70,6 +70,8 @@ async function startApp(
     readonly host: string;
     /** Replaces the room list's pause and resume the reset calls (a test that watches or holds them). */
     readonly roomList?: BuiltApp['roomList'];
+    /** The database the controls reset through, when a test needs to see or hold the reset's own statements. */
+    readonly controlDb?: Kysely<AppDatabase>;
   },
 ): Promise<BuiltApp> {
   const silentSink = new Writable({
@@ -89,7 +91,7 @@ async function startApp(
   });
   if (controls !== undefined) {
     registerTestControls(built.app, {
-      db,
+      db: controls.controlDb ?? db,
       clock,
       secret: SECRET,
       database: controls,
@@ -769,4 +771,136 @@ describe('a request still running when the reset starts (40P01)', () => {
     // Nothing was lost: once the request ended, the reset goes through.
     expect((await post(app, '/__test/reset')).statusCode).toBe(204);
   }, 30_000);
+});
+
+describe('a request of the last scenario still in the API when the reset starts (55P03)', () => {
+  const post = (app: BuiltApp, url: string) =>
+    app.app.inject({ method: 'POST', url, headers: { [TEST_CONTROL_HEADER]: SECRET } });
+  const login = (app: BuiltApp) =>
+    app.app.inject({
+      method: 'POST',
+      url: '/v1/auth/test-login',
+      headers: { origin: SITE_ORIGIN, 'content-type': 'application/json' },
+      payload: { name: uniquePlayerName() },
+    });
+
+  /**
+   * A handler as `POST /v1/agents/pairing-codes` is: it works without a transaction (the rate limit, the lookup of a free
+   * code, the hash of the claim secret: its connection is plain `idle`), then opens a transaction and holds it for
+   * `holdMs`. `proceed` is the deterministic hook: the handler goes on to its transaction only when the test says so.
+   */
+  function slowRequest(app: BuiltApp, db: Kysely<AppDatabase>, path: string, holdMs: number) {
+    const state = { startedWork: false, finished: false };
+    let proceed = (): void => undefined;
+    const gate = new Promise<void>((resolve) => {
+      proceed = resolve;
+    });
+    let reached = (): void => undefined;
+    const inTransaction = new Promise<void>((resolve) => {
+      reached = resolve;
+    });
+    app.app.get(path, async () => {
+      state.startedWork = true;
+      await gate;
+      await db.transaction().execute(async (trx) => {
+        await sql`select count(*) from lobby.rooms`.execute(trx);
+        reached();
+        await new Promise((resolve) => setTimeout(resolve, holdMs));
+      });
+      state.finished = true;
+      return { done: true };
+    });
+    return { state, proceed, inTransaction, answered: () => app.app.inject({ method: 'GET', url: path }) };
+  }
+
+  /**
+   * The reset's own database, with one hook: the answer to its quiet check (the count over `pg_stat_activity`) is held back
+   * until `release` returns. The reset that waited only for the database sees a quiet one (the request is `idle`), and its
+   * truncate then meets the request's transaction.
+   */
+  function dbHoldingQuietCheck(db: Kysely<AppDatabase>, release: () => Promise<void>) {
+    const checks = new Set<unknown>();
+    const plugin: KyselyPlugin = {
+      transformQuery(args) {
+        if (JSON.stringify(args.node).includes('pg_stat_activity')) {
+          checks.add(args.queryId);
+        }
+        return args.node;
+      },
+      async transformResult(args) {
+        if (checks.delete(args.queryId)) {
+          await release();
+        }
+        return args.result;
+      },
+    };
+    return db.withPlugin(plugin);
+  }
+
+  it('the reset waits for it and answers 204, instead of 503 55P03 at the truncate', async () => {
+    const { db, name } = await openAcceptanceDatabase();
+    const current: { request?: ReturnType<typeof slowRequest> } = {};
+    const controlDb = dbHoldingQuietCheck(db, async () => {
+      // The quiet check is answered while the request is idle: let the request reach its transaction before the truncate.
+      if (current.request !== undefined && !current.request.state.finished) {
+        current.request.proceed();
+        await current.request.inTransaction;
+      }
+    });
+    const app = await startApp(db, { name, host: 'localhost', controlDb });
+    const request = slowRequest(app, db, '/__straggler', 1_500);
+    current.request = request;
+    const answered = request.answered();
+    while (!request.state.startedWork) {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+
+    const resetting = post(app, '/__test/reset');
+    // The request goes on by itself 300 ms into the reset: a reset that waits for requests is waiting for it by then.
+    setTimeout(() => request.proceed(), 300);
+    const answer = await resetting;
+
+    expect(answer.statusCode, answer.body).toBe(204);
+    expect((await answered).statusCode).toBe(200);
+  }, 30_000);
+
+  it('a request sent between the quiesce and the resume is refused 503 resetting, and served after the resume', async () => {
+    const { db, name } = await openAcceptanceDatabase();
+    const app = await startApp(db, { name, host: 'localhost' });
+    expect((await login(app)).statusCode).toBe(200);
+
+    expect((await post(app, '/__test/quiesce')).statusCode).toBe(204);
+    const refused = await login(app);
+    expect(refused.statusCode).toBe(503);
+    expect(refused.json()).toEqual({ error: 'resetting' });
+    // The reset between them leaves the gate shut for the caller to open; the controls themselves are never refused.
+    expect((await post(app, '/__test/reset')).statusCode).toBe(204);
+    expect((await login(app)).statusCode).toBe(503);
+
+    expect((await post(app, '/__test/resume')).statusCode).toBe(204);
+    expect((await login(app)).statusCode).toBe(200);
+  });
+
+  it('a reset with no quiesce before it ends with the API serving requests again', async () => {
+    const { db, name } = await openAcceptanceDatabase();
+    const app = await startApp(db, { name, host: 'localhost' });
+    expect((await post(app, '/__test/reset')).statusCode).toBe(204);
+    expect((await login(app)).statusCode).toBe(200);
+  });
+
+  it('a quiesce that fails leaves the API serving requests', async () => {
+    const { db, name } = await openAcceptanceDatabase();
+    const app = await startApp(db, {
+      name,
+      host: 'localhost',
+      roomList: {
+        pause() {
+          return Promise.reject(new Error('the room list cannot pause'));
+        },
+        resume() {},
+      },
+    });
+    expect((await post(app, '/__test/quiesce')).statusCode).toBe(503);
+    expect((await login(app)).statusCode).toBe(200);
+  });
 });

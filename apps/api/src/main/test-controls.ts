@@ -15,6 +15,7 @@ import { digestOf } from '../modules/agents/adapters/file/agent-config-file.ts';
 import { servedConfigOf, type ServedAgentConfig } from '../modules/agents/domain/agent-config.ts';
 import type { AnyDomainEvent, Clock, EventBus } from '../shared-kernel/index.ts';
 import type { AppDatabase } from './app.ts';
+import { InflightRequests } from './inflight-requests.ts';
 
 /** The header that carries `TEST_CONTROL_SECRET` (the acceptance stack generates it per run). */
 export const TEST_CONTROL_HEADER = 'x-test-control';
@@ -222,6 +223,28 @@ async function truncateAll(db: Kysely<AppDatabase>): Promise<void> {
 export function registerTestControls(app: FastifyInstance, deps: TestControlDeps): void {
   const typed = app.withTypeProvider<ZodTypeProvider>();
 
+  // The requests of this process other than the controls: counted while they run, refused while the controls hold the API.
+  const inflight = new InflightRequests();
+  const isControl = (request: FastifyRequest): boolean => request.url.startsWith('/__test/');
+  app.addHook('onRequest', async (request, reply) => {
+    if (isControl(request)) {
+      return undefined;
+    }
+    if (!inflight.begin(request)) {
+      return reply.code(503).send({ error: 'resetting' });
+    }
+    // Every way a request ends (a response, a client that left, a socket that closed) uncounts it, once.
+    const end = (): void => inflight.end(request);
+    reply.raw.once('close', end);
+    return undefined;
+  });
+  app.addHook('onResponse', async (request) => {
+    inflight.end(request);
+  });
+  app.addHook('onRequestAbort', async (request) => {
+    inflight.end(request);
+  });
+
   const requireSecret = async (
     request: FastifyRequest,
     reply: FastifyReply,
@@ -238,7 +261,11 @@ export function registerTestControls(app: FastifyInstance, deps: TestControlDeps
    * truncates, so `quiesce` is a route of its own.
    */
   const quiesceWork = async (setStep: (step: ResetStep) => void): Promise<void> => {
+    // A request of the last scenario still in the API is idle between its statements, so the database's quiet wait cannot
+    // see it: refuse new ones, and wait (bounded) for the ones running, before anything else (55P03 at the truncate).
+    inflight.refuse();
     stopLeftoverWork(deps);
+    await inflight.whenIdle(QUIET_WAIT_MS);
     // A drain still running from the last scenario holds locks the truncate needs (see OutboxRelay.quiesce).
     setStep('quiesce');
     // The clock advance of the last scenario started jobs that outlive its step: stop them, and wait for the ones
@@ -248,6 +275,7 @@ export function registerTestControls(app: FastifyInstance, deps: TestControlDeps
     await deps.relay.quiesce();
   };
   const resumeWork = (): void => {
+    inflight.admit();
     deps.background.resume();
     deps.roomList.resume();
   };
