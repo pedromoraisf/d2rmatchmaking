@@ -47,7 +47,7 @@ push its run will prove (lessons, Harness).
       deciding check, its box and how many variants found it, never a text. Part 2 designs its geometric rule from these
       boxes (the automap's own "Difficulty:" line and the HUD label against the lobby's lines). Unit tests on the lines —
       gate: `cargo nextest run -p d2rmm-agent --lib ocr_check && cargo clippy --all-targets -- -D warnings`
-- [ ] T3c — `src/ocr_check.rs`: each selection print is also read stretched in memory to exactly 1920x1080 (aspect ratio
+- [x] T3c — `src/ocr_check.rs`: each selection print is also read stretched in memory to exactly 1920x1080 (aspect ratio
       ignored), beside the aspect-kept read. For each slot and variant of both reads, a line with the fixed-word class of the
       name field (`name`, `no line`, `not a name (short|long|digits|space|other)`) and of the class/level field
       (`level+class`, `level only`, `class only`, `neither`), each with the found line's box relative to its anchor box

@@ -1837,24 +1837,140 @@ pub fn resampled_card_lines(
     reader: &Arc<dyn TextReader + Send + Sync>,
     image: &Rgba,
 ) -> Vec<String> {
+    card_lines(reader, image, &resampled_to_client(image), "resampled")
+}
+
+/// The same lines for the print stretched in memory to exactly 1920x1080, whatever its aspect ratio (agent-reading-fixes T3c).
+pub fn stretched_card_lines(
+    reader: &Arc<dyn TextReader + Send + Sync>,
+    image: &Rgba,
+) -> Vec<String> {
+    let stretched = crate::ocr_variations::transforms::resize(image, 1920, RESAMPLED_HEIGHT);
+    card_lines(reader, image, &stretched, "stretched")
+}
+
+/// What one name-line reading is, as a fixed word: `no line` for a blank one, `name` when the card reader takes it for a name, else
+/// `not a name (short|long|digits|space|other)`. The text never leaves this function.
+pub fn name_class(read: &str) -> &'static str {
+    if read.trim().is_empty() {
+        return "no line";
+    }
+    let mut words: Vec<&str> = read.split_whitespace().collect();
+    if words
+        .first()
+        .is_some_and(|first| matches!(*first, "i" | "l" | "|"))
+    {
+        words.remove(0);
+    }
+    let spaced = words.len() > 1;
+    let joined: String = words.concat();
+    if d2rmm_agent_domain::character_screen::read_name(&joined).is_some() {
+        return "name";
+    }
+    let length = joined.chars().count();
+    if length < 2 {
+        "not a name (short)"
+    } else if length > 15 {
+        "not a name (long)"
+    } else if joined.chars().any(|c| c.is_ascii_digit()) {
+        "not a name (digits)"
+    } else if spaced {
+        "not a name (space)"
+    } else {
+        "not a name (other)"
+    }
+}
+
+/// What one level-line reading is, as a fixed word: `level+class`, `level only`, `class only` or `neither`.
+pub fn level_class(pack: &LanguagePack, read: &str) -> &'static str {
+    use d2rmm_agent_domain::character_screen::{parse_level_and_class, read_level};
+
+    if parse_level_and_class(read, pack).is_some() {
+        return "level+class";
+    }
+    let words: Vec<&str> = read.split_whitespace().collect();
+    let level = words.first().is_some_and(|word| pack.is_level_word(word))
+        && words.get(1).and_then(|token| read_level(token)).is_some();
+    if level {
+        return "level only";
+    }
+    let class = (0..words.len()).any(|from| pack.read_class(&words[from..].join(" ")).is_some());
+    if class { "class only" } else { "neither" }
+}
+
+/// A box relative to an anchor box, as signed offsets: how the found line's left, top, width and height differ from the anchor's.
+fn relative_box(found: Region, anchor: Region) -> String {
+    let delta = |a: u32, b: u32| i64::from(a) - i64::from(b);
+    format!(
+        "dx={:+} dy={:+} dw={:+} dh={:+}",
+        delta(found.x, anchor.x),
+        delta(found.y, anchor.y),
+        delta(found.width, anchor.width),
+        delta(found.height, anchor.height)
+    )
+}
+
+/// One line per variant of a field: the fixed-word class of the line nearest the anchor's middle and that line's box relative to the
+/// anchor. `classify` sees the line's text and returns only a fixed word.
+fn field_variant_lines(
+    reader: &dyn TextReader,
+    image: &Rgba,
+    names: (&str, usize, &str),
+    anchor: Region,
+    classify: &dyn Fn(&str) -> &'static str,
+) -> Vec<String> {
+    let (label, slot, field) = names;
+    let area = anchors::padded(
+        anchor,
+        anchors::line_pad(image.height),
+        image.width,
+        image.height,
+    );
+    reader
+        .read_line_variants(image, area)
+        .iter()
+        .enumerate()
+        .map(|(number, lines)| {
+            let nearest = lines.iter().min_by_key(|line| {
+                i64::from(line.region.middle_y()).abs_diff(i64::from(anchor.middle_y()))
+            });
+            match nearest {
+                Some(line) if !line.text.trim().is_empty() => format!(
+                    "  {label} slot {slot} {field} variant {number}: {}, line {}",
+                    classify(&line.text),
+                    relative_box(line.region, anchor)
+                ),
+                _ => format!("  {label} slot {slot} {field} variant {number}: no line"),
+            }
+        })
+        .collect()
+}
+
+/// The card lines of one approximation of a 1080-high client (`label` says which): see `resampled_card_lines`. After a slot's
+/// refusal, per variant the class of its name field and of its level field, with the found line's box relative to the anchor's.
+fn card_lines(
+    reader: &Arc<dyn TextReader + Send + Sync>,
+    image: &Rgba,
+    resampled: &Rgba,
+    label: &str,
+) -> Vec<String> {
     use d2rmm_agent_domain::character_screen::RejectReason;
 
-    let resampled = resampled_to_client(image);
     let shipped = crate::language_pack::shipped();
     let screens = ScreenReader::new(Arc::clone(reader), Arc::new(shipped.clone()));
-    let reading = screens.read(&resampled);
+    let reading = screens.read(resampled);
     let mut out = vec![
         format!(
-            "  resampled read: print {}x{}, resampled to {}x{} in memory",
+            "  {label} read: print {}x{}, {label} to {}x{} in memory",
             image.width, image.height, resampled.width, resampled.height
         ),
-        format!("  resampled read: {}", reading_summary(&reading)),
+        format!("  {label} read: {}", reading_summary(&reading)),
     ];
     let Some(column) = screen_region(ScreenRegion::CardColumn, resampled.width, resampled.height)
     else {
         return out;
     };
-    let variants = reader.read_line_variants(&resampled, column);
+    let variants = reader.read_line_variants(resampled, column);
     // The pack that finds the most cards places the slots, as the reader's own or its fallback pack does.
     let mut packs = vec![&shipped];
     packs.extend(shipped.fallback());
@@ -1872,14 +1988,13 @@ pub fn resampled_card_lines(
             .rejected
             .iter()
             .find(|rejection| usize::from(rejection.slot) == slot);
-        let Some(rejection) = rejection else {
-            out.push(format!("  resampled slot {slot}: read"));
-            continue;
-        };
-        out.push(format!(
-            "  resampled slot {slot}: refused {}",
-            rejection.reason.code()
-        ));
+        match rejection {
+            None => out.push(format!("  {label} slot {slot}: read")),
+            Some(rejection) => out.push(format!(
+                "  {label} slot {slot}: refused {}",
+                rejection.reason.code()
+            )),
+        }
         let Some(anchor) = placed.get(slot) else {
             continue;
         };
@@ -1890,22 +2005,43 @@ pub fn resampled_card_lines(
                 resampled.width,
                 resampled.height,
             );
-            d2rmm_agent_core::screen_reader::readings_of(&**reader, &resampled, area)
+            d2rmm_agent_core::screen_reader::readings_of(&**reader, resampled, area)
         };
-        match rejection.reason {
-            RejectReason::NameDisagree => {
-                out.push(name_split_line(slot, &name_split(&readings(anchor.name))));
+        match rejection.map(|rejection| rejection.reason) {
+            Some(RejectReason::NameDisagree) => {
+                out.push(
+                    name_split_line(slot, &name_split(&readings(anchor.name))).replacen(
+                        "resampled",
+                        label,
+                        1,
+                    ),
+                );
             }
-            RejectReason::ClassUnread => {
+            Some(RejectReason::ClassUnread) => {
                 let level = readings(anchor.level);
                 let (levels, classes) = level_split(placing, &level);
                 out.push(format!(
-                    "  resampled slot {slot}: {} variants, {levels} read a level line, {classes} read a class word",
+                    "  {label} slot {slot}: {} variants, {levels} read a level line, {classes} read a class word",
                     level.len()
                 ));
             }
             _ => {}
         }
+        // What each variant made of the name field and of the class and level field, whether the slot was read or refused.
+        out.extend(field_variant_lines(
+            &**reader,
+            resampled,
+            (label, slot, "name"),
+            anchor.name,
+            &name_class,
+        ));
+        out.extend(field_variant_lines(
+            &**reader,
+            resampled,
+            (label, slot, "level"),
+            anchor.level,
+            &|text| level_class(placing, text),
+        ));
     }
     out
 }
@@ -2089,6 +2225,9 @@ pub fn check_folder(
                     "maintainer-select-screen.png" | "maintainer-select-pt-screen.png"
                 ) {
                     for line in resampled_card_lines(&reader, &image) {
+                        println!("{line}");
+                    }
+                    for line in stretched_card_lines(&reader, &image) {
                         println!("{line}");
                     }
                 }
@@ -3717,5 +3856,93 @@ mod tests {
         ] {
             assert!(!text.contains(private), "{private}: {text}");
         }
+    }
+
+    #[test]
+    fn a_name_reading_is_one_fixed_word_and_never_its_text() {
+        use super::name_class;
+        assert_eq!(name_class(""), "no line");
+        assert_eq!(name_class("   "), "no line");
+        assert_eq!(name_class("vukaDao"), "name");
+        assert_eq!(name_class("i vukaDao"), "name");
+        assert_eq!(name_class("vuka Dao"), "name");
+        assert_eq!(name_class("v"), "not a name (short)");
+        assert_eq!(name_class("abcdefghijklmnopq"), "not a name (long)");
+        assert_eq!(name_class("vuka12"), "not a name (digits)");
+        assert_eq!(name_class("vuka !"), "not a name (space)");
+        assert_eq!(name_class("vuka!"), "not a name (other)");
+        assert_eq!(name_class("-vuka"), "not a name (other)");
+    }
+
+    #[test]
+    fn a_level_reading_is_one_fixed_word() {
+        use super::level_class;
+        let shipped = crate::language_pack::shipped();
+        let brazilian = shipped.fallback().expect("the Brazilian fallback");
+        assert_eq!(level_class(brazilian, "Nv. 88 Maga"), "level+class");
+        assert_eq!(level_class(brazilian, "Nv. 88"), "level only");
+        assert_eq!(level_class(brazilian, "Nv. 88 Xyzzy"), "level only");
+        assert_eq!(level_class(brazilian, "Maga"), "class only");
+        assert_eq!(level_class(brazilian, "Xyzzy"), "neither");
+        assert_eq!(level_class(brazilian, ""), "neither");
+    }
+
+    #[test]
+    fn the_stretched_card_lines_class_each_variant_of_each_field_with_a_box_and_hold_no_name() {
+        let reader: Arc<dyn TextReader + Send + Sync> = Arc::new(SplitReader(pt_select_lines()));
+        let print = Rgba {
+            width: 1920,
+            height: 1033,
+            pixels: vec![0; 1920 * 1033 * 4],
+        };
+        let lines = super::stretched_card_lines(&reader, &print);
+        let text = lines.join("\n");
+        assert!(
+            text.contains("stretched read: print 1920x1033, stretched to 1920x1080 in memory"),
+            "{text}"
+        );
+        assert!(
+            text.contains("stretched slot 1: refused name-disagree"),
+            "{text}"
+        );
+        assert!(
+            text.contains(
+                "stretched slot 1: 4 readings agree, 2 carry a round-glyph rival at position 7,7"
+            ),
+            "{text}"
+        );
+        assert!(
+            text.contains("stretched slot 1 name variant 0: name, line dx=+0 dy=+0 dw=+0 dh=+0"),
+            "{text}"
+        );
+        assert!(
+            text.contains("stretched slot 0 level variant 0: level+class, line dx="),
+            "{text}"
+        );
+        assert!(!text.contains("resampled"), "{text}");
+        for private in [
+            "vukVuka", "VUKVUKA", "vukaDao", "VUKADAO", "vukaDag", "Maga",
+        ] {
+            assert!(!text.contains(private), "{private}: {text}");
+        }
+    }
+
+    #[test]
+    fn a_variant_that_finds_no_line_near_the_anchor_says_no_line() {
+        let reader: Arc<dyn TextReader + Send + Sync> = Arc::new(AreaReader(Vec::new()));
+        let anchor = Region {
+            x: 100,
+            y: 200,
+            width: 300,
+            height: 20,
+        };
+        let lines = super::field_variant_lines(
+            &*reader,
+            &pt_frame(),
+            ("resampled", 0, "name"),
+            anchor,
+            &super::name_class,
+        );
+        assert_eq!(lines, vec!["  resampled slot 0 name variant 0: no line"]);
     }
 }
