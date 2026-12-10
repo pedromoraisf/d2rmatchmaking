@@ -208,6 +208,8 @@ export const EVENT_NAMES = [
   'ready_check.started',
   'ready_check.updated',
   'room.assigned',
+  // The end of a held room for the agent of a member who left it (agent-rejoin-fix ARJ-01).
+  'room.assignment_ended',
   'room.member_changed',
   'room.run_opened',
   'room.stage_changed',
