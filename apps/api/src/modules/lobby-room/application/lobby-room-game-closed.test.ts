@@ -71,9 +71,19 @@ function seen(key: string): ObservationBody {
   };
 }
 
+/** The in-memory store, counting how many times a room is read by id. */
+class CountingRooms extends InMemoryLobbyRoomRepository {
+  reads = 0;
+
+  override async findById(roomId: string) {
+    this.reads += 1;
+    return super.findById(roomId);
+  }
+}
+
 async function world() {
   const clock = new FakeClock(T0);
-  const rooms = new InMemoryLobbyRoomRepository(clock);
+  const rooms = new CountingRooms(clock);
   const agents = new FakeAgentsPort();
   const outbox = new RecordingOutbox();
   const useCases = createLobbyRoomUseCases({
@@ -95,7 +105,7 @@ async function world() {
     agents.pair(`agent-${order}`, `account-${order}`);
   }
   await useCases.onMatchFormed(match);
-  return { useCases, rooms, outbox };
+  return { useCases, rooms, outbox, clock };
 }
 
 /** The host created the game; the guest is not confirmed yet. */
@@ -176,5 +186,61 @@ describe('onGameStopped (GCM-01)', () => {
     await w.useCases.recordObservation({ agentId: 'agent-1', roomId: 'room-1', body: seen('k3') });
 
     expect(spanNamed('lobby.record-observation').attributes['d2r.room.member_change']).toBe('returned');
+  });
+});
+
+describe('onGameStopped reads the room again only for a live room (GCM-01, GCM-04)', () => {
+  async function readsFor(w: Awaited<ReturnType<typeof world>>): Promise<number> {
+    w.rooms.reads = 0;
+    w.outbox.appended.length = 0;
+    await w.useCases.onGameStopped({ accountId: 'account-1' });
+    return w.rooms.reads;
+  }
+
+  it('does not read a formed room again and changes nothing', async () => {
+    const w = await world();
+    expect(await readsFor(w)).toBe(0);
+    expect(w.outbox.appended).toEqual([]);
+  });
+
+  it('does not read an awaiting_host room again and changes nothing', async () => {
+    const w = await world();
+    await w.useCases.getAssignment({ agentId: 'agent-1' });
+    expect((await w.rooms.findById('room-1'))?.stage).toBe('awaiting_host');
+    expect(await readsFor(w)).toBe(0);
+    expect(w.outbox.appended).toEqual([]);
+  });
+
+  it('does not read a closed room again and changes nothing', async () => {
+    const w = await created();
+    const closed = await w.useCases.closeRoom({ accountId: 'account-1', roomId: 'room-1' });
+    expect(closed.ok).toBe(true);
+    expect((await w.rooms.findById('room-1'))?.stage).toBe('closed');
+    expect(await readsFor(w)).toBe(0);
+    expect(w.outbox.appended).toEqual([]);
+  });
+
+  it('does not read an expired room again and changes nothing', async () => {
+    const w = await world();
+    w.clock.advance(4 * 60_000);
+    await w.useCases.expireRooms();
+    expect((await w.rooms.findById('room-1'))?.stage).toBe('expired');
+    expect(await readsFor(w)).toBe(0);
+    expect(w.outbox.appended).toEqual([]);
+  });
+
+  it('reads a created room again and marks the member', async () => {
+    const w = await created();
+    expect(await readsFor(w)).toBe(1);
+    expect(w.outbox.appended.map((event) => event.type)).toEqual(['RoomMemberChanged']);
+  });
+
+  it('reads an active room again and marks the member', async () => {
+    const w = await created();
+    await w.useCases.getAssignment({ agentId: 'agent-2' });
+    await w.useCases.recordObservation({ agentId: 'agent-2', roomId: 'room-1', body: seen('k9') });
+    expect((await w.rooms.findById('room-1'))?.stage).toBe('active');
+    expect(await readsFor(w)).toBe(1);
+    expect(w.outbox.appended.map((event) => event.type)).toEqual(['RoomMemberChanged']);
   });
 });
