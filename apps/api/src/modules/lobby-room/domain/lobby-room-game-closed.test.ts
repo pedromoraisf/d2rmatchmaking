@@ -164,6 +164,30 @@ describe('LobbyRoom.observe after gameStopped (GCM-03)', () => {
     expect(member?.elsewhere).toBe(false);
   });
 
+  it('lifts only the returning member and leaves the other member marks as they were (GCM-03, ARL-10)', () => {
+    const room = active();
+    const first = room.observe(observation('account-1', 'OTHER_GAME_SEEN'));
+    const second =
+      first.outcome === 'elsewhere' ? first.room.observe(observation('account-2', 'OTHER_GAME_SEEN')) : first;
+    if (second.outcome !== 'elsewhere') {
+      throw new Error('expected elsewhere');
+    }
+    const both = stopped(stopped(second.room, 'account-1'), 'account-2');
+    expect(both.members.map((member) => [member.gameClosed === true, member.elsewhere])).toEqual([
+      [true, true],
+      [true, true],
+    ]);
+
+    const outcome = both.observe(observation('account-1', 'GAME_NAME_SEEN'));
+    if (outcome.outcome !== 'returned') {
+      throw new Error('expected returned');
+    }
+    expect(outcome.room.members.map((member) => [member.gameClosed === true, member.elsewhere])).toEqual([
+      [false, false],
+      [true, true],
+    ]);
+  });
+
   it('confirms a guest again in an active room', () => {
     const outcome = stopped(active(), 'account-2').observe(observation('account-2', 'GAME_NAME_SEEN'));
     expect(outcome.outcome === 'returned' ? outcome.room.stage : null).toBe('active');
