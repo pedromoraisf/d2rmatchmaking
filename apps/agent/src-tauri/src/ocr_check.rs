@@ -1849,6 +1849,49 @@ pub fn stretched_card_lines(
     card_lines(reader, image, &stretched, "stretched")
 }
 
+/// The verdict of a selection print read again at a 1080-high client (agent-reading-fixes ARF-04): resampled and stretched in
+/// memory, the shipped screen reader reads the print's own cards, both of them. Until now these reads only printed lines. `Ok` for
+/// any other print. The message names the size and, as `check_screen_reads` does without `--show-reads`, no name.
+pub fn approximation_verdict(
+    reader: &Arc<dyn TextReader + Send + Sync>,
+    image: &Rgba,
+    file: &str,
+) -> Result<(), String> {
+    let Some(expected) = select_expectation(file).filter(|expected| !expected.popup) else {
+        return Ok(());
+    };
+    let shipped = crate::language_pack::shipped();
+    let sizes = [
+        ("resampled", resampled_to_client(image)),
+        (
+            "stretched",
+            crate::ocr_variations::transforms::resize(image, 1920, RESAMPLED_HEIGHT),
+        ),
+    ];
+    let failures: Vec<String> = sizes
+        .iter()
+        .filter_map(|(label, resized)| {
+            let screens = ScreenReader::new(Arc::clone(reader), Arc::new(shipped.clone()));
+            check_screen_reads(
+                &screens.read(resized),
+                Screen::CharacterSelect,
+                expected.cards,
+                false,
+            )
+            .err()
+            .map(|error| format!("{label} to {}x{}: {error}", resized.width, resized.height))
+        })
+        .collect();
+    if failures.is_empty() {
+        Ok(())
+    } else {
+        Err(format!(
+            "read at a 1080-high client, {}",
+            failures.join("; ")
+        ))
+    }
+}
+
 /// What one name-line reading is, as a fixed word: `no line` for a blank one, `name` when the card reader takes it for a name, else
 /// `not a name (short|long|digits|space|other)`. The text never leaves this function.
 pub fn name_class(read: &str) -> &'static str {
@@ -2255,7 +2298,7 @@ pub fn check_folder(
                     screen_verdict?;
                     return Ok(());
                 }
-                // The selection print read again at a 1080-high client, in memory (D1): informational, never a verdict.
+                // The selection print read again at a 1080-high client, in memory (D1): the lines are informational; `approximation_verdict` judges.
                 if matches!(
                     name,
                     "maintainer-select-screen.png" | "maintainer-select-pt-screen.png"
@@ -2280,7 +2323,9 @@ pub fn check_folder(
                 {
                     let _ = verdict_screens.read(&list_image);
                 }
-                verdict(name, &*reader, verdict_screens, &image, show)
+                // Both cards must also read at a 1080-high client, resampled and stretched in memory (ARF-04).
+                let sizes = approximation_verdict(&reader, &image, name);
+                verdict(name, &*reader, verdict_screens, &image, show).and(sizes)
             })
         } else {
             Err(format!("is missing from {}", dir.display()))
@@ -3983,6 +4028,52 @@ mod tests {
             "{lines:?}"
         );
         assert_eq!(lines.len(), 4);
+    }
+
+    #[test]
+    fn a_selection_print_that_reads_no_card_at_1080_fails_for_both_sizes_without_a_name() {
+        let reader: Arc<dyn TextReader + Send + Sync> = Arc::new(SplitReader(Vec::new()));
+        let print = Rgba {
+            width: 1920,
+            height: 1033,
+            pixels: vec![0; 1920 * 1033 * 4],
+        };
+        for file in [
+            "maintainer-select-screen.png",
+            "maintainer-select-pt-screen.png",
+        ] {
+            let error = super::approximation_verdict(&reader, &print, file).unwrap_err();
+            assert!(
+                error.starts_with("read at a 1080-high client, resampled to 2007x1080: "),
+                "{file}: {error}"
+            );
+            assert!(
+                error.contains("; stretched to 1920x1080: "),
+                "{file}: {error}"
+            );
+        }
+    }
+
+    #[test]
+    fn only_a_selection_list_print_is_judged_at_1080() {
+        let reader: Arc<dyn TextReader + Send + Sync> = Arc::new(SplitReader(Vec::new()));
+        let print = Rgba {
+            width: 1920,
+            height: 1033,
+            pixels: vec![0; 1920 * 1033 * 4],
+        };
+        for file in [
+            "maintainer-select-difficulty.png",
+            "maintainer-select-pt-difficulty.png",
+            "maintainer-automap-en-mmbaalh-19.png",
+            "maintainer-party-masked.png",
+        ] {
+            assert_eq!(
+                super::approximation_verdict(&reader, &print, file),
+                Ok(()),
+                "{file}"
+            );
+        }
     }
 
     #[test]
