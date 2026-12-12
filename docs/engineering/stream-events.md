@@ -26,7 +26,8 @@ agent's parser (`apps/agent/src-tauri/adapters/src/http/sse.rs`).
 | `room.stage_changed`     | site (all stages), agent (`expired` and `closed`) | `roomId`, `stage`, `members[]` (listed for `created` and `expired` only, `[]` for every other stage, SBG-02)                                              | 419 (101 with `members: []`)                                     |
 |                          | agent's copy                                      | `roomId`, `stage` (lean since SEG-01)                                                                                                                     | 101 (was 419)                                                    |
 | `room.run_opened`        | site; agent (members emptied, SEG-03)             | `roomId`, `run`, `expectedGameName`, `members[]`                                                                                                          | 438                                                              |
-| `room.member_changed`    | site                                              | `roomId`, `change` (`confirmed`, `left`, `host_changed`, `elsewhere`, `returned`, `joined`), `accountId`, `members[]`                                     | 474                                                              |
+| `room.member_changed`    | site                                              | `roomId`, `change` (`confirmed`, `left`, `host_changed`, `elsewhere`, `returned`, `joined`, `game_closed`), `accountId`, `members[]`                      | 474                                                              |
+| `room.assignment_ended`  | the leaving member's agent                        | `roomId`, `reason` (`left`; `removed` is reserved, the room has no removal yet); no member, name or account id (agent-rejoin-fix ARJ-01)                  | about 80                                                         |
 | `agent.presence_changed` | site (owner)                                      | `agentId`, `online`, `gameRunning`, `screen`                                                                                                              | 149                                                              |
 | `characters.updated`     | site                                              | none (`{}`)                                                                                                                                               | 36                                                               |
 | `queue.updated`          | site                                              | the ticket (`id`, `status`, `mode`, `options`, `joinedAt`, `band`, `poolSize`) or `left` with its reason                                                  | 250 (waiting)                                                    |
@@ -38,24 +39,25 @@ agent's parser (`apps/agent/src-tauri/adapters/src/http/sse.rs`).
 
 A `members[]` entry of the room is `accountId`, `characterId`, `joinOrder`, `role`, optional `team` and `confirmed`: about 170 bytes.
 In the site's stream events it is a `SiteMember` since stream-budget (SBG-03): `accountId`, `joinOrder`, `role` and the marks `confirmed`
-and `elsewhere`, about 110 bytes; the agent's and the HTTP shapes keep the full member.
+and `elsewhere` (and `gameClosed`, sent only while set), about 110 bytes; the agent's and the HTTP shapes keep the full member.
 
 ## Who reads what
 
-| Event                    | Site reads                                                                                     | Agent reads                                                           |
-| ------------------------ | ---------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| `room.assigned`          | `roomId`, `expectedGameName`, `run`; per member `accountId`, `joinOrder`, `role`, `confirmed`  | `roomId`, `run`, `expectedGameName`; **`members` not read**           |
-| `room.stage_changed`     | `roomId`, `stage`; per member `accountId`, `joinOrder`, `role`, `confirmed`                    | `roomId`, `stage` only                                                |
-| `room.run_opened`        | `roomId`, `run`, `expectedGameName`; the same member fields                                    | `roomId`, `run`, `expectedGameName`; **`members` not read**           |
-| `room.member_changed`    | `roomId`, `change`, `accountId`; the same member fields                                        | not sent                                                              |
-| `agent.presence_changed` | all four fields                                                                                | not sent                                                              |
-| `characters.updated`     | the event name only (it refetches the list)                                                    | not sent                                                              |
-| `queue.updated`          | the whole view                                                                                 | not sent                                                              |
-| `ready_check.started`    | the whole view                                                                                 | `id`, `deadline`, `now`; **`mode`, `difficulty`, `members` not read** |
-| `ready_check.updated`    | the whole view                                                                                 | not sent                                                              |
-| `ready_check.resolved`   | `id` (the outcome is not shown)                                                                | `id`; **`outcome` not read**                                          |
-| `rooms.snapshot`         | the list screen (room-list-screen): every field of every row                                   | not sent                                                              |
-| `rooms.changed`          | the list screen: `seq` (applied only above the snapshot's), the rows, the counts, the removals | not sent                                                              |
+| Event                    | Site reads                                                                                     | Agent reads                                                               |
+| ------------------------ | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| `room.assigned`          | `roomId`, `expectedGameName`, `run`; per member `accountId`, `joinOrder`, `role`, `confirmed`  | `roomId`, `run`, `expectedGameName`; **`members` not read**               |
+| `room.stage_changed`     | `roomId`, `stage`; per member `accountId`, `joinOrder`, `role`, `confirmed`                    | `roomId`, `stage` only                                                    |
+| `room.run_opened`        | `roomId`, `run`, `expectedGameName`; the same member fields                                    | `roomId`, `run`, `expectedGameName`; **`members` not read**               |
+| `room.member_changed`    | `roomId`, `change`, `accountId`; the same member fields                                        | not sent                                                                  |
+| `room.assignment_ended`  | not sent                                                                                       | `roomId`, `reason`; it drops that room's assignment as an ended room does |
+| `agent.presence_changed` | all four fields                                                                                | not sent                                                                  |
+| `characters.updated`     | the event name only (it refetches the list)                                                    | not sent                                                                  |
+| `queue.updated`          | the whole view                                                                                 | not sent                                                                  |
+| `ready_check.started`    | the whole view                                                                                 | `id`, `deadline`, `now`; **`mode`, `difficulty`, `members` not read**     |
+| `ready_check.updated`    | the whole view                                                                                 | not sent                                                                  |
+| `ready_check.resolved`   | `id` (the outcome is not shown)                                                                | `id`; **`outcome` not read**                                              |
+| `rooms.snapshot`         | the list screen (room-list-screen): every field of every row                                   | not sent                                                                  |
+| `rooms.changed`          | the list screen: `seq` (applied only above the snapshot's), the rows, the counts, the removals | not sent                                                                  |
 
 ## What no consumer reads
 

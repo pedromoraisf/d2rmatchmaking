@@ -19,6 +19,8 @@ export interface MatchMember {
   readonly confirmed?: boolean;
   /** Whether this member's agent saw the member in another game for the current run (ARL-10); present in a room's members only. */
   readonly elsewhere?: boolean;
+  /** Whether this member's agent reported the game not running and the member was not read in the room's game since (GCM-01); present in a room's members only. */
+  readonly gameClosed?: boolean;
 }
 
 /** A domain event: its type name and its payload. */
@@ -60,7 +62,8 @@ export interface RoomRunOpenedPayload {
 }
 
 /** What changed about a member of a room: confirmed, left (and the room's members after it), or the host changed. */
-export type RoomMemberChange = 'confirmed' | 'left' | 'host_changed' | 'elsewhere' | 'returned' | 'joined';
+export type RoomMemberChange =
+  'confirmed' | 'left' | 'host_changed' | 'elsewhere' | 'returned' | 'joined' | 'game_closed';
 
 export interface RoomMemberChangedPayload {
   readonly roomId: string;

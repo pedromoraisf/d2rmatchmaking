@@ -66,6 +66,12 @@ describe('PartyTile (RSC-05, RSC-06)', () => {
     expect(screen.queryByRole('checkbox')).toBeNull();
   });
 
+  it('tells a closed game in words and records it', () => {
+    const item = tile(<PartyTile {...base} presence="game-closed" presenceLabel="Game closed" />);
+    expect(item.textContent).toContain('Game closed');
+    expect(item.getAttribute('data-presence')).toBe('game-closed');
+  });
+
   it('keeps the class code out of the accessibility tree: the class name says it', () => {
     const item = tile(
       <PartyTile {...base} code="SO" name="Sorceress" levelText="Level 88" presence="in-game" />,

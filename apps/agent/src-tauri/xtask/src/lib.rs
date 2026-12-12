@@ -37,6 +37,10 @@ pub const CONTRACTS: &[(&str, &str)] = &[
         "ReadyCheckStartedEvent",
     ),
     ("agent-event-room-assigned.json", "RoomAssignedEvent"),
+    (
+        "agent-event-room-assignment-ended.json",
+        "RoomAssignmentEndedEvent",
+    ),
     ("agent-event-room-run-opened.json", "RoomRunOpenedEvent"),
     (
         "agent-event-room-stage-changed.json",

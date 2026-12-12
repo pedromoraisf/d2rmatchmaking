@@ -96,6 +96,16 @@ describe('announcementsBetween (RSC-14, RSC-19, RSC-22)', () => {
     expect(announcementsBetween(room(), elsewhere, 'a')).toEqual([]);
   });
 
+  it('announces a member back from a closed game, and nothing for one who closed it (GCM-03)', () => {
+    const closed = room({ members: [{ ...ALICE, confirmed: true, gameClosed: true }, BOB, CARA] });
+    expect(
+      announcementsBetween(room({ members: [{ ...ALICE, confirmed: true }, BOB, CARA] }), closed, 'b'),
+    ).toEqual([]);
+    expect(
+      announcementsBetween(closed, room({ members: [{ ...ALICE, confirmed: true }, BOB, CARA] }), 'b'),
+    ).toEqual([{ kind: 'presence' }]);
+  });
+
   it('puts the run before the host change and says both', () => {
     const previous = room({ stage: 'active' });
     const current = room({ stage: 'awaiting_host', run: 2, members: [{ ...BOB, role: 'host' }, CARA] });

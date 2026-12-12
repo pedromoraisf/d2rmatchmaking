@@ -26,6 +26,9 @@ export interface RoomState {
   // The Party panel showed another game's name on two looks in a row after the presence was confirmed (ARL-08). The core
   // omits it while false, and never sends the other name.
   elsewhere?: boolean;
+  // The game is not running (ARJ-08). The core omits it while false. The window then says the game is closed, for a confirmed
+  // run too, and returns to the run's state when the game runs again.
+  gameClosed?: boolean;
 }
 
 export interface RejectedSlot {

@@ -65,6 +65,7 @@ export function shownRoom(view: RoomView): RoomShown {
       role: member.role,
       confirmed: member.confirmed ?? false,
       elsewhere: member.elsewhere ?? false,
+      gameClosed: member.gameClosed ?? false,
       class: member.class,
       level: member.level,
     })),
@@ -113,6 +114,7 @@ function withMarks(known: readonly RoomMemberShown[], listed: readonly SiteMembe
       role: member.role,
       confirmed: member.confirmed ?? false,
       elsewhere: member.elsewhere ?? false,
+      gameClosed: member.gameClosed ?? false,
       class: before?.class ?? null,
       level: before?.level ?? null,
     };

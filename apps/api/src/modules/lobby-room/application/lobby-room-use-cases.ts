@@ -73,6 +73,8 @@ export interface RoomMemberSnapshot extends MatchMember {
   readonly confirmed: boolean;
   /** The member's agent saw the member in another game for the current run (ARL-10). */
   readonly elsewhere: boolean;
+  /** The member's agent reports the game not running and has not read the room's game name since (GCM-01). */
+  readonly gameClosed: boolean;
   readonly class: CharacterClassName | null;
   readonly level: number | null;
 }
@@ -135,6 +137,9 @@ function actionError(refusal: 'not-member' | 'not-host' | 'wrong-stage'): RoomAc
       return 'conflict';
   }
 }
+
+/** The span attribute naming a change of a member of the room: the name of the change only (GCM-08). */
+const MEMBER_CHANGE = 'd2r.room.member_change';
 
 /** A member without the room-only flag, as the assignment lists it. */
 function toMatchMember(member: RoomMember): MatchMember {
@@ -400,6 +405,10 @@ export function createLobbyRoomUseCases(deps: LobbyRoomDeps) {
           if (transition.outcome === 'ignored') {
             return;
           }
+          if (transition.outcome === 'returned') {
+            // The change name only: no name and no account id (GCM-08).
+            annotateActiveSpan({ [MEMBER_CHANGE]: 'returned' });
+          }
           if (transition.outcome === 'created') {
             const openedAt = await deps.rooms.openedAt(room.id);
             if (openedAt !== undefined) {
@@ -412,6 +421,29 @@ export function createLobbyRoomUseCases(deps: LobbyRoomDeps) {
         return ok({ stored: true });
       },
     );
+  }
+
+  /**
+   * The account's agent reports the game not running: the account's newest room marks the member game closed, when the member is
+   * confirmed in a `created` or `active` room (GCM-01). Anything else changes nothing. The span says the change name only (GCM-08).
+   */
+  function onGameStopped(input: { readonly accountId: string }): Promise<void> {
+    return withSpan('lobby.on-game-stopped', {}, async () => {
+      const newest = await deps.rooms.findNewestByAccount(input.accountId);
+      if (newest === null || (newest.stage !== 'created' && newest.stage !== 'active')) {
+        return;
+      }
+      await locked(newest.id, async () => {
+        // Read the room again under the lock: an observation of the same room may have moved it.
+        const room = await deps.rooms.findById(newest.id);
+        const change = room?.gameStopped(input.accountId) ?? null;
+        if (room === null || change === null) {
+          return;
+        }
+        annotateActiveSpan({ ...roomAttributes(room), [MEMBER_CHANGE]: 'game_closed' });
+        await apply(room, change);
+      });
+    });
   }
 
   /** Expires every room still `awaiting_host` 3 minutes after it entered that stage (or still `formed` 3 minutes after it opened) and releases its members (LBR-05). */
@@ -548,6 +580,7 @@ export function createLobbyRoomUseCases(deps: LobbyRoomDeps) {
         ...toMatchMember(member),
         confirmed: member.confirmed,
         elsewhere: member.elsewhere,
+        gameClosed: member.gameClosed === true,
         class: facts?.characterClass ?? null,
         level: facts?.level ?? null,
       });
@@ -639,6 +672,7 @@ export function createLobbyRoomUseCases(deps: LobbyRoomDeps) {
   return {
     onMatchFormed,
     onAssignmentDelivered,
+    onGameStopped,
     recordObservation,
     expireRooms,
     dropAbsentMembers,

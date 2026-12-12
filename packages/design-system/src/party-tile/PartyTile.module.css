@@ -72,7 +72,8 @@
   color: var(--color-status-online);
 }
 
-.elsewhere .presence {
+.elsewhere .presence,
+.game-closed .presence {
   color: var(--color-text-muted);
 }
 

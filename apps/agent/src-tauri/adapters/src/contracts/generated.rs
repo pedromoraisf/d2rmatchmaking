@@ -1600,6 +1600,11 @@ pub struct AssignmentMembersItem {
     pub confirmed: ::std::option::Option<bool>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub elsewhere: ::std::option::Option<bool>,
+    #[serde(
+        rename = "gameClosed",
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub game_closed: ::std::option::Option<bool>,
     #[serde(rename = "joinOrder")]
     pub join_order: ::std::num::NonZeroU64,
     pub role: AssignmentMembersItemRole,
@@ -3528,6 +3533,11 @@ pub struct RoomAssignedEventDataMembersItem {
     pub confirmed: ::std::option::Option<bool>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub elsewhere: ::std::option::Option<bool>,
+    #[serde(
+        rename = "gameClosed",
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub game_closed: ::std::option::Option<bool>,
     #[serde(rename = "joinOrder")]
     pub join_order: ::std::num::NonZeroU64,
     pub role: RoomAssignedEventDataMembersItemRole,
@@ -3821,6 +3831,136 @@ impl<'de> ::serde::Deserialize<'de> for RoomAssignedEventDataRoomId {
             })
     }
 }
+///`RoomAssignmentEndedEvent`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RoomAssignmentEndedEvent {
+    pub data: RoomAssignmentEndedEventData,
+    #[serde(rename = "type")]
+    pub type_: ::std::string::String,
+}
+///`RoomAssignmentEndedEventData`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RoomAssignmentEndedEventData {
+    pub reason: RoomAssignmentEndedEventDataReason,
+    #[serde(rename = "roomId")]
+    pub room_id: RoomAssignmentEndedEventDataRoomId,
+}
+///`RoomAssignmentEndedEventDataReason`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum RoomAssignmentEndedEventDataReason {
+    #[serde(rename = "left")]
+    Left,
+    #[serde(rename = "removed")]
+    Removed,
+}
+impl ::std::fmt::Display for RoomAssignmentEndedEventDataReason {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Left => f.write_str("left"),
+            Self::Removed => f.write_str("removed"),
+        }
+    }
+}
+impl ::std::str::FromStr for RoomAssignmentEndedEventDataReason {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "left" => Ok(Self::Left),
+            "removed" => Ok(Self::Removed),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for RoomAssignmentEndedEventDataReason {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for RoomAssignmentEndedEventDataReason {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+///`RoomAssignmentEndedEventDataRoomId`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct RoomAssignmentEndedEventDataRoomId(::std::string::String);
+impl ::std::ops::Deref for RoomAssignmentEndedEventDataRoomId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<RoomAssignmentEndedEventDataRoomId> for ::std::string::String {
+    fn from(value: RoomAssignmentEndedEventDataRoomId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for RoomAssignmentEndedEventDataRoomId {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 64usize {
+            return Err("longer than 64 characters".into());
+        }
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for RoomAssignmentEndedEventDataRoomId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for RoomAssignmentEndedEventDataRoomId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for RoomAssignmentEndedEventDataRoomId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
 ///`RoomRunOpenedEvent`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
@@ -3918,6 +4058,11 @@ pub struct RoomRunOpenedEventDataMembersItem {
     pub confirmed: ::std::option::Option<bool>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub elsewhere: ::std::option::Option<bool>,
+    #[serde(
+        rename = "gameClosed",
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub game_closed: ::std::option::Option<bool>,
     #[serde(rename = "joinOrder")]
     pub join_order: ::std::num::NonZeroU64,
     pub role: RoomRunOpenedEventDataMembersItemRole,

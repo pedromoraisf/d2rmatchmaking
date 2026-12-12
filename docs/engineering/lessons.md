@@ -142,6 +142,17 @@ get`.** Pull the public images with an empty config (`DOCKER_CONFIG=<dir holding
   and screen-recognition, agent scenarios), the reset answering 503 40P01 at step `truncate` after every API had
   quiesced; the artifact held no API log, so the holder was reached by elimination and proved with a request in flight in
   `test-controls.int.test.ts` (503 40P01 before, 204 after). A test control that fails on a lock should say who holds it.
+- **The reset must also wait for the API's in-flight requests, and refuse new ones until it is done.** A request is plain
+  `idle` in `pg_stat_activity` between its non-transactional statements (rate limit, lookup, secret hash) and its
+  transaction, so the database's quiet wait sees a quiet database while a request of the previous scenario is still in the
+  API, and its transaction opens just as the truncate starts (55P03 at the 500 ms lock timeout). `/__test/quiesce` and
+  `/__test/reset` now refuse every non-control request with 503 `{ error: 'resetting' }` from the moment they start until
+  `/__test/resume` (a reset with no quiesce before it resumes as it ends), and wait, up to `QUIET_WAIT_MS`, for the
+  requests counted in flight (`inflight-requests.ts`) before the database wait and the truncate. Why: nightly run
+  48449787877, job 148822864232 (phase/F3 8076928b): 762 passed, 1 failed, `server-name-match` SNM-01 Example #5 in the
+  fixture's reset, `503 reset-failed step truncate pgCode 55P03`, blocker `idle in transaction` 0.5 s old on
+  `insert into "agents"."pairing_codes"` (`POST /v1/agents/pairing-codes`); proved in `test-controls.int.test.ts` with a
+  request that reaches its transaction after the quiet check (503 55P03 before, 204 after).
 - **Never key a cargo-mutants `exclude_re` on a line number.** Match the file, the mutation text and the function
   (`anchors\.rs:\d+:\d+: replace … in find_cards_in_variants`). Why: lines moved in `anchors.rs` and `layout.rs` and
   three excluded equivalent mutants came back as nightly survivors (nightly 45037822441, #167).
@@ -244,6 +255,11 @@ get`.** Pull the public images with an empty config (`DOCKER_CONFIG=<dir holding
   (about 10% of party-only runs, 1% of whole-suite runs before the fix, 0 of 500 after).
 
 ## Harness
+
+- **A test that runs git on a scratch repository runs it without the `GIT_*` variables.** A git hook exports them, and in a
+  worktree `GIT_DIR` points at the real repository: `scripts/test/design-tokens.test.mjs` ran `git init`, `config` and
+  `commit` in a temporary folder from the pre-commit hook and wrote into the real one instead (it set `core.bare`, a test
+  identity and two commits on the branch being committed, 2026-12-10). The test file now drops every `GIT_*` variable first.
 
 - **Do not build a gate on a subagent's report or on a tight `git` timeout.** Why: `verdict.mjs` never saw the reports
   (they arrive as a separate message), and 2 s git reads timed out under load and exhausted a session (ADR 029).

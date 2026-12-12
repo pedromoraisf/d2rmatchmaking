@@ -10,7 +10,7 @@ describe('contract documents', () => {
     });
   });
 
-  it('builds an AsyncAPI 3.0 document with the stream channel and its sixteen messages', () => {
+  it('builds an AsyncAPI 3.0 document with the stream channel and its seventeen messages', () => {
     const document = buildAsyncApiDocument();
     expect(document.asyncapi).toBe('3.0.0');
     expect(document.channels.stream.address).toBe('/v1/stream');
@@ -21,6 +21,7 @@ describe('contract documents', () => {
       'AgentRoomRunOpened',
       'AgentReadyCheckStarted',
       'AgentRoomStageChanged',
+      'AgentRoomAssignmentEnded',
       'RoomRunOpened',
       'RoomMemberChanged',
       'AgentPresenceChanged',
@@ -34,6 +35,7 @@ describe('contract documents', () => {
     ]);
     expect(document.components.messages['RoomStageChanged']?.name).toBe('room.stage_changed');
     expect(document.components.messages['AgentRoomStageChanged']?.name).toBe('room.stage_changed');
+    expect(document.components.messages['AgentRoomAssignmentEnded']?.name).toBe('room.assignment_ended');
   });
 
   it('writes one JSON Schema per agent message', () => {
@@ -42,6 +44,7 @@ describe('contract documents', () => {
       'agent-event-ready-check-resolved.json',
       'agent-event-ready-check-started.json',
       'agent-event-room-assigned.json',
+      'agent-event-room-assignment-ended.json',
       'agent-event-room-run-opened.json',
       'agent-event-room-stage-changed.json',
       'assignment.json',

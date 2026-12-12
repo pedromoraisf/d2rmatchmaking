@@ -13,6 +13,8 @@ export interface RoomMemberShown {
   confirmed: boolean;
   /** The member's agent saw the member in another game for this run (ARL-11). */
   elsewhere?: boolean;
+  /** The member's agent reports the game not running and has not read the room's game since (GCM-02). */
+  gameClosed?: boolean;
   class: CharacterClass | null;
   level: number | null;
 }

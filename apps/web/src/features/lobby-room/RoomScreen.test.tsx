@@ -215,6 +215,35 @@ describe('RoomScreen: a member in another game, in Portuguese (RSC-06, ARL-11)',
   });
 });
 
+describe('RoomScreen: a member whose game is closed (GCM-02, GCM-07)', () => {
+  it('shows "Game closed" instead of the confirmation, over "In another game", and leaves them out of the count', () => {
+    show(
+      room({
+        stage: 'created',
+        members: [{ ...ALICE, confirmed: true, elsewhere: true, gameClosed: true }, BOB],
+      }),
+      'acc-alice',
+    );
+    const tiles = within(screen.getByRole('list', { name: 'Party' })).getAllByRole('listitem');
+    expect(tiles[0]?.getAttribute('data-presence')).toBe('game-closed');
+    expect(tiles[0]?.textContent).toContain('Game closed');
+    expect(tiles[0]?.textContent).not.toContain('In game');
+    expect(tiles[0]?.textContent).not.toContain('In another game');
+    expect(screen.getByText('0 / 2 in game')).toBeTruthy();
+  });
+
+  it('says it in Portuguese', () => {
+    show(
+      room({ stage: 'created', members: [{ ...ALICE, confirmed: true, gameClosed: true }, BOB] }),
+      'acc-bob',
+      ['pt-BR'],
+    );
+    const tiles = within(screen.getByRole('list', { name: 'Grupo' })).getAllByRole('listitem');
+    expect(tiles[0]?.textContent).toContain('Jogo fechado');
+    expect(tiles[0]?.textContent).not.toContain('No jogo');
+  });
+});
+
 describe('RoomScreen: the time left (RSC-07)', () => {
   it('shows the time left from the server clock', () => {
     show(room(), 'acc-bob');

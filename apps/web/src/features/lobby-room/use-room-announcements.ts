@@ -17,7 +17,9 @@ export type RoomAnnouncement =
   | { kind: 'presence' };
 
 function confirmedCount(room: RoomShown): number {
-  return room.members.filter((member) => member.confirmed && member.elsewhere !== true).length;
+  return room.members.filter(
+    (member) => member.confirmed && member.elsewhere !== true && member.gameClosed !== true,
+  ).length;
 }
 
 /**

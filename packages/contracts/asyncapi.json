@@ -26,6 +26,9 @@
         "AgentRoomStageChanged": {
           "$ref": "#/components/messages/AgentRoomStageChanged"
         },
+        "AgentRoomAssignmentEnded": {
+          "$ref": "#/components/messages/AgentRoomAssignmentEnded"
+        },
         "RoomRunOpened": {
           "$ref": "#/components/messages/RoomRunOpened"
         },
@@ -126,6 +129,9 @@
                       },
                       "elsewhere": {
                         "type": "boolean"
+                      },
+                      "gameClosed": {
+                        "type": "boolean"
                       }
                     },
                     "required": [
@@ -209,6 +215,9 @@
                         "type": "boolean"
                       },
                       "elsewhere": {
+                        "type": "boolean"
+                      },
+                      "gameClosed": {
                         "type": "boolean"
                       }
                     },
@@ -311,6 +320,9 @@
                         "type": "boolean"
                       },
                       "elsewhere": {
+                        "type": "boolean"
+                      },
+                      "gameClosed": {
                         "type": "boolean"
                       }
                     },
@@ -415,6 +427,9 @@
                         "type": "boolean"
                       },
                       "elsewhere": {
+                        "type": "boolean"
+                      },
+                      "gameClosed": {
                         "type": "boolean"
                       }
                     },
@@ -598,6 +613,47 @@
           "additionalProperties": false
         }
       },
+      "AgentRoomAssignmentEnded": {
+        "name": "room.assignment_ended",
+        "contentType": "application/json",
+        "payload": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "room.assignment_ended"
+            },
+            "data": {
+              "type": "object",
+              "properties": {
+                "roomId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                },
+                "reason": {
+                  "type": "string",
+                  "enum": [
+                    "left",
+                    "removed"
+                  ]
+                }
+              },
+              "required": [
+                "roomId",
+                "reason"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "type",
+            "data"
+          ],
+          "additionalProperties": false
+        }
+      },
       "RoomRunOpened": {
         "name": "room.run_opened",
         "contentType": "application/json",
@@ -655,6 +711,9 @@
                       },
                       "elsewhere": {
                         "type": "boolean"
+                      },
+                      "gameClosed": {
+                        "type": "boolean"
                       }
                     },
                     "required": [
@@ -709,7 +768,8 @@
                     "host_changed",
                     "elsewhere",
                     "returned",
-                    "joined"
+                    "joined",
+                    "game_closed"
                   ]
                 },
                 "accountId": {
@@ -743,6 +803,9 @@
                         "type": "boolean"
                       },
                       "elsewhere": {
+                        "type": "boolean"
+                      },
+                      "gameClosed": {
                         "type": "boolean"
                       }
                     },

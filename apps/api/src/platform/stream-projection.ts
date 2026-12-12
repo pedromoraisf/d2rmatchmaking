@@ -33,6 +33,7 @@ function siteMember(member: {
   readonly role: 'host' | 'member';
   readonly confirmed?: boolean;
   readonly elsewhere?: boolean;
+  readonly gameClosed?: boolean;
 }): SiteMember {
   return {
     accountId: member.accountId,
@@ -40,6 +41,7 @@ function siteMember(member: {
     role: member.role,
     ...(member.confirmed === undefined ? {} : { confirmed: member.confirmed }),
     ...(member.elsewhere === undefined ? {} : { elsewhere: member.elsewhere }),
+    ...(member.gameClosed === true ? { gameClosed: true } : {}),
   };
 }
 
@@ -62,7 +64,7 @@ async function perAccount(
  * Maps a domain event to the stream messages it produces (design.md § Platform, stream projection):
  * `RoomAssignmentChanged` → `room.assigned` to each member's site and to each member's current agent;
  * `RoomStageChanged` → `room.stage_changed` to each member's site, and to the current agent when the room expired or closed; `RoomRunOpened` → `room.run_opened` to each member's
- * site and agent; `RoomMemberChanged` → `room.member_changed` to each member's site (and the member who left); `AgentPresenceChanged` → `agent.presence_changed`
+ * site and agent; `RoomMemberChanged` → `room.member_changed` to each member's site (and the member who left), and `room.assignment_ended` to the current agent of the member who left; `AgentPresenceChanged` → `agent.presence_changed`
  * to the owner's site; `RoomListingChanged` → `rooms.changed` to every site stream that watches the region's room list. `MatchFormed` and `AgentRevoked` are not streamed (AgentRevoked closes streams instead).
  */
 export async function projectStreamEvent(
@@ -165,7 +167,7 @@ export async function projectStreamEvent(
       if (change === 'left' && !accountIds.includes(payload.accountId)) {
         accountIds.push(payload.accountId);
       }
-      return accountIds.map((accountId) => ({
+      const toSites: Delivery[] = accountIds.map((accountId) => ({
         stream: 'site' as const,
         accountId,
         event: {
@@ -178,6 +180,25 @@ export async function projectStreamEvent(
           },
         },
       }));
+      // The member who left no longer holds the room: their current agent drops it (agent-rejoin-fix ARJ-01). Only a leave
+      // reaches it; a confirmation, a new host or a join changes nothing for an agent. The room and the reason, no account.
+      if (change !== 'left') {
+        return toSites;
+      }
+      const agentId = await agents.currentAgentOf(payload.accountId);
+      return agentId === null
+        ? toSites
+        : [
+            ...toSites,
+            {
+              stream: 'agent' as const,
+              agentId,
+              event: {
+                type: 'room.assignment_ended' as const,
+                data: { roomId: payload.roomId, reason: 'left' as const },
+              },
+            },
+          ];
     }
     case 'AgentPresenceChanged': {
       const { payload } = event;
