@@ -66,10 +66,26 @@ jobs:
         if: steps.zip.outputs.present == 'true'
         with:
           workspaces: apps/agent/src-tauri
+      # SPIKE (never merged): the embedded PP-OCRv5 reader's three model files, checked against their SHA-256. Nothing is committed.
+      - name: Download the embedded OCR models (spike)
+        if: steps.zip.outputs.present == 'true'
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/ocr-models"
+          mkdir -p "$dir"
+          base=https://github.com/GreatV/oar-ocr/releases/download/v0.3.0
+          while read -r file sha; do
+            curl -fsSL -o "$dir/$file" "$base/$file"
+            echo "$sha  $dir/$file" | sha256sum -c -
+          done <<'LIST'
+          pp-ocrv5_mobile_det.onnx 1eb7b4f7ab657ebd1c66d5f79bca7497f29768a2e3c15e52daecbba1a8e4a039
+          latin_pp-ocrv5_mobile_rec.onnx e3a6bfeea1c8a01d6fccfd480a0bd363fd907f8c65931e228bb2736f5c3e142f
+          ppocrv5_latin_dict.txt ccbcc45730b3fbbd9050c5bc74db6a99067141ef1035e3d14889a84a6b9b1aff
+          LIST
       - name: Build the OCR check
         if: steps.zip.outputs.present == 'true'
         working-directory: apps/agent/src-tauri
-        run: cargo build --locked --release --example ocr-check
+        run: cargo build --locked --release --example ocr-check --features embedded-ocr
       - name: Extract the real screenshots
         if: steps.zip.outputs.present == 'true'
         env:
@@ -83,6 +99,29 @@ jobs:
       - name: Read them with Windows OCR
         if: steps.zip.outputs.present == 'true'
         run: apps/agent/src-tauri/target/release/examples/ocr-check.exe "$RUNNER_TEMP/real-prints"
+      # SPIKE (never merged): the raw-line measure. Counts, kind words, reader names and milliseconds only; no text read.
+      - name: Measure the raw lines of the readers (spike)
+        if: steps.zip.outputs.present == 'true'
+        run: |
+          apps/agent/src-tauri/target/release/examples/ocr-check.exe --raw-lines --models "$RUNNER_TEMP/ocr-models" --json "$RUNNER_TEMP/ocr-raw-lines.json" --summary "$RUNNER_TEMP/ocr-raw-lines.md" "$RUNNER_TEMP/real-prints"
+      - name: Add the raw-line counts to the job summary (spike)
+        if: steps.zip.outputs.present == 'true' && always()
+        run: |
+          if [ -f "$RUNNER_TEMP/ocr-raw-lines.md" ]; then cat "$RUNNER_TEMP/ocr-raw-lines.md" >> "$GITHUB_STEP_SUMMARY"; fi
+      # Only the counts file: never the extracted screenshots.
+      - name: Upload the raw-line counts (spike)
+        if: steps.zip.outputs.present == 'true' && always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ocr-raw-lines
+          path: ${{ runner.temp }}/ocr-raw-lines.json
+          if-no-files-found: ignore
+          retention-days: 14
+      # SPIKE (never merged): the production rules over the embedded reader, PASS or FAIL per print; informational.
+      - name: Read them with the embedded reader (spike, informational)
+        if: steps.zip.outputs.present == 'true'
+        continue-on-error: true
+        run: apps/agent/src-tauri/target/release/examples/ocr-check.exe --reader embedded --models "$RUNNER_TEMP/ocr-models" "$RUNNER_TEMP/real-prints"
       # Informational (characters-reading T32): the real screenshots above are the Windows OCR proof. The tests read the
       # xtask-drawn fixtures, which the engine does not read like the game's lettering; they never fail this job.
       - name: Read the drawn fixtures with Windows OCR (informational)
@@ -146,10 +185,26 @@ jobs:
         if: steps.zip.outputs.present == 'true'
         with:
           workspaces: apps/agent/src-tauri
+      # SPIKE (never merged): the embedded PP-OCRv5 reader's three model files, checked against their SHA-256. Nothing is committed.
+      - name: Download the embedded OCR models (spike)
+        if: steps.zip.outputs.present == 'true'
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/ocr-models"
+          mkdir -p "$dir"
+          base=https://github.com/GreatV/oar-ocr/releases/download/v0.3.0
+          while read -r file sha; do
+            curl -fsSL -o "$dir/$file" "$base/$file"
+            echo "$sha  $dir/$file" | sha256sum -c -
+          done <<'LIST'
+          pp-ocrv5_mobile_det.onnx 1eb7b4f7ab657ebd1c66d5f79bca7497f29768a2e3c15e52daecbba1a8e4a039
+          latin_pp-ocrv5_mobile_rec.onnx e3a6bfeea1c8a01d6fccfd480a0bd363fd907f8c65931e228bb2736f5c3e142f
+          ppocrv5_latin_dict.txt ccbcc45730b3fbbd9050c5bc74db6a99067141ef1035e3d14889a84a6b9b1aff
+          LIST
       - name: Build the OCR check
         if: steps.zip.outputs.present == 'true'
         working-directory: apps/agent/src-tauri
-        run: cargo build --locked --release --example ocr-check
+        run: cargo build --locked --release --example ocr-check --features embedded-ocr
       - name: Extract the real screenshots
         if: steps.zip.outputs.present == 'true'
         env:
@@ -180,6 +235,26 @@ jobs:
         with:
           name: ocr-variations-shard-${{ matrix.shard }}
           path: ${{ runner.temp }}/ocr-variations.json
+          if-no-files-found: ignore
+          retention-days: 14
+      # SPIKE (never merged): the same variations read with the embedded reader, after the Windows run, which stays as it is. Its own
+      # 50-minute cap keeps it inside the job's 120 minutes; it never fails the shard.
+      - name: Read the variations with the embedded reader (spike, informational)
+        if: steps.zip.outputs.present == 'true'
+        continue-on-error: true
+        timeout-minutes: 50
+        run: |
+          apps/agent/src-tauri/target/release/examples/ocr-check.exe --variations --reader embedded --models "$RUNNER_TEMP/ocr-models" --shard ${{ matrix.shard }}/8 --summary "$RUNNER_TEMP/ocr-variations-embedded.md" --json "$RUNNER_TEMP/ocr-variations-embedded.json" "$RUNNER_TEMP/real-prints"
+      - name: Add the embedded counts to the job summary (spike)
+        if: steps.zip.outputs.present == 'true' && always()
+        run: |
+          if [ -f "$RUNNER_TEMP/ocr-variations-embedded.md" ]; then cat "$RUNNER_TEMP/ocr-variations-embedded.md" >> "$GITHUB_STEP_SUMMARY"; fi
+      - name: Upload the embedded counts (spike)
+        if: steps.zip.outputs.present == 'true' && always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ocr-variations-embedded-shard-${{ matrix.shard }}
+          path: ${{ runner.temp }}/ocr-variations-embedded.json
           if-no-files-found: ignore
           retention-days: 14
       - name: Delete the extracted screenshots
