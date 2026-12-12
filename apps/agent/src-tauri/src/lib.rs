@@ -16,6 +16,9 @@ pub mod game_search_check;
 pub mod language_pack;
 pub mod ocr_check;
 pub mod ocr_variations;
+// SPIKE (never merged): the raw-line measure of the embedded reader against the Windows one.
+#[cfg(feature = "embedded-ocr")]
+pub mod ocr_raw_lines;
 #[cfg(any(windows, test))]
 pub mod self_check;
 pub mod site_links;

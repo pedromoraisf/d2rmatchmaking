@@ -8,6 +8,8 @@
 //! SPIKE (never merged): `--reader windows|embedded` (default `windows`, unchanged), `--models <dir>` and `--embedded-scale <n>`
 //! (default 2) pick the embedded PP-OCRv5 reader of the `embedded-ocr` feature for the plain check and for `--variations`; it
 //! also runs on other systems than Windows.
+//! `ocr-check --raw-lines --models <dir> [--json <file>] [--summary <file.md>] <folder>` is the raw-line measure
+//! (`d2rmm_agent::ocr_raw_lines`): counts per reader configuration, no text.
 
 fn main() -> std::process::ExitCode {
     use std::process::ExitCode;
@@ -20,6 +22,10 @@ fn main() -> std::process::ExitCode {
             return ExitCode::from(2);
         }
     };
+    if let Some(at) = args.iter().position(|arg| arg == "--raw-lines") {
+        args.remove(at);
+        return raw_lines_main(&args, &spike);
+    }
     if spike.reader == "embedded" {
         return embedded_main(&args, &spike);
     }
@@ -131,6 +137,104 @@ fn embedded_main(args: &[String], spike: &Spike) -> std::process::ExitCode {
             ExitCode::from(1)
         }
     }
+}
+
+/// `--raw-lines`: every Windows variant (on Windows) and the embedded reader at scales 1, 2 and 3 read the production search area
+/// of every expected field; counts only.
+#[cfg(feature = "embedded-ocr")]
+fn raw_lines_main(args: &[String], spike: &Spike) -> std::process::ExitCode {
+    use std::path::Path;
+    use std::process::ExitCode;
+    use std::sync::Arc;
+
+    use d2rmm_agent::adapters::embedded_ocr::{
+        DETECTOR_FILE, DICTIONARY_FILE, EmbeddedOcr, RECOGNIZER_FILE,
+    };
+    use d2rmm_agent::ocr_raw_lines::{Config, markdown, model_sizes, run_folder, to_json};
+
+    let mut rest: Vec<String> = args.to_vec();
+    let mut take = |flag: &str| -> Option<String> {
+        let at = rest.iter().position(|arg| arg == flag)?;
+        (at + 1 < rest.len()).then(|| {
+            let value = rest.remove(at + 1);
+            rest.remove(at);
+            value
+        })
+    };
+    let json = take("--json");
+    let summary = take("--summary");
+    let (Some(models), [folder]) = (&spike.models, rest.as_slice()) else {
+        eprintln!(
+            "usage: ocr-check --raw-lines --models <dir> [--json <file>] [--summary <file.md>] <folder>"
+        );
+        return ExitCode::from(2);
+    };
+    let mut configs: Vec<Config> = Vec::new();
+    #[cfg(windows)]
+    {
+        use d2rmm_agent::adapters::ocr_pixels::{Upscale, variant_plan};
+        use d2rmm_agent::adapters::windows_ocr::WindowsOcr;
+
+        for (scale, filter) in variant_plan() {
+            let word = match filter {
+                Upscale::Nearest => "nearest",
+                Upscale::Bilinear => "bilinear",
+            };
+            match WindowsOcr::with_upscale(scale, filter) {
+                Ok(reader) => configs.push(Config {
+                    name: format!("windows-{scale}x-{word}"),
+                    reader: Arc::new(reader),
+                    windows: true,
+                }),
+                Err(_) => eprintln!("windows-{scale}x-{word}: the engine is not available"),
+            }
+        }
+    }
+    for scale in [1u32, 2, 3] {
+        match EmbeddedOcr::from_dir(Path::new(models), scale) {
+            Ok(reader) => configs.push(Config {
+                name: format!("embedded-{scale}x"),
+                reader: Arc::new(reader),
+                windows: false,
+            }),
+            Err(_) => {
+                eprintln!("The embedded OCR models could not be loaded from the --models folder.");
+                return ExitCode::from(1);
+            }
+        }
+    }
+    let report = match run_folder(Path::new(folder), &configs, &mut |line| println!("{line}")) {
+        Ok(report) => report,
+        Err(error) => {
+            eprintln!("{error}");
+            return ExitCode::from(1);
+        }
+    };
+    let sizes = model_sizes(
+        Path::new(models),
+        &[DETECTOR_FILE, RECOGNIZER_FILE, DICTIONARY_FILE],
+    );
+    let text = markdown(&report, &sizes);
+    println!("{text}");
+    if let Some(file) = summary
+        && let Err(error) = std::fs::write(&file, &text)
+    {
+        eprintln!("{file}: {error}");
+        return ExitCode::from(1);
+    }
+    if let Some(file) = json
+        && let Err(error) = std::fs::write(&file, to_json(&report, &sizes).to_string())
+    {
+        eprintln!("{file}: {error}");
+        return ExitCode::from(1);
+    }
+    ExitCode::SUCCESS
+}
+
+#[cfg(not(feature = "embedded-ocr"))]
+fn raw_lines_main(_args: &[String], _spike: &Spike) -> std::process::ExitCode {
+    eprintln!("This build has no embedded reader: build with --features embedded-ocr.");
+    std::process::ExitCode::from(2)
 }
 
 #[cfg(not(feature = "embedded-ocr"))]
