@@ -154,7 +154,9 @@ impl EmbeddedOcr {
             .checked_mul(self.scale)
             .ok_or(ReadError::Failed)?;
         let rgb: Vec<u8> = bgra
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .flat_map(|pixel| [pixel[2], pixel[1], pixel[0]])
             .collect();
         let picture = image::RgbImage::from_raw(width, height, rgb).ok_or(ReadError::Failed)?;
