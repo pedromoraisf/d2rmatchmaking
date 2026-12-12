@@ -67,12 +67,12 @@ push its run will prove (lessons, Harness).
       middle, `o`/`0` none; `g`/`q` a descender; `b` an ascender), and settle only when the measure decides; otherwise
       keep the refusal. Unit tests on drawn glyphs of the fixture font for each pair, and one where the pixels do not
       decide (refused) — gate: `cargo nextest run --workspace && cargo clippy --all-targets -- -D warnings`
-- [ ] T6 — [R14] ARF-04: from T3's evidence, why the pt-BR class word is unread at 1080 (`class-unread` on slot 0), and the
+- [x] T6 — [R14] ARF-04: from T3's evidence, why the pt-BR class word is unread at 1080 (`class-unread` on slot 0), and the
       fix. Then T2's resampled reads become verdicts: both cards on both prints at 1080 — gate: as T5
 - [x] T7 — Acceptance: steps for `@ARF-01` (the fixtures from T4; reuse the existing steps, add none unless one is
       missing) and `@ARF-02`; `bddgen` over the whole suite after the last step edit — gate:
       `PATH=/opt/node26/bin:$PATH pnpm exec bddgen && pnpm acceptance:check && pnpm specs:check`
-- [ ] T8 — The PR description: before and after `ocr-real` (prints passing, the new verdicts) and `ocr-variations`
+- [x] T8 — The PR description: before and after `ocr-real` (prints passing, the new verdicts) and `ocr-variations`
       (correct, refused, wrong, per family where it moved), the evidence of T3, and a line asking the maintainer to try the
       PR's test installer in English and pt-BR at full screen (spec D1). Mark the PR ready.
 
@@ -130,3 +130,12 @@ of the name; the last, the `o`: `top+3 bottom-1`, ink 21/55/37 %. Stretched pt-B
 only at one round glyph when the line holds one run of ink per letter and the glyph there stands under the capitals
 (`top >= 2`), sits on the baseline (`bottom + 1 >= the deepest glyph's bottom`) and holds at most 70 % of its ink in the middle
 third (an `e` adds a bar). Otherwise the card stays refused (D3). The measure is asked only when the readings split.
+
+### T6 and T8 (2026-12-10 to 2026-12-12)
+
+T6: nothing to fix in the pt-BR class word from the prints. In `ocr-real` (PR #277, a3424e1b and later) both selection prints read both
+cards when resampled to a 1080-high client and when stretched to 1920x1080, in English and in pt-BR; the `class-unread` refusal seen in
+the field could not be reproduced. What T6 asked for is kept: `ocr-check` now judges both approximations (`approximation_verdict`): a
+selection print whose cards do not read, both of them, at either size fails `ocr-real`, with no name in the message.
+T8: the PR #277 description holds the before and after of `ocr-real` (20 of 20 lobby prints failed, now pass; the second sorceress
+refused at 1080, now read) and of `ocr-variations` (6009 -> 6091 correct, 3077 -> 2995 refused, 49 -> 49 wrong).
