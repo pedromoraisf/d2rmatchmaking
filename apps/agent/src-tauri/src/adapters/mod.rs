@@ -17,8 +17,12 @@ pub mod hotkey_store;
 pub mod window_capture;
 
 // The OCR pixels are copied on every platform, so their rule is tested everywhere; the engine is Windows only.
-#[cfg(any(windows, test))]
+#[cfg(any(windows, test, feature = "embedded-ocr"))]
 pub mod ocr_pixels;
+
+// SPIKE (never merged): the embedded PP-OCRv5 reader, on every OS, only with its feature.
+#[cfg(feature = "embedded-ocr")]
+pub mod embedded_ocr;
 
 #[cfg(windows)]
 pub mod system;
