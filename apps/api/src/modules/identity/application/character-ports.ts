@@ -32,8 +32,15 @@ export interface CharacterRepository {
     characters: readonly Character[],
     readAt: Date,
   ): Promise<void>;
-  /** Sets the ladder and era of one of the account's characters; false when the account holds no such character (CHR-16). */
+  /**
+   * Sets the ladder and era of one of the account's characters that has none yet; false when the account holds no such
+   * undeclared character (CHR-15, CHR-16, ERC-02).
+   */
   declare(accountId: string, characterId: string, declaration: Declaration): Promise<boolean>;
+  /** One of the account's characters, or null when the account holds none at that id (CHR-16). */
+  findOne(accountId: string, characterId: string): Promise<StoredCharacter | null>;
+  /** Sets the era of one of the account's declared characters, the ladder untouched; false when there is none (ERC-01). */
+  setEra(accountId: string, characterId: string, era: Era): Promise<boolean>;
   /**
    * The stored spelling of each (account, character) pair, in one query, `null` for a pair the account does not hold. The
    * answer is in the order of the pairs (SNM-03).
@@ -43,4 +50,12 @@ export interface CharacterRepository {
   ): Promise<(string | null)[]>;
   /** The account's characters, ordered by name. */
   listByAccount(accountId: string): Promise<StoredCharacter[]>;
+}
+
+/**
+ * Whether a character is in use: named by the account's waiting queue ticket, its open ready check or its seat in an open
+ * room (ERC-04). Identity defines the port; `main/` builds it from the public ports of Matchmaking and Lobby Room.
+ */
+export interface CharacterUse {
+  inUse(accountId: string, characterId: string): Promise<boolean>;
 }

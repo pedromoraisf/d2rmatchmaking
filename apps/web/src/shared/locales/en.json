@@ -8,11 +8,16 @@
     "downloadAgent": "Download the agent",
     "smartScreenNote": "The installer is not code-signed yet, so Windows SmartScreen may warn you before it runs.",
     "codeSigningLink": "Code signing policy",
-    "recordingNotice": "Everything you do on this environment is recorded for debugging, including your BattleTag and your characters' names."
+    "recordingNotice": "Everything you do on this environment is recorded for debugging, including your BattleTag and your characters' names.",
+    "trademark": "Diablo is a trademark of Blizzard Entertainment, Inc.",
+    "sourceCode": "Source code · MIT"
   },
   "nav": {
     "label": "Sections",
-    "play": "Play"
+    "openRooms": "Open rooms",
+    "skip": "Skip to content",
+    "howItWorks": "How it works",
+    "theAgent": "The agent"
   },
   "header": {
     "agent": {
@@ -40,7 +45,22 @@
     "submit": "Pair agent",
     "paired": "Agent paired",
     "invalidCode": "This code is invalid or has expired.",
-    "tooManyAttempts": "Too many attempts. Try again in a few minutes."
+    "tooManyAttempts": "Too many attempts. Try again in a few minutes.",
+    "title": "Connect your agent",
+    "steps": {
+      "install": {
+        "title": "Download and install the agent",
+        "help": "A small Windows app that only looks at the game window."
+      },
+      "code": {
+        "title": "Open the agent, accept the capture terms and read the code",
+        "help": "The agent asks for your consent once, then shows a 6-digit code."
+      },
+      "type": {
+        "title": "Type the code here",
+        "help": "The code is valid for 5 minutes."
+      }
+    }
   },
   "revoke": {
     "button": "Revoke agent",
@@ -101,13 +121,22 @@
       "eraLegend": "Era",
       "submit": "Save ladder and era",
       "failed": "The ladder and era were not saved. Try again."
+    },
+    "era": {
+      "change": "Change",
+      "changeLabel": "Change the era of {{name}}",
+      "legend": "Era",
+      "cancel": "Cancel",
+      "refusals": {
+        "character-in-use": "This character is in the queue, a ready check or a room. Leave it first, then change the era.",
+        "not-declared": "Declare the ladder and era of this character first."
+      },
+      "failed": "The era was not saved. Try again."
     }
   },
   "room": {
     "heading": "Your room",
-    "gameName": "Game name",
     "noPassword": "No password",
-    "stage": "Stage",
     "stagesLabel": "Room stages",
     "stages": {
       "formed": "Formed",
@@ -121,35 +150,131 @@
     "copied": "Game name copied.",
     "copyFailed": "Could not copy. The game name is selected: press Ctrl+C.",
     "stepsLabel": "What to do",
-    "steps": {
-      "hostCreate": "You create a public game named {{name}} with no password.",
-      "hostParty": "In the game, open the Party panel and click the eye so the agent can read the name.",
-      "memberWait": "The host creates a public game named {{name}} with no password.",
-      "memberJoin": "Join that game from the Game List.",
-      "memberParty": "After joining, open the Party panel and click the eye so the agent can read the name.",
-      "expiry": "If the game is not created within 3 minutes the room expires and everyone is released."
-    },
-    "membersLabel": "Members",
-    "host": "Host",
-    "you": "You",
-    "classLevel": "{{characterClass}}, level {{level}}",
-    "unknownCharacter": "Character not shown",
-    "presence": {
-      "waiting": "Waiting",
-      "confirmed": "Confirmed by the agent",
-      "elsewhere": "In another game"
-    },
-    "runsLabel": "Runs",
     "run": "Run {{run}}",
-    "runCurrent": "current",
     "leave": "Leave room",
-    "nextRun": "Next run",
     "close": "Close room",
-    "dismiss": "Dismiss",
     "actionFailed": "The action did not go through. Try again.",
-    "ended": {
-      "closed": "The host closed the room. You are free to join a queue again.",
-      "expired": "The room expired because the game was not created in time. You are free to join a queue again."
+    "context": "{{activity}} · {{difficulty}}",
+    "activities": {
+      "pvp": "PvP",
+      "baal": "Baal",
+      "chaos": "Chaos",
+      "cows": "Cows",
+      "tz": "Terror Zone",
+      "heralds": "Heralds"
+    },
+    "level": "Level {{level}}",
+    "screenLabel": "Room",
+    "headline": {
+      "host": {
+        "formed": "Your party is formed",
+        "awaiting_host": "Create the game",
+        "created": "Game created. Party joining.",
+        "active": "Everyone is in. Good hunting."
+      },
+      "member": {
+        "formed": "Your party is formed",
+        "awaiting_host": "Waiting for the host",
+        "created": "You are in. Join the game.",
+        "active": "Everyone is in. Good hunting."
+      }
+    },
+    "stateLabels": {
+      "reached": "Reached",
+      "current": "Current step",
+      "upcoming": "To come"
+    },
+    "gameNameCard": "Game name for this run",
+    "countdown": {
+      "label": "Time left to create the game",
+      "value": "{{time}}"
+    },
+    "stepsHost": {
+      "create": "You are the host. Create a public game named {{name}} with no password.",
+      "party": "In the game, open the Party panel and click the eye so the agent can read the name.",
+      "expiry": "If the game is not created within 3 minutes, the room expires and everyone is released."
+    },
+    "stepsMember": {
+      "join": "The host creates a public game named {{name}} with no password. Join it from the Game List.",
+      "party": "After joining, open the Party panel and click the eye so the agent can read the name.",
+      "update": "This screen updates on its own as soon as the agent sees you in the game."
+    },
+    "party": {
+      "heading": "Party",
+      "count": "{{inGame}} / {{total}} in game",
+      "agentNote": "Presence is confirmed by each player's desktop agent.",
+      "slotNote": "A free slot opens in the room list when someone leaves.",
+      "presence": {
+        "waiting": "Waiting",
+        "inGame": "In game",
+        "elsewhere": "In another game",
+        "gameClosed": "Game closed"
+      },
+      "hostMark": "Host",
+      "youMark": "You",
+      "unknown": "Character not shown"
+    },
+    "closeDialog": {
+      "title": "Close the room?",
+      "body": "Closing the room releases everyone in it. The game you created stays open in D2R, but the group is released.",
+      "confirm": "Close room",
+      "cancel": "Keep room open"
+    },
+    "inGame": {
+      "label": "In game",
+      "run": "Run {{run}}",
+      "clockLabel": "Time since this run opened",
+      "currentGame": "Current game",
+      "agentConfirmed": "Confirmed by your agent",
+      "agentWaiting": "Waiting for your agent to see the new game",
+      "agentNote": "The agent reads the game name from the Party panel. Nothing else on your screen is captured.",
+      "next": {
+        "heading": "Next run",
+        "hostLine": "Start it when the party is ready to move on.",
+        "memberLine": "The host starts the next run.",
+        "none": "The next game name is not ready yet.",
+        "start": "Start next run"
+      },
+      "runsHeading": "Runs",
+      "runsLabel": "Run history",
+      "roomAge": "Room open for {{time}}",
+      "now": "Now",
+      "duration": "{{time}}"
+    },
+    "announce": {
+      "stage": "The room is now {{stage}}.",
+      "presenceIn": "A player is now in the game.",
+      "runOpened": "Run {{run}} opened. The game name is {{name}}.",
+      "newHost": "The room has a new host: the {{characterClass}}, level {{level}}.",
+      "youHost": "You are now the host.",
+      "newHostUnknown": "The room has a new host."
+    },
+    "hostSteps": "You are the host",
+    "ending": {
+      "back": "Back to open rooms",
+      "runsHeading": "Runs in this room",
+      "expired": {
+        "title": "The room expired",
+        "body": "The game was not created within 3 minutes. Everyone was released and can queue or join another room."
+      },
+      "closed": {
+        "title": "The room was closed",
+        "body": "The host closed the room. Everyone was released and can queue or join another room."
+      },
+      "left": {
+        "title": "You left the room",
+        "body": "Your slot reopens on the room list while the room has room for it."
+      },
+      "removed": {
+        "title": "You are no longer in this room",
+        "body": "The server removed you from the room. Your slot reopens on the room list while the room has room for it."
+      }
+    },
+    "history": {
+      "run": "Run",
+      "gameName": "Game name",
+      "time": "Time",
+      "empty": "No runs yet."
     }
   },
   "testMatch": {
@@ -272,5 +397,316 @@
     "privacyData": "Once you pair the agent with your account, it tells the D2R Match Making server what it recognised: whether the game is running, which screen is shown, your characters' names, classes and levels, the game name and the names of players who join or leave your room. It does not send screenshots or video, and it reads the game window only while you have given consent.",
     "source": "Source code",
     "contact": "Contact the maintainer"
+  },
+  "home": {
+    "hero": {
+      "eyebrow": "Matchmaking and open rooms · Diablo II: Resurrected",
+      "headline": "Find your party. Skip the lobby.",
+      "line": "Open rooms with the filters the game never had. You play. We organize.",
+      "browse": "Browse open rooms",
+      "how": "See how it works"
+    },
+    "why": {
+      "title": "A timeless classic, finally organized",
+      "p1": "The in-game lobby is a wall of names. No filters, no way to know who is really inside, no way to tell a full Baal run from an empty one.",
+      "p2": "Here every room shows what it is for, who is in it and whether the game is actually running, because a read-only desktop agent confirms it from the game window.",
+      "filtersLabel": "What you can filter by",
+      "activity": "Activity",
+      "activityValue": "Baal runs, Chaos, Cows, Terror zones, Heralds and PvP",
+      "difficulty": "Difficulty",
+      "mode": "Mode",
+      "normal": "Normal",
+      "nightmare": "Nightmare",
+      "hell": "Hell",
+      "ladder": "Ladder",
+      "nonLadder": "Non-ladder",
+      "softcore": "Softcore",
+      "hardcore": "Hardcore",
+      "match": "Rooms that match your character",
+      "freeSlot": "Only rooms with a free slot"
+    },
+    "features": {
+      "title": "Features",
+      "intro": "Only what gets you into a game faster. Nothing else on the screen.",
+      "openRooms": {
+        "title": "Open rooms with filters",
+        "text": "Filter by activity, difficulty, ladder, core and free slots. Join with one click."
+      },
+      "quickMatch": {
+        "title": "Quick match with a ready check",
+        "text": "One click uses your filters to find a party. When it is complete, everyone confirms."
+      },
+      "presence": {
+        "title": "Presence you can trust",
+        "text": "The agent confirms who is really inside the game, so rooms never show ghosts."
+      },
+      "names": {
+        "title": "Game names, generated",
+        "text": "A short public game name is created for the room. The host copies it and opens the game."
+      },
+      "languages": {
+        "title": "English and Portuguese",
+        "text": "Built English first, with a full Brazilian Portuguese translation from day one."
+      }
+    },
+    "how": {
+      "title": "How it starts",
+      "intro": "Four steps from this page to your first room.",
+      "signIn": {
+        "title": "Sign in with Battle.net",
+        "help": "Your Battle.net account is how the site knows you. We never see your password."
+      },
+      "install": {
+        "title": "Download and install the agent",
+        "help": "A small Windows app that only looks at the game window."
+      },
+      "terms": {
+        "title": "Accept the capture terms and read the code",
+        "help": "The agent asks for your consent once, then shows a 6-digit code."
+      },
+      "code": {
+        "title": "Type the code here",
+        "help": "The site pairs your agent with your account. After that, rooms confirm you are in the game."
+      }
+    },
+    "agent": {
+      "title": "A read-only agent",
+      "intro": "A small desktop app looks at the game window and tells the room you are really there. That is all it does.",
+      "doesTitle": "What it does",
+      "does1": "Looks at the pixels of the Diablo II: Resurrected window and at operating-system signals.",
+      "does2": "Tells the room whether you are in the game it expects.",
+      "does3": "Sends only structured readings, never pictures of your screen.",
+      "neverTitle": "What it never does",
+      "never1": "Never reads or writes game memory.",
+      "never2": "Never injects code or hooks the graphics pipeline.",
+      "never3": "Never intercepts network traffic.",
+      "never4": "Never sends clicks or keys into the game.",
+      "never5": "Never captures anything outside the game window.",
+      "openTitle": "Open source",
+      "open1": "The agent, the site and the server are published under the MIT licence.",
+      "open2": "Every release is built in public, so anyone can check what the app does."
+    },
+    "download": {
+      "title": "Download the agent for Windows",
+      "text": "The installer updates itself from the latest release. Pairing it takes about a minute."
+    },
+    "final": {
+      "title": "Begin your next run",
+      "text": "Sign in with Battle.net, pick a character and join a room in under a minute.",
+      "signIn": "Sign in to start",
+      "getAgent": "Get the agent"
+    }
+  },
+  "roomList": {
+    "heading": "Open rooms",
+    "endedNotice": "You have no open room: your last room has ended. Join a room from the list, create one or use quick match.",
+    "summary": "{{rooms}} rooms · {{players}} players inside",
+    "tableLabel": "Room list",
+    "columns": {
+      "room": "Room",
+      "stage": "Stage",
+      "party": "Party",
+      "status": "Status",
+      "join": "Join"
+    },
+    "partyLabel": "{{members}} of {{capacity}} players",
+    "party": "{{members}} / {{capacity}}",
+    "origin": {
+      "platform": "D2RMM room",
+      "spotted": "Spotted in game"
+    },
+    "activities": {
+      "baal": "Baal",
+      "chaos": "Chaos",
+      "cows": "Cows",
+      "tz": "Terror Zone",
+      "heralds": "Heralds",
+      "duel1v1": "Duel 1v1",
+      "duel2v2": "Duel 2v2",
+      "arena6": "Arena 6"
+    },
+    "filters": {
+      "label": "Filters",
+      "clear": "Clear",
+      "origin": "Origin",
+      "originAll": "All",
+      "activity": "Activity",
+      "activityAll": "All activities",
+      "difficulty": "Difficulty",
+      "difficultyAll": "All difficulties",
+      "ladder": "Ladder",
+      "ladderAll": "Ladder and non-ladder",
+      "core": "Mode",
+      "coreAll": "Softcore and hardcore",
+      "freeSlot": "Only rooms with a free slot",
+      "joinable": "Only rooms my character can join",
+      "character": "Play as",
+      "characterOption": "{{name}}, {{characterClass}}, level {{level}}",
+      "noCharacter": "No character read yet: open the game with the agent running to see which rooms fit you."
+    },
+    "status": {
+      "full": "Full",
+      "notJoinable": "Not joinable now",
+      "fits": "Your character fits",
+      "doesNotFit": "Your character does not fit: {{reasons}}"
+    },
+    "reasons": {
+      "undeclared-character": "Declare ladder and era to queue with this character",
+      "difficulty-locked": "this difficulty is locked",
+      "below-floor": "level too low",
+      "ladder-mismatch": "another ladder or mode",
+      "era-mismatch": "another era"
+    },
+    "empty": {
+      "title": "No room matches these filters",
+      "body": "Open one yourself and it shows up here for everyone, or use quick match and we build the party from these filters.",
+      "create": "Create a room",
+      "quick": "Quick match",
+      "soon": "Not available yet: this opens with the room and quick match features.",
+      "soonQuick": "Quick match is not available yet: it opens with the quick match feature."
+    },
+    "waiting": "Waiting for the list…",
+    "tags": "Tags"
+  },
+  "profile": {
+    "title": "Profile",
+    "account": {
+      "heading": "Account",
+      "signedInWith": "Signed in with Battle.net",
+      "signOut": "Sign out",
+      "failed": "Signing out failed. Try again."
+    },
+    "agent": {
+      "heading": "Desktop agent",
+      "none": "No agent paired",
+      "offline": "Offline",
+      "gameClosed": "Online · game closed",
+      "gameOpen": "Online · game open",
+      "lastSeen": "Last seen {{time}}",
+      "neverSeen": "Not seen yet",
+      "readOnly": "Read-only. The agent only looks at the game window.",
+      "pairAnother": "Pair another PC",
+      "pairNote": "The new PC takes the place of the current one. This PC stops confirming your presence once the code is accepted.",
+      "pairCancel": "Keep this PC",
+      "revoke": {
+        "button": "Revoke agent",
+        "title": "Revoke this agent?",
+        "body": "This PC stops confirming your presence.",
+        "confirm": "Revoke",
+        "cancel": "Cancel"
+      }
+    },
+    "characters": {
+      "heading": "Your characters",
+      "intro": "The agent reads name, class and level from the game. You declare the rest once.",
+      "empty": "Enter a game with it once. The agent sees it and it shows up here.",
+      "ready": "Ready to queue",
+      "undeclared": "Declare ladder and era to queue with this character",
+      "save": "Save"
+    },
+    "preferences": {
+      "heading": "Preferences",
+      "language": {
+        "label": "Language",
+        "help": "The language of this site. The agent follows the Windows display language.",
+        "en": "English",
+        "ptBR": "Português (Brasil)"
+      },
+      "hotkey": {
+        "label": "Accept hotkey",
+        "help": "Set in the agent, in Agent options from the tray menu. The default is {{hotkey}}."
+      },
+      "region": {
+        "label": "Region",
+        "help": "The room list and quick match use your region.",
+        "americas": "Americas",
+        "europe": "Europe",
+        "asia": "Asia",
+        "failed": "The region was not saved. Try again."
+      }
+    }
+  },
+  "roomEntry": {
+    "refusals": {
+      "invalid-tags": "Those tags are not allowed. Pick up to three from the list.",
+      "unsupported-difficulty": "This difficulty is not available for that activity.",
+      "too-many-rooms": "You opened too many rooms. Wait a few minutes and try again.",
+      "not-linked": "Link a Battle.net account to open or join a room.",
+      "agent-offline": "Your agent is offline. Open it on this PC and try again.",
+      "site-not-open": "Keep this site open to open or join a room.",
+      "not-your-character": "That character is not on your account. Pick another one.",
+      "undeclared-character": "Declare the ladder and era of this character first.",
+      "difficulty-locked": "This difficulty is locked on this character.",
+      "below-floor": "This character is under the level for this difficulty.",
+      "already-in-room": "You are already in a room.",
+      "in-ready-check": "You are in a ready check. Answer it first.",
+      "room-not-found": "This room is no longer listed.",
+      "room-full": "This room is full.",
+      "room-not-joinable": "This room is not taking joins right now.",
+      "room-closed": "This room has closed.",
+      "not-fit": "This character does not fit this room."
+    },
+    "failed": "The room could not be reached. Try again.",
+    "create": {
+      "title": "Create a room",
+      "character": "Character",
+      "characterFacts": "{{name}}, {{characterClass}}: {{ladder}}, {{core}}, {{era}}",
+      "activity": "Activity",
+      "difficulty": "Difficulty",
+      "tags": "Tags (up to {{max}})",
+      "cancel": "Cancel",
+      "submit": "Create",
+      "reasons": {
+        "noCharacter": "Read a character first: open the character selection screen with the agent running.",
+        "undeclared": "Declare the ladder and era on your profile",
+        "agentOffline": "Your agent is offline",
+        "inRoom": "You are already in a room"
+      }
+    },
+    "tags": {
+      "teleporter": "Teleporter",
+      "leechers-welcome": "Leechers welcome",
+      "no-leechers": "No leechers",
+      "beginners-welcome": "Beginners welcome",
+      "fast-runs": "Fast runs",
+      "chill": "Chill"
+    },
+    "join": {
+      "action": "Join",
+      "label": "Join {{room}}",
+      "reasons": {
+        "full": "Full",
+        "started": "Already started",
+        "notJoinable": "Not joinable now",
+        "noCharacter": "Read a character first",
+        "inRoom": "You are already in a room",
+        "agentOffline": "Your agent is offline",
+        "undeclared-character": "Declare the ladder and era on your profile",
+        "difficulty-locked": "Difficulty locked on your character",
+        "below-floor": "Your character's level is too low",
+        "ladder-mismatch": "Different ladder",
+        "era-mismatch": "Different era"
+      }
+    }
+  },
+  "quickMatch": {
+    "title": "Quick match",
+    "character": "Character",
+    "pvp": "PvP",
+    "cancel": "Cancel",
+    "search": "Search",
+    "minLevelHint": "From {{floor}} to {{max}} for this difficulty.",
+    "ended": {
+      "joined-room": "Your search ended because you joined a room."
+    },
+    "outcome": {
+      "declined-by-you": "You declined. There is no penalty.",
+      "declined-by-other": "A member declined, so the ready check ended. Declining has no penalty, and everyone who had accepted goes back to the top of the queue.",
+      "timed-out-accepted": "Not everyone answered, so the ready check ended. You went back to the top of the queue.",
+      "timed-out-you": "You did not answer the ready check. You can search again in 5 minutes."
+    },
+    "dismiss": "Dismiss",
+    "searchingNow": "You are already searching.",
+    "undeclared": "Declare ladder and era first, on your profile."
   }
 }

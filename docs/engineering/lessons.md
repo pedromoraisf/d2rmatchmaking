@@ -16,12 +16,20 @@ being true.
   agent-hexagonal-migration.
 - **Never poll.** Run long work (builds, test suites, `gh pr checks --watch`) in the background and continue on its
   notification. Why: one F0 worker made 1,204 status checks in 76 minutes.
+- **Prove a load-gate fix on the per-step numbers before spending a nightly run.** A fix to the load driver comes
+  with a unit test (or a local run) showing the measured event has bytes in every step, not only in the total. Why: in
+  F3 `room-list` the RLS-18 load gate failed three times; after the third fix `rooms.changed` still had bytes at 25
+  players and 0 B at every later step, which the run logs showed and no test had checked.
 - **Format files before the format check runs.** Files written by an agent or a tool (reports, `verification.md`) fail
   `pnpm format:check` until Prettier runs on them. Why: a verification gate was spent on formatting alone.
 
 - **A feature's `acceptance.feature` reaches the phase branch together with its steps, in the feature PR.** Why:
   playwright-bdd runs with `missingSteps: 'fail-on-gen'`, so a spec committed to `phase/F1` before its steps would
   fail generation in every other PR's acceptance run (found before the first F1 dispatch).
+
+- **After the last edit to a step file, run `bddgen` over the whole suite and the feature's scenarios again before the
+  commit.** Why: a fixtures argument renamed to quiet ESLint (`_fixtures` instead of a destructuring pattern) after the
+  scenario had passed broke generation for every feature, and only CI saw it (#223, 2026-11-28).
 
 - **In a fresh worktree, build the agent window once (`pnpm --filter @d2rmm/agent build`) before pushing.** Why: the
   pre-push `cargo clippy` needs `apps/agent/dist` (Tauri `frontendDist`) and fails without it, which looks like a code
@@ -66,8 +74,23 @@ get`.** Pull the public images with an empty config (`DOCKER_CONFIG=<dir holding
   each room within its iteration, and "rooms open at the step end" silently became 0. Only the phase review's full run
   saw it (F1 review, 2026-11-12).
 
+- **Do not push to a phase branch while the CI of a merge that touches the API is still running.** `ci` cancels the older
+  run on a newer push, `api.yml` then refuses to deploy staging ("ci verdict … wait"), and a docs-only push does not start
+  `api.yml` again (its `paths:`), so staging silently stays on the old API. Wait for the merge's CI and staging deploy, or
+  merge the next API change on top. Why: the docs push of brief Revision 3 (beb06181) cancelled the CI of the #252 merge,
+  and the preview-writes fix reached staging only with the #254 merge (F3, 2026-12-01).
+
 ## Tests
 
+- **A temporary name in a Rust test needs an identifier that is unique per process.** `cargo nextest` runs each test in a
+  process of its own, so a counter in the process is 0 in all of them, and the Windows clock ticks every 100 ns: two
+  processes that start together got the same `{nanos}-{number}` directory and one test read the file of another
+  (`config_store` expected no file and read the `{}` body of a sibling). Name scratch directories with
+  `crate::scratch::scratch_directory` (`<prefix>-<uuid per process>-<nanos>-<number>`), or a `Uuid` of their own. Not
+  `std::process::id()`: the agent crates may not use `std::process` (`agent-architecture.test.mjs`, "forbids unsafe code
+  and process use"), and the sensor is not to be loosened. Why: job agent 141806945443 (Windows, #242, which does not
+  touch the file), `a_file_over_the_size_limit_reads_as_a_body_the_rules_refuse`; the same pattern was in
+  `telemetry/switch.rs`; the first fix used the pid and failed that sensor (job 141813922619).
 - **No tight wall-clock limits in unit tests.** The maintainer's machine has 8 GB and runs the suites in parallel; a test
   that fails only there and passes in CI is the machine, not the code. Why: the gate watchdog test (1 s margin) and a
   gate-precision timing test failed only under local load.
@@ -91,6 +114,45 @@ get`.** Pull the public images with an empty config (`DOCKER_CONFIG=<dir holding
   its next statement queues behind the truncate: Postgres ends that as a deadlock (40P01) after its 1 s timeout, and the
   API answers 503. Why: CI run 45038986776, one 1.0 s `reset ... answered 503` on SNM-03 that did not repeat locally
   (376 passed); the artifact was not readable, so the cause is inferred from the 1.0 s and the order of the reset.
+- **A read deadlocks with the reset's truncate too, not only a write.** A statement that joins several tables takes their
+  locks in its own order, the truncate takes them in the order of its list, and the two meet in a deadlock (40P01, 1 s,
+  503). The room list's window (`listing-projector`) reads `lobby.rooms`, `lobby.runs` and `lobby.members` one second
+  after any room event, outside `BackgroundWork`, so a window left by the last scenario met the next scenario's reset.
+  Anything that reads or writes by itself must be paused by the reset (`roomList.pause()`), and a new reader or timer
+  needs its own line there. Why: acceptance job 141614607377 (`reset ... answered 503 ... 40P01` on SNM-03); the artifact
+  could not be downloaded, so the cause was proved on the database: `listLive` against the reset's truncate, 300 races,
+  5 deadlocks and no other error. The first lesson above blamed streams and timers only; this reader was the one left.
+- **Every API of the acceptance stack must be quiet before any of them truncates.** The stack runs two API processes
+  (staging and plain), and a third (preview-off) once a scenario asks for it, on one database per worker. The reset
+  used to quiet and truncate them one after the other, so the API not yet reset kept sweeping, relaying and flushing the
+  room list while the first truncated: a job of the other process met the truncate in a deadlock (40P01, 503), and
+  pausing only the API being reset (the previous fix) left that process. `reset-apis.ts` now quiesces every API, resets
+  every API and resumes every API (`/__test/quiesce`, `/__test/reset`, `/__test/resume`), and an API started later joins
+  the list. A new process on the database must join that list. Why: the quick-match full acceptance (#248) ended 684
+  passed, 1 failed, `screen-recognition` `reset-failed ... 40P01`, after the room list fix was merged; proved in
+  `test-controls.int.test.ts` with a job in flight in a second API (the reset of the first alone answers 503 40P01; with
+  quiesce first it waits for the job and answers 204).
+- **The reset must wait for the database to go quiet, not only for the API's own jobs.** A request an agent or a site
+  sent just before its scenario ended keeps running in the API after the client is gone (stopping the agent does not
+  cancel it), and its transaction takes tables in another order than the truncate: the two meet in a deadlock (40P01,
+  1 s, 503) although every job, the relay and the room list were stopped. The reset now polls `pg_stat_activity` until no
+  other session runs a statement or holds a transaction (up to 3 s), truncates with `lock_timeout` 500 ms so it never
+  joins a cycle, and on a lock it cannot take answers 503 with the sessions still at work (their state and the head of the
+  SQL, no values). Why: after the all-APIs fix the deadlock came back in CI jobs 143024923122 and 143230666057 (SNM-05
+  and screen-recognition, agent scenarios), the reset answering 503 40P01 at step `truncate` after every API had
+  quiesced; the artifact held no API log, so the holder was reached by elimination and proved with a request in flight in
+  `test-controls.int.test.ts` (503 40P01 before, 204 after). A test control that fails on a lock should say who holds it.
+- **The reset must also wait for the API's in-flight requests, and refuse new ones until it is done.** A request is plain
+  `idle` in `pg_stat_activity` between its non-transactional statements (rate limit, lookup, secret hash) and its
+  transaction, so the database's quiet wait sees a quiet database while a request of the previous scenario is still in the
+  API, and its transaction opens just as the truncate starts (55P03 at the 500 ms lock timeout). `/__test/quiesce` and
+  `/__test/reset` now refuse every non-control request with 503 `{ error: 'resetting' }` from the moment they start until
+  `/__test/resume` (a reset with no quiesce before it resumes as it ends), and wait, up to `QUIET_WAIT_MS`, for the
+  requests counted in flight (`inflight-requests.ts`) before the database wait and the truncate. Why: nightly run
+  48449787877, job 148822864232 (phase/F3 8076928b): 762 passed, 1 failed, `server-name-match` SNM-01 Example #5 in the
+  fixture's reset, `503 reset-failed step truncate pgCode 55P03`, blocker `idle in transaction` 0.5 s old on
+  `insert into "agents"."pairing_codes"` (`POST /v1/agents/pairing-codes`); proved in `test-controls.int.test.ts` with a
+  request that reaches its transaction after the quiet check (503 55P03 before, 204 after).
 - **Never key a cargo-mutants `exclude_re` on a line number.** Match the file, the mutation text and the function
   (`anchors\.rs:\d+:\d+: replace … in find_cards_in_variants`). Why: lines moved in `anchors.rs` and `layout.rs` and
   three excluded equivalent mutants came back as nightly survivors (nightly 45037822441, #167).
@@ -117,6 +179,13 @@ get`.** Pull the public images with an empty config (`DOCKER_CONFIG=<dir holding
   later, so another worker or the kernel can take one (`Address already in use` from wrangler or the API, four CI runs
   on 2026-11-19). A stack that loses the race restarts on new ports (`support/ports.ts`); never retry on the same port.
   Locally, the `@OBS-`/`@RTL-09` scenarios time out at 5 min when `grafana/otel-lgtm` is not pulled: pull it first.
+- **`/healthz` 200 does not prove the API on a port is yours.** When two workers are handed the same port, the one that
+  loses the bind is still starting (Node boots for a second) while the other's API answers `/healthz` 200 on it: the
+  wait returned ready, the process then died with `EADDRINUSE` unseen, and the worker's first reset went to a foreign API
+  and answered 403 (its secret was another's). The wait now also needs a control route to accept the stack's own secret
+  (`holdsControlSecret`), so a foreign API keeps it waiting until its own process exits and the stack restarts on new
+  ports. Why: acceptance job 141680618401 (`reset of http://127.0.0.1:40937 answered 403` on the first scenario of a
+  worker); reproduced as a unit test with a foreign server and a child that binds 400 ms late (the old wait resolved).
 - **`instrument.int.test.ts` failed in CI on two PRs in a row (#43, #44).** If it fails a third time, fix the wait on the
   fake OTLP backend instead of rerunning.
 
@@ -151,6 +220,20 @@ get`.** Pull the public images with an empty config (`DOCKER_CONFIG=<dir holding
   real deploy is a task gate, not a later surprise. Docs say where a setting lives only after someone saw it there
   (incident 2026-11-23, `docs/engineering/incidents/`).
 
+- **Text a player copies from one app into another is a contract between them: the test types what the screen shows.**
+  A step named "the code the agent shows" must type the code as the window renders it, through the same function, not
+  the API's raw value. Why: F3 grouped the pairing code as "123 456" in the agent window, the site sent it as typed, and
+  the API refused it; `@AWS-06` stayed green because it typed `agent.code` (finding 2026-12-05, `pairing-code-fix`).
+
+- **Test a screen from the states a player leaves behind, not only from an empty account.** A rule such as "show the
+  list while the player has no room" needs a scenario where the last room ended. Why: F3 hid the room list from any
+  account whose newest room was `closed`, because every list scenario started with no room and every ended-room
+  scenario stopped at the ended card (finding 2026-12-08, `ended-room-list`).
+
+- **Check a journey from an empty database, and in each supported game language.** Data saved by earlier builds can
+  hide a reading that no longer works, and a reading proven on English prints says nothing about pt-BR (incident
+  2026-11-24, `docs/engineering/incidents/`).
+
 ## Agent reading
 
 - **Prove OCR on the real font with every glyph the server can generate, not on one fixed name.** Why: presence failed
@@ -173,6 +256,11 @@ get`.** Pull the public images with an empty config (`DOCKER_CONFIG=<dir holding
 
 ## Harness
 
+- **A test that runs git on a scratch repository runs it without the `GIT_*` variables.** A git hook exports them, and in a
+  worktree `GIT_DIR` points at the real repository: `scripts/test/design-tokens.test.mjs` ran `git init`, `config` and
+  `commit` in a temporary folder from the pre-commit hook and wrote into the real one instead (it set `core.bare`, a test
+  identity and two commits on the branch being committed, 2026-12-10). The test file now drops every `GIT_*` variable first.
+
 - **Do not build a gate on a subagent's report or on a tight `git` timeout.** Why: `verdict.mjs` never saw the reports
   (they arrive as a separate message), and 2 s git reads timed out under load and exhausted a session (ADR 029).
 - **The gate reads the whole shell command, heredocs included.** A commit message or PR body that names an env file
@@ -180,3 +268,36 @@ get`.** Pull the public images with an empty config (`DOCKER_CONFIG=<dir holding
   `--body-file`.
 - **The settings deny rule `Read(./.env.*)` also matches `.env.example`**, so the Write tool refuses it. Ask the
   maintainer to add the lines; do not write the file through the shell around the rule.
+- **A reviewer subagent shares the orchestrator's working tree: tell it to read with `git diff` / `git show <branch>:<path>`
+  only, never `git checkout`.** Why: on 2026-11-29 a reviewer of #232 left the orchestrator's checkout on a detached feature
+  head, and the next `decisions.md` commit and push from that tree failed until it was put back on `phase/F3`.
+- **A GitHub Actions artifact can land on any `productionresultssa<N>.blob.core.windows.net` shard; each new shard needs
+  its own allowed host.** Why: #231's two `visual-actual` artifacts came from sa19 and sa16 within ten minutes, each
+  blocked until the maintainer approved it.
+- **A docs-only push to `phase/F3` cancels the running `ci` of the previous phase commit, and the staging deploy of that
+  commit then refuses to run ("the ci run … is not green").** Why: on 2026-11-29 two `decisions.md`/roadmap pushes
+  cancelled the `ci` that the staging `api` run waited on, twice, and a docs push does not start `api` again. Push docs
+  to the phase branch only when no staging deploy waits on the previous commit's `ci`, or batch them with a merge.
+- **Each orchestrator hand-off is a child session, and the platform caps the chain's depth.** `get_session` reports
+  `lineage.depth` and `lineage.limit` (5 of 8 for ORQ016, on 2026-11-29), and a worker sits one level below the session
+  that creates it. Before the chain is two hand-offs from the limit, write the hand-off and ask the maintainer to start
+  the next orchestrator from the app, which starts a new chain (`execution-models.md`).
+- **Where the orchestrator runs does not change who handles secrets.** Why: F2 kept the orchestrator on the MacBook "to
+  not deal with passwords or secrets", and the staging incident of 2026-11-23 happened anyway, because the agent never
+  reads secrets (rule 6) and cannot see GitHub environments. What helps is the settings checklist ticked before merge
+  (`execution-models.md`).
+- **`pnpm --filter @d2rmm/acceptance test:acceptance -- --grep X` ignores the filter and runs the whole suite.** Run a
+  feature's scenarios with `cd tests/acceptance && pnpm exec bddgen && pnpm exec playwright test --grep "<tag>" --trace off`.
+  Why: preview-sign-in T6 (2026-11-29) found its gate running every scenario; older `tasks.md` files still use the
+  first form.
+- **Never `await` a Fastify guard that may have answered: `FastifyReply` is thenable.** Check `reply.sent` after the
+  guard instead. Why: in preview-sign-in T5 an awaited guard resolved to `undefined` and the handler went on after a
+  refusal; a route test caught it.
+- **Keep a Markdown list item's code span on one line.** Prettier is not idempotent on a list item whose code span
+  wraps: each run moves the break, so the format check fails on a file it just wrote. Why: F3 docs commits
+  (2026-11-30) went red on `prettier --check` after `prettier --write`.
+- **A push to an agent pull request reruns `ocr-real` and the whole `ocr-variations`, even when only docs changed.** The
+  `paths:` filter of a `pull_request` workflow looks at the pull request's whole diff against its base, not at the files
+  of the new commit, so a docs-only commit on an agent branch cancels a running variations run and starts a new one
+  (about 70 minutes). Put every change, docs included, in the push that the variations run will prove. Why: on #242
+  (2026-11-30) a spec-only commit (`b4029241`) cancelled the variations run of `14890a5f`, which was expected to survive.

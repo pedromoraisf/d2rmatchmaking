@@ -153,7 +153,11 @@ describe('identity routes', () => {
     const response = await app.app.inject({ method: 'GET', url: '/v1/me', headers: { cookie } });
 
     expect(response.statusCode).toBe(200);
-    expect(response.json()).toEqual({ accountId: signedIn.json().accountId, displayName: 'PlayerOne' });
+    expect(response.json()).toEqual({
+      accountId: signedIn.json().accountId,
+      displayName: 'PlayerOne',
+      region: 'americas',
+    });
   });
 
   it('answers 404 on the Battle.net login and reports bnetSignIn false without credentials', async () => {
@@ -510,11 +514,77 @@ function declareCharacter(
   });
 }
 
+/** The player's era change for one declared character (era-change ERC-01), from the site's origin unless told otherwise. */
+function changeEra(
+  id: string,
+  body: unknown,
+  { cookie, origin = SITE_ORIGIN }: { readonly cookie?: string; readonly origin?: string },
+) {
+  return app.app.inject({
+    method: 'PUT',
+    url: `/v1/me/characters/${id}/era`,
+    headers: {
+      origin,
+      'content-type': 'application/json',
+      ...(cookie === undefined ? {} : { cookie }),
+    },
+    payload: body as object,
+  });
+}
+
 /** The id of the first character the session's account lists. */
 async function firstCharacterId(cookie: string): Promise<string> {
   const listed = await listCharacters(cookie);
   return listed.json().characters[0].id;
 }
+
+/** The player sets the region from the profile (PRF-11), from the site's origin unless told otherwise. */
+function putRegion(
+  body: unknown,
+  { cookie, origin = SITE_ORIGIN }: { readonly cookie?: string; readonly origin?: string },
+) {
+  return app.app.inject({
+    method: 'PUT',
+    url: '/v1/me/region',
+    headers: {
+      origin,
+      'content-type': 'application/json',
+      ...(cookie === undefined ? {} : { cookie }),
+    },
+    payload: body as object,
+  });
+}
+
+async function regionOf(cookie: string): Promise<string> {
+  const me = await app.app.inject({ method: 'GET', url: '/v1/me', headers: { cookie } });
+  return me.json().region;
+}
+
+describe('region route (PRF-11)', () => {
+  it('starts on the Americas, stores a new region for the caller only, and /v1/me answers it', async () => {
+    const alice = await freshSession();
+    const bob = await freshSession();
+    expect(await regionOf(alice.cookie)).toBe('americas');
+
+    const response = await putRegion({ region: 'europe' }, { cookie: alice.cookie });
+
+    expect(response.statusCode).toBe(204);
+    expect(await regionOf(alice.cookie)).toBe('europe');
+    expect(await regionOf(bob.cookie)).toBe('americas');
+  });
+
+  it('refuses a region outside the three, with no session, or from another origin, and changes nothing', async () => {
+    const { cookie } = await freshSession();
+    await putRegion({ region: 'asia' }, { cookie });
+
+    expect((await putRegion({ region: 'mars' }, { cookie })).statusCode).toBe(400);
+    expect((await putRegion({ region: 'europe' }, {})).statusCode).toBe(401);
+    expect(
+      (await putRegion({ region: 'europe' }, { cookie, origin: 'https://evil.example' })).statusCode,
+    ).toBe(403);
+    expect(await regionOf(cookie)).toBe('asia');
+  });
+});
 
 describe('character routes', () => {
   it('stores the agent batch and lists it to the owner with the read time', async () => {
@@ -696,6 +766,103 @@ describe('character routes', () => {
       400,
     );
     expect((await listCharacters(cookie)).json().characters[0]).toMatchObject({ ladder: null, era: null });
+  });
+
+  it('answers 409 already-declared to a second declaration and changes nothing (ERC-02)', async () => {
+    const { cookie } = await freshSession();
+    await postCharacters(await pairedAgentToken(cookie), [SORC]);
+    const id = await firstCharacterId(cookie);
+    await declareCharacter(id, { ladder: 'ladder', era: 'lod' }, { cookie });
+
+    const refused = await declareCharacter(id, { ladder: 'non-ladder', era: 'classic' }, { cookie });
+
+    expect(refused.statusCode).toBe(409);
+    expect(refused.json()).toEqual({ error: 'already-declared' });
+    expect((await listCharacters(cookie)).json().characters[0]).toMatchObject({
+      ladder: 'ladder',
+      era: 'lod',
+    });
+  });
+
+  describe('changing the era (era-change)', () => {
+    it('answers 204, stores the era and keeps the ladder (ERC-01)', async () => {
+      const { cookie } = await freshSession();
+      await postCharacters(await pairedAgentToken(cookie), [SORC]);
+      const id = await firstCharacterId(cookie);
+      await declareCharacter(id, { ladder: 'non-ladder', era: 'lod' }, { cookie });
+
+      const changed = await changeEra(id, { era: 'rotw' }, { cookie });
+
+      expect(changed.statusCode).toBe(204);
+      expect((await listCharacters(cookie)).json().characters[0]).toMatchObject({
+        ladder: 'non-ladder',
+        era: 'rotw',
+      });
+    });
+
+    it('answers 204 and changes nothing for the era already declared (ERC-05)', async () => {
+      const { cookie } = await freshSession();
+      await postCharacters(await pairedAgentToken(cookie), [SORC]);
+      const id = await firstCharacterId(cookie);
+      await declareCharacter(id, { ladder: 'ladder', era: 'lod' }, { cookie });
+
+      expect((await changeEra(id, { era: 'lod' }, { cookie })).statusCode).toBe(204);
+      expect((await listCharacters(cookie)).json().characters[0]).toMatchObject({
+        ladder: 'ladder',
+        era: 'lod',
+      });
+    });
+
+    it('answers 400 to a body with a ladder or an era outside the three (ERC-02, ERC-06)', async () => {
+      const { cookie } = await freshSession();
+      await postCharacters(await pairedAgentToken(cookie), [SORC]);
+      const id = await firstCharacterId(cookie);
+      await declareCharacter(id, { ladder: 'ladder', era: 'lod' }, { cookie });
+
+      expect((await changeEra(id, { era: 'classic', ladder: 'non-ladder' }, { cookie })).statusCode).toBe(
+        400,
+      );
+      expect((await changeEra(id, { era: 'lod2' }, { cookie })).statusCode).toBe(400);
+      expect((await changeEra(id, {}, { cookie })).statusCode).toBe(400);
+      expect((await listCharacters(cookie)).json().characters[0]).toMatchObject({
+        ladder: 'ladder',
+        era: 'lod',
+      });
+    });
+
+    it('answers 409 not-declared for a character that was never declared (ERC-03)', async () => {
+      const { cookie } = await freshSession();
+      await postCharacters(await pairedAgentToken(cookie), [SORC]);
+      const id = await firstCharacterId(cookie);
+
+      const refused = await changeEra(id, { era: 'lod' }, { cookie });
+
+      expect(refused.statusCode).toBe(409);
+      expect(refused.json()).toEqual({ error: 'not-declared' });
+      expect((await listCharacters(cookie)).json().characters[0]).toMatchObject({ ladder: null, era: null });
+    });
+
+    it('answers 404 for another player character, 401 without a session and 403 from another origin (ERC-06)', async () => {
+      const alice = await freshSession();
+      const bob = await freshSession();
+      await postCharacters(await pairedAgentToken(alice.cookie), [SORC]);
+      const id = await firstCharacterId(alice.cookie);
+      await declareCharacter(id, { ladder: 'ladder', era: 'lod' }, { cookie: alice.cookie });
+
+      expect((await changeEra(id, { era: 'classic' }, { cookie: bob.cookie })).statusCode).toBe(404);
+      expect((await changeEra(id, { era: 'classic' }, {})).statusCode).toBe(401);
+      expect(
+        (await changeEra(id, { era: 'classic' }, { cookie: alice.cookie, origin: 'https://evil.example' }))
+          .statusCode,
+      ).toBe(403);
+      expect((await changeEra(randomUUID(), { era: 'classic' }, { cookie: alice.cookie })).statusCode).toBe(
+        404,
+      );
+      expect((await listCharacters(alice.cookie)).json().characters[0]).toMatchObject({
+        ladder: 'ladder',
+        era: 'lod',
+      });
+    });
   });
 
   it('keeps the characters of one account apart from another', async () => {

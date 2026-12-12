@@ -8,8 +8,14 @@
 import { performance } from 'node:perf_hooks';
 import { setTimeout as delay } from 'node:timers/promises';
 import {
+  accountIdFrom,
+  characterDeclareRequest,
+  characterIdFrom,
+  characterListRequest,
+  characterRegisterRequest,
   claimRequest,
   cookieFrom,
+  meRequest,
   pairRequest,
   pairingCodeRequest,
   PROVISION_ROUTES,
@@ -50,7 +56,7 @@ export function emptyTimings() {
  *   timings?: Record<string, number>,
  * }} input `now` reads a clock in milliseconds and `timings` receives the slowest request time of each route (kept
  *   with the larger value, so a caller may pass the same object to several calls); both default to the real clock.
- * @returns {Promise<{ name: string, address: string, cookie: string, token: string }[]>}
+ * @returns {Promise<{ name: string, address: string, cookie: string, token: string, characterId: string, accountId: string }[]>}
  */
 export async function provision({
   players,
@@ -126,7 +132,53 @@ async function provisionOne({ player, index, base, origin, version, pollMs, maxP
     pollMs,
     maxPolls,
   });
-  return { name: player.name, address: player.address, cookie, token };
+  const identity = await prepareIdentity({
+    base,
+    origin,
+    version,
+    address: player.address,
+    cookie,
+    token,
+    index,
+    port,
+  });
+  return { name: player.name, address: player.address, cookie, token, ...identity };
+}
+
+/**
+ * What the journey needs to know of a player before it starts (stream-budget T7b): the player's agent registers the journey's
+ * character, the player declares its ladder and era, and the character id and the account id are read once. The journey then
+ * reads neither again, as the site does not. These four requests are not among the routes whose times the step row keeps.
+ */
+async function prepareIdentity({ base, origin, version, address, cookie, token, index, port }) {
+  const registered = await send(
+    port,
+    index,
+    'characters-register',
+    characterRegisterRequest({ base, version, address, token }),
+  );
+  if (!isSuccess(registered)) throw failure('characters-register', index, registered);
+  const listed = await send(port, index, 'characters-list', characterListRequest({ base, address, cookie }));
+  if (!isSuccess(listed)) throw failure('characters-list', index, listed);
+  const characterId = idFromBody(() => characterIdFrom(listed.body), 'characters-list', index);
+  const declared = await send(
+    port,
+    index,
+    'characters-declare',
+    characterDeclareRequest({ base, origin, address, cookie, characterId }),
+  );
+  if (!isSuccess(declared)) throw failure('characters-declare', index, declared);
+  const me = await send(port, index, 'me', meRequest({ base, address, cookie }));
+  if (!isSuccess(me)) throw failure('me', index, me);
+  return { characterId, accountId: idFromBody(() => accountIdFrom(me.body), 'me', index) };
+}
+
+function idFromBody(read, route, index) {
+  try {
+    return read();
+  } catch {
+    throw new ProvisionError(`${route} of player ${index} answered without the id the journey needs`);
+  }
 }
 
 async function claimToken({ base, version, address, claimSecret, index, port, pollMs, maxPolls }) {
@@ -180,7 +232,7 @@ async function send(port, index, route, { url, init }) {
 /** The elapsed milliseconds of one request, kept as the route's slowest time when it is the larger. */
 function recordOf(port, route, started) {
   const ms = Math.round(port.now() - started);
-  port.timings[route] = Math.max(port.timings[route], ms);
+  if (Object.hasOwn(port.timings, route)) port.timings[route] = Math.max(port.timings[route], ms);
   return ms;
 }
 

@@ -1,3 +1,5 @@
+import type { Generated } from 'kysely';
+
 /** The Lobby Room module's tables (design.md § Data Models). Account ids are referenced by value only (ADR 002). */
 export interface LobbyDatabase {
   'lobby.rooms': {
@@ -16,6 +18,17 @@ export interface LobbyDatabase {
     awaiting_since: Date | null;
     /** When the room became `closed` or `expired`. */
     closed_at: Date | null;
+    /** The listing facts (RLS-01); all null on a room opened before they were kept, which is never listed. */
+    region: 'americas' | 'europe' | 'asia' | null;
+    ladder: 'sc-ladder' | 'sc-nonladder' | 'hc-ladder' | 'hc-nonladder' | null;
+    era: 'lod' | 'rotw' | 'classic' | null;
+    capacity: number | null;
+    /** The number of the game name reserved for the next run; null while none is (room-screens RSC-27). */
+    next_game_number: number | null;
+    /** The predefined tags the host put on the room (OPR-02); empty for a match's room. */
+    tags: Generated<string[]>;
+    /** Whether a match or the room list opened the room (D-08). */
+    source: Generated<'match' | 'list'>;
   };
   'lobby.members': {
     room_id: string;
@@ -27,6 +40,8 @@ export interface LobbyDatabase {
     confirmed_run: number | null;
     /** The run for which this member's agent saw the member in another game (ARL-10); null otherwise. */
     elsewhere_run: number | null;
+    /** The run for which this member's agent reported the game not running (GCM-01); null otherwise. */
+    game_closed_run: Generated<number | null>;
     /** When the member left the room (FR-32); null while they are in it. */
     left_at: Date | null;
   };

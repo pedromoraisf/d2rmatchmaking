@@ -228,6 +228,9 @@ pub const SCHEMAS: &[(&str, &str)] = &[
           },
           "elsewhere": {
             "type": "boolean"
+          },
+          "gameClosed": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -477,6 +480,38 @@ pub const SCHEMAS: &[(&str, &str)] = &[
             "height"
           ],
           "additionalProperties": false
+        },
+        "gameSearchList": {
+          "type": "object",
+          "properties": {
+            "x": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "y": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "width": {
+              "type": "number",
+              "minimum": 0.02,
+              "maximum": 1
+            },
+            "height": {
+              "type": "number",
+              "minimum": 0.02,
+              "maximum": 1
+            }
+          },
+          "required": [
+            "x",
+            "y",
+            "width",
+            "height"
+          ],
+          "additionalProperties": false
         }
       },
       "additionalProperties": false
@@ -516,6 +551,36 @@ pub const SCHEMAS: &[(&str, &str)] = &[
               "minLength": 1,
               "maxLength": 40,
               "pattern": "^[A-Za-z0-9 À-ÖØ-öø-ÿ]+$"
+            },
+            "gameSearchTab": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40,
+              "pattern": "^[A-Za-z0-9 À-ÖØ-öø-ÿ]+$"
+            },
+            "gameSearchPlayers": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40,
+              "pattern": "^[A-Za-z0-9 À-ÖØ-öø-ÿ]+$"
+            },
+            "gameSearchOk": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40,
+              "pattern": "^[A-Za-z0-9 À-ÖØ-öø-ÿ]+$"
+            },
+            "gameSearchMissing": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40,
+              "pattern": "^[A-Za-z0-9 À-ÖØ-öø-ÿ]+$"
+            },
+            "gameSearchFull": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40,
+              "pattern": "^[A-Za-z0-9 À-ÖØ-öø-ÿ]+$"
             }
           },
           "additionalProperties": false
@@ -548,6 +613,36 @@ pub const SCHEMAS: &[(&str, &str)] = &[
               "pattern": "^[A-Za-z0-9 À-ÖØ-öø-ÿ]+$"
             },
             "leftGame": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40,
+              "pattern": "^[A-Za-z0-9 À-ÖØ-öø-ÿ]+$"
+            },
+            "gameSearchTab": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40,
+              "pattern": "^[A-Za-z0-9 À-ÖØ-öø-ÿ]+$"
+            },
+            "gameSearchPlayers": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40,
+              "pattern": "^[A-Za-z0-9 À-ÖØ-öø-ÿ]+$"
+            },
+            "gameSearchOk": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40,
+              "pattern": "^[A-Za-z0-9 À-ÖØ-öø-ÿ]+$"
+            },
+            "gameSearchMissing": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40,
+              "pattern": "^[A-Za-z0-9 À-ÖØ-öø-ÿ]+$"
+            },
+            "gameSearchFull": {
               "type": "string",
               "minLength": 1,
               "maxLength": 40,
@@ -784,6 +879,9 @@ pub const SCHEMAS: &[(&str, &str)] = &[
               },
               "elsewhere": {
                 "type": "boolean"
+              },
+              "gameClosed": {
+                "type": "boolean"
               }
             },
             "required": [
@@ -801,6 +899,44 @@ pub const SCHEMAS: &[(&str, &str)] = &[
         "run",
         "expectedGameName",
         "members"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "type",
+    "data"
+  ],
+  "additionalProperties": false
+}
+"##),
+    ("agent-event-room-assignment-ended.json", r##"{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "properties": {
+    "type": {
+      "type": "string",
+      "const": "room.assignment_ended"
+    },
+    "data": {
+      "type": "object",
+      "properties": {
+        "roomId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "reason": {
+          "type": "string",
+          "enum": [
+            "left",
+            "removed"
+          ]
+        }
+      },
+      "required": [
+        "roomId",
+        "reason"
       ],
       "additionalProperties": false
     }
@@ -884,6 +1020,9 @@ pub const SCHEMAS: &[(&str, &str)] = &[
                 "type": "boolean"
               },
               "elsewhere": {
+                "type": "boolean"
+              },
+              "gameClosed": {
                 "type": "boolean"
               }
             },

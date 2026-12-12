@@ -129,6 +129,9 @@ test('the matchmaking dashboard holds the F1 instruments', () => {
     'd2r_ready_check_resolved_total',
     'd2r_room_final_stage_total',
     'd2r_room_time_to_active_seconds_bucket',
+    'd2r_room_list_changes_total',
+    'd2r_rooms_opened_total',
+    'd2r_rooms_join_refused_total',
     'sse_connections',
     'outbox_lag_seconds',
   ]) {

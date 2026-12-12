@@ -9,6 +9,14 @@ Runs `scripts/staging/bots.mjs` (spec `.specs/features/staging-bots/spec.md`, gu
 with the bucket the maintainer is about to queue in. Speak the user's language (pt-BR with the maintainer); keep each
 message to what they do next.
 
+## 0. What should the bots do?
+
+Default `queue`: the rest of this skill. When the user says "bots entram na minha sala" (they opened a room from the list) use
+`BOTS_SCENARIO=join-open-room`; when they say "bot cria uma sala" use `BOTS_SCENARIO=host-open-room` with `BOTS_COUNT=1`. For both,
+ask only the activity (Leveling) or the duel (PvP) and the difficulty, ladder and era of the user's character; the user opens the
+room or joins it from the list, nothing queues, and `BOTS_HUMAN_FIRST` does not apply. Wait for `bot.joined` (join) or
+`bot.opened` (host) in the log, then tell the user.
+
 ## 1. Ask for the bucket (one message, only what is missing)
 
 | Input       | Values                                       | Notes                                                               |

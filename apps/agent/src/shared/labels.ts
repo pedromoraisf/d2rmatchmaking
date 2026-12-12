@@ -26,6 +26,9 @@ export interface RoomState {
   // The Party panel showed another game's name on two looks in a row after the presence was confirmed (ARL-08). The core
   // omits it while false, and never sends the other name.
   elsewhere?: boolean;
+  // The game is not running (ARJ-08). The core omits it while false. The window then says the game is closed, for a confirmed
+  // run too, and returns to the run's state when the game runs again.
+  gameClosed?: boolean;
 }
 
 export interface RejectedSlot {
@@ -78,22 +81,11 @@ export interface CaptureDiagnostics {
   readRatePercent: number;
   // Present when the game runs and no method gave a usable frame (CAP-02).
   reason?: 'nothing';
+  // The frames are usable, no screen was recognised for a minute and the size is one no real print has proved (ARR-08).
+  resolutionNotVerified?: boolean;
 }
 
 export type CaptureMethodWord = 'print-window' | 'graphics-capture' | 'screen-crop' | 'none';
-
-// The key of each capture method's name in the locale files.
-const METHOD_KEYS: Record<CaptureMethodWord, string> = {
-  'print-window': 'diagnostics.capture.method.printWindow',
-  'graphics-capture': 'diagnostics.capture.method.graphicsCapture',
-  'screen-crop': 'diagnostics.capture.method.screenCrop',
-  none: 'diagnostics.capture.method.none',
-};
-
-// The remote configuration the agent runs, as a line of the diagnostics: `0` is the built-in defaults (remote-config RCF-08).
-export function configLabel(version: number): Label {
-  return { key: 'diagnostics.config', values: { version } };
-}
 
 // Why the OS did not let the agent register the hotkey it wants (AST-08, RDY-07): a closed set of codes from the core, no
 // OS text.
@@ -129,174 +121,10 @@ export interface Label {
 
 export type Translate = (key: string, values?: Record<string, string | number>) => string;
 
-type PairingWord = Exclude<PairingState, { showingCode: { code: string; minutesLeft: number } }>;
-
-// The core's unit pairing states and the key of each. Unreachable reuses the connectivity text (AGS-11).
-const PAIRING_KEYS: Record<PairingWord, string> = {
-  requesting: 'pairing.requesting',
-  paused: 'pairing.paused',
-  rateLimited: 'pairing.rateLimited',
-  unreachable: 'connectivity.unreachable',
-  saveFailed: 'pairing.saveFailed',
-  paired: 'pairing.paired',
-};
-
-// The text of a pairing state, or null when the view shows the code itself (`showingCode`).
-export function pairingLabel(pairing: PairingState): Label | null {
-  if (typeof pairing === 'object') {
-    return null;
-  }
-  return { key: PAIRING_KEYS[pairing] };
-}
-
-// Only the paused state offers "Get a new code" (AGS-34). A rate limit offers none (AGS-35).
-export function offersNewCode(pairing: PairingState): boolean {
-  return pairing === 'paused';
-}
-
-export function connectivityLabel(connectivity: Connectivity): Label {
-  return { key: connectivity === 'connected' ? 'connectivity.connected' : 'connectivity.unreachable' };
-}
-
-export function roomLabel(room: RoomState | null): Label | null {
-  if (room === null) {
-    return null;
-  }
-  const key =
-    room.elsewhere === true ? 'room.elsewhere' : room.confirmed === true ? 'room.confirmed' : 'room.waiting';
-  return { key, values: { gameName: room.gameName } };
-}
-
 // The hint to reveal the game name: shown while the agent holds the room, the Party panel showed the masked name and no
 // match has come for this run (AGN-04).
 export function revealLabel(room: RoomState | null): Label | null {
   return room !== null && room.needsReveal && !room.matched ? { key: 'room.revealHint' } : null;
-}
-
-// The hotkey line while a ready check is open (RDY-07, en and pt-BR): the window names the key, and only while it is open.
-export function readyCheckLabel(open: boolean, hotkey: string): Label | null {
-  return open ? { key: 'readyCheck.hotkey', values: { key: hotkey } } : null;
-}
-
-// The line for the hotkey the OS did not let the agent register, with the reason as a short code the player can read out
-// (AST-08). The player picks another combination.
-export function hotkeyUnavailableLabel(reason: HotkeyFailure | undefined, hotkey: string): Label | null {
-  return reason === undefined ? null : { key: 'readyCheck.unavailable', values: { key: hotkey, reason } };
-}
-
-// The diagnostics line with the last hotkey press the agent received, or that none came since it started.
-export function lastPressLabel(press: HotkeyPress | undefined): Label {
-  return { key: `diagnostics.hotkeyPress.${press ?? 'none'}` };
-}
-
-// The lines of the diagnostics section, one label each, in the order the window shows them.
-export function diagnosticsLabels(diagnostics: Diagnostics): Label[] {
-  return [
-    { key: `diagnostics.screen.${diagnostics.screen}` },
-    {
-      key: 'diagnostics.frame',
-      values: { width: diagnostics.frameWidth, height: diagnostics.frameHeight },
-    },
-    { key: 'diagnostics.cards', values: { read: diagnostics.cardsRead, settled: diagnostics.cardsSettled } },
-    { key: 'diagnostics.popup', values: { found: diagnostics.popupOptionsFound } },
-    ...diagnostics.rejected.map((rejected) => ({
-      key: 'diagnostics.rejected',
-      values: { slot: rejected.slot + 1, reason: rejected.reason },
-    })),
-    postLabel(diagnostics.post),
-  ];
-}
-
-// The outcomes of the last character post the core publishes (`error_kind` and the two answers of `watch_screen`).
-const POST_OUTCOMES = new Set([
-  'not-sent',
-  'ok',
-  'unauthorized',
-  'upgrade-required',
-  'rate-limited',
-  'gone',
-  'pending',
-  'server',
-  'network',
-  'invalid',
-  'check-ended',
-]);
-
-// The "Last send" line: a known outcome has its own translated line; one this build does not know shows its code.
-function postLabel(outcome: string): Label {
-  return POST_OUTCOMES.has(outcome)
-    ? { key: `diagnostics.post.${outcome}` }
-    : { key: 'diagnostics.post.other', values: { outcome } };
-}
-
-// The capture lines of the diagnostics: the window size beside the frame (client) size, the frame content and the last Party
-// look of the held run. Shown after the lines `diagnosticsLabels` gives.
-export function captureLabels(capture: CaptureDiagnostics): Label[] {
-  const labels: Label[] = [{ key: METHOD_KEYS[capture.method] }];
-  if (capture.reason === 'nothing') {
-    labels.push({ key: 'diagnostics.capture.nothing' });
-  } else if (capture.method !== 'none') {
-    labels.push({ key: 'diagnostics.capture.rate', values: { percent: capture.readRatePercent } });
-  }
-  if (capture.windowWidth !== null && capture.windowHeight !== null) {
-    labels.push({
-      key: 'diagnostics.window',
-      values: { width: capture.windowWidth, height: capture.windowHeight },
-    });
-  }
-  labels.push(
-    capture.blank
-      ? { key: 'diagnostics.content.blank', values: { brightness: capture.brightness } }
-      : { key: 'diagnostics.content.drawn', values: { brightness: capture.brightness } },
-  );
-  labels.push(partyLabel(capture.party));
-  labels.push(...partyDetailLabels(capture.party));
-  return labels;
-}
-
-function partyLabel(party: PartyLook | null): Label {
-  if (party === null) {
-    return { key: 'diagnostics.party.none' };
-  }
-  if (!party.panelOpen) {
-    return { key: 'diagnostics.party.closed' };
-  }
-  if (party.matched) {
-    return { key: 'diagnostics.party.matched' };
-  }
-  return { key: `diagnostics.party.${party.field}` };
-}
-
-function partyDetailLabels(party: PartyLook | null): Label[] {
-  const detail = party?.detail;
-  if (!party || !party.panelOpen || !detail) {
-    return [];
-  }
-  const labels: Label[] = [
-    {
-      key: `diagnostics.party.source.${detail.source}`,
-      values: { variants: detail.variants },
-    },
-  ];
-  if (detail.diff !== null) {
-    labels.push(
-      detail.diff === 'far' || detail.diff === 'same'
-        ? { key: `diagnostics.party.closest.${detail.diff}` }
-        : { key: 'diagnostics.party.closest.edits', values: { edits: detail.diff } },
-    );
-  }
-  return labels;
-}
-
-export function updateLabel(update: UpdateState): Label | null {
-  switch (update) {
-    case 'idle':
-      return null;
-    case 'failed':
-      return { key: 'update.failed' };
-    case 'required':
-      return { key: 'update.required' };
-  }
 }
 
 export function translateLabel(translate: Translate, label: Label): string {

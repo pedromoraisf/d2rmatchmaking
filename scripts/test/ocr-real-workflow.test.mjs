@@ -1,6 +1,8 @@
 // Static checks of the ocr-real workflow: it decrypts the maintainer's real screenshots, so its shape is the safeguard.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
@@ -185,4 +187,106 @@ test('a new push cancels the run on the superseded SHA of the same pull request'
   assert.ok(wf.concurrency, 'the workflow has a concurrency block');
   assert.match(wf.concurrency.group, /github\.event\.pull_request\.number/);
   assert.equal(wf.concurrency['cancel-in-progress'], true);
+});
+
+// --- More than one zip (game-search-reading): real-prints.zip and every real-prints-<n>.zip ---
+
+const checkJobs = {
+  'ocr-real': job,
+  'ocr-variations-shard': wf.jobs['ocr-variations-shard'],
+  'ocr-variations': wf.jobs['ocr-variations'],
+};
+
+/** Runs a step's script with bash in a temporary repository holding `files`, with the given environment. */
+function runStep(script, files, env = {}) {
+  const dir = mkdtempSync(path.join(tmpdir(), 'ocr-real-zips-'));
+  try {
+    mkdirSync(path.join(dir, 'apps/agent/ocr-lab'), { recursive: true });
+    for (const file of files) writeFileSync(path.join(dir, 'apps/agent/ocr-lab', file), '');
+    const output = path.join(dir, 'github-output');
+    writeFileSync(output, '');
+    const run = spawnSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', '-c', script], {
+      cwd: dir,
+      encoding: 'utf8',
+      env: { ...process.env, ...env, GITHUB_OUTPUT: output },
+    });
+    return { status: run.status, stdout: run.stdout, output: readFileSync(output, 'utf8') };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test('each job finds the zips in the folder: the first one, the numbered ones, nothing else', () => {
+  for (const [name, one] of Object.entries(checkJobs)) {
+    const step = one.steps.find((s) => s.id === 'zip');
+    assert.ok(step, name);
+    const present = (files) => runStep(step.run, files).output.trim();
+    assert.equal(present([]), 'present=false', `${name}: no zip`);
+    assert.equal(present(['README.md']), 'present=false', `${name}: README only`);
+    assert.equal(present(['real-prints.zip']), 'present=true', `${name}: the first zip`);
+    assert.equal(present(['real-prints-2.zip']), 'present=true', `${name}: a numbered zip alone`);
+    assert.equal(
+      present(['real-prints.zip', 'real-prints-2.zip', 'real-prints-10.zip']),
+      'present=true',
+      name,
+    );
+    for (const other of [
+      'real-prints-0.zip',
+      'real-prints-02.zip',
+      'real-prints-x.zip',
+      'prints.zip',
+      'real-prints-2.zip.bak',
+      'real-prints-1abc.zip',
+      'real-prints-2.ZIP',
+      'REAL-PRINTS.zip',
+    ]) {
+      assert.equal(present([other]), 'present=false', `${name}: ${other} is not one of the zips`);
+    }
+    assert.equal(runStep(step.run, []).status, 0, `${name}: no zip is not a failure`);
+  }
+});
+
+test('the extract step opens every zip, one after the other, into the one folder, with the password and nothing else', () => {
+  for (const [name, one] of Object.entries(checkJobs)) {
+    const step = one.steps.find((s) => (s.run ?? '').includes('7z.exe'));
+    if (name === 'ocr-variations') {
+      assert.equal(step, undefined, 'the merge job never opens a zip');
+      continue;
+    }
+    // The 7-Zip of the Windows runner is replaced by a function that prints one line per call with what it was asked.
+    const script = `sevenzip() { echo "CALL $*"; }\n${step.run.replace('"/c/Program Files/7-Zip/7z.exe"', 'sevenzip')}`;
+    const files = [
+      'real-prints-3.zip',
+      'real-prints.zip',
+      'real-prints-2.zip',
+      'notes.txt',
+      'real-prints-02.zip',
+      'real-prints-1abc.zip',
+      'real-prints-2.ZIP',
+    ];
+    const run = runStep(script, files, { PW: 'hunter2', RUNNER_TEMP: '/tmp/runner' });
+    assert.equal(run.status, 0, name);
+    assert.deepEqual(
+      run.stdout.split('\n').filter(Boolean),
+      [
+        'apps/agent/ocr-lab/real-prints.zip',
+        'apps/agent/ocr-lab/real-prints-2.zip',
+        'apps/agent/ocr-lab/real-prints-3.zip',
+      ].map((zip) => `CALL e -y -bso0 -bsp0 -phunter2 -o/tmp/runner/real-prints ${zip}`),
+      `${name}: each zip once into the one folder with the password, the first zip first, no other file`,
+    );
+    // Only numbered zips: the first one is not there and is not asked for.
+    const numbered = runStep(script, ['real-prints-2.zip'], { PW: 'p', RUNNER_TEMP: '/tmp/r' });
+    assert.equal(numbered.status, 0, name);
+    assert.equal(
+      numbered.stdout,
+      'CALL e -y -bso0 -bsp0 -pp -o/tmp/r/real-prints apps/agent/ocr-lab/real-prints-2.zip\n',
+      `${name}: a numbered zip alone`,
+    );
+    assert.equal(
+      runStep(script, [], { PW: 'x', RUNNER_TEMP: '/tmp/r' }).stdout,
+      '',
+      `${name}: no zip, no call`,
+    );
+  }
 });

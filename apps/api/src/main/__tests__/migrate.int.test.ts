@@ -29,6 +29,12 @@ describe('migrate', () => {
       '0009_matchmaking_penalties',
       '0010_lobby_room_stages',
       '0011_lobby_member_elsewhere',
+      '0012_room_listing',
+      '0013_lobby_next_game_number',
+      '0014_open_rooms',
+      '0015_preview_sign_ins',
+      '0016_lobby_members_account',
+      '0017_lobby_member_game_closed',
     ]);
 
     const result = await database.pool.query<{ schema_name: string }>(

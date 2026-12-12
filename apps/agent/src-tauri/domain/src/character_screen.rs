@@ -12,7 +12,8 @@ use crate::characters::{Card, Class, Difficulty, Mode, Title, is_character_name}
 use crate::language::{CREATE_NEW, DIFFICULTY_LABEL, LIFE, LanguagePack, title_key};
 use crate::layout::{CARD_SLOTS, ScreenRegion};
 use crate::presence::Screen;
-use crate::vision::{Region, TextLine};
+use crate::ui_scale;
+use crate::vision::{GlyphInk, Region, TextLine};
 
 /// What one frame shows: its screen, and the complete cards when it is the character selection screen (CHR-04, CHR-06).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -26,6 +27,64 @@ pub struct Reading {
     pub popup_options: u8,
     /// The slots that held text but settled no card, each with the field that refused it. Local diagnostics only.
     pub rejected: Vec<Rejection>,
+    /// The scale of the interface the cards found measure, in thousandths of the 1033 client's (`ui_scale::measure`), when
+    /// they could be measured; `None` otherwise. A number only: it goes on the look's span (`ui.scale.measured`).
+    pub ui_scale_permille: Option<u32>,
+    /// The refused slots of a frame with the popup open whose name settles alone (pt-br-select-screen b2): the name the dimmed
+    /// card still shows, for `Reading::inherit_known`. Empty when the popup is closed.
+    pub popup_names: Vec<PopupName>,
+}
+
+/// A card slot refused under the open popup whose name line settles, and what the popup says of it. The name is a character's: it
+/// is never logged, never put on a span and never shown in a diagnostic.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PopupName {
+    pub slot: u8,
+    pub name: String,
+    /// The difficulties the popup shows enabled, when this is the selected card and the popup's labels read.
+    pub difficulties: Option<Vec<Difficulty>>,
+}
+
+impl Reading {
+    /// b2 (pt-br-select-screen): the popup dims the card column, so its class, level and title may not read while its name
+    /// does. A slot refused under the popup whose name is the name of exactly one card in `known` (cards read from a bright list
+    /// frame earlier, in this session) takes that card's class, level and title, and the popup's difficulties when it is the selected
+    /// one and when the popup lights all three difficulties. A name no bright list showed stays refused.
+    #[must_use]
+    pub fn inherit_known(mut self, known: &[Card]) -> Self {
+        // The slots of the cards read on their own, in slot order: an inherited card goes to its slot's place.
+        let mut slots: Vec<u8> = (0..self.slots_read)
+            .filter(|slot| {
+                !self
+                    .rejected
+                    .iter()
+                    .any(|rejection| rejection.slot == *slot)
+            })
+            .collect();
+        for named in std::mem::take(&mut self.popup_names) {
+            let mut same = known
+                .iter()
+                .filter(|card| card.name().to_uppercase() == named.name.to_uppercase());
+            let (Some(card), None) = (same.next(), same.next()) else {
+                continue;
+            };
+            let card = match &named.difficulties {
+                // A popup that lights fewer than the three difficulties may only be a darker image: the card stays refused.
+                Some(difficulties) if difficulties.len() < 3 => continue,
+                Some(difficulties) => card
+                    .clone()
+                    .with_popup_difficulties(difficulties)
+                    .unwrap_or_else(|_| card.clone()),
+                None => card.clone(),
+            };
+            self.rejected
+                .retain(|rejection| rejection.slot != named.slot);
+            let place = slots.partition_point(|slot| *slot < named.slot);
+            slots.insert(place, named.slot);
+            self.cards.insert(place.min(self.cards.len()), card);
+        }
+        self
+    }
 }
 
 /// Why a card slot with text settled no card (CHR-06). A short code, never any text the screen showed.
@@ -75,6 +134,8 @@ impl Reading {
             slots_read: 0,
             popup_options: 0,
             rejected: Vec::new(),
+            ui_scale_permille: None,
+            popup_names: Vec::new(),
         }
     }
 }
@@ -199,11 +260,13 @@ fn any_reading(readings: &Readings, test: impl Fn(&str) -> bool) -> bool {
 /// name line is that region shows the gold frame; `lit` says whether a popup option (the region of its line) is as bright as
 /// an enabled one (`is_enabled_label`); `title_ink` checks the pixels of the band (its first argument) where a title would
 /// be drawn above a name line (its second argument) and reads the band again when there is ink, for a card whose title line
-/// no variant read (`BandRead`, `settle_unseen_title`).
-pub struct Probes<S, L, I> {
+/// no variant read (`BandRead`, `settle_unseen_title`). `glyphs` measures the ink of the name line in that region, glyph by glyph,
+/// for a name whose readings split on one round glyph (`settle_round_glyph`).
+pub struct Probes<S, L, I, G> {
     pub selected: S,
     pub lit: L,
     pub title_ink: I,
+    pub glyphs: G,
 }
 
 /// Reads a character selection frame, anchored on what the screen shows (the full-screen incident, 0.1.3): the panels sit at
@@ -214,13 +277,13 @@ pub struct Probes<S, L, I> {
 /// search area (`ScreenRegion::PopupArea`, `ScreenRegion::CardColumn`) with where each sits; `field` returns the readings of
 /// a region found that way, one per OCR variant, and settles under the same agreement rules as before;
 /// the pixels it asks about are `probes`. `frame_height` scales the distances between lines.
-pub fn read_screen<T, A, F, S, L, I>(
+pub fn read_screen<T, A, F, S, L, I, G>(
     pack: &LanguagePack,
     frame_height: u32,
     mut text: T,
     mut lines: A,
     mut field: F,
-    mut probes: Probes<S, L, I>,
+    mut probes: Probes<S, L, I, G>,
 ) -> Reading
 where
     T: FnMut(ScreenRegion) -> Readings,
@@ -229,6 +292,7 @@ where
     S: FnMut(Region) -> bool,
     L: FnMut(Region) -> bool,
     I: FnMut(Region, Region) -> BandRead,
+    G: FnMut(Region) -> Vec<GlyphInk>,
 {
     let automap = any_reading(&text(ScreenRegion::AreaDifficulty), |read| {
         pack.begins_with(read, DIFFICULTY_LABEL)
@@ -242,8 +306,10 @@ where
     if in_game {
         return Reading::without_cards(Screen::InGame);
     }
+    // The marker is the whole two-word label, found as the word itself or within the vocabulary distance of it: the en-US engine reads
+    // the pt-BR button "Criar Novo" as "CRIAR Neve" (pt-br-select-screen, `ocr-real` 2026-11-30). One of its two words alone is not it.
     let list = any_reading(&text(ScreenRegion::CreateNew), |read| {
-        pack.is_word(read, CREATE_NEW) || pack.is_squashed_word(read, CREATE_NEW)
+        pack.is_word(read, CREATE_NEW) || pack.is_near_word(read, CREATE_NEW)
     });
     // The automap's "Difficulty:" line, searched for by its word in the top-right area when the fixed box above missed (the
     // same window and full-screen drift as the HUD); before the HUD, because an open automap shows the HUD too. The
@@ -272,17 +338,24 @@ where
     if !list && !popup_title && popup.is_none() {
         return Reading::without_cards(Screen::Unknown);
     }
+    let popup_open = popup.is_some();
     let enabled = popup.filter(|difficulties| !difficulties.is_empty());
     let mut cards = Vec::new();
     let mut rejected = Vec::new();
+    let mut popup_names = Vec::new();
     let mut slots_read = 0;
     let mut popup_applied = false;
     let column = lines(ScreenRegion::CardColumn);
-    for (slot, anchor) in anchors::find_cards_in_variants(pack, &column, frame_height)
+    let found: Vec<_> = anchors::find_cards_in_variants(pack, &column, frame_height)
         .into_iter()
         .take(usize::from(CARD_SLOTS))
-        .enumerate()
-    {
+        .collect();
+    // The scale of the interface the cards found measure (any-resolution-reading step 3): what depends on a label (the band
+    // where a card's title would be) follows it; the search areas and the finding of the cards keep the guess `frame_height`,
+    // because they were made before anything was measured. Nothing measured, or the measures disagree: the frame's own height.
+    let ui_scale_permille = ui_scale::measure(&found, frame_height);
+    let label_height = ui_scale_permille.map_or(frame_height, ui_scale::effective_height);
+    for (slot, anchor) in found.into_iter().enumerate() {
         let slot = u8::try_from(slot).unwrap_or(u8::MAX);
         slots_read += 1;
         // A card with no title line has a blank title; a known title line is read like any other field; a line that is
@@ -290,7 +363,7 @@ where
         let title = match anchor.title {
             anchors::TitleLine::Known(region) => field(region).map(|r| (TitleSource::Found, r)),
             anchors::TitleLine::None if anchor.title_unseen => {
-                match anchors::title_band(anchor.name, frame_height) {
+                match anchors::title_band(anchor.name, label_height) {
                     None => Some((TitleSource::Absent, vec![String::new()])),
                     Some(band) => {
                         match settle_unseen_title(pack, (probes.title_ink)(band, anchor.name)) {
@@ -313,10 +386,19 @@ where
         if is_selected {
             popup_applied = true;
         }
-        let card = match read_card(pack, title, name, level) {
+        let mut name_glyphs = || (probes.glyphs)(anchor.name);
+        let settled_name = popup_open.then(|| name_or_reason(name.as_deref(), &mut name_glyphs));
+        let card = match read_card(pack, title, name, level, &mut name_glyphs) {
             Ok(card) => card,
             Err(reason) => {
                 rejected.push(Rejection { slot, reason });
+                if let Some(Ok(name)) = settled_name {
+                    popup_names.push(PopupName {
+                        slot,
+                        name,
+                        difficulties: enabled.clone().filter(|_| is_selected),
+                    });
+                }
                 continue;
             }
         };
@@ -335,6 +417,8 @@ where
         slots_read,
         popup_options,
         rejected,
+        ui_scale_permille,
+        popup_names,
     }
 }
 
@@ -409,25 +493,49 @@ fn read_card(
     title: Option<(TitleSource, Vec<String>)>,
     name: Readings,
     level: Readings,
+    glyphs: &mut dyn FnMut() -> Vec<GlyphInk>,
 ) -> Result<Card, RejectReason> {
     let title = title
         .as_ref()
         .and_then(|(source, readings)| read_title_readings(pack, *source, readings))
         .ok_or(RejectReason::TitleUnread)?;
-    let name = name_or_reason(name.as_deref())?;
+    let name = name_or_reason(name.as_deref(), glyphs)?;
     let (level, class) = level_and_class(pack, level.as_deref())?;
     let mode = title.map_or(Mode::Softcore, Title::mode);
     Card::new(&name, class, level, mode, title).map_err(|_| RejectReason::CardInvalid)
 }
 
 /// The name a name line settles on, or why it does not.
-fn name_or_reason(readings: Option<&[String]>) -> Result<String, RejectReason> {
+fn name_or_reason(
+    readings: Option<&[String]>,
+    glyphs: &mut dyn FnMut() -> Vec<GlyphInk>,
+) -> Result<String, RejectReason> {
     let readings = readings.ok_or(RejectReason::NameUnread)?;
     if let Some(name) = read_name_readings(readings) {
+        // The round glyph `o` of the game's small caps reads as `e`, `g`, `b` or `q` in some variants (`ocr-variations`, 64 wrong, all
+        // of this one class): when a variant differs from the settled name only by one of these round glyphs for another, the
+        // majority cannot tell which spelling the screen shows when two or more readings dissent that way, or when one does and
+        // the settled spelling leads it by a single reading (one isolated variant among three or more agreeing readings follows
+        // the majority, as before), so the card is refused rather than settled.
+        let names: Vec<String> = readings
+            .iter()
+            .filter_map(|read| read_name_line(read))
+            .collect();
+        let rivals = names
+            .iter()
+            .filter(|read| differs_by_one_round_glyph(read, &name))
+            .count();
+        let agreeing = names
+            .iter()
+            .filter(|read| read.to_uppercase() == name.to_uppercase())
+            .count();
+        if rivals >= 2 || (rivals == 1 && agreeing <= 2) {
+            return settle_round_glyph(readings, glyphs).ok_or(RejectReason::NameDisagree);
+        }
         return Ok(name);
     }
     if readings.iter().any(|read| read_name_line(read).is_some()) {
-        Err(RejectReason::NameDisagree)
+        settle_round_glyph(readings, glyphs).ok_or(RejectReason::NameDisagree)
     } else {
         Err(RejectReason::NameUnread)
     }
@@ -530,6 +638,84 @@ fn read_name_readings(readings: &[String]) -> Option<String> {
         .find(|name| name.to_uppercase() == settled)
 }
 
+/// The glyphs of the game's small caps that the engine reads for one another: the round `o` and its misreads.
+const ROUND_GLYPHS: [char; 6] = ['O', '0', 'E', 'G', 'B', 'Q'];
+
+/// The most ink, in percent, that the middle third of an `o` holds (agent-reading-fixes T5). Measured on the maintainer's
+/// selection prints (`ocr-real`, PR #277), the last `o` of a 12-wide small-caps name holds 49 to 63 % there: its two sides and
+/// nothing between them. An `e` adds a bar through the middle, which `settle_round_glyph` does not take for an `o`.
+const O_MIDDLE_INK_MAX: u32 = 70;
+
+/// The least rows between the top of the line's ink and the top of an `o`: a small cap `o` stands 3 rows under the capitals
+/// (`top+3` in every print), while a `b` rises to them (`top+0`).
+const O_TOP_MIN: u32 = 2;
+
+/// Whether the glyph at `at` is the round small-cap `o` and no other round glyph: it stands under the line's capitals (so it is no
+/// `b`), it sits on the line's baseline (the most any glyph of the line reaches under it, within one row: so it is no `g` or `q`)
+/// and has no bar through its middle (so it is no `e`).
+fn looks_like_round_o(glyphs: &[GlyphInk], at: usize) -> bool {
+    let Some(glyph) = glyphs.get(at) else {
+        return false;
+    };
+    let baseline = glyphs.iter().map(|other| other.bottom).max().unwrap_or(0);
+    glyph.top >= O_TOP_MIN && glyph.bottom + 1 >= baseline && glyph.thirds[1] <= O_MIDDLE_INK_MAX
+}
+
+/// The name two or more readings agree on except for one round glyph, when the pixels of the name line show that glyph is an `o`
+/// (agent-reading-fixes T5, D3): the readings alone cannot tell which spelling the screen shows, the glyph's shape can. `None`
+/// (the card stays refused) unless every reading is a name of one length that differs from the others at one place only, every
+/// letter there is a round glyph, one spelling has the `o`, the line holds one run of ink per letter and the glyph at that place
+/// looks like an `o`. The name returned is the reading that spells the `o`.
+fn settle_round_glyph(
+    readings: &[String],
+    glyphs: &mut dyn FnMut() -> Vec<GlyphInk>,
+) -> Option<String> {
+    let names: Vec<String> = readings
+        .iter()
+        .filter_map(|read| read_name_line(read))
+        .collect();
+    if names.len() < 2 {
+        return None;
+    }
+    let upper: Vec<Vec<char>> = names
+        .iter()
+        .map(|name| name.to_uppercase().chars().collect())
+        .collect();
+    let length = upper[0].len();
+    if upper.iter().any(|name| name.len() != length) {
+        return None;
+    }
+    let differing: Vec<usize> = (0..length)
+        .filter(|&at| upper.iter().any(|name| name[at] != upper[0][at]))
+        .collect();
+    let [at] = differing.as_slice() else {
+        return None;
+    };
+    if upper.iter().any(|name| !ROUND_GLYPHS.contains(&name[*at])) {
+        return None;
+    }
+    let spelling = upper.iter().position(|name| name[*at] == 'O')?;
+    let shown = glyphs();
+    (shown.len() == length && looks_like_round_o(&shown, *at)).then(|| names[spelling].clone())
+}
+
+/// Whether two names (compared in upper case) are as long as each other and differ in exactly one place, where both have a round
+/// glyph (`vukaDao` and `vukaDag`).
+fn differs_by_one_round_glyph(a: &str, b: &str) -> bool {
+    let (a, b): (Vec<char>, Vec<char>) = (
+        a.to_uppercase().chars().collect(),
+        b.to_uppercase().chars().collect(),
+    );
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut differing = a.iter().zip(&b).filter(|(left, right)| left != right);
+    match (differing.next(), differing.next()) {
+        (Some((left, right)), None) => ROUND_GLYPHS.contains(left) && ROUND_GLYPHS.contains(right),
+        _ => false,
+    }
+}
+
 /// One reading of a name line: the words joined (a name has no space, so a space is a gap the engine left between glyphs),
 /// after a lone leading stroke (`i`, `l`, `|`: the edge of the card's frame, as in "i vuKVUKA") is dropped.
 fn read_name_line(read: &str) -> Option<String> {
@@ -615,8 +801,9 @@ pub fn read_level(token: &str) -> Option<u8> {
 #[cfg(test)]
 mod tests {
     use super::{
-        ENABLED_LABEL_LUMA, Probes, Reading, Readings, is_enabled_label, is_gold, label_brightness,
-        luma, majority, parse_level_and_class, read_level, read_name, read_screen, read_title,
+        ENABLED_LABEL_LUMA, Probes, Reading, Readings, RejectReason, is_enabled_label, is_gold,
+        label_brightness, luma, majority, parse_level_and_class, read_level, read_name,
+        read_screen, read_title,
     };
     use crate::characters::{Class, Difficulty, Mode, Title};
     use crate::language::LanguagePack;
@@ -758,6 +945,7 @@ mod tests {
                 Probes {
                     selected: |name| matches!(key_of(name), Some(ScreenRegion::CardName(slot)) if selected.contains(&slot)),
                     lit: |region| key_of(region).is_some_and(|key| !dimmed.contains(&key)),
+                    glyphs: |_| Vec::new(),
                     title_ink: ink,
                 },
             )
@@ -798,6 +986,70 @@ mod tests {
             (ScreenRegion::CardName(1), "vukaDao"),
             (ScreenRegion::CardLevel(1), "Level 11 Sorceress"),
         ]
+    }
+
+    /// A selection screen whose first OCR view boxes the level line of slot 1 without its class word (50 px wide) and
+    /// whose second view boxes the whole line; the level line is read again from the box it is given, so a box too narrow
+    /// to hold the class word reads "Level 11" only (field test 2026-12-01; drawn text, no print).
+    fn read_with_a_clipped_first_view_of_slot_one() -> Reading {
+        let scene = single(&list());
+        let level_one = area(ScreenRegion::CardLevel(1));
+        read_screen(
+            &LanguagePack::english(),
+            HEIGHT,
+            |region| scene.readings(region),
+            |search| {
+                let mut views = scene.lines(search);
+                if search == ScreenRegion::CardColumn {
+                    let mut clipped = views[0].clone();
+                    for line in &mut clipped {
+                        if line.region == level_one {
+                            line.text = "Level 11".to_string();
+                            line.region.width = 50;
+                        }
+                    }
+                    views.insert(0, clipped);
+                }
+                views
+            },
+            |region| {
+                let at_level_one = region.y < level_one.bottom() && level_one.y < region.bottom();
+                if at_level_one && region.x == level_one.x {
+                    // the box is padded by 3 px on each side before it is read again
+                    return Some(vec![if region.width < 100 {
+                        "Level 11".to_string()
+                    } else {
+                        "Level 11 Sorceress".to_string()
+                    }]);
+                }
+                scene.field(region)
+            },
+            Probes {
+                selected: |name| key_of(name) == Some(ScreenRegion::CardName(0)),
+                lit: |_| true,
+                glyphs: |_| Vec::new(),
+                title_ink: |_, _| super::BandRead::NoInk,
+            },
+        )
+    }
+
+    #[test]
+    fn a_card_whose_first_view_clips_the_level_line_is_read_from_the_widest_view() {
+        // card-level-box T2 (rule 14), flipped by T3 (CLB-01): before, the first view's 50 px box (56 px re-read) held no
+        // class word and the card was refused with `ClassUnread` (field test 2026-12-01).
+        let reading = read_with_a_clipped_first_view_of_slot_one();
+        assert!(reading.rejected.is_empty(), "{:?}", reading.rejected);
+        let names: Vec<&str> = reading.cards.iter().map(|card| card.name()).collect();
+        assert_eq!(names, vec!["vukVuka", "vukaDao"]);
+        assert_eq!(reading.cards[1].class(), Class::Sorceress);
+        assert_eq!(reading.cards[1].level(), 11);
+    }
+
+    #[test]
+    fn the_same_card_with_the_whole_level_line_in_every_view_is_read() {
+        let reading = single(&list()).read(&[0], &[]);
+        assert!(reading.rejected.is_empty(), "{:?}", reading.rejected);
+        assert_eq!(reading.cards.len(), 2);
     }
 
     /// The pt-BR pack as `resources/lang/pt-BR.json` held it before the field bug: the Party words and the two chat phrases.
@@ -897,6 +1149,320 @@ mod tests {
         assert_eq!(untitled.level(), 11);
         assert_eq!(untitled.title(), None);
         assert_eq!(untitled.unlocked_difficulties(), vec![Normal]);
+    }
+
+    /// `lista()` as the pt-BR popup print reads it (`maintainer-select-pt-difficulty.png`): the popup is open, the names read, and
+    /// the class of the dimmed level lines does not.
+    fn popup_with_unread_classes() -> Vec<(ScreenRegion, &'static str)> {
+        let mut pairs = lista();
+        for pair in &mut pairs {
+            match pair.0 {
+                ScreenRegion::CardLevel(0) => pair.1 = "Nv. 88 Zzzzzz",
+                ScreenRegion::CardLevel(1) => pair.1 = "Nv. 11 Zzzzzz",
+                _ => {}
+            }
+        }
+        pairs
+    }
+
+    // pt-br-select-screen T14 (rule 14, b2): the popup frame itself still refuses a card whose class does not read; what changed
+    // is that it now says which refused slots have a name that settles, for `inherit_known`.
+    #[test]
+    fn under_the_popup_a_card_whose_class_is_unread_is_refused_and_its_name_is_kept_for_inheritance()
+     {
+        let reading = read_pt(&brazilian_screens(), &popup_with_unread_classes(), &[0]);
+        assert_eq!(reading.screen, Screen::CharacterSelect);
+        assert_eq!(reading.popup_options, 3);
+        assert!(reading.cards.is_empty());
+        let reasons: Vec<_> = reading
+            .rejected
+            .iter()
+            .map(|r| (r.slot, r.reason))
+            .collect();
+        assert_eq!(
+            reasons,
+            vec![
+                (0, RejectReason::ClassUnread),
+                (1, RejectReason::ClassUnread)
+            ]
+        );
+        let named: Vec<_> = reading
+            .popup_names
+            .iter()
+            .map(|n| (n.slot, n.name.as_str(), n.difficulties.clone()))
+            .collect();
+        assert_eq!(
+            named,
+            vec![
+                (0, "vukVuka", Some(vec![Normal, Nightmare, Hell])),
+                (1, "vukaDao", None)
+            ]
+        );
+    }
+
+    #[test]
+    fn a_closed_popup_keeps_no_name_for_inheritance() {
+        let reading = read_pt(&brazilian_screens(), &list_with_marker("Criar novo"), &[0]);
+        assert!(reading.popup_names.is_empty());
+    }
+
+    fn known_list() -> Vec<crate::characters::Card> {
+        read_pt(&brazilian_screens(), &list_with_marker("Criar novo"), &[0]).cards
+    }
+
+    #[test]
+    fn a_card_refused_under_the_popup_inherits_the_card_of_its_name_from_a_bright_list() {
+        let popup = read_pt(&brazilian_screens(), &popup_with_unread_classes(), &[0]);
+        let reading = popup.inherit_known(&known_list());
+        assert!(reading.rejected.is_empty(), "{:?}", reading.rejected);
+        assert_eq!(reading.cards.len(), 2);
+        let matriarca = &reading.cards[0];
+        assert_eq!(
+            (matriarca.name(), matriarca.class(), matriarca.level()),
+            ("vukVuka", Class::Sorceress, 88)
+        );
+        assert_eq!(matriarca.title(), Some(Title::Matriarch));
+        assert_eq!(
+            matriarca.unlocked_difficulties(),
+            vec![Normal, Nightmare, Hell]
+        );
+        let untitled = &reading.cards[1];
+        assert_eq!(
+            (untitled.name(), untitled.level(), untitled.title()),
+            ("vukaDao", 11, None)
+        );
+        assert_eq!(untitled.unlocked_difficulties(), vec![Normal]);
+    }
+
+    #[test]
+    fn an_inherited_card_takes_the_place_of_its_slot_among_the_cards_read() {
+        // Slot 0 reads under the popup, slot 1's class does not: the card inherited for slot 1 goes after slot 0's, not before
+        // (b2, pt-br-select-screen; `popup_with_unread_classes` with the first level line left readable).
+        let mut pairs = popup_with_unread_classes();
+        for pair in &mut pairs {
+            if pair.0 == ScreenRegion::CardLevel(0) {
+                pair.1 = "Nv. 88 Maga";
+            }
+        }
+        let popup = read_pt(&brazilian_screens(), &pairs, &[0]);
+        assert_eq!(popup.cards.len(), 1, "{:?}", popup.rejected);
+        assert_eq!(popup.rejected.len(), 1);
+        let reading = popup.inherit_known(&known_list());
+        assert!(reading.rejected.is_empty());
+        let names: Vec<&str> = reading.cards.iter().map(|card| card.name()).collect();
+        assert_eq!(names, ["vukVuka", "vukaDao"]);
+    }
+
+    #[test]
+    fn a_name_no_bright_list_showed_stays_refused_and_so_does_an_ambiguous_one() {
+        let popup = read_pt(&brazilian_screens(), &popup_with_unread_classes(), &[0]);
+        let none = popup.clone().inherit_known(&[]);
+        assert!(none.cards.is_empty());
+        assert_eq!(none.rejected.len(), 2);
+        let mut known = known_list();
+        let only_first = popup.clone().inherit_known(&known[..1]);
+        assert_eq!(only_first.cards.len(), 1);
+        assert_eq!(only_first.rejected.len(), 1);
+        assert_eq!(only_first.rejected[0].slot, 1);
+        // two known cards of one name settle neither of them
+        known.push(known[0].clone());
+        let twice = popup.inherit_known(&known);
+        assert_eq!(twice.cards.len(), 1, "only the unambiguous name inherits");
+        assert_eq!(twice.rejected[0].slot, 0);
+    }
+
+    #[test]
+    fn a_selected_card_inherits_only_when_the_popup_shows_all_three_difficulties_lit() {
+        // ocr-variations of d31ba7dc: under tone and combo variations only Normal (or Normal and Nightmare) passed the
+        // brightness of an enabled label, and the inherited card read those difficulties: 33 wrong. A partial set may be
+        // the tone of the image, so the card stays refused (the bright list showed it already).
+        let popup = read_pt(&brazilian_screens(), &popup_with_unread_classes(), &[0]);
+        for partial in [vec![Normal], vec![Normal, Nightmare]] {
+            let mut dim = popup.clone();
+            dim.popup_names[0].difficulties = Some(partial.clone());
+            let reading = dim.inherit_known(&known_list());
+            assert_eq!(reading.cards.len(), 1, "{partial:?}: only the other slot");
+            assert_eq!(reading.rejected.len(), 1, "{partial:?}");
+            assert_eq!(reading.rejected[0].slot, 0);
+        }
+        let mut full = popup;
+        full.popup_names[0].difficulties = Some(vec![Normal, Nightmare, Hell]);
+        let reading = full.inherit_known(&known_list());
+        assert_eq!(reading.cards.len(), 2);
+    }
+
+    #[test]
+    fn an_inherited_card_takes_its_slot_place_among_the_cards_read_directly() {
+        // ocr-variations of 8ac36735: slot 0 was refused under the popup and inherited, slot 1 read on its own; the
+        // inherited card was pushed last, so the first card of the reading was the slot-1 card (Normal only) and the check
+        // of the selected card's difficulties read 32 wrong. The cards stay in slot order.
+        let popup = read_pt(&brazilian_screens(), &popup_with_unread_classes(), &[0]);
+        let known = known_list();
+        let mut only_second = popup.clone();
+        only_second.cards = vec![known[1].clone()];
+        only_second.rejected.retain(|rejection| rejection.slot == 0);
+        only_second.popup_names.retain(|named| named.slot == 0);
+        let reading = only_second.inherit_known(&known);
+        let names: Vec<&str> = reading.cards.iter().map(|card| card.name()).collect();
+        assert_eq!(names, vec![known[0].name(), known[1].name()]);
+    }
+
+    #[test]
+    fn the_name_is_compared_in_upper_case() {
+        let mut pairs = popup_with_unread_classes();
+        for pair in &mut pairs {
+            if pair.0 == ScreenRegion::CardName(0) {
+                pair.1 = "VUKVUKA";
+            }
+        }
+        let popup = read_pt(&brazilian_screens(), &pairs, &[0]);
+        let reading = popup.inherit_known(&known_list());
+        assert!(reading.rejected.is_empty());
+    }
+
+    /// The list of `lista()` without the popup, with the marker the engine read.
+    fn list_with_marker(marker: &'static str) -> Vec<(ScreenRegion, &'static str)> {
+        let mut pairs: Vec<(ScreenRegion, &'static str)> = lista()
+            .into_iter()
+            .filter(|(region, _)| {
+                !matches!(
+                    region,
+                    ScreenRegion::SelectDifficulty
+                        | ScreenRegion::PopupNormal
+                        | ScreenRegion::PopupNightmare
+                        | ScreenRegion::PopupHell
+                )
+            })
+            .collect();
+        pairs[0] = (ScreenRegion::CreateNew, marker);
+        pairs
+    }
+
+    #[test]
+    fn the_pt_br_list_is_recognised_by_its_marker_word_and_by_the_real_misread_of_it() {
+        // T10 pinned the unchanged code: the print's real misread "CRIAR Neve" (ocr-real, 2026-11-30, 7 of 8 variants) read
+        // Unknown. T11 (rule 14): the whole label within the vocabulary distance counts; one of its two words alone does not.
+        let pack = brazilian_screens();
+        for marker in [
+            "Criar novo",
+            "CRIAR NOVO",
+            "Criar Novo",
+            "CRIAR Neve",
+            "CRIAR NEVE",
+            "criarnovo",
+        ] {
+            assert_eq!(
+                read_pt(&pack, &list_with_marker(marker), &[0]).screen,
+                Screen::CharacterSelect,
+                "{marker}"
+            );
+        }
+        for marker in [
+            "CRIAR",
+            "Neve",
+            "Novo",
+            "Criar",
+            "",
+            "Jogar",
+            "Sair de Diablo II",
+            "Opcoes",
+        ] {
+            assert_eq!(
+                read_pt(&pack, &list_with_marker(marker), &[0]).screen,
+                Screen::Unknown,
+                "{marker:?}"
+            );
+        }
+    }
+
+    fn readings(texts: &[&str]) -> Vec<String> {
+        texts.iter().map(|text| (*text).to_string()).collect()
+    }
+
+    /// A card of a known title and level whose name line was read as `names`, one reading per variant.
+    fn card_named(names: &[&str]) -> Result<crate::characters::Card, RejectReason> {
+        super::read_card(
+            &brazilian_screens(),
+            Some((
+                super::TitleSource::Found,
+                readings(&["Matriarca", "Matriarca", "Matriarca"]),
+            )),
+            Some(readings(names)),
+            Some(readings(&["Nv. 88 Maga", "Nv. 88 Maga", "Nv. 88 Maga"])),
+            &mut Vec::new,
+        )
+    }
+
+    // pt-br-select-screen T13a (rule 14): how a card's name settles before the round-glyph rule. The `o@6` class of the real prints
+    // (`ocr-variations`, 64 wrong): the last glyph `o` of "vukaDao" read as `g`, `b`, `e` or `q` by some variants.
+    #[test]
+    fn a_name_a_variant_misreads_by_a_round_glyph_is_refused_and_any_other_difference_settles_by_majority()
+     {
+        // T13b/T13c (rule 14): two or more readings that dissent by one round glyph for another refuse the card, and so does one
+        // dissent that the settled spelling leads by a single reading (two agreeing readings against one).
+        for names in [
+            vec!["vukaDao", "vukaDao", "vukaDag"],
+            vec!["vukaDao", "vukaDao", "vukaDab"],
+            vec!["vukaDao", "vukaDao", "vukaDae"],
+            vec!["vukaDao", "vukaDao", "vukaDaq"],
+            vec!["vukaDag", "vukaDag", "vukaDao"],
+            vec!["VUKADAO", "vukaDao", "vukaDae"],
+            vec!["vukaDao", "vukaDao", "vukaDao", "vukaDag", "vukaDag"],
+            vec!["vukaDao", "vukaDao", "vukaDao", "vukaDag", "vukaDab"],
+            vec!["vukaDao", "vukaDao", "vukaDao", "vukaDae", "vukaDae"],
+            vec!["vukaDag", "vukaDag", "vukaDag", "vukaDao", "vukaDae"],
+            vec!["VUKADAO", "vukaDao", "vukaDao", "vukaDae", "vukaDaq"],
+        ] {
+            assert_eq!(
+                card_named(&names).unwrap_err(),
+                RejectReason::NameDisagree,
+                "{names:?}"
+            );
+        }
+        for (names, settled) in [
+            (vec!["vukaDao", "vukaDao", "vukaDao", "vukaDag"], "vukaDao"),
+            (
+                vec!["vukaDao", "vukaDao", "vukaDao", "vukaDao", "vukaDae"],
+                "vukaDao",
+            ),
+            (vec!["vukaDag", "vukaDag", "vukaDag", "vukaDao"], "vukaDag"),
+            (vec!["VUKADAO", "vukaDao", "vukaDao", "vukaDae"], "VUKADAO"),
+            (vec!["vukaDao", "vukaDao", "vukaDaz"], "vukaDao"),
+            (vec!["vukaDao", "vukaDao", "vukaDao"], "vukaDao"),
+            (vec!["vukaDao", "vukaDao", "VUKADAO"], "vukaDao"),
+            (vec!["vukaDao", "vukaDao", ""], "vukaDao"),
+            (vec!["vukaDao", "vukaDao", "v ukaDao"], "vukaDao"),
+            (vec!["vukVuka", "vukVuka", "vukVuko"], "vukVuka"),
+        ] {
+            assert_eq!(
+                card_named(&names).expect("settles").name(),
+                settled,
+                "{names:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_round_glyph_rule_needs_one_place_and_two_round_glyphs() {
+        use super::differs_by_one_round_glyph as differs;
+        assert!(differs("vukaDao", "vukaDag"));
+        assert!(differs("VUKADAO", "vukaDa0"));
+        assert!(differs("Bob", "Beb"));
+        assert!(!differs("Bob", "BoB"), "case only: the same name");
+        assert!(!differs("vukaDao", "vukaDao"), "the same name");
+        assert!(!differs("vukaDao", "vukaDaz"), "z is not a round glyph");
+        assert!(!differs("vukaDao", "vukaDgg"), "two places");
+        assert!(!differs("vukaDao", "vukaDa"), "another length");
+        assert!(!differs("vukVuka", "vukVuko"), "a is not a round glyph");
+        assert!(!differs("", ""));
+    }
+
+    #[test]
+    fn two_variants_that_differ_in_a_name_do_not_settle_before_the_rule_either() {
+        assert_eq!(
+            card_named(&["vukaDao", "vukaDag"]).unwrap_err(),
+            RejectReason::NameDisagree
+        );
     }
 
     #[test]
@@ -2352,6 +2918,7 @@ mod hud_band_tests {
             Probes {
                 selected: |_| false,
                 lit: |_| false,
+                glyphs: |_| Vec::new(),
                 title_ink: |_, _| BandRead::NoInk,
             },
         );
@@ -2390,6 +2957,7 @@ mod hud_band_tests {
             Probes {
                 selected: |_| false,
                 lit: |_| false,
+                glyphs: |_| Vec::new(),
                 title_ink: |_, _| BandRead::NoInk,
             },
         );
@@ -2458,6 +3026,7 @@ mod hud_band_tests {
             Probes {
                 selected: |_| false,
                 lit: |_| false,
+                glyphs: |_| Vec::new(),
                 title_ink: |_, _| BandRead::NoInk,
             },
         );
@@ -2591,6 +3160,7 @@ mod popup_column_tests {
             Probes {
                 selected: |_| false,
                 lit: |_| true,
+                glyphs: |_| Vec::new(),
                 title_ink: |_, _| BandRead::NoInk,
             },
         );
@@ -2652,6 +3222,7 @@ mod popup_column_tests {
             Probes {
                 selected: |_| false,
                 lit: |_| true,
+                glyphs: |_| Vec::new(),
                 title_ink: |_, _| BandRead::NoInk,
             },
         )
@@ -2754,6 +3325,7 @@ mod garbled_title_tests {
             Probes {
                 selected: |_| false,
                 lit: |_| true,
+                glyphs: |_| Vec::new(),
                 title_ink: |_, _| BandRead::NoInk,
             },
         );
@@ -2781,5 +3353,270 @@ mod garbled_title_tests {
             !asked.contains(&region(60)),
             "no read of that line: {asked:?}"
         );
+    }
+}
+
+/// any-resolution-reading T20 (AGENTS.md rule 14): what depends on a label follows the interface scale the cards found measure,
+/// not the guess `height / 1033`, and the scale measured is reported. The search and the finding of the cards keep the guess.
+#[cfg(test)]
+mod measured_scale {
+    use super::{BandRead, Probes, read_screen};
+    use crate::language::LanguagePack;
+    use crate::layout::ScreenRegion;
+    use crate::presence::Screen;
+    use crate::vision::{Region, TextLine};
+
+    fn line(text: &str, y: u32) -> TextLine {
+        TextLine {
+            text: text.to_string(),
+            region: Region {
+                x: 1576,
+                y,
+                width: 236,
+                height: 13,
+            },
+        }
+    }
+
+    /// Reads a 1920 x `frame_height` selection frame whose column holds two untitled cards, the second `pitch` px under the
+    /// first (names 22 px over their level lines). Returns the reading and the title bands the ink probe was asked about.
+    fn read(frame_height: u32, pitch: u32) -> (super::Reading, Vec<Region>) {
+        let mut bands = Vec::new();
+        let column = vec![vec![
+            line("vukVuka", 85),
+            line("Level 88 Sorceress", 107),
+            line("vukaDao", 85 + pitch),
+            line("Level 11 Sorceress", 107 + pitch),
+        ]];
+        let reading = read_screen(
+            &LanguagePack::english(),
+            frame_height,
+            |region| (region == ScreenRegion::CreateNew).then(|| vec!["Create New".to_string()]),
+            |search| {
+                if search == ScreenRegion::CardColumn {
+                    column.clone()
+                } else {
+                    Vec::new()
+                }
+            },
+            |_| None,
+            Probes {
+                selected: |_| false,
+                lit: |_| false,
+                glyphs: |_| Vec::new(),
+                title_ink: |band, _| {
+                    bands.push(band);
+                    BandRead::NoInk
+                },
+            },
+        );
+        (reading, bands)
+    }
+
+    #[test]
+    fn the_title_band_follows_the_measured_scale_and_not_the_height_over_1033() {
+        // A 1080 client whose UI is the reference one (pitch 90, as the real 1045 prints show at 1045): the guess says 1.045.
+        let (reading, bands) = read(1080, 90);
+        assert_eq!(reading.screen, Screen::CharacterSelect);
+        assert_eq!(reading.ui_scale_permille, Some(1000));
+        assert_eq!(
+            bands.iter().map(|band| band.y).collect::<Vec<_>>(),
+            [85 - 30, 175 - 30],
+            "the band is 30 px over the name (31 x 1033 / 1080), not 31"
+        );
+    }
+
+    #[test]
+    fn a_ui_that_matches_the_guess_gives_the_band_the_guess_gives() {
+        // Pitch 94 is the guess at 1080 (90 x 1.045): measured 1044, the effective height 1078, the offset 31 as before.
+        let (reading, bands) = read(1080, 94);
+        assert_eq!(reading.ui_scale_permille, Some(1044));
+        assert_eq!(bands[0].y, 85 - 31);
+    }
+
+    #[test]
+    fn a_frame_that_does_not_fit_one_scale_keeps_the_guess_and_reports_nothing() {
+        // Name to name 130 px against name to level 22: 44% apart, refused; the band is the guess's, 31 px.
+        let (reading, bands) = read(1080, 130);
+        assert_eq!(reading.screen, Screen::CharacterSelect);
+        assert_eq!(reading.ui_scale_permille, None);
+        assert_eq!(bands[0].y, 85 - 31);
+    }
+}
+
+/// agent-reading-fixes T5 (rule 14): the pixel tie-break of a name whose readings split on one round glyph. The measures are the
+/// ink of the name line of the second card of the maintainer's English selection print, resampled to a 1080-high client
+/// (`ocr-real`, PR #277, run on a3424e1b + the glyph diagnostic): seven runs of ink, one per letter of the name; the last, an
+/// `o`, stands 3 rows under the capitals and holds 55 % of its ink in the middle third.
+#[cfg(test)]
+mod round_glyph_tests {
+    use super::{RejectReason, looks_like_round_o, name_or_reason, settle_round_glyph};
+    use crate::vision::GlyphInk;
+
+    fn ink(width: u32, top: u32, bottom: u32, thirds: [u32; 3]) -> GlyphInk {
+        GlyphInk {
+            x: 0,
+            width,
+            top,
+            bottom,
+            thirds,
+        }
+    }
+
+    /// The seven glyphs of the measured line: the fifth is the capital `D` (top 0), the last the `o`.
+    fn measured() -> Vec<GlyphInk> {
+        vec![
+            ink(10, 3, 1, [16, 36, 15]),
+            ink(11, 3, 1, [12, 29, 43]),
+            ink(8, 3, 0, [20, 50, 43]),
+            ink(11, 3, 1, [7, 36, 43]),
+            ink(12, 0, 0, [46, 33, 47]),
+            ink(10, 3, 1, [8, 32, 37]),
+            ink(12, 3, 1, [21, 55, 37]),
+        ]
+    }
+
+    fn readings(texts: &[&str]) -> Vec<String> {
+        texts.iter().map(|text| (*text).to_string()).collect()
+    }
+
+    /// The name the readings settle on with `glyphs` as the line's measured ink.
+    fn settle(texts: &[&str], glyphs: Vec<GlyphInk>) -> Result<String, RejectReason> {
+        name_or_reason(Some(&readings(texts)), &mut || glyphs.clone())
+    }
+
+    #[test]
+    fn the_measured_o_looks_like_an_o_and_the_other_glyphs_of_the_line_are_judged_by_their_own_shape()
+     {
+        let glyphs = measured();
+        assert!(looks_like_round_o(&glyphs, 6));
+        // The capital `D` rises to the line's top: no `o`.
+        assert!(!looks_like_round_o(&glyphs, 4));
+        // There is no seventh-and-a-half glyph.
+        assert!(!looks_like_round_o(&glyphs, 7));
+        assert!(!looks_like_round_o(&[], 0));
+    }
+
+    #[test]
+    fn a_bar_through_the_middle_a_rise_to_the_capitals_or_a_stem_under_the_baseline_is_no_o() {
+        // An `e`: the same glyph with a bar through its middle third (the `o` holds 49 to 63 %, the bar takes it past 70).
+        let mut barred = measured();
+        barred[6] = ink(12, 3, 1, [21, 90, 37]);
+        assert!(!looks_like_round_o(&barred, 6));
+        let mut edge = measured();
+        edge[6] = ink(12, 3, 1, [21, 70, 37]);
+        assert!(looks_like_round_o(&edge, 6), "70 % is still an o");
+        edge[6] = ink(12, 3, 1, [21, 71, 37]);
+        assert!(!looks_like_round_o(&edge, 6), "71 % is not");
+        // A `b`: it rises to the capitals (top 0), under 2 rows it is no `o`.
+        let mut tall = measured();
+        tall[6] = ink(12, 0, 1, [40, 55, 37]);
+        assert!(!looks_like_round_o(&tall, 6));
+        tall[6] = ink(12, 1, 1, [40, 55, 37]);
+        assert!(!looks_like_round_o(&tall, 6));
+        tall[6] = ink(12, 2, 1, [40, 55, 37]);
+        assert!(looks_like_round_o(&tall, 6));
+        // A `g` or a `q`: the line's ink reaches 3 rows under the baseline of the others, the stem's glyph ends at the bottom.
+        let mut stem: Vec<GlyphInk> = measured()
+            .into_iter()
+            .map(|glyph| GlyphInk { bottom: 3, ..glyph })
+            .collect();
+        stem[6] = ink(12, 3, 0, [21, 55, 37]);
+        assert!(!looks_like_round_o(&stem, 6));
+        // One row above the lowest glyph still counts as the baseline.
+        stem[6] = ink(12, 3, 2, [21, 55, 37]);
+        assert!(looks_like_round_o(&stem, 6));
+        stem[6] = ink(12, 3, 1, [21, 55, 37]);
+        assert!(!looks_like_round_o(&stem, 6));
+    }
+
+    #[test]
+    fn one_reading_with_the_o_and_one_with_another_round_glyph_settle_on_the_o_when_the_pixels_show_an_o()
+     {
+        // The real case: of the six variants, one reads the name, one reads the last glyph as another round glyph and four read
+        // no name.
+        let texts = ["vukaDao", "vukaDag", "", "x", "", ""];
+        assert_eq!(settle(&texts, measured()), Ok("vukaDao".to_string()));
+        // The same with the rival read first.
+        let texts = ["vukaDae", "vukaDao"];
+        assert_eq!(settle(&texts, measured()), Ok("vukaDao".to_string()));
+        // The rule also settles what the majority refused: two rivals against one `o`.
+        let texts = ["vukaDao", "vukaDag", "vukaDae", "vukaDag"];
+        assert_eq!(settle(&texts, measured()), Ok("vukaDao".to_string()));
+    }
+
+    #[test]
+    fn the_card_stays_refused_when_the_pixels_do_not_decide() {
+        let texts = ["vukaDao", "vukaDag", "", "", "", ""];
+        // No measure at all.
+        assert_eq!(settle(&texts, Vec::new()), Err(RejectReason::NameDisagree));
+        // A glyph too many or too few (two letters ran together, or a letter in two pieces).
+        let mut six = measured();
+        six.pop();
+        assert_eq!(settle(&texts, six), Err(RejectReason::NameDisagree));
+        let mut eight = measured();
+        eight.push(ink(5, 3, 1, [20, 50, 40]));
+        assert_eq!(settle(&texts, eight), Err(RejectReason::NameDisagree));
+        // The glyph is barred, so it is not an `o`.
+        let mut barred = measured();
+        barred[6] = ink(12, 3, 1, [21, 90, 37]);
+        assert_eq!(settle(&texts, barred), Err(RejectReason::NameDisagree));
+    }
+
+    #[test]
+    fn the_card_stays_refused_unless_two_readings_split_on_one_round_glyph_with_an_o() {
+        let glyphs = measured();
+        // One name reading alone: nothing to settle between.
+        assert_eq!(
+            settle(&["vukaDao", "", "", ""], glyphs.clone()),
+            Err(RejectReason::NameDisagree)
+        );
+        // No reading spells an `o` at the place: the pixels cannot choose between two others.
+        assert_eq!(
+            settle(&["vukaDag", "vukaDae"], glyphs.clone()),
+            Err(RejectReason::NameDisagree)
+        );
+        // They differ at two places.
+        assert_eq!(
+            settle(&["vukaDao", "vukbDag"], glyphs.clone()),
+            Err(RejectReason::NameDisagree)
+        );
+        // They differ at a place where a letter is no round glyph.
+        assert_eq!(
+            settle(&["vukaDao", "vukaDaz"], glyphs.clone()),
+            Err(RejectReason::NameDisagree)
+        );
+        // They are not as long as each other.
+        assert_eq!(
+            settle(&["vukaDao", "vukaDa"], glyphs),
+            Err(RejectReason::NameDisagree)
+        );
+        // Nothing read is no name at all.
+        assert_eq!(settle(&["", ""], measured()), Err(RejectReason::NameUnread));
+    }
+
+    #[test]
+    fn the_glyphs_are_measured_only_for_a_name_that_needs_them() {
+        let asked = std::cell::Cell::new(0);
+        let mut glyphs = || {
+            asked.set(asked.get() + 1);
+            Vec::new()
+        };
+        for texts in [
+            vec!["vukaDao", "vukaDao", "vukaDao", "vukaDao"],
+            vec!["vukaDao", "vukaDao", "vukaDao", "vukaDag"],
+            vec!["vukaDao", "vukaDao", "vukaDao"],
+        ] {
+            assert_eq!(
+                name_or_reason(Some(&readings(&texts)), &mut glyphs),
+                Ok("vukaDao".to_string())
+            );
+        }
+        assert_eq!(asked.get(), 0, "settled by the readings alone");
+        assert_eq!(
+            settle_round_glyph(&readings(&["vukaDao", "vukaDag"]), &mut glyphs),
+            None
+        );
+        assert_eq!(asked.get(), 1);
     }
 }

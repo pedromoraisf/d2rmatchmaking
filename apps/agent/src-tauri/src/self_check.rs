@@ -71,6 +71,15 @@ pub fn channel_check(
     }
 }
 
+/// The diagnostics check (AGW-14): the binary's `diagnostics-panel` feature must agree with the channel, so a production
+/// installer never carries the panel's data path and a preview or staging one always does. An unknown channel fails.
+pub fn diagnostics_check(raw: Option<&str>, feature_on: bool) -> Check {
+    Check {
+        name: "diagnostics",
+        ok: Channel::of(raw).is_ok_and(|channel| channel.shows_diagnostics() == feature_on),
+    }
+}
+
 /// The single JSON line printed to stdout: the channel and the version of the build, then the verdicts.
 pub fn report_line(channel: &str, version: &str, checks: &[Check]) -> String {
     json!({
@@ -152,7 +161,10 @@ pub fn run(
 
 #[cfg(test)]
 mod tests {
-    use super::{Check, Options, all_ok, channel_check, exit_code, parse_args, report_line, run};
+    use super::{
+        Check, Options, all_ok, channel_check, diagnostics_check, exit_code, parse_args,
+        report_line, run,
+    };
 
     fn args(list: &[&str]) -> Vec<String> {
         list.iter().map(|item| item.to_string()).collect()
@@ -343,5 +355,25 @@ mod tests {
         assert_eq!(exit_code(&[check("config", true), verdict]), 1);
         assert_eq!(notes.len(), 1);
         assert!(!notes[0].contains("beta"), "the value is not echoed");
+    }
+
+    #[test]
+    fn the_diagnostics_feature_must_agree_with_the_channel() {
+        for (raw, feature_on, ok) in [
+            (None, false, true),
+            (None, true, false),
+            (Some("production"), false, true),
+            (Some("production"), true, false),
+            (Some("staging"), true, true),
+            (Some("staging"), false, false),
+            (Some("preview"), true, true),
+            (Some("preview"), false, false),
+            (Some("beta"), true, false),
+            (Some("beta"), false, false),
+        ] {
+            let check = diagnostics_check(raw, feature_on);
+            assert_eq!(check.name, "diagnostics");
+            assert_eq!(check.ok, ok, "{raw:?} with the feature {feature_on}");
+        }
     }
 }

@@ -67,4 +67,16 @@ describe('consent view', () => {
     expect(screen.getByRole('heading', { name: 'Captura de tela' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Permitir captura' })).toBeTruthy();
   });
+
+  it('offers the full terms only when the window can show them (AGW-12)', () => {
+    const onReadFull = vi.fn();
+    render(<ConsentView consent failed={false} translate={en} onChange={vi.fn()} onReadFull={onReadFull} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Read the full capture terms' }));
+    expect(onReadFull).toHaveBeenCalledOnce();
+    cleanup();
+
+    render(<ConsentView consent failed={false} translate={en} onChange={vi.fn()} />);
+    expect(screen.queryByRole('button', { name: 'Read the full capture terms' })).toBeNull();
+  });
 });

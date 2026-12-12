@@ -2,13 +2,17 @@
 // Room events carry the same Assignment and Member shapes the agent and the site read (docs/domain/events.md).
 import { z } from 'zod';
 import { Assignment } from '../http/lobby.ts';
-import { Id, Member, RoomStage, Screen } from '../http/common.ts';
-import { QueueLeft, QueueTicketView } from '../http/queues.ts';
+import { Id, Member, RoomStage, Screen, SiteMember } from '../http/common.ts';
+import { QueueLeft, QueueTicketView, Region } from '../http/queues.ts';
+import { RoomChange, RoomRemoval, RoomRow } from '../http/rooms.ts';
 import { ReadyCheckMember, ReadyCheckResolved, ReadyCheckView } from '../http/ready-checks.ts';
+
+// The site's copy of an assignment lists each member without the character and the team (stream-budget SBG-03).
+const SiteAssignment = Assignment.extend({ members: z.array(SiteMember).min(1) });
 
 export const RoomAssignedEvent = z.object({
   type: z.literal('room.assigned'),
-  data: Assignment,
+  data: SiteAssignment,
 });
 export type RoomAssignedEvent = z.infer<typeof RoomAssignedEvent>;
 
@@ -26,7 +30,9 @@ export const RoomStageChangedEvent = z.object({
   data: z.object({
     roomId: Id,
     stage: RoomStage,
-    members: z.array(Member).min(1),
+    // The site's copy lists the members only for `created` and `expired`; for any other stage the list is empty and the site keeps
+    // the members and marks it holds (stream-budget SBG-02). Every change of a mark has its own event.
+    members: z.array(SiteMember),
   }),
 });
 export type RoomStageChangedEvent = z.infer<typeof RoomStageChangedEvent>;
@@ -46,7 +52,7 @@ export type AgentRoomStageChangedEvent = z.infer<typeof AgentRoomStageChangedEve
 // name it reads for; the site refetches its room.
 export const RoomRunOpenedEvent = z.object({
   type: z.literal('room.run_opened'),
-  data: Assignment,
+  data: SiteAssignment,
 });
 export type RoomRunOpenedEvent = z.infer<typeof RoomRunOpenedEvent>;
 
@@ -57,17 +63,29 @@ export const AgentRoomRunOpenedEvent = z.object({
 });
 export type AgentRoomRunOpenedEvent = z.infer<typeof AgentRoomRunOpenedEvent>;
 
-// A member confirmed, left, went to another game or came back, or the host changed (LBR-04, LBR-07, LBR-08, ARL-10): the members after the change.
+// A member confirmed, left, went to another game or came back, closed the game, or the host changed (LBR-04, LBR-07, LBR-08, ARL-10, GCM-01): the members after the change.
 export const RoomMemberChangedEvent = z.object({
   type: z.literal('room.member_changed'),
   data: z.object({
     roomId: Id,
-    change: z.enum(['confirmed', 'left', 'host_changed', 'elsewhere', 'returned']),
+    change: z.enum(['confirmed', 'left', 'host_changed', 'elsewhere', 'returned', 'joined', 'game_closed']),
     accountId: Id,
-    members: z.array(Member),
+    members: z.array(SiteMember),
   }),
 });
 export type RoomMemberChangedEvent = z.infer<typeof RoomMemberChangedEvent>;
+
+// The member's own agent hears that the member no longer holds the room: they left it, or were removed from it (agent-rejoin-fix
+// ARJ-01). The room and the reason only: no member, name or account id travels (stream-egress SEG-01). The agent drops that
+// room's assignment the way it drops an ended room (ARL-01).
+export const AgentRoomAssignmentEndedEvent = z.object({
+  type: z.literal('room.assignment_ended'),
+  data: z.object({
+    roomId: Id,
+    reason: z.enum(['left', 'removed']),
+  }),
+});
+export type AgentRoomAssignmentEndedEvent = z.infer<typeof AgentRoomAssignmentEndedEvent>;
 
 export const AgentPresenceChangedEvent = z.object({
   type: z.literal('agent.presence_changed'),
@@ -124,6 +142,39 @@ export const ReadyCheckResolvedEvent = z.object({
 });
 export type ReadyCheckResolvedEvent = z.infer<typeof ReadyCheckResolvedEvent>;
 
+// The list as it stands, the first event of a site stream opened with `rooms=1` (room-list RLS-11). `seq` is the sequence number
+// of the last change the rows already include: a client applies a `rooms.changed` only when its `seq` is higher (RLS-14).
+export const RoomsSnapshotEvent = z.object({
+  type: z.literal('rooms.snapshot'),
+  data: z.object({
+    region: Region,
+    seq: z.number().int().min(0),
+    rooms: z.array(RoomRow),
+  }),
+});
+export type RoomsSnapshotEvent = z.infer<typeof RoomsSnapshotEvent>;
+
+// Rooms that entered the list (whole rows), rooms already listed whose count or stage changed (id, members, stage) and rooms
+// that left it (id, reason), within one window of the region (RLS-12, RLS-13). A batch with all three empty is never sent.
+export const RoomsChangedEvent = z.object({
+  type: z.literal('rooms.changed'),
+  data: z.object({
+    seq: z.number().int().min(1),
+    added: z
+      .array(RoomRow)
+      .describe(
+        'An upsert by id: the client puts each row in place of the one it holds with that id, or adds it.',
+      ),
+    changed: z.array(RoomChange),
+    removed: z
+      .array(RoomRemoval)
+      .describe(
+        'A removal by id: an id the client does not hold is ignored (a snapshot may already lack it).',
+      ),
+  }),
+});
+export type RoomsChangedEvent = z.infer<typeof RoomsChangedEvent>;
+
 // The site stream carries room changes of its account, the presence of its agent, its characters, its queue ticket and
 // its ready check.
 export const SiteStreamEvent = z.discriminatedUnion('type', [
@@ -137,15 +188,19 @@ export const SiteStreamEvent = z.discriminatedUnion('type', [
   ReadyCheckStartedEvent,
   ReadyCheckUpdatedEvent,
   ReadyCheckResolvedEvent,
+  RoomsSnapshotEvent,
+  RoomsChangedEvent,
 ]);
 export type SiteStreamEvent = z.infer<typeof SiteStreamEvent>;
 
-// The agent stream carries the assignment, the end of a room (`room.stage_changed` to `expired` or `closed`, ARL-01) and the
+// The agent stream carries the assignment, the end of a room (`room.stage_changed` to `expired` or `closed`, ARL-01), the end of the member's own place in it
+// (`room.assignment_ended`, a leave or a removal) and the
 // ready check's start and end (the agent answers its hotkey, RDY-07); it never receives presence of itself or of others.
 export const AgentStreamEvent = z.discriminatedUnion('type', [
   AgentRoomAssignedEvent,
   AgentRoomStageChangedEvent,
   AgentRoomRunOpenedEvent,
+  AgentRoomAssignmentEndedEvent,
   AgentReadyCheckStartedEvent,
   ReadyCheckResolvedEvent,
 ]);

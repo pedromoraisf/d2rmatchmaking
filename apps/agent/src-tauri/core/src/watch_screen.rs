@@ -7,8 +7,11 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use d2rmm_agent_domain::capture_cascade::CascadeParams;
+use d2rmm_agent_domain::character_screen::Rejection;
 use d2rmm_agent_domain::characters::{Card, reconcile_names};
 use d2rmm_agent_domain::frame_content::{FrameContent, summarize};
+use d2rmm_agent_domain::game_search::GameSearchReading;
+use d2rmm_agent_domain::language::LanguagePack;
 use d2rmm_agent_domain::presence::game_running;
 use d2rmm_agent_domain::remote_config::Effective;
 
@@ -18,13 +21,17 @@ use crate::chat_step;
 use crate::detail;
 use crate::device_state::DeviceState;
 use crate::elsewhere;
+use crate::game_search_reader::GameSearchReader;
 use crate::messages::{CaptureReport, FrameReading, Screen};
 use crate::party::{self, PartyLook, PartyPorts};
 use crate::ports::{
     ApiError, ApiGateway, CaptureStatus, ConsentStore, FrameReader, FrameSource, ProcessSource,
     Rgba, TokenStore,
 };
-use crate::view::{CaptureView, DiagnosticsView, FieldDetailView, PartyLookView, RejectedSlot};
+use crate::view::{
+    CaptureView, DiagnosticsView, FieldDetailView, PartyLookView, RejectedSlot,
+    resolution_not_verified,
+};
 
 /// The interval between two looks at the game (CHR-03: at most once per second).
 pub const TICK: Duration = Duration::from_secs(1);
@@ -41,6 +48,9 @@ pub struct ScreenPorts<G> {
     pub processes: Arc<dyn ProcessSource + Send + Sync>,
     pub frames: Arc<dyn FrameSource + Send + Sync>,
     pub reader: Arc<dyn FrameReader + Send + Sync>,
+    /// Reads the game-search screen on a frame the reader left `Unknown` (game-search-reading). `None` while nothing uses it:
+    /// the agent sends nothing of this reading before F4's opt-in (ADR 040), so the production agent does not run it.
+    pub game_search: Option<Arc<GameSearchReader>>,
     pub consent: Arc<dyn ConsentStore + Send + Sync>,
     pub party: PartyPorts<G>,
 }
@@ -70,7 +80,12 @@ pub async fn tick<G: ApiGateway + Send + Sync>(
     ports: &ScreenPorts<G>,
     posted: &mut Option<Vec<Card>>,
 ) {
-    let Some(frame) = capture(ports) else {
+    // One process snapshot per look: the capture and the window's room line read the same answer (agent-rejoin-fix ARJ-08).
+    let running = game_running(&ports.processes.names());
+    device.set_game_running(running);
+    let Some(frame) = capture(ports, running) else {
+        detail::set_look_failed(false);
+        device.hub.end_unrecognised_spell();
         show_nothing_read(device);
         let status = ports.frames.status();
         device.set_capture_report(report_of(status));
@@ -89,6 +104,7 @@ pub async fn tick<G: ApiGateway + Send + Sync>(
     device.set_capture_report(report_of(status));
     if content.blank {
         // A blank frame is never read: no OCR call is made for it, and the Party step does not see it (CAP-02, NFR-02).
+        device.hub.end_unrecognised_spell();
         show_nothing_read(device);
         device.hub.set_capture(CaptureView {
             reason: Some(NOTHING_SEEN),
@@ -103,8 +119,15 @@ pub async fn tick<G: ApiGateway + Send + Sync>(
     }
     let frame = Arc::new(frame);
     let config = device.config.borrow().clone();
-    let reading = read_screen(ports, &frame, config).await;
+    let reading = read_screen(ports, &frame, config.clone()).await;
     device.set_screen(reading.screen);
+    // The window says a resolution no real print has proved is not verified yet once nothing was recognised for a minute (ARR-08).
+    let unrecognised_for = device.hub.note_screen(
+        reading.screen != Screen::Unknown,
+        ports.party.read.clock.now_utc(),
+    );
+    let not_verified = resolution_not_verified(frame.width, frame.height, unrecognised_for);
+    device.hold_game_search(game_search_of(ports, &frame, reading.screen, config.clone()).await);
     party::look(device, &ports.party, Arc::clone(&frame)).await;
     // Once the presence is confirmed, the Party panel is read again to tell a player who left for another game (ARL-08).
     elsewhere::look(device, &ports.party, Arc::clone(&frame)).await;
@@ -112,15 +135,18 @@ pub async fn tick<G: ApiGateway + Send + Sync>(
     automap_name::look(device, &ports.party, Arc::clone(&frame)).await;
     let chat_events = chat_step::look_named(device, &ports.party, Arc::clone(&frame)).await;
     chat_post::post(device, &ports.party.read, chat_events).await;
-    device.hub.set_capture(capture_of(
-        content,
-        ports.frames.window_size(),
-        device
-            .party_look_describes_screen()
-            .then(|| device.with_party(|progress| progress.last_look()))
-            .flatten(),
-        status,
-    ));
+    device.hub.set_capture(CaptureView {
+        resolution_not_verified: not_verified,
+        ..capture_of(
+            content,
+            ports.frames.window_size(),
+            device
+                .party_look_describes_screen()
+                .then(|| device.with_party(|progress| progress.last_look()))
+                .flatten(),
+            status,
+        )
+    });
     let mut diagnostics = diagnostics_of(&reading, &frame, previous_post(device));
     let FrameReading {
         screen: Screen::CharacterSelect,
@@ -161,6 +187,7 @@ pub async fn tick<G: ApiGateway + Send + Sync>(
 /// A look that read nothing: the screen is reported as `Unknown` and the diagnostics say the same, with no cards from an
 /// earlier frame. One value feeds the heartbeat and the window, so they never disagree (ARL-06, CHR-04).
 fn show_nothing_read(device: &DeviceState) {
+    device.hold_game_search(None);
     device.set_screen(Screen::Unknown);
     if let Some(shown) = device.hub.snapshot().diagnostics {
         device.hub.set_diagnostics(DiagnosticsView {
@@ -242,6 +269,7 @@ fn capture_of(
         method: method_word(status),
         read_rate_percent: status.read_rate_percent,
         reason: None,
+        resolution_not_verified: false,
         brightness: content.brightness,
         blank: content.blank,
         window_width: window.map(|(width, _)| width),
@@ -271,6 +299,7 @@ fn unseen_capture(status: CaptureStatus, window: Option<(u32, u32)>) -> CaptureV
         method: method_word(status),
         read_rate_percent: status.read_rate_percent,
         reason: status.unusable.then_some(NOTHING_SEEN),
+        resolution_not_verified: false,
     }
 }
 
@@ -291,13 +320,32 @@ fn method_word(status: CaptureStatus) -> &'static str {
 
 /// The game window's frame, when the player has consented, the game runs and a frame came. `None` otherwise: in each case
 /// nothing is captured past the check that failed (CHR-01, CHR-02, CHR-03).
-fn capture<G>(ports: &ScreenPorts<G>) -> Option<Rgba> {
-    if !ports.consent.load() || !game_running(&ports.processes.names()) {
+fn capture<G>(ports: &ScreenPorts<G>, running: bool) -> Option<Rgba> {
+    if !ports.consent.load() || !running {
         // No capture session stays open without consent or a game (CAP-05).
         ports.frames.release();
         return None;
     }
     ports.frames.capture()
+}
+
+/// What the game-search reader makes of a frame the screen reader left `Unknown`; nothing for any other screen, so the screens
+/// the reader knows cost no call more (GSR-09). The OCR runs on a blocking thread like the other reads.
+async fn game_search_of<G>(
+    ports: &ScreenPorts<G>,
+    frame: &Arc<Rgba>,
+    screen: Screen,
+    config: Effective,
+) -> Option<GameSearchReading> {
+    if screen != Screen::Unknown {
+        return None;
+    }
+    let reader = Arc::clone(ports.game_search.as_ref()?);
+    let frame = Arc::clone(frame);
+    tokio::task::spawn_blocking(move || reader.read_with(&frame, &config))
+        .await
+        .ok()
+        .flatten()
 }
 
 /// What the frame shows: its screen, and its cards on the character selection screen. The OCR runs on a blocking thread, as
@@ -311,12 +359,24 @@ async fn read_screen<G>(
     let span = detail::characters_span();
     let started = std::time::Instant::now();
     let reader = Arc::clone(&ports.reader);
+    let frame_height = frame.height;
     let frame = Arc::clone(frame);
     let reading = tokio::task::spawn_blocking(move || reader.read_with(&frame, &config))
         .await
         .unwrap_or_else(|_| FrameReading::without_cards(Screen::Unknown));
+    // The sampler keeps the looks that follow a failed one (ARR-05).
+    detail::set_look_failed(look_failed(&reading));
     span.record("screen", tracing::field::debug(&reading.screen));
     span.record("cards", reading.cards.len());
+    // The decision (ARR-03): the language packs the reader holds, why a card was refused, and the scale the layout guessed.
+    span.record("vision.lang", language_tags(&ports.party.language));
+    if let Some(refusal) = refusal_class(&reading.rejected) {
+        span.record("vision.refusal", refusal);
+    }
+    if let Some(slots) = refusal_slots(&reading.rejected) {
+        span.record("vision.refusal.slots", slots);
+    }
+    span.record("ui.scale.guess", ui_scale_guess(frame_height));
     detail::record_duration(&span, started.elapsed());
     // The names on the selection screen: the full tier only (OBT-06).
     detail::record_names(
@@ -325,6 +385,56 @@ async fn read_screen<G>(
         reading.cards.iter().map(Card::name),
     );
     reading
+}
+
+/// Whether a reading is a failed look (ARR-05): the screen is unknown, or a card slot was refused.
+fn look_failed(reading: &FrameReading) -> bool {
+    reading.screen == Screen::Unknown || !reading.rejected.is_empty()
+}
+
+/// The reference client height the layout's scale is measured against (`layout.rs`: boxes resolve by `height / 1033`).
+const LAYOUT_REFERENCE_HEIGHT: f64 = 1033.0;
+
+/// The scale the layout guesses for a frame `height` px high: `height / 1033`, to three decimals (ARR-03).
+fn ui_scale_guess(height: u32) -> f64 {
+    (f64::from(height) / LAYOUT_REFERENCE_HEIGHT * 1000.0).round() / 1000.0
+}
+
+/// The language tags of the pack the reader holds and of its fallback, comma-separated (`en`, `en,pt-BR`): the packs it tried,
+/// not the one that matched. A fixed set of tags, never a text read from the screen.
+fn language_tags(pack: &LanguagePack) -> String {
+    let mut tags = vec![pack.tag()];
+    if let Some(fallback) = pack.fallback() {
+        tags.push(fallback.tag());
+    }
+    tags.join(",")
+}
+
+/// The reasons a card slot was refused, each once and in alphabetical order, comma-separated (`level-unread,name-unread`); the
+/// codes `ocr-variations` prints. `None` when no slot was refused.
+fn refusal_class(rejected: &[Rejection]) -> Option<String> {
+    let mut codes: Vec<&str> = rejected
+        .iter()
+        .map(|rejection| rejection.reason.code())
+        .collect();
+    codes.sort_unstable();
+    codes.dedup();
+    (!codes.is_empty()).then(|| codes.join(","))
+}
+
+/// The refused slots with the reason of each, `slot:code` in slot order (`0:level-unread,1:class-unread`): a slot is one digit
+/// and a code one of `RejectReason::code`, never a text of the game (CLB-02). `None` when no slot was refused.
+fn refusal_slots(rejected: &[Rejection]) -> Option<String> {
+    let mut slots: Vec<(u8, &str)> = rejected
+        .iter()
+        .map(|rejection| (rejection.slot, rejection.reason.code()))
+        .collect();
+    slots.sort_unstable();
+    let pairs: Vec<String> = slots
+        .iter()
+        .map(|(slot, code)| format!("{slot}:{code}"))
+        .collect();
+    (!pairs.is_empty()).then(|| pairs.join(","))
 }
 
 fn in_name_order(mut cards: Vec<Card>) -> Vec<Card> {
@@ -343,9 +453,10 @@ mod tests {
 
     use d2rmm_agent_domain::character_screen::{RejectReason, Rejection};
 
-    use super::{ScreenPorts, capture_of, tick, unseen_capture};
+    use super::{ScreenPorts, capture_of, game_search_of, show_nothing_read, tick, unseen_capture};
     use crate::device_state::DeviceState;
     use crate::fakes::{Call, FakeApiGateway, MemoryTokens, NoText, NullSink};
+    use crate::game_search_reader::GameSearchReader;
     use crate::groups::ReadPorts;
     use crate::messages::{CaptureReport, FrameReading, Screen};
     use crate::party::{FieldDetail, FieldState, PartyLook, PartyPorts};
@@ -467,6 +578,7 @@ mod tests {
         });
         let consent = Arc::new(Consent(AtomicBool::new(consent)));
         let ports = ScreenPorts {
+            game_search: None,
             gateway: Arc::clone(&gateway),
             tokens: Arc::clone(&tokens) as Arc<dyn TokenStore + Send + Sync>,
             processes: Arc::new(Processes { game }),
@@ -541,6 +653,28 @@ mod tests {
 
     async fn look(rig: &Rig, posted: &mut Option<Vec<Card>>) {
         tick(&rig.device, &rig.ports, posted).await;
+    }
+
+    #[tokio::test]
+    async fn a_look_with_no_game_marks_the_confirmed_room_closed_and_a_look_with_the_game_does_not()
+    {
+        // agent-rejoin-fix ARJ-08: the window must not say "you are in" while D2R.exe does not run.
+        for (game, closed) in [(false, true), (true, false)] {
+            let rig = rig(true, game, frame(), selecting(vec![card("Sorc")]));
+            let held = assignment();
+            rig.device.replace_assignment(Some(held.clone()));
+            rig.device.confirm_run(held.room.as_str(), held.run);
+
+            look(&rig, &mut None).await;
+
+            let room = rig.device.hub.snapshot().room.expect("the room is held");
+            // game-closed-mirror GCM-05 supersedes the confirmation that stayed: a closed game forgets the confirmed run.
+            assert_eq!(
+                room.confirmed, game,
+                "the run is confirmed only while the game runs (game {game})"
+            );
+            assert_eq!(room.game_closed, closed, "game running: {game}");
+        }
     }
 
     #[tokio::test]
@@ -937,6 +1071,171 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn the_look_says_the_languages_the_refusals_and_the_scale_it_guessed() {
+        let reading = FrameReading {
+            screen: Screen::CharacterSelect,
+            cards: Vec::new(),
+            slots_read: 3,
+            popup_options: 0,
+            rejected: vec![
+                Rejection {
+                    slot: 0,
+                    reason: RejectReason::NameUnread,
+                },
+                Rejection {
+                    slot: 1,
+                    reason: RejectReason::LevelUnread,
+                },
+                Rejection {
+                    slot: 2,
+                    reason: RejectReason::NameUnread,
+                },
+            ],
+        };
+        let rig = rig(true, true, frame(), reading);
+        let probe = crate::event_probe::EventProbe::default();
+        let _guard = probe.install();
+
+        look(&rig, &mut None).await;
+
+        let span = probe
+            .spans()
+            .into_iter()
+            .find(|span| span.message == "agent.vision.read-characters")
+            .expect("the characters span");
+        assert_eq!(span.fields["vision.lang"], "\"en\"");
+        assert_eq!(
+            span.fields["vision.refusal"],
+            "\"level-unread,name-unread\""
+        );
+        // CLB-02: which slot was refused, and why, in slot order.
+        assert_eq!(
+            span.fields["vision.refusal.slots"],
+            "\"0:name-unread,1:level-unread,2:name-unread\""
+        );
+        assert_eq!(span.fields["ui.scale.guess"], "1.045");
+    }
+
+    #[tokio::test]
+    async fn a_look_with_no_refusal_carries_no_refusal_class() {
+        let rig = rig(true, true, frame(), selecting(vec![card("Sorc")]));
+        let probe = crate::event_probe::EventProbe::default();
+        let _guard = probe.install();
+
+        look(&rig, &mut None).await;
+
+        let span = probe
+            .spans()
+            .into_iter()
+            .find(|span| span.message == "agent.vision.read-characters")
+            .expect("the characters span");
+        assert!(!span.fields.contains_key("vision.refusal"));
+        assert!(!span.fields.contains_key("vision.refusal.slots"));
+        assert!(span.fields.contains_key("vision.lang"));
+    }
+
+    #[test]
+    fn an_unknown_screen_and_a_refused_slot_are_failed_looks_and_a_read_one_is_not() {
+        let selecting = FrameReading::without_cards(Screen::CharacterSelect);
+        assert!(!super::look_failed(&selecting));
+        assert!(super::look_failed(&FrameReading::without_cards(
+            Screen::Unknown
+        )));
+        let refused = FrameReading {
+            rejected: vec![Rejection {
+                slot: 0,
+                reason: RejectReason::NameUnread,
+            }],
+            ..selecting
+        };
+        assert!(super::look_failed(&refused));
+    }
+
+    #[test]
+    fn the_scale_guess_is_the_height_over_the_reference_height() {
+        assert_eq!(super::ui_scale_guess(1033), 1.0);
+        assert_eq!(super::ui_scale_guess(720), 0.697);
+        assert_eq!(super::ui_scale_guess(2160), 2.091);
+        assert_eq!(super::ui_scale_guess(0), 0.0);
+    }
+
+    #[test]
+    fn the_language_tags_name_the_pack_and_its_fallback() {
+        let english = LanguagePack::english();
+        assert_eq!(super::language_tags(&english), "en");
+        let both = english.with_fallback(
+            LanguagePack::from_words(
+                "pt-BR",
+                ["party", "gameName", "password"].map(|key| (key.to_string(), "x".to_string())),
+            )
+            .expect("a pack"),
+        );
+        assert_eq!(super::language_tags(&both), "en,pt-BR");
+    }
+
+    fn frame_of_size(width: u32, height: u32) -> Option<Rgba> {
+        frame().map(|frame| Rgba {
+            width,
+            height,
+            ..frame
+        })
+    }
+
+    fn capture_notice(rig: &Rig) -> bool {
+        rig.device
+            .hub
+            .snapshot()
+            .capture
+            .expect("a look was taken")
+            .resolution_not_verified
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_menu_size_nothing_proved_says_so_after_a_minute_of_no_screen() {
+        let rig = rig(
+            true,
+            true,
+            frame_of_size(1440, 900),
+            FrameReading::without_cards(Screen::Unknown),
+        );
+        look(&rig, &mut None).await;
+        assert!(!capture_notice(&rig), "not at the first look");
+        tokio::time::advance(std::time::Duration::from_secs(59)).await;
+        look(&rig, &mut None).await;
+        assert!(!capture_notice(&rig), "not at 59 seconds");
+        tokio::time::advance(std::time::Duration::from_secs(2)).await;
+        look(&rig, &mut None).await;
+        assert!(capture_notice(&rig), "a full minute without a screen");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_recognised_screen_ends_the_minute_and_a_proved_size_never_says_it() {
+        let proved = rig(
+            true,
+            true,
+            frame_of_size(1920, 1080),
+            FrameReading::without_cards(Screen::Unknown),
+        );
+        look(&proved, &mut None).await;
+        tokio::time::advance(std::time::Duration::from_secs(120)).await;
+        look(&proved, &mut None).await;
+        assert!(!capture_notice(&proved), "a proved size says nothing");
+
+        let rig = rig(
+            true,
+            true,
+            frame_of_size(1440, 900),
+            FrameReading::without_cards(Screen::Unknown),
+        );
+        look(&rig, &mut None).await;
+        tokio::time::advance(std::time::Duration::from_secs(61)).await;
+        *rig.reader.reading.lock().expect("the reading lock") =
+            FrameReading::without_cards(Screen::InGame);
+        look(&rig, &mut None).await;
+        assert!(!capture_notice(&rig), "the screen was recognised");
+    }
+
+    #[tokio::test]
     async fn a_failed_post_shows_the_error_kind_and_a_taken_one_shows_ok() {
         let rig = rig(true, true, frame(), selecting(vec![card("Sorc")]));
         rig.gateway
@@ -1170,6 +1469,7 @@ mod tests {
                 method: "graphics-capture",
                 read_rate_percent: 97,
                 reason: None,
+                resolution_not_verified: false,
             }
         );
     }
@@ -1290,5 +1590,97 @@ mod tests {
             pads.windows(2).all(|pair| pair[0] == 40 || pair[1] == 12),
             "{pads:?}"
         );
+    }
+
+    // --- game-search-reading T7: the call site (GSR-06, GSR-09) ---
+
+    const GAME_SEARCH: &str =
+        include_str!("../../../fixtures/game-search/game-search-selected.png.json");
+
+    fn with_game_search() -> (Rig, Arc<crate::sidecar_reader::SidecarText>, Arc<Rgba>) {
+        let text = Arc::new(crate::sidecar_reader::SidecarText::of(GAME_SEARCH));
+        let frame = Arc::new(text.frame());
+        let mut rig = rig(true, true, None, selecting(vec![]));
+        rig.ports.game_search = Some(Arc::new(GameSearchReader::new(
+            Arc::clone(&text) as Arc<dyn TextReader + Send + Sync>
+        )));
+        (rig, text, frame)
+    }
+
+    #[tokio::test]
+    async fn a_frame_the_screen_reader_left_unknown_is_offered_to_the_game_search_reader() {
+        let (rig, _text, frame) = with_game_search();
+        let reading = game_search_of(
+            &rig.ports,
+            &frame,
+            Screen::Unknown,
+            super::Effective::built_in(),
+        )
+        .await
+        .expect("the game-search screen is read");
+        assert_eq!(reading.rows.len(), 6);
+        assert_eq!(reading.selected, Some(2));
+    }
+
+    #[tokio::test]
+    async fn a_screen_the_reader_knows_is_never_offered_and_costs_no_call() {
+        let (rig, text, frame) = with_game_search();
+        for screen in [Screen::CharacterSelect, Screen::InGame, Screen::AutomapOpen] {
+            assert_eq!(
+                game_search_of(&rig.ports, &frame, screen, super::Effective::built_in()).await,
+                None
+            );
+        }
+        assert_eq!(text.take(), 0, "no OCR call for a known screen");
+    }
+
+    #[tokio::test]
+    async fn without_a_game_search_reader_nothing_is_read_or_held() {
+        let (mut rig, text, frame) = with_game_search();
+        rig.ports.game_search = None;
+        assert_eq!(
+            game_search_of(
+                &rig.ports,
+                &frame,
+                Screen::Unknown,
+                super::Effective::built_in()
+            )
+            .await,
+            None
+        );
+        assert_eq!(text.take(), 0);
+        assert_eq!(rig.device.game_search(), None);
+    }
+
+    #[tokio::test]
+    async fn what_is_read_is_held_in_memory_and_dropped_when_nothing_is_read() {
+        let (rig, _text, frame) = with_game_search();
+        let reading = game_search_of(
+            &rig.ports,
+            &frame,
+            Screen::Unknown,
+            super::Effective::built_in(),
+        )
+        .await;
+        rig.device.hold_game_search(reading.clone());
+        assert_eq!(rig.device.game_search(), reading);
+        show_nothing_read(&rig.device);
+        assert_eq!(rig.device.game_search(), None);
+    }
+
+    #[tokio::test]
+    async fn the_heartbeats_screen_stays_unknown_while_the_game_search_screen_is_read() {
+        let (rig, _text, frame) = with_game_search();
+        let reading = game_search_of(
+            &rig.ports,
+            &frame,
+            Screen::Unknown,
+            super::Effective::built_in(),
+        )
+        .await;
+        rig.device.set_screen(Screen::Unknown);
+        rig.device.hold_game_search(reading);
+        assert_eq!(*rig.device.screen.borrow(), Screen::Unknown);
+        assert!(rig.gateway.calls().is_empty(), "nothing was sent");
     }
 }

@@ -23,6 +23,17 @@ export class FakeRoomMetrics implements RoomMetrics {
     readonly seconds: number;
   }[] = [];
 
+  readonly openings: ('match' | 'list')[] = [];
+  readonly refusals: string[] = [];
+
+  opened(source: 'match' | 'list'): void {
+    this.openings.push(source);
+  }
+
+  joinRefused(reason: string): void {
+    this.refusals.push(reason);
+  }
+
   finalStage(stage: 'closed' | 'expired', difficulty: GameDifficulty, mode: 'pvp' | 'leveling'): void {
     this.finals.push({ stage, difficulty, mode });
   }

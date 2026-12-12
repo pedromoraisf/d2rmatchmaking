@@ -84,3 +84,28 @@ test('SBT-01 the queue body of each mode carries the fields the contract require
   });
   assert.equal(buildPlan(leveling, 'k7').queue.minLevel, 70);
 });
+
+test('OPR-16 the scenario defaults to the queue and is one of three', () => {
+  assert.equal(buildPlan(pvp, 'k7').scenario, 'queue');
+  assert.equal(buildPlan({ ...pvp, scenario: 'join-open-room' }, 'k7').scenario, 'join-open-room');
+  assert.equal(buildPlan({ ...pvp, scenario: 'host-open-room' }, 'k7').scenario, 'host-open-room');
+  assert.throws(() => buildPlan({ ...pvp, scenario: 'invade' }, 'k7'), PlanError);
+});
+
+test('OPR-16 the room the bots look for is the leveling activity or the duel, at the difficulty asked', () => {
+  assert.deepEqual(buildPlan({ ...leveling, scenario: 'join-open-room' }, 'k7').room, {
+    activity: 'baal',
+    difficulty: 'hell',
+  });
+  assert.deepEqual(buildPlan({ ...pvp, difficulty: 'normal', scenario: 'join-open-room' }, 'k7').room, {
+    activity: 'duel1v1',
+    difficulty: 'normal',
+  });
+});
+
+test('OPR-16 joining bots fill the room, and one bot opens the room the maintainer joins', () => {
+  assert.equal(buildPlan({ ...leveling, scenario: 'join-open-room' }, 'k7').bots.length, 7);
+  assert.equal(buildPlan({ ...leveling, scenario: 'join-open-room', bots: 3 }, 'k7').bots.length, 3);
+  assert.equal(buildPlan({ ...leveling, scenario: 'host-open-room' }, 'k7').bots.length, 1);
+  assert.throws(() => buildPlan({ ...leveling, scenario: 'host-open-room', bots: 2 }, 'k7'), PlanError);
+});

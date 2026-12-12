@@ -1,8 +1,10 @@
 name: ocr-real
 
-# The Windows OCR check on the maintainer's real screenshots (apps/agent/ocr-lab/README.md). The screenshots are one
-# AES-256 encrypted zip in the repository; the password is the secret OCR_PRINTS_PASSWORD, reachable only on the extract
-# step, and never for a fork's pull request. The extracted folder is deleted at the end and never uploaded.
+# The Windows OCR check on the maintainer's real screenshots (apps/agent/ocr-lab/README.md). The screenshots are AES-256
+# encrypted zips in the repository, real-prints.zip and real-prints-<n>.zip (GitHub refuses a file over 100 MB), all with the
+# same password, the secret OCR_PRINTS_PASSWORD, reachable only on the extract step, and never for a fork's pull request. Every
+# zip is extracted into one folder, flat; the sensor refuses a file name two zips share. The extracted folder is deleted at the
+# end and never uploaded.
 # The job's PASS or FAIL is the exit code of ocr-check.exe; the drawn-fixture tests after it are informational.
 on:
   pull_request:
@@ -38,7 +40,13 @@ jobs:
       - id: zip
         name: Is the encrypted zip in the repository?
         run: |
-          if [ -f apps/agent/ocr-lab/real-prints.zip ]; then echo "present=true" >> "$GITHUB_OUTPUT"; else echo "present=false" >> "$GITHUB_OUTPUT"; echo "No apps/agent/ocr-lab/real-prints.zip yet; nothing to check."; fi
+          shopt -s nullglob
+          present=false
+          for zip in apps/agent/ocr-lab/real-prints.zip apps/agent/ocr-lab/real-prints-[1-9]*.zip; do
+            if [ -f "$zip" ] && [[ "$zip" =~ /real-prints(-[1-9][0-9]*)?\.zip$ ]]; then present=true; fi
+          done
+          echo "present=$present" >> "$GITHUB_OUTPUT"
+          if [ "$present" = false ]; then echo "No real-prints zip in apps/agent/ocr-lab yet; nothing to check."; fi
       - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6
         if: steps.zip.outputs.present == 'true'
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
@@ -67,7 +75,11 @@ jobs:
         env:
           PW: ${{ secrets.OCR_PRINTS_PASSWORD }}
         run: |
-          "/c/Program Files/7-Zip/7z.exe" e -y -bso0 -bsp0 -p"$PW" -o"$RUNNER_TEMP/real-prints" apps/agent/ocr-lab/real-prints.zip
+          shopt -s nullglob
+          for zip in apps/agent/ocr-lab/real-prints.zip apps/agent/ocr-lab/real-prints-[1-9]*.zip; do
+            [ -f "$zip" ] && [[ "$zip" =~ /real-prints(-[1-9][0-9]*)?\.zip$ ]] || continue
+            "/c/Program Files/7-Zip/7z.exe" e -y -bso0 -bsp0 -p"$PW" -o"$RUNNER_TEMP/real-prints" "$zip"
+          done
       - name: Read them with Windows OCR
         if: steps.zip.outputs.present == 'true'
         run: apps/agent/src-tauri/target/release/examples/ocr-check.exe "$RUNNER_TEMP/real-prints"
@@ -108,7 +120,13 @@ jobs:
       - id: zip
         name: Is the encrypted zip in the repository?
         run: |
-          if [ -f apps/agent/ocr-lab/real-prints.zip ]; then echo "present=true" >> "$GITHUB_OUTPUT"; else echo "present=false" >> "$GITHUB_OUTPUT"; echo "No apps/agent/ocr-lab/real-prints.zip yet; nothing to measure."; fi
+          shopt -s nullglob
+          present=false
+          for zip in apps/agent/ocr-lab/real-prints.zip apps/agent/ocr-lab/real-prints-[1-9]*.zip; do
+            if [ -f "$zip" ] && [[ "$zip" =~ /real-prints(-[1-9][0-9]*)?\.zip$ ]]; then present=true; fi
+          done
+          echo "present=$present" >> "$GITHUB_OUTPUT"
+          if [ "$present" = false ]; then echo "No real-prints zip in apps/agent/ocr-lab yet; nothing to measure."; fi
       - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6
         if: steps.zip.outputs.present == 'true'
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
@@ -137,7 +155,11 @@ jobs:
         env:
           PW: ${{ secrets.OCR_PRINTS_PASSWORD }}
         run: |
-          "/c/Program Files/7-Zip/7z.exe" e -y -bso0 -bsp0 -p"$PW" -o"$RUNNER_TEMP/real-prints" apps/agent/ocr-lab/real-prints.zip
+          shopt -s nullglob
+          for zip in apps/agent/ocr-lab/real-prints.zip apps/agent/ocr-lab/real-prints-[1-9]*.zip; do
+            [ -f "$zip" ] && [[ "$zip" =~ /real-prints(-[1-9][0-9]*)?\.zip$ ]] || continue
+            "/c/Program Files/7-Zip/7z.exe" e -y -bso0 -bsp0 -p"$PW" -o"$RUNNER_TEMP/real-prints" "$zip"
+          done
       - name: Read the variations with Windows OCR
         if: steps.zip.outputs.present == 'true'
         run: |
@@ -187,7 +209,13 @@ jobs:
       - id: zip
         name: Is the encrypted zip in the repository?
         run: |
-          if [ -f apps/agent/ocr-lab/real-prints.zip ]; then echo "present=true" >> "$GITHUB_OUTPUT"; else echo "present=false" >> "$GITHUB_OUTPUT"; echo "No apps/agent/ocr-lab/real-prints.zip yet; nothing to measure."; fi
+          shopt -s nullglob
+          present=false
+          for zip in apps/agent/ocr-lab/real-prints.zip apps/agent/ocr-lab/real-prints-[1-9]*.zip; do
+            if [ -f "$zip" ] && [[ "$zip" =~ /real-prints(-[1-9][0-9]*)?\.zip$ ]]; then present=true; fi
+          done
+          echo "present=$present" >> "$GITHUB_OUTPUT"
+          if [ "$present" = false ]; then echo "No real-prints zip in apps/agent/ocr-lab yet; nothing to measure."; fi
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         if: steps.zip.outputs.present == 'true'
         with:

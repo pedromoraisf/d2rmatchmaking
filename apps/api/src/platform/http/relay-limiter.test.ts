@@ -98,6 +98,23 @@ describe('RelayLimiter', () => {
   });
 });
 
+describe('RelayLimiter.clear', () => {
+  it('empties every window of both maps, so the limit starts again', () => {
+    const { limiter } = setup();
+    for (let i = 0; i < 120; i += 1) {
+      limiter.arriveFromAddress('203.0.113.7');
+    }
+    limiter.arriveAsPrincipal('group:a', 1, MINUTE);
+    expect(limiter.arriveAsPrincipal('group:a', 1, MINUTE)).toMatchObject({ outcome: 'limited' });
+
+    limiter.clear();
+
+    expect(limiter.keyCounts()).toEqual({ principals: 0, addresses: 0 });
+    expect(limiter.arriveFromAddress('203.0.113.7')).toEqual({ outcome: 'allowed' });
+    expect(limiter.arriveAsPrincipal('group:a', 1, MINUTE)).toEqual({ outcome: 'allowed' });
+  });
+});
+
 describe('addressKeyOf', () => {
   it('keys an IPv6 address by its /64 prefix and leaves IPv4 as given', () => {
     expect(addressKeyOf('2001:db8:1:2::1')).toBe(addressKeyOf('2001:db8:1:2:ffff:ffff:ffff:ffff'));

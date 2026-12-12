@@ -73,9 +73,24 @@ pub(crate) fn draw_line_in(
     baseline: f32,
     colour: [u8; 3],
 ) {
+    draw_line_wide(pixels, WIDTH, font, text, size, x, baseline, colour);
+}
+
+/// `draw_line_in` on a frame `width` px wide (the resolution fixtures; every other fixture is `WIDTH` wide).
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn draw_line_wide(
+    pixels: &mut [u8],
+    width: u32,
+    font: &FontRef<'_>,
+    text: &str,
+    size: f32,
+    x: f32,
+    baseline: f32,
+    colour: [u8; 3],
+) {
     let scale = PxScale::from(size);
     let scaled = font.as_scaled(scale);
-    let height = frame_height(pixels);
+    let height = frame_height_of_width(pixels, width);
     let mut caret = x;
     for c in text.chars() {
         let id = font.glyph_id(c);
@@ -85,10 +100,10 @@ pub(crate) fn draw_line_in(
             outlined.draw(|gx, gy, coverage| {
                 let px = i64::from(bounds.min.x as i32) + i64::from(gx);
                 let py = i64::from(bounds.min.y as i32) + i64::from(gy);
-                if px < 0 || py < 0 || px >= i64::from(WIDTH) || py >= i64::from(height) {
+                if px < 0 || py < 0 || px >= i64::from(width) || py >= i64::from(height) {
                     return;
                 }
-                let at = ((py as u32 * WIDTH + px as u32) * 4) as usize;
+                let at = ((py as u32 * width + px as u32) * 4) as usize;
                 for (channel, ink) in colour.iter().enumerate() {
                     let back = f32::from(pixels[at + channel]);
                     let front = f32::from(*ink);
@@ -216,15 +231,19 @@ pub(crate) fn draw_centred(
     );
 }
 
-/// The height of a frame of the fixed width `WIDTH` held in `pixels` (RGBA): 1080 for the frames drawn so far, other
-/// heights for the window-mode screens (`screen_fixture`).
-pub(crate) fn frame_height(pixels: &[u8]) -> u32 {
-    u32::try_from(pixels.len() / (WIDTH as usize * 4)).unwrap_or(HEIGHT)
+/// The height of a frame `width` px wide held in `pixels` (RGBA).
+pub(crate) fn frame_height_of_width(pixels: &[u8], width: u32) -> u32 {
+    u32::try_from(pixels.len() / (width.max(1) as usize * 4)).unwrap_or(HEIGHT)
 }
 
 pub(crate) fn encode(pixels: &[u8]) -> Result<Vec<u8>, Box<dyn Error>> {
+    encode_wide(pixels, WIDTH)
+}
+
+/// `encode` for a frame `width` px wide.
+pub(crate) fn encode_wide(pixels: &[u8], width: u32) -> Result<Vec<u8>, Box<dyn Error>> {
     let mut out = Vec::new();
-    let mut encoder = png::Encoder::new(&mut out, WIDTH, frame_height(pixels));
+    let mut encoder = png::Encoder::new(&mut out, width, frame_height_of_width(pixels, width));
     encoder.set_color(png::ColorType::Rgba);
     encoder.set_depth(png::BitDepth::Eight);
     encoder.write_header()?.write_image_data(pixels)?;

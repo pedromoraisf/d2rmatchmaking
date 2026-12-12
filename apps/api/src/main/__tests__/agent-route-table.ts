@@ -6,7 +6,7 @@
 export type Reach = 'public' | 'session' | 'agent' | 'agent-or-site';
 
 export interface RouteReach {
-  readonly method: 'GET' | 'POST' | 'PATCH' | 'DELETE';
+  readonly method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   readonly path: string;
   readonly reach: Reach;
 }
@@ -18,17 +18,23 @@ export const ROUTE_REACH: readonly RouteReach[] = [
   { method: 'POST', path: '/v1/auth/test-login', reach: 'public' },
   { method: 'GET', path: '/v1/auth/bnet/login', reach: 'public' },
   { method: 'GET', path: '/v1/auth/bnet/callback', reach: 'public' },
+  { method: 'POST', path: '/v1/auth/bnet/preview-exchange', reach: 'public' },
   { method: 'POST', path: '/v1/agents/pairing-codes', reach: 'public' },
   { method: 'POST', path: '/v1/agents/pairing-codes/claim', reach: 'public' },
 
   { method: 'POST', path: '/v1/auth/logout', reach: 'session' },
   { method: 'GET', path: '/v1/me', reach: 'session' },
+  { method: 'PUT', path: '/v1/me/region', reach: 'session' },
   { method: 'GET', path: '/v1/me/characters', reach: 'session' },
   { method: 'PATCH', path: '/v1/me/characters/{id}', reach: 'session' },
+  { method: 'PUT', path: '/v1/me/characters/{id}/era', reach: 'session' },
   { method: 'POST', path: '/v1/agents/pair', reach: 'session' },
   { method: 'GET', path: '/v1/agents/me', reach: 'session' },
   { method: 'DELETE', path: '/v1/agents/{id}', reach: 'session' },
   { method: 'GET', path: '/v1/me/room', reach: 'session' },
+  { method: 'GET', path: '/v1/rooms', reach: 'session' },
+  { method: 'POST', path: '/v1/rooms', reach: 'session' },
+  { method: 'POST', path: '/v1/rooms/{id}/join', reach: 'session' },
   { method: 'POST', path: '/v1/lobby-rooms/{id}/runs', reach: 'session' },
   { method: 'POST', path: '/v1/lobby-rooms/{id}/leave', reach: 'session' },
   { method: 'POST', path: '/v1/lobby-rooms/{id}/close', reach: 'session' },
@@ -65,7 +71,9 @@ export function agentRoutes(): readonly RouteReach[] {
  * one answers 400 on these routes. Routes with no entry take `{}`.
  */
 const BODIES: Readonly<Record<string, unknown>> = {
+  'PUT /v1/me/region': { region: 'europe' },
   'PATCH /v1/me/characters/{id}': { ladder: 'non-ladder', era: 'rotw' },
+  'PUT /v1/me/characters/{id}/era': { era: 'rotw' },
   'POST /v1/agents/pair': { code: '123456' },
   'POST /v1/queue/tickets': {
     mode: 'pvp',
@@ -89,6 +97,13 @@ const BODIES: Readonly<Record<string, unknown>> = {
     confidence: 0.9,
     capturedAt: '2026-10-31T12:00:00.000Z',
   },
+  'POST /v1/rooms': {
+    activity: 'baal',
+    difficulty: 'hell',
+    tags: [],
+    characterId: '5f0c2c1e-0000-4000-8000-000000000001',
+  },
+  'POST /v1/rooms/{id}/join': { characterId: '5f0c2c1e-0000-4000-8000-000000000001' },
   'POST /v1/me/characters': {
     characters: [
       {

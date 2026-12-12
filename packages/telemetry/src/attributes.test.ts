@@ -1,3 +1,4 @@
+import { redactForTier } from './redact-attributes.ts';
 import { describe, expect, it } from 'vitest';
 import {
   D2R_ACCOUNT_BATTLETAG,
@@ -18,6 +19,15 @@ import {
   D2R_QUEUE_MODE,
   D2R_ROOM_ACTIVITY,
   D2R_ROOM_ID,
+  D2R_REGION,
+  D2R_ROOM_LIST_CHANGE,
+  D2R_ROOM_LIST_FILTERED,
+  D2R_ROOM_MEMBERS,
+  D2R_ROOM_OUTCOME,
+  D2R_GUARD_REASON,
+  D2R_ROOM_REFUSAL,
+  D2R_ROOM_SOURCE,
+  D2R_ROOM_LIST_ROWS,
   D2R_ROOM_RUN,
   D2R_ROOM_STAGE,
   D2R_STREAM_KIND,
@@ -51,6 +61,39 @@ describe('standardized d2r attributes', () => {
       roomRun: 'd2r.room.run',
       roomActivity: 'd2r.room.activity',
     });
+  });
+});
+
+describe('room list attributes (room-list RLS-16)', () => {
+  it('names the region, the rows, the kind of change and whether a query was filtered', () => {
+    expect([D2R_REGION, D2R_ROOM_LIST_ROWS, D2R_ROOM_LIST_CHANGE, D2R_ROOM_LIST_FILTERED]).toStrictEqual([
+      'd2r.region',
+      'd2r.room_list.rows',
+      'd2r.room_list.change',
+      'd2r.room_list.filtered',
+    ]);
+  });
+});
+
+describe('open room attributes (open-rooms OPR-14)', () => {
+  it('names the source, the refusal, the outcome and the member count', () => {
+    expect([D2R_ROOM_SOURCE, D2R_ROOM_REFUSAL, D2R_ROOM_OUTCOME, D2R_ROOM_MEMBERS]).toStrictEqual([
+      'd2r.room.source',
+      'd2r.room.refusal',
+      'd2r.room.outcome',
+      'd2r.room.members',
+    ]);
+  });
+});
+
+describe('guard reason attribute (preview-writes PVW-06)', () => {
+  it('is named d2r.guard.reason and survives the redaction of both tiers', () => {
+    expect(D2R_GUARD_REASON).toBe('d2r.guard.reason');
+    for (const tier of ['full', 'production'] as const) {
+      expect(redactForTier({ [D2R_GUARD_REASON]: 'origin-mismatch' }, tier)).toStrictEqual({
+        'd2r.guard.reason': 'origin-mismatch',
+      });
+    }
   });
 });
 

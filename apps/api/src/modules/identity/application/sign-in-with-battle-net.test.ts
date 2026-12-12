@@ -199,6 +199,7 @@ describe('signInWithBattleNet', () => {
       findTestAccount: async () => null,
       insertTestAccount: async () => undefined,
       updateBattletag: async () => undefined,
+      updateRegion: async () => false,
       insertBattleNetAccount: async () => {
         throw new Error('connection lost');
       },

@@ -6,16 +6,32 @@ import {
   type MatchFormedPayload,
   type MatchMember,
   type Result,
+  type RoomMemberChange,
   type RoomStage,
 } from '../../../shared-kernel/index.ts';
 import { GameName, type GameDifficulty } from './game-name.ts';
 import type { Observation } from './observation.ts';
+import {
+  acceptsJoin,
+  capacityOf,
+  modeOfActivity,
+  type ListedActivity,
+  type RoomListingFacts,
+} from './room-listing.ts';
+
+export type { RoomListingFacts } from './room-listing.ts';
+import { parseTags, type RoomTag } from './room-tags.ts';
 
 /** The room expires when the host has not created the game this long after the room entered `awaiting_host` (INV-07). */
 export const AWAITING_HOST_EXPIRY_MS = 3 * 60 * 1000;
 
 /** A member of a room: the match's member and whether the member's agent confirmed the current run (INV-06). */
-export type RoomMember = MatchMember & { readonly confirmed: boolean; readonly elsewhere: boolean };
+export type RoomMember = MatchMember & {
+  readonly confirmed: boolean;
+  readonly elsewhere: boolean;
+  /** Present and true only while the member's game is closed (GCM-01); absent otherwise. */
+  readonly gameClosed?: boolean;
+};
 
 /** Stage change or assignment produced by the aggregate, with the events to write to the outbox. */
 export interface RoomChange {
@@ -29,6 +45,24 @@ export type ObservationOutcome =
 
 /** Why a member's request to the room is refused. */
 export type RoomRefusal = 'not-member' | 'not-host' | 'wrong-stage';
+
+/** Why a join is refused (OPR-08): the room ended, the player is in it already, it is full, or it no longer takes joins. */
+export type JoinRefusal = 'room-closed' | 'already-member' | 'room-full' | 'room-not-joinable';
+
+/** How a room came to be: formed by a match (a ready check) or opened from the room list by its host (FR-37). */
+export type RoomSource = 'match' | 'list';
+
+/** What a host gives to open a room from the list (OPR-01); region, ladder and era come from the host's account and character. */
+export interface OpenRoomInput {
+  readonly hostAccountId: string;
+  readonly hostCharacterId: string;
+  readonly activity: ListedActivity;
+  readonly difficulty: GameDifficulty;
+  readonly tags: readonly string[];
+  readonly region: RoomListingFacts['region'];
+  readonly ladder: RoomListingFacts['ladder'];
+  readonly era: RoomListingFacts['era'];
+}
 
 /** Stored state of a room, as `LobbyRoom.restore` takes it. The host is named explicitly and checked against the members. */
 export interface RestoredRoomProps {
@@ -46,6 +80,14 @@ export interface RestoredRoomProps {
   readonly awaitingSince?: Date | null;
   /** When the room opened (LBR-05: a room still `formed` 3 minutes after it opened expires). */
   readonly createdAt: Date;
+  /** The listing facts; null or absent for a room opened before they were kept (RLS-01). */
+  readonly listing?: RoomListingFacts | null;
+  /** The predefined tags of a room opened from the list; absent on a room that has none. */
+  readonly tags?: readonly RoomTag[];
+  /** How the room came to be; absent means a match. */
+  readonly source?: RoomSource;
+  /** The name the next run will have, reserved when the current run opened; null or absent for a room that holds none. */
+  readonly nextGameName?: GameName | null;
 }
 
 export interface LobbyRoomProps {
@@ -60,6 +102,16 @@ export interface LobbyRoomProps {
   readonly members: readonly RoomMember[];
   readonly awaitingSince: Date | null;
   readonly createdAt: Date;
+  readonly listing: RoomListingFacts | null;
+  readonly tags: readonly RoomTag[];
+  readonly source: RoomSource;
+  readonly nextGameName: GameName | null;
+}
+
+function withoutGameClosed<T extends MatchMember>(member: T): Omit<T, 'gameClosed'> {
+  const copy: { -readonly [K in keyof T]: T[K] } = { ...member };
+  delete copy.gameClosed;
+  return copy;
 }
 
 function isTerminal(stage: RoomStage): boolean {
@@ -85,6 +137,18 @@ export class LobbyRoom {
   readonly awaitingSince: Date | null;
   /** When the room opened. */
   readonly createdAt: Date;
+  /** Region, ladder, era and capacity (RLS-01); null on a room that predates them, which is never listed. */
+  readonly listing: RoomListingFacts | null;
+  /** The predefined tags the host put on the room (OPR-02); empty for a match's room. */
+  readonly tags: readonly RoomTag[];
+  /** Whether a match or the room list opened the room. */
+  readonly source: RoomSource;
+  /**
+   * The name run n + 1 will have, drawn from the sequence when run n opened so the site can show it before the host starts
+   * the run (room-screens RSC-13). Null when none is reserved and in a room that is over: a reserved number that is never
+   * used leaves a gap in the sequence, which ADR 017 allows.
+   */
+  readonly nextGameName: GameName | null;
   readonly password = '' as const;
 
   private constructor(props: LobbyRoomProps) {
@@ -99,6 +163,10 @@ export class LobbyRoom {
     this.members = props.members;
     this.awaitingSince = props.awaitingSince;
     this.createdAt = props.createdAt;
+    this.listing = props.listing;
+    this.tags = props.tags;
+    this.source = props.source;
+    this.nextGameName = props.nextGameName;
   }
 
   /** The account of the host: the member the room names as host (the lowest join order when none is named). */
@@ -132,11 +200,15 @@ export class LobbyRoom {
     n: number,
     ids: IdGenerator,
     now: Date,
+    reservedN?: number,
   ): Result<RoomChange, 'unsupported-difficulty'> {
     const gameName = GameName.of(match.activity, match.difficulty, n);
     if (!gameName.ok) {
       return err('unsupported-difficulty');
     }
+    // The next run's name is reserved with the first (room-screens RSC-13); the difficulty was checked just above.
+    const reserved =
+      reservedN === undefined ? null : GameName.of(match.activity, match.difficulty, reservedN);
     const ordered = [...match.members].sort((a, b) => a.joinOrder - b.joinOrder);
     const named = ordered.findIndex((member) => member.role === 'host');
     const hostIndex = named === -1 ? 0 : named;
@@ -156,6 +228,15 @@ export class LobbyRoom {
       members: assigned.map((member) => ({ ...member, confirmed: false, elsewhere: false })),
       awaitingSince: null,
       createdAt: now,
+      listing: {
+        region: match.region,
+        ladder: match.ladder,
+        era: match.era,
+        capacity: match.members.length,
+      },
+      tags: [],
+      source: 'match',
+      nextGameName: reserved?.ok === true ? reserved.value : null,
     });
     return ok({
       room,
@@ -163,6 +244,75 @@ export class LobbyRoom {
         {
           type: 'RoomAssignmentChanged',
           payload: { roomId: room.id, run: 1, expectedGameName: room.gameName.value, members: assigned },
+        },
+        { type: 'RoomStageChanged', payload: { roomId: room.id, stage: 'formed', members: room.members } },
+      ],
+    });
+  }
+
+  /**
+   * Opens a room from the room list (FR-37): the host is its only member, `formed`, run 1, with the predefined tags the host
+   * chose, the capacity of the activity and the game name `mm{activity}{difficulty}-{n}` (a duel is `pvp`, as a matched duel
+   * is). The room is its own match: its `matchId` is its id. Emits `RoomAssignmentChanged` and `RoomStageChanged` as a match does.
+   */
+  static open(
+    input: OpenRoomInput,
+    n: number,
+    ids: IdGenerator,
+    now: Date,
+    reservedN?: number,
+  ): Result<RoomChange, 'unsupported-difficulty' | 'invalid-tags'> {
+    const tags = parseTags(input.tags);
+    if (!tags.ok) {
+      return err('invalid-tags');
+    }
+    const mode = modeOfActivity(input.activity);
+    const gameName = GameName.of(mode === 'pvp' ? 'pvp' : input.activity, input.difficulty, n);
+    if (!gameName.ok) {
+      return err('unsupported-difficulty');
+    }
+    // The next run's name is reserved with the first, as a match's room does (room-screens RSC-13).
+    const reserved =
+      reservedN === undefined
+        ? null
+        : GameName.of(mode === 'pvp' ? 'pvp' : input.activity, input.difficulty, reservedN);
+    const id = ids.next();
+    const host: RoomMember = {
+      accountId: input.hostAccountId,
+      characterId: input.hostCharacterId,
+      joinOrder: 1,
+      role: 'host',
+      confirmed: false,
+      elsewhere: false,
+    };
+    const room = new LobbyRoom({
+      id,
+      matchId: id,
+      mode,
+      activity: mode === 'pvp' ? 'pvp' : input.activity,
+      difficulty: input.difficulty,
+      stage: 'formed',
+      currentRun: 1,
+      gameName: gameName.value,
+      members: [host],
+      awaitingSince: null,
+      createdAt: now,
+      listing: {
+        region: input.region,
+        ladder: input.ladder,
+        era: input.era,
+        capacity: capacityOf(input.activity),
+      },
+      tags: tags.value,
+      source: 'list',
+      nextGameName: reserved?.ok === true ? reserved.value : null,
+    });
+    return ok({
+      room,
+      events: [
+        {
+          type: 'RoomAssignmentChanged',
+          payload: { roomId: room.id, run: 1, expectedGameName: room.gameName.value, members: room.members },
         },
         { type: 'RoomStageChanged', payload: { roomId: room.id, stage: 'formed', members: room.members } },
       ],
@@ -207,12 +357,17 @@ export class LobbyRoom {
         currentRun: props.currentRun,
         gameName: props.gameName,
         members: members.map((member) => ({
-          ...member,
+          ...withoutGameClosed(member),
           confirmed: member.confirmed ?? false,
           elsewhere: member.elsewhere ?? false,
+          ...(member.gameClosed === true ? { gameClosed: true } : {}),
         })),
         awaitingSince: props.stage === 'awaiting_host' ? awaitingSince : null,
         createdAt: props.createdAt,
+        listing: props.listing ?? null,
+        tags: props.tags ?? [],
+        source: props.source ?? 'match',
+        nextGameName: props.nextGameName ?? null,
       }),
     );
   }
@@ -248,9 +403,9 @@ export class LobbyRoom {
       return { outcome: 'ignored' };
     }
     const seen = this.members.find((candidate) => candidate.accountId === observation.accountId);
-    if (seen?.elsewhere === true) {
-      // Back in the room's game (ARL-10): the member is confirmed again. No stage moves.
-      return this.#setElsewhere(seen.accountId, false);
+    if (seen?.elsewhere === true || seen?.gameClosed === true) {
+      // Back in the room's game (ARL-10, GCM-03): the member is confirmed again. No stage moves.
+      return this.#lift(seen.accountId);
     }
     const isHost = observation.accountId === this.hostAccountId;
     if (isHost && (this.stage === 'formed' || this.stage === 'awaiting_host')) {
@@ -261,7 +416,7 @@ export class LobbyRoom {
       });
       return { outcome: 'created', ...change };
     }
-    if (this.stage !== 'created' || isHost) {
+    if ((this.stage !== 'created' && this.stage !== 'active') || isHost) {
       // The host was confirmed when the room was created: a repeat sighting of the host changes nothing.
       return { outcome: 'ignored' };
     }
@@ -275,7 +430,8 @@ export class LobbyRoom {
       ),
     });
     const memberEvent = confirmed.#memberEvent('confirmed', member.accountId);
-    if (!confirmed.members.every((candidate) => candidate.confirmed)) {
+    // A member who joined an `active` leveling room is confirmed without moving the stage (OPR-09).
+    if (this.stage === 'active' || !confirmed.readyToStart) {
       return { outcome: 'confirmed', room: confirmed, events: [memberEvent] };
     }
     const active = confirmed.#with({ stage: 'active' });
@@ -315,6 +471,36 @@ export class LobbyRoom {
     };
   }
 
+  /** The member is back in the room's game: both the "elsewhere" and the "game closed" marks go (ARL-10, GCM-03). */
+  #lift(accountId: string): ObservationOutcome {
+    const room = this.#with({
+      members: this.members.map((member) =>
+        member.accountId === accountId ? { ...withoutGameClosed(member), elsewhere: false } : member,
+      ),
+    });
+    return { outcome: 'returned', room, events: [room.#memberEvent('returned', accountId)] };
+  }
+
+  /**
+   * The member's agent reports the game not running: a confirmed member of a `created` or `active` room is marked game closed
+   * and the site shows it instead of the confirmation (GCM-01). The stage, host, ready check and run never move (GCM-04), and
+   * a repeat, an unconfirmed member, a stranger or a room in any other stage changes nothing (null). Only the member's agent
+   * reading the room's game name again lifts the mark (`observe`, GCM-03).
+   */
+  gameStopped(accountId: string): RoomChange | null {
+    const member = this.members.find((candidate) => candidate.accountId === accountId);
+    const live = this.stage === 'created' || this.stage === 'active';
+    if (!live || member === undefined || !member.confirmed || member.gameClosed) {
+      return null;
+    }
+    const room = this.#with({
+      members: this.members.map((candidate) =>
+        candidate === member ? { ...candidate, gameClosed: true } : candidate,
+      ),
+    });
+    return { room, events: [room.#memberEvent('game_closed', accountId)] };
+  }
+
   /**
    * Expires a room that is still `awaiting_host` once 3:00.000 have passed since it entered that stage, or still
    * `formed` once 3:00.000 have passed since it opened (LBR-05).
@@ -329,22 +515,30 @@ export class LobbyRoom {
 
   /**
    * The host opens the next run of an `active` room with `nextName`: run n + 1, confirmations cleared, back to
-   * `awaiting_host` with the 3 minutes starting at `now` (LBR-06).
+   * `awaiting_host` with the 3 minutes starting at `now` (LBR-06). `reserveAfter` is the name reserved for the run after it
+   * (null when none is).
    */
-  openNextRun(by: string, nextName: GameName, now: Date): Result<RoomChange, RoomRefusal> {
-    const refusal = this.#refusal(by, { host: true });
+  openNextRun(
+    by: string,
+    nextName: GameName,
+    now: Date,
+    reserveAfter: GameName | null = null,
+  ): Result<RoomChange, RoomRefusal> {
+    const refusal = this.nextRunRefusal(by);
     if (refusal !== null) {
       return err(refusal);
-    }
-    if (this.stage !== 'active') {
-      return err('wrong-stage');
     }
     const room = this.#with({
       stage: 'awaiting_host',
       currentRun: this.currentRun + 1,
       gameName: nextName,
+      nextGameName: reserveAfter,
       awaitingSince: now,
-      members: this.members.map((member) => ({ ...member, confirmed: false, elsewhere: false })),
+      members: this.members.map((member) => ({
+        ...withoutGameClosed(member),
+        confirmed: false,
+        elsewhere: false,
+      })),
     });
     return ok({
       room,
@@ -364,6 +558,74 @@ export class LobbyRoom {
   }
 
   /**
+   * Whether the room may be `active` (INV-06 as revised, OPR-10): every member is confirmed and, for a room opened from the
+   * list, it holds at least two members and, in PvP, every slot is taken. A room a match formed keeps the rule it had: every
+   * member confirmed (it is full from the start).
+   */
+  get readyToStart(): boolean {
+    if (!this.members.every((member) => member.confirmed)) {
+      return false;
+    }
+    if (this.source === 'match') {
+      return true;
+    }
+    const full = this.listing !== null && this.members.length >= this.listing.capacity;
+    return this.members.length >= 2 && (this.mode === 'leveling' || full);
+  }
+
+  /**
+   * A player joins directly (FR-26, OPR-06): added after the last member, not confirmed, with no ready check. The stage never
+   * moves: a `created` room stays `created` and an `active` leveling room stays `active` (OPR-09). Refused, in this order,
+   * when the room ended, the player is in it, it is full, or it is a PvP room already `active`. Emits the member change and
+   * the assignment of the current run, so the joiner's agent learns which game to look for (OPR-11).
+   */
+  join(accountId: string, characterId: string): Result<RoomChange, JoinRefusal> {
+    if (isTerminal(this.stage)) {
+      return err('room-closed');
+    }
+    if (this.members.some((member) => member.accountId === accountId)) {
+      return err('already-member');
+    }
+    if (this.listing === null) {
+      return err('room-not-joinable');
+    }
+    const facts = {
+      mode: this.mode,
+      stage: this.stage,
+      members: this.members.length,
+      capacity: this.listing.capacity,
+    };
+    if (facts.members >= facts.capacity) {
+      return err('room-full');
+    }
+    if (!acceptsJoin(facts)) {
+      return err('room-not-joinable');
+    }
+    const joinOrder = Math.max(...this.members.map((member) => member.joinOrder)) + 1;
+    const room = this.#with({
+      members: [
+        ...this.members,
+        { accountId, characterId, joinOrder, role: 'member', confirmed: false, elsewhere: false },
+      ],
+    });
+    return ok({
+      room,
+      events: [
+        room.#memberEvent('joined', accountId),
+        {
+          type: 'RoomAssignmentChanged',
+          payload: {
+            roomId: room.id,
+            run: room.currentRun,
+            expectedGameName: room.gameName.value,
+            members: room.members,
+          },
+        },
+      ],
+    });
+  }
+
+  /**
    * A member leaves. The host role passes to the remaining member with the lowest join order (LBR-07); the last
    * member to leave closes the room and stays listed as its member. A room that is `created` becomes `active` when the
    * members left are all confirmed.
@@ -375,7 +637,7 @@ export class LobbyRoom {
     }
     const remaining = this.members.filter((member) => member.accountId !== accountId);
     if (remaining.length === 0) {
-      const closed = this.#with({ stage: 'closed', awaitingSince: null });
+      const closed = this.#with({ stage: 'closed', awaitingSince: null, nextGameName: null });
       return ok({
         room: closed,
         events: [closed.#memberEvent('left', accountId), closed.#stageEvent()],
@@ -394,7 +656,7 @@ export class LobbyRoom {
     if (successor !== undefined) {
       events.push(room.#memberEvent('host_changed', successor.accountId));
     }
-    if (room.stage === 'created' && room.members.every((member) => member.confirmed)) {
+    if (room.stage === 'created' && room.readyToStart) {
       room = room.#with({ stage: 'active' });
       events.push(room.#stageEvent());
     }
@@ -408,6 +670,18 @@ export class LobbyRoom {
       return err(refusal);
     }
     return ok(this.#stageChange({ stage: 'closed', awaitingSince: null }));
+  }
+
+  /**
+   * Why `by` cannot open the next run now, or null when they can: not a member, not the host, or the room is not `active`.
+   * The use case asks before it draws a number from the sequence, so a refused request spends none.
+   */
+  nextRunRefusal(by: string): RoomRefusal | null {
+    const refusal = this.#refusal(by, { host: true });
+    if (refusal !== null) {
+      return refusal;
+    }
+    return this.stage === 'active' ? null : 'wrong-stage';
   }
 
   /** Refuses an account that is no member, a non-host where the host is required, and a room that is over. */
@@ -428,10 +702,7 @@ export class LobbyRoom {
     };
   }
 
-  #memberEvent(
-    change: 'confirmed' | 'left' | 'host_changed' | 'elsewhere' | 'returned',
-    accountId: string,
-  ): AnyDomainEvent {
+  #memberEvent(change: RoomMemberChange, accountId: string): AnyDomainEvent {
     return {
       type: 'RoomMemberChanged',
       payload: { roomId: this.id, change, accountId, members: this.members },
@@ -446,6 +717,8 @@ export class LobbyRoom {
     const room = this.#with({
       stage: next.stage,
       awaitingSince: next.awaitingSince,
+      // A room that is over holds no reservation (room-screens RSC-27).
+      nextGameName: isTerminal(next.stage) ? null : this.nextGameName,
       members: this.members.map((member) =>
         member.accountId === next.confirm ? { ...member, confirmed: true } : member,
       ),
@@ -466,6 +739,10 @@ export class LobbyRoom {
       members: this.members,
       awaitingSince: this.awaitingSince,
       createdAt: this.createdAt,
+      listing: this.listing,
+      tags: this.tags,
+      source: this.source,
+      nextGameName: this.nextGameName,
       ...changes,
     });
   }

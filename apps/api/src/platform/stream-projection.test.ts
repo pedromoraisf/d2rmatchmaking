@@ -14,6 +14,12 @@ const members: readonly MatchMember[] = [
   { accountId: 'account-2', characterId: null, joinOrder: 2, role: 'member' },
 ];
 
+/** The same members as the site's stream lists them: no character and no team (stream-budget SBG-03). */
+const siteMembers = [
+  { accountId: 'account-1', joinOrder: 1, role: 'host' },
+  { accountId: 'account-2', joinOrder: 2, role: 'member' },
+];
+
 const assignment: AnyDomainEvent = {
   type: 'RoomAssignmentChanged',
   payload: { roomId: 'room-1', run: 1, expectedGameName: 'mmbaalh-1', members },
@@ -23,6 +29,130 @@ const stage: AnyDomainEvent = {
   type: 'RoomStageChanged',
   payload: { roomId: 'room-1', stage: 'created', members },
 };
+
+describe('what a site stream says of a member (stream-budget SBG-03)', () => {
+  const kept = [
+    {
+      accountId: 'account-1',
+      characterId: 'char-1',
+      joinOrder: 1,
+      role: 'host' as const,
+      team: 'a' as const,
+      confirmed: true,
+      elsewhere: false,
+    },
+    {
+      accountId: 'account-2',
+      characterId: 'char-2',
+      joinOrder: 2,
+      role: 'member' as const,
+      team: 'b' as const,
+      confirmed: false,
+    },
+  ];
+
+  it('never sends the character or the team of a member to a site, in any event that lists members', async () => {
+    const events: AnyDomainEvent[] = [
+      {
+        type: 'RoomAssignmentChanged',
+        payload: { roomId: 'r', run: 1, expectedGameName: 'mmbaalh-1', members: kept },
+      },
+      { type: 'RoomStageChanged', payload: { roomId: 'r', stage: 'created', members: kept } },
+      {
+        type: 'RoomRunOpened',
+        payload: { roomId: 'r', run: 2, expectedGameName: 'mmbaalh-2', members: kept },
+      },
+      {
+        type: 'RoomMemberChanged',
+        payload: { roomId: 'r', change: 'confirmed', accountId: 'account-1', members: kept },
+      },
+    ];
+    for (const event of events) {
+      const deliveries = await projectStreamEvent(event, agents);
+      const toSites = deliveries.filter((delivery) => delivery.stream === 'site');
+      expect(toSites.length, event.type).toBeGreaterThan(0);
+      for (const delivery of toSites) {
+        const text = JSON.stringify(delivery.event);
+        expect(text, event.type).not.toContain('characterId');
+        expect(text, event.type).not.toContain('"team"');
+        expect(text, event.type).not.toContain('char-');
+      }
+    }
+  });
+
+  it('keeps the account, the order, the role and the marks, and leaves a mark out when the room has none', async () => {
+    const [first] = await projectStreamEvent(
+      {
+        type: 'RoomMemberChanged',
+        payload: { roomId: 'r', change: 'confirmed', accountId: 'account-1', members: kept },
+      },
+      agents,
+    );
+    expect(first?.event.type === 'room.member_changed' && first.event.data.members).toStrictEqual([
+      { accountId: 'account-1', joinOrder: 1, role: 'host', confirmed: true, elsewhere: false },
+      { accountId: 'account-2', joinOrder: 2, role: 'member', confirmed: false },
+    ]);
+  });
+});
+
+describe('the game closed mark on a site stream (game-closed-mirror GCM-01, GCM-02)', () => {
+  const closed = [
+    {
+      accountId: 'account-1',
+      characterId: 'char-1',
+      joinOrder: 1,
+      role: 'host' as const,
+      confirmed: true,
+      elsewhere: false,
+      gameClosed: true,
+    },
+    {
+      accountId: 'account-2',
+      characterId: 'char-2',
+      joinOrder: 2,
+      role: 'member' as const,
+      confirmed: true,
+      elsewhere: false,
+    },
+  ];
+
+  it('sends the mark of the member that has it, to every member, and leaves it out for the others', async () => {
+    const deliveries = await projectStreamEvent(
+      {
+        type: 'RoomMemberChanged',
+        payload: { roomId: 'r', change: 'game_closed', accountId: 'account-1', members: closed },
+      },
+      agents,
+    );
+    const toSites = deliveries.filter((delivery) => delivery.stream === 'site');
+    expect(toSites).toHaveLength(2);
+    for (const delivery of toSites) {
+      expect(delivery.event.type === 'room.member_changed' && delivery.event.data.change).toBe('game_closed');
+      expect(delivery.event.type === 'room.member_changed' && delivery.event.data.members).toStrictEqual([
+        {
+          accountId: 'account-1',
+          joinOrder: 1,
+          role: 'host',
+          confirmed: true,
+          elsewhere: false,
+          gameClosed: true,
+        },
+        { accountId: 'account-2', joinOrder: 2, role: 'member', confirmed: true, elsewhere: false },
+      ]);
+    }
+  });
+
+  it('sends no agent message for a game_closed change', async () => {
+    const deliveries = await projectStreamEvent(
+      {
+        type: 'RoomMemberChanged',
+        payload: { roomId: 'r', change: 'game_closed', accountId: 'account-1', members: closed },
+      },
+      agents,
+    );
+    expect(deliveries.filter((delivery) => delivery.stream === 'agent')).toStrictEqual([]);
+  });
+});
 
 describe('projectStreamEvent', () => {
   it('a two-member assignment yields two site and two agent recipients', async () => {
@@ -49,7 +179,7 @@ describe('projectStreamEvent', () => {
     for (const delivery of deliveries.filter((candidate) => candidate.stream === 'site')) {
       expect(delivery.event).toStrictEqual({
         type: 'room.assigned',
-        data: { roomId: 'room-1', run: 1, expectedGameName: 'mmbaalh-1', members },
+        data: { roomId: 'room-1', run: 1, expectedGameName: 'mmbaalh-1', members: siteMembers },
       });
     }
   });
@@ -73,7 +203,7 @@ describe('projectStreamEvent', () => {
     for (const delivery of deliveries.filter((candidate) => candidate.stream === 'site')) {
       expect(delivery.event).toStrictEqual({
         type: 'room.run_opened',
-        data: { roomId: 'room-1', run: 2, expectedGameName: 'mmbaalh-2', members },
+        data: { roomId: 'room-1', run: 2, expectedGameName: 'mmbaalh-2', members: siteMembers },
       });
     }
   });
@@ -114,7 +244,7 @@ describe('projectStreamEvent', () => {
     }
   });
 
-  it("the agent's copy of an ended room carries the room and the stage only; the site's keeps the members (SEG-01)", async () => {
+  it("the agent's copy of an ended room carries the room and the stage only; the site's keeps the members of an expired room and none of a closed one (SEG-01, SBG-02)", async () => {
     for (const ended of ['expired', 'closed'] as const) {
       const event: AnyDomainEvent = {
         type: 'RoomStageChanged',
@@ -137,10 +267,47 @@ describe('projectStreamEvent', () => {
       for (const delivery of toSites) {
         expect(delivery.event).toStrictEqual({
           type: 'room.stage_changed',
-          data: { roomId: 'room-1', stage: ended, members },
+          data: { roomId: 'room-1', stage: ended, members: ended === 'expired' ? siteMembers : [] },
         });
       }
     }
+  });
+
+  it("the site's stage change lists the members for created and expired only (SBG-02, SEG-01)", async () => {
+    const stages = ['formed', 'awaiting_host', 'created', 'active', 'expired', 'closed'] as const;
+    for (const next of stages) {
+      const event: AnyDomainEvent = {
+        type: 'RoomStageChanged',
+        payload: { roomId: 'room-1', stage: next, members },
+      };
+
+      const deliveries = await projectStreamEvent(event, agents);
+
+      const toSites = deliveries.filter((delivery) => delivery.stream === 'site');
+      expect(toSites).toHaveLength(2);
+      for (const delivery of toSites) {
+        expect(delivery.event).toStrictEqual({
+          type: 'room.stage_changed',
+          data: {
+            roomId: 'room-1',
+            stage: next,
+            members: ['created', 'expired'].includes(next) ? siteMembers : [],
+          },
+        });
+      }
+    }
+  });
+
+  it('a lean stage change is a fraction of a full one on the wire (SBG-02)', async () => {
+    const wire = async (next: 'created' | 'active'): Promise<number> => {
+      const [first] = await projectStreamEvent(
+        { type: 'RoomStageChanged', payload: { roomId: 'room-1', stage: next, members } },
+        agents,
+      );
+      return JSON.stringify(first?.event.data).length;
+    };
+
+    expect(await wire('active')).toBeLessThan((await wire('created')) / 2);
   });
 
   it('a new run goes to every member site and current agent with the new name (LBR-06)', async () => {
@@ -193,6 +360,69 @@ describe('projectStreamEvent', () => {
     ]);
     expect(leftTo[2]).toMatchObject({
       event: { type: 'room.member_changed', data: { change: 'left', accountId: 'account-3' } },
+    });
+  });
+
+  const withLeaver: CurrentAgentLookup = {
+    currentAgentOf: async (accountId) =>
+      accountId === 'account-3' ? 'agent-3' : (agentOf[accountId] ?? null),
+  };
+
+  it("a leave tells the leaving member's agent, with the room and the reason only; no other change does (ARJ-01)", async () => {
+    const left: AnyDomainEvent = {
+      type: 'RoomMemberChanged',
+      payload: { roomId: 'room-1', change: 'left', accountId: 'account-3', members },
+    };
+
+    const deliveries = await projectStreamEvent(left, withLeaver);
+    const toAgents = deliveries.filter((delivery) => delivery.stream === 'agent');
+
+    expect(toAgents).toStrictEqual([
+      {
+        stream: 'agent',
+        agentId: 'agent-3',
+        event: { type: 'room.assignment_ended', data: { roomId: 'room-1', reason: 'left' } },
+      },
+    ]);
+    expect(JSON.stringify(toAgents)).not.toContain('account-');
+    for (const change of ['confirmed', 'host_changed', 'elsewhere', 'returned', 'joined'] as const) {
+      const others = await projectStreamEvent(
+        { type: 'RoomMemberChanged', payload: { roomId: 'room-1', change, accountId: 'account-3', members } },
+        withLeaver,
+      );
+      expect(
+        others.filter((delivery) => delivery.stream === 'agent'),
+        change,
+      ).toStrictEqual([]);
+    }
+  });
+
+  it('a leave sends no agent message when the member has no current agent', async () => {
+    const left: AnyDomainEvent = {
+      type: 'RoomMemberChanged',
+      payload: { roomId: 'room-1', change: 'left', accountId: 'account-3', members },
+    };
+
+    const deliveries = await projectStreamEvent(left, { currentAgentOf: async () => null });
+
+    expect(deliveries.every((delivery) => delivery.stream === 'site')).toBe(true);
+  });
+
+  it('a join goes to every member\u2019s site, the joiner\u2019s included (OPR-11)', async () => {
+    const joined: AnyDomainEvent = {
+      type: 'RoomMemberChanged',
+      payload: { roomId: 'room-1', change: 'joined', accountId: 'account-2', members },
+    };
+
+    const deliveries = await projectStreamEvent(joined, agents);
+
+    expect(deliveries.map((delivery) => ('accountId' in delivery ? delivery.accountId : ''))).toEqual([
+      'account-1',
+      'account-2',
+    ]);
+    expect(deliveries[1]).toMatchObject({
+      stream: 'site',
+      event: { type: 'room.member_changed', data: { change: 'joined', accountId: 'account-2' } },
     });
   });
 
@@ -485,8 +715,70 @@ describe('projectStreamEvent looks the agents up together (UPK-04)', () => {
       const deliveries = await pending;
 
       expect(
-        deliveries.map((delivery) => (delivery.stream === 'site' ? delivery.accountId : delivery.agentId)),
+        deliveries.map((delivery) =>
+          delivery.stream === 'site'
+            ? delivery.accountId
+            : delivery.stream === 'agent'
+              ? delivery.agentId
+              : 'rooms',
+        ),
       ).toEqual(['account-1', 'agent-1', 'account-2', 'agent-2']);
     },
   );
+});
+
+describe('projectStreamEvent: the room list (RLS-12, RLS-13, RLS-15)', () => {
+  const batch = {
+    region: 'europe' as const,
+    seq: 4,
+    added: [
+      {
+        id: 'room-1',
+        origin: 'platform' as const,
+        gameName: 'mmbaalh-12',
+        activity: 'baal' as const,
+        difficulty: 'hell' as const,
+        ladder: 'ladder' as const,
+        core: 'softcore' as const,
+        era: 'lod' as const,
+        stage: 'created' as const,
+        members: 3,
+        capacity: 8,
+        tags: ['chill' as const],
+      },
+    ],
+    changed: [{ id: 'room-2', members: 5, stage: 'active' as const }],
+    removed: [{ id: 'room-3', reason: 'full' as const }],
+  };
+
+  it('is one delivery for the region, not one per account', async () => {
+    const deliveries = await projectStreamEvent(
+      { type: 'RoomListingChanged', payload: batch },
+      {
+        currentAgentOf: () => Promise.reject(new Error('no lookup is needed')),
+      },
+    );
+
+    expect(deliveries).toEqual([
+      {
+        stream: 'rooms',
+        region: 'europe',
+        event: {
+          type: 'rooms.changed',
+          data: { seq: 4, added: batch.added, changed: batch.changed, removed: batch.removed },
+        },
+      },
+    ]);
+  });
+
+  it('does not carry the region inside the event body', async () => {
+    const [delivery] = await projectStreamEvent(
+      { type: 'RoomListingChanged', payload: batch },
+      {
+        currentAgentOf: () => Promise.resolve(null),
+      },
+    );
+
+    expect(Object.keys(delivery?.event.data ?? {}).sort()).toEqual(['added', 'changed', 'removed', 'seq']);
+  });
 });

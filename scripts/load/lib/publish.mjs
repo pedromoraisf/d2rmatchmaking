@@ -65,6 +65,34 @@ function byEventLines(byEvent) {
   ];
 }
 
+/** The rows of the split of "other": the answers' heads and bodies by route group, and the stream's overhead. */
+function otherLines(split) {
+  if (split === null || split === undefined) {
+    return [];
+  }
+  const rows = [
+    `| stream | keep-alive comments, response head, chunk framing | ${numberText(split.streamOverhead)} |`,
+  ];
+  for (const [part, by] of [
+    ['headers', split.httpHeaders],
+    ['body', split.httpBodies],
+  ]) {
+    for (const [group, bytes] of Object.entries(by ?? {})) {
+      rows.push(`| ${group} | HTTP ${part} | ${numberText(bytes)} |`);
+    }
+  }
+  return [
+    '## What "other" holds, per player-hour',
+    '',
+    'At 100 players (`otherBreakdownPerPlayerHour`). The heads and bodies are what k6 read of each answer; the stream row is the rest of `other`.',
+    '',
+    '| Where | What | Bytes per player-hour |',
+    '| --- | --- | --- |',
+    ...rows,
+    '',
+  ];
+}
+
 /** One row per OTLP signal; none when the summary has no split (a summary written before it existed). */
 function signalRows(split) {
   if (split === null || split === undefined) return [];
@@ -108,6 +136,7 @@ function documentOf(summary) {
     'Telemetry is report-only in F0 (AD-128): a share above 0.10 does not fail the run. Reducing telemetry is a condition of setting `OTEL_EXPORTER_OTLP_ENDPOINT` in production.',
     '',
     ...byEventLines(summary.bytesByEventPerPlayerHour),
+    ...otherLines(summary.otherBreakdownPerPlayerHour),
     '## Limits',
     '',
     '| Limit | Value |',

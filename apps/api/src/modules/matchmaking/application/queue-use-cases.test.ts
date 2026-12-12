@@ -69,6 +69,74 @@ describe('dropTicket (QUE-14)', () => {
   });
 });
 
+describe('exclusively (open-rooms OPR-04, INV-04)', () => {
+  it('removes the account\u2019s ticket and tells the site the player left', async () => {
+    const t = queueSetup();
+    t.readyPlayer('alice', 'c-sorc');
+    t.readyPlayer('bob', 'c-pal');
+    await t.queue.joinQueue({ accountId: 'alice', request: duel('c-sorc') });
+
+    await t.queue.exclusively((queue) => queue.leaveQueueOf('alice'));
+
+    expect(await t.queue.myTicket({ accountId: 'alice' })).toBeNull();
+    expect(t.bus.leaveReasons()).toStrictEqual(['left-by-player']);
+  });
+
+  it('leaves the tickets of other accounts alone', async () => {
+    const t = queueSetup();
+    t.readyPlayer('alice', 'c-sorc');
+    t.readyPlayer('bob', 'c-pal');
+    await t.queue.joinQueue({ accountId: 'alice', request: duel('c-sorc') });
+    await t.queue.joinQueue({ accountId: 'bob', request: { ...duel('c-pal'), difficulty: 'normal' } });
+
+    await t.queue.exclusively((queue) => queue.leaveQueueOf('alice'));
+
+    expect(await t.queue.myTicket({ accountId: 'bob' })).not.toBeNull();
+  });
+
+  it('does nothing for an account with no ticket', async () => {
+    const t = queueSetup();
+    await t.queue.exclusively((queue) => queue.leaveQueueOf('alice'));
+    expect(t.bus.published).toHaveLength(0);
+  });
+
+  it('holds the queue\u2019s lock: a join that starts meanwhile waits for the work to end', async () => {
+    const t = queueSetup();
+    t.readyPlayer('alice', 'c-sorc');
+    const order: string[] = [];
+    let release: () => void = () => undefined;
+    const held = t.queue.exclusively(async () => {
+      order.push('work starts');
+      await new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      order.push('work ends');
+    });
+    const joined = t.queue.joinQueue({ accountId: 'alice', request: duel('c-sorc') }).then(() => {
+      order.push('join ends');
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(order).toStrictEqual(['work starts']);
+
+    release();
+    await Promise.all([held, joined]);
+
+    expect(order).toStrictEqual(['work starts', 'work ends', 'join ends']);
+  });
+
+  it('says whether the account is in an open ready check', async () => {
+    const t = queueSetup();
+    t.readyPlayer('alice', 'c-sorc');
+    t.readyPlayer('bob', 'c-pal');
+    expect(await t.queue.exclusively((queue) => queue.inReadyCheck('alice'))).toBe(false);
+    await t.queue.joinQueue({ accountId: 'alice', request: duel('c-sorc') });
+    await t.queue.joinQueue({ accountId: 'bob', request: duel('c-pal') });
+
+    expect(await t.queue.exclusively((queue) => queue.inReadyCheck('alice'))).toBe(true);
+    expect(await t.queue.exclusively((queue) => queue.inReadyCheck('carol'))).toBe(false);
+  });
+});
+
 describe('myTicket (QUE-15)', () => {
   it('answers null when the player is not queued', async () => {
     const t = queueSetup();
@@ -182,6 +250,15 @@ describe('the queue size metric (QUE-16)', () => {
     expect(t.metrics.sizes.at(-1)).toStrictEqual({ attributes: hellPool, size: 0 });
   });
 
+  it('reports the pool as empty after the player leaves it to open or join a room', async () => {
+    const t = queueSetup();
+    t.readyPlayer('alice', 'c-sorc');
+    await t.queue.joinQueue({ accountId: 'alice', request: duel('c-sorc') });
+    await t.queue.exclusively((queue) => queue.leaveQueueOf('alice'));
+
+    expect(t.metrics.sizes.at(-1)).toStrictEqual({ attributes: hellPool, size: 0 });
+  });
+
   it('reports the pool as empty after the platform drops the ticket', async () => {
     const t = queueSetup();
     t.readyPlayer('alice', 'c-sorc');
@@ -189,5 +266,45 @@ describe('the queue size metric (QUE-16)', () => {
     await t.queue.dropTicket({ accountId: 'alice', reason: 'agent-offline' });
 
     expect(t.metrics.sizes.at(-1)).toStrictEqual({ attributes: hellPool, size: 0 });
+  });
+});
+
+describe('isCharacterInUse (era-change ERC-04)', () => {
+  it('is true for the character of the waiting ticket and false for another character of the account', async () => {
+    const t = queueSetup();
+    t.readyPlayer('alice', 'c-sorc');
+    await t.queue.joinQueue({ accountId: 'alice', request: duel('c-sorc') });
+
+    expect(await t.queue.isCharacterInUse({ accountId: 'alice', characterId: 'c-sorc' })).toBe(true);
+    expect(await t.queue.isCharacterInUse({ accountId: 'alice', characterId: 'c-other' })).toBe(false);
+    expect(await t.queue.isCharacterInUse({ accountId: 'bob', characterId: 'c-sorc' })).toBe(false);
+  });
+
+  it('is false once the ticket has left the queue', async () => {
+    const t = queueSetup();
+    t.readyPlayer('alice', 'c-sorc');
+    const joined = await t.queue.joinQueue({ accountId: 'alice', request: duel('c-sorc') });
+    await t.queue.leaveQueue({ accountId: 'alice', ticketId: joined.ok ? joined.value.id : '' });
+
+    expect(await t.queue.isCharacterInUse({ accountId: 'alice', characterId: 'c-sorc' })).toBe(false);
+  });
+
+  it('is true for each member of an open ready check and false after it ends', async () => {
+    const t = queueSetup();
+    t.readyPlayer('alice', 'c-sorc');
+    t.readyPlayer('bob', 'c-hammer');
+    await t.queue.joinQueue({ accountId: 'alice', request: duel('c-sorc') });
+    await t.queue.joinQueue({ accountId: 'bob', request: duel('c-hammer') });
+    expect(await t.queue.myTicket({ accountId: 'alice' })).toBeNull();
+    expect(await t.queue.openReadyCheckOf({ accountId: 'alice' })).not.toBeNull();
+
+    expect(await t.queue.isCharacterInUse({ accountId: 'alice', characterId: 'c-sorc' })).toBe(true);
+    expect(await t.queue.isCharacterInUse({ accountId: 'bob', characterId: 'c-hammer' })).toBe(true);
+    expect(await t.queue.isCharacterInUse({ accountId: 'bob', characterId: 'c-sorc' })).toBe(false);
+
+    const checkId = t.bus.readyChecksStarted()[0]?.readyCheckId ?? '';
+    await t.queue.answerReadyCheck({ accountId: 'bob', checkId, answer: 'decline' });
+
+    expect(await t.queue.isCharacterInUse({ accountId: 'bob', characterId: 'c-hammer' })).toBe(false);
   });
 });

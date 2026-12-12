@@ -15,6 +15,8 @@ const STAGING_SCRIPTS = new URL('../../../../../scripts/staging/', import.meta.u
 
 interface Bot {
   readonly name: string;
+  joinOpenRoom(): Promise<void>;
+  hostOpenRoom(): Promise<void>;
   readonly state: { cookie: string; roomId?: string; stages: string[]; ended: boolean };
   provision(): Promise<void>;
   start(): Promise<void>;
@@ -206,4 +208,108 @@ describe('the staging bots fill a group on the real app', () => {
       for (const [, step] of alice.leaveSteps()) await step();
     }
   }, 180_000);
+});
+
+/** A player of the test who is not one of the run's bots: provisioned and online, with the plan of an open-room scenario. */
+async function player(name: string, inputs: Record<string, string>, scenario: string): Promise<Bot> {
+  const plan = scripts.buildPlan({ ...inputs, bots: '1', scenario }, 'hh');
+  const client = scripts.createClient({
+    base,
+    origin: SITE_ORIGIN,
+    version: '0.5.0',
+    fetch,
+    sleep: (ms: number) => new Promise((resolve) => setTimeout(resolve, Math.min(ms, 50))),
+  });
+  const bots = (plan as unknown as { bots: Array<Record<string, unknown>> }).bots;
+  const made = scripts.createBot({
+    member: { ...bots[0], name },
+    plan: { ...plan, hostPolicy: 'bot-reports' },
+    client,
+    base,
+    fetch,
+    log: quiet(),
+    sleep: (ms: number) => new Promise((resolve) => setTimeout(resolve, Math.min(ms, 50))),
+    random: () => 0,
+  });
+  await made.provision();
+  await made.start();
+  return made;
+}
+
+async function until(what: string, condition: () => boolean, ms = 60_000): Promise<void> {
+  const deadline = Date.now() + ms;
+  while (!condition()) {
+    if (Date.now() > deadline) {
+      const log = said.slice(-60).join('\n');
+      throw new Error(`timed out: ${what}\n${log}`);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+}
+
+describe('the staging bots and the open rooms (open-rooms OPR-16)', () => {
+  it('join-open-room: bots find the room the player opened from the list, join it and confirm presence', async () => {
+    const inputs = { mode: 'leveling', difficulty: 'hell', ladder: 'ladder', era: 'rotw', activity: 'baal' };
+    const host = await player('alice-open', inputs, 'host-open-room');
+    try {
+      await host.hostOpenRoom();
+      const finished = scripts.run({
+        config: configFor({ ...inputs, scenario: 'join-open-room', bots: '2' }, '7703'),
+        fetch,
+        write: remember,
+        random: () => 0,
+      });
+      // The second bot may join a room that is already active: it is unconfirmed until its own agent reads the game name.
+      let view: { members: { confirmed: boolean }[] } = { members: [] };
+      await until('the host and two bots are in the room, every one confirmed', () => {
+        void fetch(`${base}/v1/me/room`, { headers: { Cookie: host.state.cookie } })
+          .then(async (answer) => {
+            view = (await answer.json()) as typeof view;
+          })
+          .catch(() => undefined);
+        return view.members.length === 3 && view.members.every((member) => member.confirmed);
+      });
+      const closed = await fetch(`${base}/v1/lobby-rooms/${host.state.roomId}/close`, {
+        method: 'POST',
+        headers: { Cookie: host.state.cookie, Origin: SITE_ORIGIN, 'Content-Type': 'application/json' },
+        body: '{}',
+      });
+      expect(closed.status).toBe(204);
+      expect(await finished).toBe(0);
+      // Only the player's agent still works: each bot revoked its own (NFR-06).
+      expect(await agentsLeft()).toBe(1);
+    } finally {
+      for (const [, step] of host.leaveSteps()) await step();
+    }
+  }, 120_000);
+
+  it('host-open-room: one bot opens a room, the player joins it from the list and the bot leaves when the run ends', async () => {
+    const inputs = { mode: 'leveling', difficulty: 'hell', ladder: 'ladder', era: 'rotw', activity: 'baal' };
+    const guest = await player('alice-guest', inputs, 'join-open-room');
+    const stop = new AbortController();
+    const finished = scripts.run({
+      config: configFor({ ...inputs, scenario: 'host-open-room' }, '7704'),
+      fetch,
+      write: remember,
+      random: () => 0,
+      signal: stop.signal,
+    });
+    try {
+      await guest.joinOpenRoom();
+      await until('the room becomes active with the bot and the player', () =>
+        guest.state.stages.includes('active'),
+      );
+      const room = await fetch(`${base}/v1/me/room`, { headers: { Cookie: guest.state.cookie } });
+      const view = (await room.json()) as { members: { confirmed: boolean; role: string }[] };
+      expect(view.members).toHaveLength(2);
+      expect(view.members.map((member) => member.role).sort()).toEqual(['host', 'member']);
+      expect(view.members.every((member) => member.confirmed)).toBe(true);
+      stop.abort();
+      expect(await finished).toBe(0);
+      expect(await agentsLeft()).toBe(1);
+    } finally {
+      stop.abort();
+      for (const [, step] of guest.leaveSteps()) await step();
+    }
+  }, 120_000);
 });

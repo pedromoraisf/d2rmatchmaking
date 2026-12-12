@@ -30,4 +30,28 @@ describe('refusalOf (SBT-03)', () => {
     const config = loadConfig({ D2RMM_ENV: 'staging', D2RMM_ACCEPTANCE: 'false', DATABASE_URL });
     expect(refusalOf(config)).toBe('D2RMM_ACCEPTANCE is set: the test controls never run on Render');
   });
+
+  it('refuses the preview sign-in mode when the environment is not named, and lets staging run it (PSI-07)', () => {
+    const domain = 'd2rmatchmaking.pages.dev';
+    expect(refusalOf(loadConfig({ PREVIEW_SIGN_IN_DOMAIN: domain, DATABASE_URL }))).toBe(
+      'PREVIEW_SIGN_IN_DOMAIN needs D2RMM_ENV=staging',
+    );
+    expect(refusalOf(loadConfig({ D2RMM_ENV: 'local', PREVIEW_SIGN_IN_DOMAIN: domain, DATABASE_URL }))).toBe(
+      'PREVIEW_SIGN_IN_DOMAIN needs D2RMM_ENV=staging',
+    );
+    expect(
+      refusalOf(loadConfig({ D2RMM_ENV: 'staging', PREVIEW_SIGN_IN_DOMAIN: domain, DATABASE_URL })),
+    ).toBeUndefined();
+  });
+
+  it('never starts production with the preview sign-in mode: the configuration is refused before it is read', () => {
+    expect(() =>
+      loadConfig({
+        D2RMM_ENV: 'production',
+        PREVIEW_SIGN_IN_DOMAIN: 'd2rmatchmaking.pages.dev',
+        DATABASE_URL,
+      }),
+    ).toThrow('PREVIEW_SIGN_IN_DOMAIN must not be set');
+    expect(refusalOf(loadConfig({ D2RMM_ENV: 'production', DATABASE_URL }))).toBeUndefined();
+  });
 });

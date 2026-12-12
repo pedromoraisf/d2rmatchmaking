@@ -537,7 +537,15 @@ test('no workflow but the two release workflows creates, edits or uploads to a r
 
 test('the release build is the production channel and uses no channel override', () => {
   const text = readText(`.github/workflows/${RELEASE_AGENT}`);
-  for (const forbidden of ['agent-channel.mjs', 'D2RMM_CHANNEL', 'TAURI_CHANNEL_CONFIG']) {
+  // No channel and no diagnostics feature: the production build has no diagnostics panel, in the window or in the binary
+  // (AGW-14). A build path that enabled the feature would fail here.
+  for (const forbidden of [
+    'agent-channel.mjs',
+    'D2RMM_CHANNEL',
+    'TAURI_CHANNEL_CONFIG',
+    'diagnostics-panel',
+    '--all-features',
+  ]) {
     assert.ok(!text.includes(forbidden), `release-agent.yml must not use ${forbidden}`);
   }
   const conf = JSON.parse(readText('apps/agent/src-tauri/tauri.conf.json'));
