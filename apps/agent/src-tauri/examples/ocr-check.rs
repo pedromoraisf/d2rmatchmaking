@@ -4,9 +4,144 @@
 //! fails, is missing, or the en-US Windows OCR language is not installed. An example, never shipped in the installer.
 //! `ocr-check --variations <folder>` measures the robustness of the reading instead (`d2rmm_agent::ocr_variations`).
 //! Windows only: the engine is the Windows OCR engine.
+//!
+//! SPIKE (never merged): `--reader windows|embedded` (default `windows`, unchanged), `--models <dir>` and `--embedded-scale <n>`
+//! (default 2) pick the embedded PP-OCRv5 reader of the `embedded-ocr` feature for the plain check and for `--variations`; it
+//! also runs on other systems than Windows.
+
+fn main() -> std::process::ExitCode {
+    use std::process::ExitCode;
+
+    let mut args: Vec<String> = std::env::args().skip(1).collect();
+    let spike = match Spike::extract(&mut args) {
+        Ok(spike) => spike,
+        Err(error) => {
+            eprintln!("{error}");
+            return ExitCode::from(2);
+        }
+    };
+    if spike.reader == "embedded" {
+        return embedded_main(&args, &spike);
+    }
+    windows_main(args)
+}
+
+/// The spike's options, taken out of the arguments before the original ones are read.
+struct Spike {
+    /// `windows` (the default) or `embedded`.
+    reader: String,
+    models: Option<String>,
+    embedded_scale: u32,
+}
+
+impl Spike {
+    fn extract(args: &mut Vec<String>) -> Result<Self, String> {
+        let mut take = |flag: &str| -> Result<Option<String>, String> {
+            let Some(at) = args.iter().position(|arg| arg == flag) else {
+                return Ok(None);
+            };
+            if at + 1 >= args.len() {
+                return Err(format!("{flag} needs a value"));
+            }
+            let value = args.remove(at + 1);
+            args.remove(at);
+            Ok(Some(value))
+        };
+        let reader = take("--reader")?.unwrap_or_else(|| "windows".to_string());
+        if reader != "windows" && reader != "embedded" {
+            return Err(format!("--reader {reader:?} is not windows or embedded"));
+        }
+        let models = take("--models")?;
+        let embedded_scale = match take("--embedded-scale")? {
+            Some(value) => value
+                .parse::<u32>()
+                .ok()
+                .filter(|scale| *scale >= 1)
+                .ok_or_else(|| format!("--embedded-scale {value:?} is not a number from 1"))?,
+            None => 2,
+        };
+        Ok(Spike {
+            reader,
+            models,
+            embedded_scale,
+        })
+    }
+}
+
+#[cfg(feature = "embedded-ocr")]
+fn embedded_reader(
+    spike: &Spike,
+) -> Result<
+    std::sync::Arc<dyn d2rmm_agent_core::ports::TextReader + Send + Sync>,
+    std::process::ExitCode,
+> {
+    use d2rmm_agent::adapters::embedded_ocr::EmbeddedOcr;
+
+    let Some(models) = &spike.models else {
+        eprintln!("--reader embedded needs --models <dir> with the three model files");
+        return Err(std::process::ExitCode::from(2));
+    };
+    match EmbeddedOcr::from_dir(std::path::Path::new(models), spike.embedded_scale) {
+        Ok(reader) => Ok(std::sync::Arc::new(reader)),
+        Err(_) => {
+            eprintln!("The embedded OCR models could not be loaded from the --models folder.");
+            Err(std::process::ExitCode::from(1))
+        }
+    }
+}
+
+/// The plain check or `--variations` with the embedded reader.
+#[cfg(feature = "embedded-ocr")]
+fn embedded_main(args: &[String], spike: &Spike) -> std::process::ExitCode {
+    use std::path::Path;
+    use std::process::ExitCode;
+
+    use d2rmm_agent::ocr_check::{check_folder, folder_screenshots};
+
+    let reader = match embedded_reader(spike) {
+        Ok(reader) => reader,
+        Err(code) => return code,
+    };
+    if args.iter().any(|arg| arg == "--variations") {
+        return variations_with(args, reader);
+    }
+    let show_reads = args.iter().any(|arg| arg == "--show-reads");
+    let rest: Vec<&String> = args.iter().filter(|arg| *arg != "--show-reads").collect();
+    let [folder] = rest.as_slice() else {
+        eprintln!(
+            "usage: ocr-check --reader embedded --models <dir> [--embedded-scale <n>] [--show-reads] <folder>"
+        );
+        return ExitCode::from(2);
+    };
+    // No comparison readers: the embedded run reads with the one reader.
+    match check_folder(Path::new(folder), reader, Vec::new(), show_reads) {
+        Ok(()) => {
+            println!(
+                "All {} files PASS.",
+                folder_screenshots(Path::new(folder)).len()
+            );
+            ExitCode::SUCCESS
+        }
+        Err(failed) => {
+            println!(
+                "{} of {} files FAIL.",
+                failed.len(),
+                folder_screenshots(Path::new(folder)).len()
+            );
+            ExitCode::from(1)
+        }
+    }
+}
+
+#[cfg(not(feature = "embedded-ocr"))]
+fn embedded_main(_args: &[String], spike: &Spike) -> std::process::ExitCode {
+    let _ = (&spike.models, spike.embedded_scale);
+    eprintln!("This build has no embedded reader: build with --features embedded-ocr.");
+    std::process::ExitCode::from(2)
+}
 
 #[cfg(windows)]
-fn main() -> std::process::ExitCode {
+fn windows_main(mut args: Vec<String>) -> std::process::ExitCode {
     use std::path::Path;
     use std::process::ExitCode;
     use std::sync::Arc;
@@ -14,11 +149,10 @@ fn main() -> std::process::ExitCode {
     use d2rmm_agent::adapters::windows_ocr::{WindowsOcr, comparison_readers};
     use d2rmm_agent::ocr_check::{check_folder, folder_screenshots};
 
-    // `--show-reads` prints the character names and the game name the engine read: local runs only, the CI log is public.
-    let mut args: Vec<String> = std::env::args().skip(1).collect();
     if args.iter().any(|arg| arg == "--variations") {
         return variations(&args);
     }
+    // `--show-reads` prints the character names and the game name the engine read: local runs only, the CI log is public.
     let show_reads = args.iter().any(|arg| arg == "--show-reads");
     args.retain(|arg| arg != "--show-reads");
     let [folder] = args.as_slice() else {
@@ -68,23 +202,15 @@ fn main() -> std::process::ExitCode {
 /// (counts and variant ids, no text read); no variation image is kept.
 #[cfg(windows)]
 fn variations(args: &[String]) -> std::process::ExitCode {
-    use std::path::Path;
     use std::process::ExitCode;
     use std::sync::Arc;
 
     use d2rmm_agent::adapters::windows_ocr::WindowsOcr;
-    use d2rmm_agent::ocr_variations::run::{parse_args, run_folder, write_outputs};
 
-    let options = match parse_args(args) {
-        Ok(options) => options,
-        Err(error) => {
-            eprintln!("{error}");
-            eprintln!(
-                "usage: ocr-check --variations [--combos N] [--shard i/n] [--summary <file.md>] [--json <file.json>] <folder>"
-            );
-            return ExitCode::from(2);
-        }
-    };
+    // Parsed first, as before: a usage error exits 2 before the missing language does.
+    if let Err(code) = variations_options(args) {
+        return code;
+    }
     let reader = match WindowsOcr::new() {
         Ok(reader) => reader,
         Err(_) => {
@@ -94,9 +220,44 @@ fn variations(args: &[String]) -> std::process::ExitCode {
             return ExitCode::from(1);
         }
     };
+    variations_with(args, Arc::new(reader))
+}
+
+/// The options of `--variations`, or the exit code of its usage error.
+#[cfg(any(windows, feature = "embedded-ocr"))]
+fn variations_options(
+    args: &[String],
+) -> Result<d2rmm_agent::ocr_variations::run::Options, std::process::ExitCode> {
+    match d2rmm_agent::ocr_variations::run::parse_args(args) {
+        Ok(options) => Ok(options),
+        Err(error) => {
+            eprintln!("{error}");
+            eprintln!(
+                "usage: ocr-check --variations [--combos N] [--shard i/n] [--summary <file.md>] [--json <file.json>] <folder>"
+            );
+            Err(std::process::ExitCode::from(2))
+        }
+    }
+}
+
+/// `--variations` with `reader`.
+#[cfg(any(windows, feature = "embedded-ocr"))]
+fn variations_with(
+    args: &[String],
+    reader: std::sync::Arc<dyn d2rmm_agent_core::ports::TextReader + Send + Sync>,
+) -> std::process::ExitCode {
+    use std::path::Path;
+    use std::process::ExitCode;
+
+    use d2rmm_agent::ocr_variations::run::{run_folder, write_outputs};
+
+    let options = match variations_options(args) {
+        Ok(options) => options,
+        Err(code) => return code,
+    };
     let report = match run_folder(
         Path::new(&options.folder),
-        Arc::new(reader),
+        reader,
         options.combos,
         options.shard,
         &mut |line| println!("{line}"),
@@ -126,7 +287,7 @@ fn variations(args: &[String]) -> std::process::ExitCode {
 }
 
 #[cfg(not(windows))]
-fn main() -> std::process::ExitCode {
+fn windows_main(_args: Vec<String>) -> std::process::ExitCode {
     eprintln!("The OCR check runs on Windows only: the engine is the Windows OCR engine.");
     std::process::ExitCode::from(1)
 }
