@@ -96,7 +96,7 @@ jobs:
           retention-days: 14
 
   integration:
-    # Testcontainers, Playwright e2e, BDD acceptance
+    # Testcontainers and Playwright e2e; the BDD acceptance runs in the sharded `acceptance` job
     name: integration
     needs: [detect, verify]
     if: needs.detect.outputs.api == 'true' || needs.detect.outputs.acceptance == 'true'
@@ -134,13 +134,65 @@ jobs:
             echo "::warning::Chromium's system packages could not be installed in 3 minutes; using the runner image's libraries"
           fi
       - run: pnpm run test:e2e
+
+  acceptance:
+    # BDD scenarios from .specs, split so each job fits its time limit (the single job reached 25 minutes): four shards of
+    # the `chromium` project and one job for @HF-01. Every entry is its own Playwright run with its own Postgres container;
+    # no scenario is skipped or filtered.
+    # Why the projects are named: `harness-root` depends on `chromium` (AD-104), and Playwright then puts the whole
+    # `chromium` project in the shard that holds @HF-01, so a plain `--shard=n/4` ran all 768 scenarios in shard 1 and
+    # none in the others. The shards run `chromium` alone and @HF-01 runs alone with `--no-deps`.
+    name: acceptance (${{ matrix.label }})
+    needs: [detect, verify]
+    if: needs.detect.outputs.api == 'true' || needs.detect.outputs.acceptance == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { id: shard-1, label: 1/4, args: '--project=chromium --shard=1/4' }
+          - { id: shard-2, label: 2/4, args: '--project=chromium --shard=2/4' }
+          - { id: shard-3, label: 3/4, args: '--project=chromium --shard=3/4' }
+          - { id: shard-4, label: 4/4, args: '--project=chromium --shard=4/4' }
+          - { id: harness-root, label: harness-root, args: '--project=harness-root --no-deps' }
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # @HF-01 runs `pnpm test`, and agent-test-preservation reads its baseline commit from the history.
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # The end-to-end run starts the headless agent example with cargo (OBS-24): the toolchain and the target cache come
+      # first, and the example is built once here so the acceptance step does not compile it.
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: apps/agent/src-tauri
+      - name: Build the headless agent example
+        run: cargo build --locked --manifest-path apps/agent/src-tauri/Cargo.toml -p d2rmm-agent-adapters --example headless --features fixture-read
+      # Playwright is a dependency of tests/acceptance only: `pnpm exec` at the root cannot find its binary.
+      # The browser comes from Playwright's CDN; its system packages come from apt, whose mirrors were unreachable from
+      # the runners for hours on 2026-11-11 (PR #52), each apt call then waiting about 10 minutes on DNS. One apt call,
+      # bounded to 3 minutes, then the runner image's libraries (the image ships Chrome): a missing library still fails
+      # every browser test at launch, so nothing is skipped.
+      - name: Install Chromium for Playwright
+        run: |
+          pnpm --filter @d2rmm/acceptance exec playwright install chromium
+          if ! timeout 180 pnpm --filter @d2rmm/acceptance exec playwright install-deps chromium; then
+            echo "::warning::Chromium's system packages could not be installed in 3 minutes; using the runner image's libraries"
+          fi
       - name: Acceptance (BDD scenarios from .specs)
         if: hashFiles('.specs/features/*/acceptance.feature') != ''
-        run: pnpm run test:acceptance
+        run: pnpm run test:acceptance -- ${{ matrix.args }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: acceptance-report
+          name: acceptance-report-${{ matrix.id }}
           path: reports/acceptance/
           retention-days: 14
 

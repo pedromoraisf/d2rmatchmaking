@@ -301,3 +301,9 @@ get`.** Pull the public images with an empty config (`DOCKER_CONFIG=<dir holding
   of the new commit, so a docs-only commit on an agent branch cancels a running variations run and starts a new one
   (about 70 minutes). Put every change, docs included, in the push that the variations run will prove. Why: on #242
   (2026-11-30) a spec-only commit (`b4029241`) cancelled the variations run of `14890a5f`, which was expected to survive.
+- **A suite that grows inside one CI job with a fixed timeout fails on an unrelated PR, and `--shard` alone does not split a project that others depend on.**
+  Split it across a matrix. In `tests/acceptance`, `harness-root` depends on `chromium`, so Playwright puts the whole
+  `chromium` project in the shard that holds @HF-01: `--shard=1/4` listed 768 scenarios and the other shards 0. Run
+  `--project=chromium --shard=n/4` and `--project=harness-root --no-deps`, and check that the `--list` counts sum to the
+  full count. Why: the `integration` job (acceptance, 768 scenarios) reached 24.6 minutes of 25 and was cancelled on a
+  docs-only PR #283 (2026-12-12).

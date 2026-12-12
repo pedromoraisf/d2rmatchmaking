@@ -11,6 +11,7 @@ import { parse } from 'yaml';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const workflow = parse(readFileSync(path.join(root, '.github', 'workflows', 'ci.yml'), 'utf8'));
 const steps = workflow.jobs.integration.steps;
+const acceptanceSteps = workflow.jobs.acceptance.steps;
 const SHA = /@[0-9a-f]{40}(?:\s|$)/u;
 
 // CRF-01 (ci-and-review-fixes): the acceptance task builds the site it serves before it runs.
@@ -23,12 +24,44 @@ test('the acceptance task depends on the site build', () => {
 });
 
 // CRF-03: CI runs acceptance through the same command, so the site build of turbo applies to it.
-test('the integration job runs acceptance through the command', () => {
-  const runs = steps.map((step) => step.run).filter((run) => typeof run === 'string');
-  assert.ok(runs.includes('pnpm run test:acceptance'), 'the integration job runs pnpm run test:acceptance');
+// The scenarios are split in four shards of the `chromium` project plus @HF-01 alone (the project that depends on it):
+// a plain --shard puts the whole `chromium` project in the shard that holds @HF-01, so shard 1 would run everything.
+test('the acceptance job runs every scenario through the command, in four shards and the harness run', () => {
+  const job = workflow.jobs.acceptance;
+  const entries = job.strategy.matrix.include;
+  assert.deepEqual(
+    entries.map((entry) => entry.args),
+    [1, 2, 3, 4].map((n) => `--project=chromium --shard=${n}/4`).concat('--project=harness-root --no-deps'),
+    'four shards of chromium, then @HF-01 alone',
+  );
+  assert.equal(new Set(entries.map((entry) => entry.id)).size, entries.length, 'ids are unique');
+  assert.equal(job.name, 'acceptance (${{ matrix.label }})');
+  const runs = acceptanceSteps.map((step) => step.run).filter((run) => typeof run === 'string');
+  assert.ok(
+    runs.includes('pnpm run test:acceptance -- ${{ matrix.args }}'),
+    'each entry runs pnpm run test:acceptance with its arguments',
+  );
+  assert.ok(!runs.includes('pnpm run test:acceptance'), 'no unsharded acceptance run is left in CI');
+  assert.deepEqual(needsOf(job), ['detect', 'verify']);
+  assert.equal(job.if, workflow.jobs.integration.if, 'it runs when the integration job runs');
+  assert.equal(job['timeout-minutes'], 25, 'the time limit is not raised');
+  const upload = acceptanceSteps.find((step) =>
+    String(step.uses ?? '').startsWith('actions/upload-artifact@'),
+  );
+  assert.equal(upload.with.name, 'acceptance-report-${{ matrix.id }}', 'each entry uploads its own report');
 });
 
-test('the integration job builds the headless example', () => {
+test('the acceptance job checks out the history and installs the browser', () => {
+  const checkout = acceptanceSteps.find((step) => String(step.uses ?? '').startsWith('actions/checkout@'));
+  assert.equal(checkout.with['fetch-depth'], 0, '@HF-01 reads the history');
+  assert.ok(acceptanceSteps.some((step) => step.name === 'Install Chromium for Playwright'));
+});
+
+test('the integration and acceptance jobs build the headless example', () => {
+  for (const jobSteps of [steps, acceptanceSteps]) assertBuildsHeadless(jobSteps);
+});
+
+function assertBuildsHeadless(steps) {
   const build = steps.find((step) => typeof step.run === 'string' && step.run.includes('--example headless'));
   assert.ok(build, 'a step builds the headless example');
   assert.match(build.run, /cargo build --locked --manifest-path apps\/agent\/src-tauri\/Cargo\.toml/u);
@@ -45,19 +78,19 @@ test('the integration job builds the headless example', () => {
     /apps\/agent\/src-tauri/u,
     'the cache covers the agent workspace',
   );
-});
+}
 
 test('the integration job keeps its steps and pins the actions it adds by SHA', () => {
   const runs = steps.map((step) => step.run).filter((run) => typeof run === 'string');
   assert.ok(runs.includes('pnpm run test:integration'), 'the integration tests still run');
   assert.ok(runs.includes('pnpm run test:e2e'), 'the e2e tests still run');
   assert.ok(
-    steps.some((step) => step.name === 'Acceptance (BDD scenarios from .specs)'),
+    acceptanceSteps.some((step) => step.name === 'Acceptance (BDD scenarios from .specs)'),
     'the acceptance step is still there',
   );
 
   for (const prefix of ['dtolnay/rust-toolchain@', 'Swatinem/rust-cache@']) {
-    const step = steps.find((candidate) => String(candidate.uses ?? '').startsWith(prefix));
+    const step = acceptanceSteps.find((candidate) => String(candidate.uses ?? '').startsWith(prefix));
     assert.ok(step, `${prefix} is in the job`);
     assert.match(step.uses, SHA, `${prefix} is pinned by a full commit SHA`);
   }
