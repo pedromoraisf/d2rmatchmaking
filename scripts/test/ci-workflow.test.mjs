@@ -43,7 +43,11 @@ test('the acceptance job runs every scenario through the command, in four shards
   );
   assert.ok(!runs.includes('pnpm run test:acceptance'), 'no unsharded acceptance run is left in CI');
   assert.deepEqual(needsOf(job), ['detect', 'verify']);
-  assert.equal(job.if, workflow.jobs.integration.if, 'it runs when the integration job runs');
+  assert.equal(
+    job.if,
+    "needs.detect.outputs.api == 'true' || needs.detect.outputs.acceptance == 'true'",
+    'it runs when integration runs, without always(): a failed verify skips it and integration fails',
+  );
   assert.equal(job['timeout-minutes'], 25, 'the time limit is not raised');
   const upload = acceptanceSteps.find((step) =>
     String(step.uses ?? '').startsWith('actions/upload-artifact@'),
@@ -147,8 +151,22 @@ test('no job of the pull request runs mutation', () => {
   assert.equal(jobs['agent-mutation'], undefined);
 });
 
-test('integration waits only for verify', () => {
-  assert.deepEqual(needsOf(jobs.integration), ['detect', 'verify']);
+// `integration` is the required check, so it also gates the acceptance shards. A skipped required check counts as
+// passing, hence always() and a first step that fails unless every job it waits for succeeded.
+test('integration waits for verify and acceptance and fails when either did not succeed', () => {
+  const job = jobs.integration;
+  assert.deepEqual(needsOf(job), ['acceptance', 'detect', 'verify']);
+  assert.match(job.if, /^always\(\) && \(/u, 'it runs under always()');
+  assert.match(
+    job.if,
+    /needs\.detect\.outputs\.api == 'true' \|\| needs\.detect\.outputs\.acceptance == 'true'/u,
+  );
+  const first = job.steps[0];
+  assert.match(first.env.RESULTS, /needs\.verify\.result/u);
+  assert.match(first.env.RESULTS, /needs\.acceptance\.result/u);
+  assert.match(first.env.RESULTS, /needs\.detect\.result/u);
+  assert.match(first.run, /!= "success"/u);
+  assert.match(first.run, /exit 1/u);
 });
 
 // CFP-15, CFP-18, CFP-25: the smoke job boots the API with the install, migration and start commands of Render and of

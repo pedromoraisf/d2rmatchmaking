@@ -98,11 +98,25 @@ jobs:
   integration:
     # Testcontainers and Playwright e2e; the BDD acceptance runs in the sharded `acceptance` job
     name: integration
-    needs: [detect, verify]
-    if: needs.detect.outputs.api == 'true' || needs.detect.outputs.acceptance == 'true'
+    # `integration` is the required check that gates the acceptance scenarios: GitHub counts a skipped required check as
+    # passing, so the job runs under always() and its first step fails unless detect, verify and every acceptance entry
+    # succeeded. It waits for the shards (about 6 minutes), then runs its own ~5 minutes: far under the limit.
+    needs: [detect, verify, acceptance]
+    if: always() && (needs.detect.outputs.api == 'true' || needs.detect.outputs.acceptance == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
+      - name: Require the jobs it waits for
+        env:
+          RESULTS: ${{ needs.detect.result }} ${{ needs.verify.result }} ${{ needs.acceptance.result }}
+        run: |
+          echo "detect, verify, acceptance: $RESULTS"
+          for result in $RESULTS; do
+            if [ "$result" != "success" ]; then
+              echo "::error::A job integration waits for did not succeed ($RESULTS)"
+              exit 1
+            fi
+          done
       - uses: actions/checkout@v7
         with:
           # @HF-01 runs `pnpm test`, and agent-test-preservation reads its baseline commit from the history.
