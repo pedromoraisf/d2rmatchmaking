@@ -104,7 +104,7 @@ pub struct Expected {
 /// must show (`fixed-word`: the Party title and label, the automap's difficulty label, the chat phrase when the file names the
 /// event, the list's Create New word, the popup's title and three buttons); and for a selection print, per expected card, the
 /// level line as the pack writes it (`level-line`), the title word (`title`) and the name (`char-name`). Not derived: a chat
-/// line's player name, a chat print that names no event, a masked Party print and the game-search prints.
+/// line's player name, a chat print that names no event, a masked Party print and the prints of the join-a-game search screen.
 pub fn expectations(
     file: &str,
     width: u32,
