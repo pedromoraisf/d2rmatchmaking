@@ -325,6 +325,50 @@ pub fn find_automap_in_variants(pack: &LanguagePack, variants: &[Vec<TextLine>])
     variants.iter().find_map(|lines| find_automap(pack, lines))
 }
 
+/// How far from the client's right edge the automap's label line may end, on the reference client (ARF-01). The automap's
+/// text column is right-aligned: its "Difficulty:" line ends at 1893 to 1900 of 1920 on the maintainer's prints (and at 1750
+/// on the drawn fixtures), while the lobby's game list screen shows a line its words also read as the label that ends at
+/// 1613 to 1648 (`ocr-real`, PR #273, job 148871365514). 215 px sits halfway between the drawn fixtures and the lobby.
+pub const AUTOMAP_LABEL_REACH: u32 = 215;
+
+/// The least height of the HUD's Life or Mana label line on the reference client (ARF-01). The label is 22 px high on every
+/// real print and drawn fixture; the line at the foot of the pt-BR lobby that the English words read as it is 9 px high at
+/// 1080 (`ocr-real`, PR #273, job 148871365514).
+pub const HUD_LABEL_MIN_HEIGHT: u32 = 14;
+
+/// Whether a line of the automap area ends near enough to the client's right edge to be the automap's right-aligned label.
+pub fn in_automap_corner(line: Region, width: u32, height: u32) -> bool {
+    line.right()
+        .saturating_add(scaled(AUTOMAP_LABEL_REACH, height))
+        >= width
+}
+
+/// Whether a line of the HUD band is as high as the HUD's label is.
+pub fn has_hud_label_height(line: Region, height: u32) -> bool {
+    line.height >= scaled(HUD_LABEL_MIN_HEIGHT, height)
+}
+
+/// The lines of the automap area's variants that may hold its label: those that end in the right corner (ARF-01).
+pub fn automap_corner_lines(
+    variants: Vec<Vec<TextLine>>,
+    width: u32,
+    height: u32,
+) -> Vec<Vec<TextLine>> {
+    keep_lines(variants, |line| in_automap_corner(line, width, height))
+}
+
+/// The lines of the HUD band's variants that may hold its label: those as high as the label (ARF-01).
+pub fn hud_label_lines(variants: Vec<Vec<TextLine>>, height: u32) -> Vec<Vec<TextLine>> {
+    keep_lines(variants, |line| has_hud_label_height(line, height))
+}
+
+fn keep_lines(variants: Vec<Vec<TextLine>>, keep: impl Fn(Region) -> bool) -> Vec<Vec<TextLine>> {
+    variants
+        .into_iter()
+        .map(|lines| lines.into_iter().filter(|line| keep(line.region)).collect())
+        .collect()
+}
+
 /// A line of the automap's text column that shows a game name (GNR-06): where the line sits and the text that has the shape of
 /// a generated name, which is the whole line or only its end.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1485,6 +1529,117 @@ mod hud_tests {
         let variants = [vec![], vec![line("Life: 9 / 9", 400, 826)]];
         assert!(find_hud_in_variants(&english, &variants).is_some());
         assert_eq!(find_hud_in_variants(&english, &[vec![], vec![]]), None);
+    }
+}
+
+/// ARF-01: the lobby's lines that the words read as the automap's or the HUD's label are told apart by where they sit. Every
+/// box is measured on the maintainer's prints (`ocr-real`, PR #273, job 148871365514) or taken from a drawn fixture.
+#[cfg(test)]
+mod lobby_label_tests {
+    use super::{
+        AUTOMAP_LABEL_REACH, HUD_LABEL_MIN_HEIGHT, automap_corner_lines, has_hud_label_height,
+        hud_label_lines, in_automap_corner,
+    };
+    use crate::vision::{Region, TextLine};
+
+    fn region(x: u32, y: u32, width: u32, height: u32) -> Region {
+        Region {
+            x,
+            y,
+            width,
+            height,
+        }
+    }
+
+    #[test]
+    fn the_reach_and_the_least_height_are_the_measured_ones() {
+        assert_eq!(AUTOMAP_LABEL_REACH, 215);
+        assert_eq!(HUD_LABEL_MIN_HEIGHT, 14);
+    }
+
+    #[test]
+    fn the_real_automap_labels_and_the_drawn_ones_end_in_the_corner() {
+        // Real prints: the fixed box at 1033 and the pt-BR area search at 1045.
+        assert!(in_automap_corner(region(1750, 52, 150, 16), 1920, 1033));
+        assert!(in_automap_corner(region(1701, 85, 192, 11), 1920, 1045));
+        // Drawn fixtures (`characters/automap.png.json` and the screen reader's tests): they end at 1750.
+        for height in [1033, 1045, 1056, 1080] {
+            assert!(
+                in_automap_corner(region(1560, 120, 190, 18), 1920, height),
+                "{height}"
+            );
+            assert!(
+                in_automap_corner(region(1600, 120, 150, 18), 1920, height),
+                "{height}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_lobby_lines_read_as_the_automap_label_end_short_of_the_corner() {
+        for (line, height) in [
+            (region(1476, 174, 149, 11), 1080),
+            (region(1476, 173, 150, 12), 1080),
+            (region(1477, 174, 136, 11), 1080),
+            (region(1464, 156, 150, 12), 1045),
+            (region(1464, 157, 149, 11), 1045),
+            (region(1465, 157, 183, 14), 1045),
+            (region(1465, 157, 136, 11), 1045),
+            (region(1521, 157, 92, 11), 1045),
+        ] {
+            assert!(
+                !in_automap_corner(line, 1920, height),
+                "{line:?} at {height}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_corner_is_measured_from_the_right_edge_and_scales_with_the_height() {
+        // 215 px at 1033; 225 at 1080 (215 x 1080 / 1033 = 224.8).
+        assert!(in_automap_corner(region(1555, 50, 150, 16), 1920, 1033));
+        assert!(!in_automap_corner(region(1554, 50, 150, 16), 1920, 1033));
+        assert!(in_automap_corner(region(1545, 50, 150, 16), 1920, 1080));
+        assert!(!in_automap_corner(region(1544, 50, 150, 16), 1920, 1080));
+        // A wider client keeps the corner at its own right edge.
+        assert!(!in_automap_corner(region(1750, 52, 150, 16), 2560, 1080));
+        assert!(in_automap_corner(region(2390, 52, 150, 16), 2560, 1080));
+    }
+
+    #[test]
+    fn the_hud_label_is_as_high_as_measured_and_the_lobby_foot_line_is_not() {
+        // Real prints and drawn fixtures: 22 px; the `ocr-check` test line: 16 px at 1045.
+        assert!(has_hud_label_height(region(400, 826, 160, 22), 1033));
+        assert!(has_hud_label_height(region(405, 836, 162, 22), 1045));
+        assert!(has_hud_label_height(region(400, 1000, 200, 16), 1045));
+        // The pt-BR lobby's foot line at 1080.
+        assert!(!has_hud_label_height(region(405, 1052, 162, 9), 1080));
+        // 14 px at 1033; 15 at 1080 (14 x 1080 / 1033 = 14.6).
+        assert!(has_hud_label_height(region(400, 826, 160, 14), 1033));
+        assert!(!has_hud_label_height(region(400, 826, 160, 13), 1033));
+        assert!(has_hud_label_height(region(400, 826, 160, 15), 1080));
+        assert!(!has_hud_label_height(region(400, 826, 160, 14), 1080));
+    }
+
+    #[test]
+    fn the_filters_keep_the_variants_and_drop_only_the_lines_that_cannot_be_the_label() {
+        let line = |x, y, width, height| TextLine {
+            text: "Difficulty: Hell".to_string(),
+            region: region(x, y, width, height),
+        };
+        let corner = line(1701, 85, 192, 11);
+        let lobby = line(1476, 174, 149, 11);
+        let kept = automap_corner_lines(
+            vec![vec![lobby.clone(), corner.clone()], vec![lobby.clone()]],
+            1920,
+            1080,
+        );
+        assert_eq!(kept, vec![vec![corner], vec![]]);
+
+        let label = line(405, 836, 162, 22);
+        let foot = line(405, 1052, 162, 9);
+        let kept = hud_label_lines(vec![vec![foot.clone(), label.clone()], vec![foot]], 1080);
+        assert_eq!(kept, vec![vec![label], vec![]]);
     }
 }
 

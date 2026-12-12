@@ -20,7 +20,7 @@ use d2rmm_agent_domain::layout::{
 };
 use d2rmm_agent_domain::presence::Screen;
 use d2rmm_agent_domain::remote_config::Effective;
-use d2rmm_agent_domain::vision::{Region, TextLine};
+use d2rmm_agent_domain::vision::{GlyphInk, Region, TextLine};
 
 use crate::messages::FrameReading;
 use crate::ports::{FrameReader, Rgba, TextReader};
@@ -91,6 +91,31 @@ fn vision_words(screen: Screen, search: Option<Search>) -> [&'static str; 3] {
 /// Finds a tracked label's line in a frame's variants.
 type FindLabel = fn(&LanguagePack, &[Vec<TextLine>]) -> Option<Region>;
 
+/// Keeps the lines of a tracked search area that may hold its label, by where they sit in the frame (ARF-01).
+type KeepLines = fn(Vec<Vec<TextLine>>, &Rgba) -> Vec<Vec<TextLine>>;
+
+/// A tracked label: how its line is found, and which lines of its area may hold it.
+#[derive(Clone, Copy)]
+struct Label {
+    find: FindLabel,
+    keep: KeepLines,
+}
+
+/// The automap area's lines that end in the right corner: the lobby's line its words read as the label does not (ARF-01).
+fn automap_corner_lines_of(variants: Vec<Vec<TextLine>>, frame: &Rgba) -> Vec<Vec<TextLine>> {
+    anchors::automap_corner_lines(variants, frame.width, frame.height)
+}
+
+/// The HUD band's lines as high as the HUD's label: the lobby's foot line its words read as the label is not (ARF-01).
+fn hud_label_lines_of(variants: Vec<Vec<TextLine>>, frame: &Rgba) -> Vec<Vec<TextLine>> {
+    anchors::hud_label_lines(variants, frame.height)
+}
+
+/// Every line: the "Create New" area keeps what it read.
+fn all_lines(variants: Vec<Vec<TextLine>>, _frame: &Rgba) -> Vec<Vec<TextLine>> {
+    variants
+}
+
 /// What the anchors found in a frame: counts only, never a line of text (`ocr-check` prints them).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct AnchorCounts {
@@ -130,7 +155,7 @@ impl ScreenReader {
         &self,
         frame: &Rgba,
         tracker: &Mutex<Tracker>,
-        find: FindLabel,
+        label: Label,
         every: u32,
         how: &Cell<Option<Search>>,
         config: &Effective,
@@ -155,7 +180,9 @@ impl ScreenReader {
             Some(TrackRead::Search(area)) => (area, false),
             None => return Vec::new(),
         };
-        let mut lines = self.reader.read_line_variants(frame, area);
+        let Label { find, keep } = label;
+        let read = |area: Region| keep(self.reader.read_line_variants(frame, area), frame);
+        let mut lines = read(area);
         let mut found = find(&self.language, &lines);
         how.set(Some(if tracked && found.is_some() {
             Search::Track
@@ -169,7 +196,7 @@ impl ScreenReader {
                 .unwrap_or_else(PoisonError::into_inner)
                 .search_area_with(frame.width, frame.height, &config.regions);
             if let Some(search) = search {
-                lines = self.reader.read_line_variants(frame, search);
+                lines = read(search);
                 found = find(&self.language, &lines);
             }
         }
@@ -193,7 +220,10 @@ impl ScreenReader {
                 return self.tracked_lines(
                     frame,
                     &self.hud,
-                    anchors::find_hud_in_variants,
+                    Label {
+                        find: anchors::find_hud_in_variants,
+                        keep: hud_label_lines_of,
+                    },
                     1,
                     how,
                     config,
@@ -203,7 +233,10 @@ impl ScreenReader {
                 return self.tracked_lines(
                     frame,
                     &self.automap,
-                    anchors::find_automap_in_variants,
+                    Label {
+                        find: anchors::find_automap_in_variants,
+                        keep: automap_corner_lines_of,
+                    },
                     config.cadence.automap_search_every,
                     how,
                     config,
@@ -213,7 +246,10 @@ impl ScreenReader {
                 return self.tracked_lines(
                     frame,
                     &self.create_new,
-                    anchors::find_create_new_in_variants,
+                    Label {
+                        find: anchors::find_create_new_in_variants,
+                        keep: all_lines,
+                    },
                     config.cadence.list_search_every,
                     how,
                     config,
@@ -387,6 +423,12 @@ impl ScreenReader {
             Probes {
                 selected: |name| is_selected(frame, name),
                 lit: |region| is_lit(frame, region),
+                // The ink of a name line, glyph by glyph, for a name whose readings split on one round glyph (ARF-03).
+                glyphs: |name| {
+                    let area =
+                        anchors::padded(name, line_pad(frame.height), frame.width, frame.height);
+                    glyph_inks(frame, area)
+                },
                 // A title line no variant read: the card is untitled only when the band where it would be holds no ink;
                 // with ink, the band is read again like a title field (T13).
                 title_ink: |band, name| match read_band(frame, band, name) {
@@ -495,6 +537,87 @@ fn pixel(frame: &Rgba, x: u32, y: u32) -> Option<[u8; 3]> {
         Some(&[red, green, blue]) => Some([red, green, blue]),
         _ => None,
     }
+}
+
+/// The ink of a name line, glyph by glyph (agent-reading-fixes T5): pixels in, numbers out. The OCR reads a round glyph of the
+/// game's small caps as `e`, `g`, `b` or `q` in some variants; the shape of the glyph (a bar through the middle, a stem above or
+/// under it) tells them apart where the readings cannot. Pure: it reads the frame it is given and keeps nothing.
+///
+/// The glyphs of the line in `area`, left to right: ink is a pixel at least as light as the middle of the area's darkest and
+/// lightest, and a glyph is a run of columns with ink. Empty when the area holds no ink or no contrast.
+pub fn glyph_inks(image: &Rgba, area: Region) -> Vec<GlyphInk> {
+    let right = area.right().min(image.width);
+    let bottom = area.bottom().min(image.height);
+    if area.x >= right || area.y >= bottom {
+        return Vec::new();
+    }
+    let luma = |x: u32, y: u32| -> u32 {
+        let at = (y as usize * image.width as usize + x as usize) * 4;
+        let [r, g, b] =
+            [image.pixels[at], image.pixels[at + 1], image.pixels[at + 2]].map(u32::from);
+        (299 * r + 587 * g + 114 * b) / 1000
+    };
+    let mut lowest = u32::MAX;
+    let mut highest = 0;
+    for y in area.y..bottom {
+        for x in area.x..right {
+            let value = luma(x, y);
+            lowest = lowest.min(value);
+            highest = highest.max(value);
+        }
+    }
+    if highest - lowest < 40 {
+        return Vec::new();
+    }
+    let threshold = (lowest + highest) / 2;
+    let ink = |x: u32, y: u32| luma(x, y) >= threshold;
+    let column_has_ink = |x: u32| (area.y..bottom).any(|y| ink(x, y));
+    let rows_with_ink: Vec<u32> = (area.y..bottom)
+        .filter(|&y| (area.x..right).any(|x| ink(x, y)))
+        .collect();
+    let (Some(&first), Some(&last)) = (rows_with_ink.first(), rows_with_ink.last()) else {
+        return Vec::new();
+    };
+    let span = last - first + 1;
+    let mut glyphs = Vec::new();
+    let mut x = area.x;
+    while x < right {
+        if !column_has_ink(x) {
+            x += 1;
+            continue;
+        }
+        let start = x;
+        while x < right && column_has_ink(x) {
+            x += 1;
+        }
+        let rows: Vec<u32> = (first..=last)
+            .filter(|&y| (start..x).any(|column| ink(column, y)))
+            .collect();
+        let (Some(&top), Some(&low)) = (rows.first(), rows.last()) else {
+            continue;
+        };
+        let mut counts = [0u32; 3];
+        for y in first..=last {
+            let third = (((y - first) * 3) / span).min(2) as usize;
+            counts[third] += (start..x).filter(|&column| ink(column, y)).count() as u32;
+        }
+        let rows_of = |third: usize| {
+            (first..=last)
+                .filter(|&y| (((y - first) * 3) / span).min(2) as usize == third)
+                .count() as u32
+        };
+        let share = |third: usize| {
+            (counts[third] * 100 / ((x - start) * rows_of(third).max(1)).max(1)).min(100)
+        };
+        glyphs.push(GlyphInk {
+            x: start - area.x,
+            width: x - start,
+            top: top - first,
+            bottom: last - low,
+            thirds: [share(0), share(1), share(2)],
+        });
+    }
+    glyphs
 }
 
 #[cfg(test)]
@@ -2296,6 +2419,53 @@ mod hud_tests {
         asked.iter().filter(|area| area.width == 1920).count()
     }
 
+    fn placed(text: &str, x: u32, y: u32, width: u32, height: u32) -> TextLine {
+        TextLine {
+            text: text.to_string(),
+            region: Region {
+                x,
+                y,
+                width,
+                height,
+            },
+        }
+    }
+
+    #[test]
+    fn the_lobby_lines_the_words_read_as_the_automap_or_the_hud_label_leave_the_screen_unknown() {
+        // ARF-01: the boxes `ocr-real` measured on the maintainer's lobby prints (PR #273, job 148871365514).
+        for (line, height) in [
+            (placed("Difficulty: Hell", 1476, 174, 149, 11), 1080),
+            (placed("Difficulty: Hell", 1464, 156, 150, 12), 1045),
+            (placed("Difficulty: Hell", 1465, 157, 183, 14), 1045),
+            (placed("Difficulty: Hell", 1521, 157, 92, 11), 1045),
+            (placed("Life: 925 / 925", 405, 1052, 162, 9), 1080),
+        ] {
+            let hud = Hud::new(vec![line.clone()]);
+            assert_eq!(
+                reader(&hud).read(&frame(1920, height)).screen,
+                Screen::Unknown,
+                "{line:?} at {height}"
+            );
+        }
+        // ARF-02: the real labels next to them still decide.
+        for (line, height, screen) in [
+            (
+                placed("Difficulty: Hell", 1701, 85, 192, 11),
+                1045,
+                Screen::AutomapOpen,
+            ),
+            (
+                placed("Life: 925 / 925", 405, 836, 162, 22),
+                1045,
+                Screen::InGame,
+            ),
+        ] {
+            let hud = Hud::new(vec![line]);
+            assert_eq!(reader(&hud).read(&frame(1920, height)).screen, screen);
+        }
+    }
+
     #[test]
     fn the_life_label_is_found_in_the_window_and_in_full_screen() {
         // The two layouts put the label at other places (window 1920×1056, full screen 1920×1080).
@@ -2660,8 +2830,8 @@ mod hud_tests {
             let steady = hud.take_asked();
             assert_eq!((steady.len(), automap_reads(&steady)), (1, 0), "{steady:?}");
         }
-        // The line moves: the tracked box misses, the whole area is searched once, and tracking resumes.
-        *hud.lines.lock().expect("lines") = vec![difficulty(1500, 200)];
+        // The line moves (still in the right corner, ARF-01): the tracked box misses, the whole area is searched once, and tracking resumes.
+        *hud.lines.lock().expect("lines") = vec![difficulty(1700, 200)];
         assert_eq!(screens.read(&frame).screen, Screen::AutomapOpen);
         let miss = hud.take_asked();
         assert_eq!((miss.len(), automap_reads(&miss)), (2, 1), "{miss:?}");
@@ -3402,5 +3572,71 @@ mod config_threaded {
         // Outside the range the agent's own limits hold, whatever the configuration says.
         assert_eq!(tracked_box(1000), wide);
         assert_eq!(tracked_box(0), narrow);
+    }
+}
+
+#[cfg(test)]
+mod glyph_tests {
+    use d2rmm_agent_domain::vision::Region;
+
+    use super::glyph_inks;
+    use crate::ports::Rgba;
+
+    /// A 30x12 dark frame with light glyphs drawn on it: a ring (an `o`), a ring with a bar through its middle (an `e`) and a
+    /// ring with a stem under it (a `g`), each 5 wide and 7 high, 2 columns apart, the last one 3 rows lower.
+    pub(super) fn drawn_glyphs() -> Rgba {
+        let mut pixels = vec![0u8; 30 * 12 * 4];
+        let mut paint = |x: usize, y: usize| {
+            let at = (y * 30 + x) * 4;
+            pixels[at..at + 4].copy_from_slice(&[230, 230, 230, 255]);
+        };
+        for (origin, kind) in [(1usize, 'o'), (8, 'e'), (15, 'g')] {
+            for y in 1..8 {
+                for x in 0..5 {
+                    let edge = y == 1 || y == 7 || x == 0 || x == 4;
+                    let bar = kind == 'e' && y == 5;
+                    if edge || bar {
+                        paint(origin + x, y);
+                    }
+                }
+            }
+            if kind == 'g' {
+                for y in 8..11 {
+                    paint(origin + 4, y);
+                }
+            }
+        }
+        Rgba {
+            width: 30,
+            height: 12,
+            pixels,
+        }
+    }
+
+    #[test]
+    fn the_glyph_inks_of_a_drawn_line_tell_a_ring_from_a_barred_ring_and_a_descender() {
+        let area = Region {
+            x: 0,
+            y: 0,
+            width: 30,
+            height: 12,
+        };
+        let glyphs = glyph_inks(&drawn_glyphs(), area);
+        assert_eq!(glyphs.len(), 3, "{glyphs:?}");
+        assert_eq!(
+            glyphs
+                .iter()
+                .map(|glyph| (glyph.x, glyph.width))
+                .collect::<Vec<_>>(),
+            [(1, 5), (8, 5), (15, 5)]
+        );
+        // The line's ink spans rows 1 to 10: the `o` and the `e` end three rows short of it, the `g` reaches it.
+        assert_eq!((glyphs[0].top, glyphs[0].bottom), (0, 3));
+        assert_eq!((glyphs[2].top, glyphs[2].bottom), (0, 0));
+        // The barred ring has more ink in the middle third than the plain ring.
+        assert!(glyphs[1].thirds[1] > glyphs[0].thirds[1], "{glyphs:?}");
+        // The ring and the stem leave the lower third: the `g`'s lower third holds ink, the `o`'s none.
+        assert_eq!(glyphs[0].thirds[2], 0, "{glyphs:?}");
+        assert!(glyphs[2].thirds[2] > 0, "{glyphs:?}");
     }
 }

@@ -1,4 +1,4 @@
-//! The drawn game-search fixtures (game-search-reading GSR-01 to GSR-12): `cargo run -p xtask -- draw-fixture game-search`
+//! The drawn game-search fixtures (game-search-reading GSR-01 to GSR-12; the lobby-corner pair, agent-reading-fixes ARF-01): `cargo run -p xtask -- draw-fixture game-search`
 //! draws each screen of `apps/agent/fixtures/game-search/` from its sidecar (`<png>.json`), the way `draw-fixture screens`
 //! does. A sidecar holds the frame's `height` (the width is always 1920), the `lines` it shows (text and box) and, for a
 //! selected game, the `gold` mark beside its row. The rows carry made-up names (`Drawn 01`…): no real player's game is drawn,
@@ -14,7 +14,7 @@ use crate::repo_root;
 use crate::screen_fixture::render_sidecar_png;
 
 /// The screens `draw-fixture game-search` writes, by file stem. The sidecars are committed next to them.
-pub const GAME_SEARCH_FIXTURES: [&str; 17] = [
+pub const GAME_SEARCH_FIXTURES: [&str; 19] = [
     "game-search-window",
     "game-search-fullscreen",
     "game-search-pt-br-window",
@@ -32,6 +32,8 @@ pub const GAME_SEARCH_FIXTURES: [&str; 17] = [
     "game-search-unsupported-size",
     "game-search-only-words",
     "game-search-impossible-count",
+    "game-search-lobby-corner",
+    "game-search-pt-br-lobby-corner",
 ];
 
 /// The directory of the game-search fixtures, relative to the repository root.

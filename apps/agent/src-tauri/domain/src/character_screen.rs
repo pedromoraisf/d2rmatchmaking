@@ -13,7 +13,7 @@ use crate::language::{CREATE_NEW, DIFFICULTY_LABEL, LIFE, LanguagePack, title_ke
 use crate::layout::{CARD_SLOTS, ScreenRegion};
 use crate::presence::Screen;
 use crate::ui_scale;
-use crate::vision::{Region, TextLine};
+use crate::vision::{GlyphInk, Region, TextLine};
 
 /// What one frame shows: its screen, and the complete cards when it is the character selection screen (CHR-04, CHR-06).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -260,11 +260,13 @@ fn any_reading(readings: &Readings, test: impl Fn(&str) -> bool) -> bool {
 /// name line is that region shows the gold frame; `lit` says whether a popup option (the region of its line) is as bright as
 /// an enabled one (`is_enabled_label`); `title_ink` checks the pixels of the band (its first argument) where a title would
 /// be drawn above a name line (its second argument) and reads the band again when there is ink, for a card whose title line
-/// no variant read (`BandRead`, `settle_unseen_title`).
-pub struct Probes<S, L, I> {
+/// no variant read (`BandRead`, `settle_unseen_title`). `glyphs` measures the ink of the name line in that region, glyph by glyph,
+/// for a name whose readings split on one round glyph (`settle_round_glyph`).
+pub struct Probes<S, L, I, G> {
     pub selected: S,
     pub lit: L,
     pub title_ink: I,
+    pub glyphs: G,
 }
 
 /// Reads a character selection frame, anchored on what the screen shows (the full-screen incident, 0.1.3): the panels sit at
@@ -275,13 +277,13 @@ pub struct Probes<S, L, I> {
 /// search area (`ScreenRegion::PopupArea`, `ScreenRegion::CardColumn`) with where each sits; `field` returns the readings of
 /// a region found that way, one per OCR variant, and settles under the same agreement rules as before;
 /// the pixels it asks about are `probes`. `frame_height` scales the distances between lines.
-pub fn read_screen<T, A, F, S, L, I>(
+pub fn read_screen<T, A, F, S, L, I, G>(
     pack: &LanguagePack,
     frame_height: u32,
     mut text: T,
     mut lines: A,
     mut field: F,
-    mut probes: Probes<S, L, I>,
+    mut probes: Probes<S, L, I, G>,
 ) -> Reading
 where
     T: FnMut(ScreenRegion) -> Readings,
@@ -290,6 +292,7 @@ where
     S: FnMut(Region) -> bool,
     L: FnMut(Region) -> bool,
     I: FnMut(Region, Region) -> BandRead,
+    G: FnMut(Region) -> Vec<GlyphInk>,
 {
     let automap = any_reading(&text(ScreenRegion::AreaDifficulty), |read| {
         pack.begins_with(read, DIFFICULTY_LABEL)
@@ -383,8 +386,9 @@ where
         if is_selected {
             popup_applied = true;
         }
-        let settled_name = popup_open.then(|| name_or_reason(name.as_deref()));
-        let card = match read_card(pack, title, name, level) {
+        let mut name_glyphs = || (probes.glyphs)(anchor.name);
+        let settled_name = popup_open.then(|| name_or_reason(name.as_deref(), &mut name_glyphs));
+        let card = match read_card(pack, title, name, level, &mut name_glyphs) {
             Ok(card) => card,
             Err(reason) => {
                 rejected.push(Rejection { slot, reason });
@@ -489,19 +493,23 @@ fn read_card(
     title: Option<(TitleSource, Vec<String>)>,
     name: Readings,
     level: Readings,
+    glyphs: &mut dyn FnMut() -> Vec<GlyphInk>,
 ) -> Result<Card, RejectReason> {
     let title = title
         .as_ref()
         .and_then(|(source, readings)| read_title_readings(pack, *source, readings))
         .ok_or(RejectReason::TitleUnread)?;
-    let name = name_or_reason(name.as_deref())?;
+    let name = name_or_reason(name.as_deref(), glyphs)?;
     let (level, class) = level_and_class(pack, level.as_deref())?;
     let mode = title.map_or(Mode::Softcore, Title::mode);
     Card::new(&name, class, level, mode, title).map_err(|_| RejectReason::CardInvalid)
 }
 
 /// The name a name line settles on, or why it does not.
-fn name_or_reason(readings: Option<&[String]>) -> Result<String, RejectReason> {
+fn name_or_reason(
+    readings: Option<&[String]>,
+    glyphs: &mut dyn FnMut() -> Vec<GlyphInk>,
+) -> Result<String, RejectReason> {
     let readings = readings.ok_or(RejectReason::NameUnread)?;
     if let Some(name) = read_name_readings(readings) {
         // The round glyph `o` of the game's small caps reads as `e`, `g`, `b` or `q` in some variants (`ocr-variations`, 64 wrong, all
@@ -522,12 +530,12 @@ fn name_or_reason(readings: Option<&[String]>) -> Result<String, RejectReason> {
             .filter(|read| read.to_uppercase() == name.to_uppercase())
             .count();
         if rivals >= 2 || (rivals == 1 && agreeing <= 2) {
-            return Err(RejectReason::NameDisagree);
+            return settle_round_glyph(readings, glyphs).ok_or(RejectReason::NameDisagree);
         }
         return Ok(name);
     }
     if readings.iter().any(|read| read_name_line(read).is_some()) {
-        Err(RejectReason::NameDisagree)
+        settle_round_glyph(readings, glyphs).ok_or(RejectReason::NameDisagree)
     } else {
         Err(RejectReason::NameUnread)
     }
@@ -632,6 +640,64 @@ fn read_name_readings(readings: &[String]) -> Option<String> {
 
 /// The glyphs of the game's small caps that the engine reads for one another: the round `o` and its misreads.
 const ROUND_GLYPHS: [char; 6] = ['O', '0', 'E', 'G', 'B', 'Q'];
+
+/// The most ink, in percent, that the middle third of an `o` holds (agent-reading-fixes T5). Measured on the maintainer's
+/// selection prints (`ocr-real`, PR #277), the last `o` of a 12-wide small-caps name holds 49 to 63 % there: its two sides and
+/// nothing between them. An `e` adds a bar through the middle, which `settle_round_glyph` does not take for an `o`.
+const O_MIDDLE_INK_MAX: u32 = 70;
+
+/// The least rows between the top of the line's ink and the top of an `o`: a small cap `o` stands 3 rows under the capitals
+/// (`top+3` in every print), while a `b` rises to them (`top+0`).
+const O_TOP_MIN: u32 = 2;
+
+/// Whether the glyph at `at` is the round small-cap `o` and no other round glyph: it stands under the line's capitals (so it is no
+/// `b`), it sits on the line's baseline (the most any glyph of the line reaches under it, within one row: so it is no `g` or `q`)
+/// and has no bar through its middle (so it is no `e`).
+fn looks_like_round_o(glyphs: &[GlyphInk], at: usize) -> bool {
+    let Some(glyph) = glyphs.get(at) else {
+        return false;
+    };
+    let baseline = glyphs.iter().map(|other| other.bottom).max().unwrap_or(0);
+    glyph.top >= O_TOP_MIN && glyph.bottom + 1 >= baseline && glyph.thirds[1] <= O_MIDDLE_INK_MAX
+}
+
+/// The name two or more readings agree on except for one round glyph, when the pixels of the name line show that glyph is an `o`
+/// (agent-reading-fixes T5, D3): the readings alone cannot tell which spelling the screen shows, the glyph's shape can. `None`
+/// (the card stays refused) unless every reading is a name of one length that differs from the others at one place only, every
+/// letter there is a round glyph, one spelling has the `o`, the line holds one run of ink per letter and the glyph at that place
+/// looks like an `o`. The name returned is the reading that spells the `o`.
+fn settle_round_glyph(
+    readings: &[String],
+    glyphs: &mut dyn FnMut() -> Vec<GlyphInk>,
+) -> Option<String> {
+    let names: Vec<String> = readings
+        .iter()
+        .filter_map(|read| read_name_line(read))
+        .collect();
+    if names.len() < 2 {
+        return None;
+    }
+    let upper: Vec<Vec<char>> = names
+        .iter()
+        .map(|name| name.to_uppercase().chars().collect())
+        .collect();
+    let length = upper[0].len();
+    if upper.iter().any(|name| name.len() != length) {
+        return None;
+    }
+    let differing: Vec<usize> = (0..length)
+        .filter(|&at| upper.iter().any(|name| name[at] != upper[0][at]))
+        .collect();
+    let [at] = differing.as_slice() else {
+        return None;
+    };
+    if upper.iter().any(|name| !ROUND_GLYPHS.contains(&name[*at])) {
+        return None;
+    }
+    let spelling = upper.iter().position(|name| name[*at] == 'O')?;
+    let shown = glyphs();
+    (shown.len() == length && looks_like_round_o(&shown, *at)).then(|| names[spelling].clone())
+}
 
 /// Whether two names (compared in upper case) are as long as each other and differ in exactly one place, where both have a round
 /// glyph (`vukaDao` and `vukaDag`).
@@ -879,6 +945,7 @@ mod tests {
                 Probes {
                     selected: |name| matches!(key_of(name), Some(ScreenRegion::CardName(slot)) if selected.contains(&slot)),
                     lit: |region| key_of(region).is_some_and(|key| !dimmed.contains(&key)),
+                    glyphs: |_| Vec::new(),
                     title_ink: ink,
                 },
             )
@@ -960,6 +1027,7 @@ mod tests {
             Probes {
                 selected: |name| key_of(name) == Some(ScreenRegion::CardName(0)),
                 lit: |_| true,
+                glyphs: |_| Vec::new(),
                 title_ink: |_, _| super::BandRead::NoInk,
             },
         )
@@ -1321,6 +1389,7 @@ mod tests {
             )),
             Some(readings(names)),
             Some(readings(&["Nv. 88 Maga", "Nv. 88 Maga", "Nv. 88 Maga"])),
+            &mut Vec::new,
         )
     }
 
@@ -2849,6 +2918,7 @@ mod hud_band_tests {
             Probes {
                 selected: |_| false,
                 lit: |_| false,
+                glyphs: |_| Vec::new(),
                 title_ink: |_, _| BandRead::NoInk,
             },
         );
@@ -2887,6 +2957,7 @@ mod hud_band_tests {
             Probes {
                 selected: |_| false,
                 lit: |_| false,
+                glyphs: |_| Vec::new(),
                 title_ink: |_, _| BandRead::NoInk,
             },
         );
@@ -2955,6 +3026,7 @@ mod hud_band_tests {
             Probes {
                 selected: |_| false,
                 lit: |_| false,
+                glyphs: |_| Vec::new(),
                 title_ink: |_, _| BandRead::NoInk,
             },
         );
@@ -3088,6 +3160,7 @@ mod popup_column_tests {
             Probes {
                 selected: |_| false,
                 lit: |_| true,
+                glyphs: |_| Vec::new(),
                 title_ink: |_, _| BandRead::NoInk,
             },
         );
@@ -3149,6 +3222,7 @@ mod popup_column_tests {
             Probes {
                 selected: |_| false,
                 lit: |_| true,
+                glyphs: |_| Vec::new(),
                 title_ink: |_, _| BandRead::NoInk,
             },
         )
@@ -3251,6 +3325,7 @@ mod garbled_title_tests {
             Probes {
                 selected: |_| false,
                 lit: |_| true,
+                glyphs: |_| Vec::new(),
                 title_ink: |_, _| BandRead::NoInk,
             },
         );
@@ -3328,6 +3403,7 @@ mod measured_scale {
             Probes {
                 selected: |_| false,
                 lit: |_| false,
+                glyphs: |_| Vec::new(),
                 title_ink: |band, _| {
                     bands.push(band);
                     BandRead::NoInk
@@ -3365,5 +3441,182 @@ mod measured_scale {
         assert_eq!(reading.screen, Screen::CharacterSelect);
         assert_eq!(reading.ui_scale_permille, None);
         assert_eq!(bands[0].y, 85 - 31);
+    }
+}
+
+/// agent-reading-fixes T5 (rule 14): the pixel tie-break of a name whose readings split on one round glyph. The measures are the
+/// ink of the name line of the second card of the maintainer's English selection print, resampled to a 1080-high client
+/// (`ocr-real`, PR #277, run on a3424e1b + the glyph diagnostic): seven runs of ink, one per letter of the name; the last, an
+/// `o`, stands 3 rows under the capitals and holds 55 % of its ink in the middle third.
+#[cfg(test)]
+mod round_glyph_tests {
+    use super::{RejectReason, looks_like_round_o, name_or_reason, settle_round_glyph};
+    use crate::vision::GlyphInk;
+
+    fn ink(width: u32, top: u32, bottom: u32, thirds: [u32; 3]) -> GlyphInk {
+        GlyphInk {
+            x: 0,
+            width,
+            top,
+            bottom,
+            thirds,
+        }
+    }
+
+    /// The seven glyphs of the measured line: the fifth is the capital `D` (top 0), the last the `o`.
+    fn measured() -> Vec<GlyphInk> {
+        vec![
+            ink(10, 3, 1, [16, 36, 15]),
+            ink(11, 3, 1, [12, 29, 43]),
+            ink(8, 3, 0, [20, 50, 43]),
+            ink(11, 3, 1, [7, 36, 43]),
+            ink(12, 0, 0, [46, 33, 47]),
+            ink(10, 3, 1, [8, 32, 37]),
+            ink(12, 3, 1, [21, 55, 37]),
+        ]
+    }
+
+    fn readings(texts: &[&str]) -> Vec<String> {
+        texts.iter().map(|text| (*text).to_string()).collect()
+    }
+
+    /// The name the readings settle on with `glyphs` as the line's measured ink.
+    fn settle(texts: &[&str], glyphs: Vec<GlyphInk>) -> Result<String, RejectReason> {
+        name_or_reason(Some(&readings(texts)), &mut || glyphs.clone())
+    }
+
+    #[test]
+    fn the_measured_o_looks_like_an_o_and_the_other_glyphs_of_the_line_are_judged_by_their_own_shape()
+     {
+        let glyphs = measured();
+        assert!(looks_like_round_o(&glyphs, 6));
+        // The capital `D` rises to the line's top: no `o`.
+        assert!(!looks_like_round_o(&glyphs, 4));
+        // There is no seventh-and-a-half glyph.
+        assert!(!looks_like_round_o(&glyphs, 7));
+        assert!(!looks_like_round_o(&[], 0));
+    }
+
+    #[test]
+    fn a_bar_through_the_middle_a_rise_to_the_capitals_or_a_stem_under_the_baseline_is_no_o() {
+        // An `e`: the same glyph with a bar through its middle third (the `o` holds 49 to 63 %, the bar takes it past 70).
+        let mut barred = measured();
+        barred[6] = ink(12, 3, 1, [21, 90, 37]);
+        assert!(!looks_like_round_o(&barred, 6));
+        let mut edge = measured();
+        edge[6] = ink(12, 3, 1, [21, 70, 37]);
+        assert!(looks_like_round_o(&edge, 6), "70 % is still an o");
+        edge[6] = ink(12, 3, 1, [21, 71, 37]);
+        assert!(!looks_like_round_o(&edge, 6), "71 % is not");
+        // A `b`: it rises to the capitals (top 0), under 2 rows it is no `o`.
+        let mut tall = measured();
+        tall[6] = ink(12, 0, 1, [40, 55, 37]);
+        assert!(!looks_like_round_o(&tall, 6));
+        tall[6] = ink(12, 1, 1, [40, 55, 37]);
+        assert!(!looks_like_round_o(&tall, 6));
+        tall[6] = ink(12, 2, 1, [40, 55, 37]);
+        assert!(looks_like_round_o(&tall, 6));
+        // A `g` or a `q`: the line's ink reaches 3 rows under the baseline of the others, the stem's glyph ends at the bottom.
+        let mut stem: Vec<GlyphInk> = measured()
+            .into_iter()
+            .map(|glyph| GlyphInk { bottom: 3, ..glyph })
+            .collect();
+        stem[6] = ink(12, 3, 0, [21, 55, 37]);
+        assert!(!looks_like_round_o(&stem, 6));
+        // One row above the lowest glyph still counts as the baseline.
+        stem[6] = ink(12, 3, 2, [21, 55, 37]);
+        assert!(looks_like_round_o(&stem, 6));
+        stem[6] = ink(12, 3, 1, [21, 55, 37]);
+        assert!(!looks_like_round_o(&stem, 6));
+    }
+
+    #[test]
+    fn one_reading_with_the_o_and_one_with_another_round_glyph_settle_on_the_o_when_the_pixels_show_an_o()
+     {
+        // The real case: of the six variants, one reads the name, one reads the last glyph as another round glyph and four read
+        // no name.
+        let texts = ["vukaDao", "vukaDag", "", "x", "", ""];
+        assert_eq!(settle(&texts, measured()), Ok("vukaDao".to_string()));
+        // The same with the rival read first.
+        let texts = ["vukaDae", "vukaDao"];
+        assert_eq!(settle(&texts, measured()), Ok("vukaDao".to_string()));
+        // The rule also settles what the majority refused: two rivals against one `o`.
+        let texts = ["vukaDao", "vukaDag", "vukaDae", "vukaDag"];
+        assert_eq!(settle(&texts, measured()), Ok("vukaDao".to_string()));
+    }
+
+    #[test]
+    fn the_card_stays_refused_when_the_pixels_do_not_decide() {
+        let texts = ["vukaDao", "vukaDag", "", "", "", ""];
+        // No measure at all.
+        assert_eq!(settle(&texts, Vec::new()), Err(RejectReason::NameDisagree));
+        // A glyph too many or too few (two letters ran together, or a letter in two pieces).
+        let mut six = measured();
+        six.pop();
+        assert_eq!(settle(&texts, six), Err(RejectReason::NameDisagree));
+        let mut eight = measured();
+        eight.push(ink(5, 3, 1, [20, 50, 40]));
+        assert_eq!(settle(&texts, eight), Err(RejectReason::NameDisagree));
+        // The glyph is barred, so it is not an `o`.
+        let mut barred = measured();
+        barred[6] = ink(12, 3, 1, [21, 90, 37]);
+        assert_eq!(settle(&texts, barred), Err(RejectReason::NameDisagree));
+    }
+
+    #[test]
+    fn the_card_stays_refused_unless_two_readings_split_on_one_round_glyph_with_an_o() {
+        let glyphs = measured();
+        // One name reading alone: nothing to settle between.
+        assert_eq!(
+            settle(&["vukaDao", "", "", ""], glyphs.clone()),
+            Err(RejectReason::NameDisagree)
+        );
+        // No reading spells an `o` at the place: the pixels cannot choose between two others.
+        assert_eq!(
+            settle(&["vukaDag", "vukaDae"], glyphs.clone()),
+            Err(RejectReason::NameDisagree)
+        );
+        // They differ at two places.
+        assert_eq!(
+            settle(&["vukaDao", "vukbDag"], glyphs.clone()),
+            Err(RejectReason::NameDisagree)
+        );
+        // They differ at a place where a letter is no round glyph.
+        assert_eq!(
+            settle(&["vukaDao", "vukaDaz"], glyphs.clone()),
+            Err(RejectReason::NameDisagree)
+        );
+        // They are not as long as each other.
+        assert_eq!(
+            settle(&["vukaDao", "vukaDa"], glyphs),
+            Err(RejectReason::NameDisagree)
+        );
+        // Nothing read is no name at all.
+        assert_eq!(settle(&["", ""], measured()), Err(RejectReason::NameUnread));
+    }
+
+    #[test]
+    fn the_glyphs_are_measured_only_for_a_name_that_needs_them() {
+        let asked = std::cell::Cell::new(0);
+        let mut glyphs = || {
+            asked.set(asked.get() + 1);
+            Vec::new()
+        };
+        for texts in [
+            vec!["vukaDao", "vukaDao", "vukaDao", "vukaDao"],
+            vec!["vukaDao", "vukaDao", "vukaDao", "vukaDag"],
+            vec!["vukaDao", "vukaDao", "vukaDao"],
+        ] {
+            assert_eq!(
+                name_or_reason(Some(&readings(&texts)), &mut glyphs),
+                Ok("vukaDao".to_string())
+            );
+        }
+        assert_eq!(asked.get(), 0, "settled by the readings alone");
+        assert_eq!(
+            settle_round_glyph(&readings(&["vukaDao", "vukaDag"]), &mut glyphs),
+            None
+        );
+        assert_eq!(asked.get(), 1);
     }
 }

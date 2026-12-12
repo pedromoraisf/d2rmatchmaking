@@ -1565,6 +1565,523 @@ fn screens_for_print<'a>(
     }
 }
 
+/// The verdict a game-search print must earn from the screen reader the agent ships (agent-reading-fixes ARF-01): the lobby's
+/// game-search screen is neither the open automap nor the game. Any other answer (unknown, or a selection screen) passes here:
+/// whether the game-search reader then reads the print is `check_game_search`'s verdict.
+pub fn check_game_search_screen(screen: Screen) -> Result<(), String> {
+    match screen {
+        Screen::AutomapOpen | Screen::InGame => Err(format!(
+            "the screen reader reads the game-search screen as {screen:?}, so the game-search reader never sees it"
+        )),
+        _ => Ok(()),
+    }
+}
+
+/// A box as the log prints it: numbers only.
+fn box_text(area: Region) -> String {
+    format!(
+        "box x={} y={} w={} h={}",
+        area.x, area.y, area.width, area.height
+    )
+}
+
+/// Which check of `read_screen` decides a frame, for one pack, in the order it asks (the fixed automap box, the fixed Life box, the
+/// wide automap search, the HUD search; the searches only while the "Create New" box does not read): the kind of check, the label it
+/// found, the decided line's box and how many of the reader's variants found it. Never the text of a line: a lobby frame's rows
+/// are other players' game names (ARF-05).
+fn deciding_check(reader: &dyn TextReader, pack: &LanguagePack, image: &Rgba) -> Option<String> {
+    use d2rmm_agent_core::screen_reader::readings_of;
+    use d2rmm_agent_domain::language::{CREATE_NEW, DIFFICULTY_LABEL, LIFE};
+
+    let fixed = |region: ScreenRegion, key: &str, label: &str| -> Option<String> {
+        let area = screen_region(region, image.width, image.height)?;
+        let readings = readings_of(reader, image, area);
+        let found = readings
+            .iter()
+            .filter(|read| pack.begins_with(read, key))
+            .count();
+        (found > 0).then(|| {
+            format!(
+                "fixed-box, {label}, {}, found by {found} of {} variants",
+                box_text(area),
+                readings.len()
+            )
+        })
+    };
+    let searched = |region: ScreenRegion,
+                    find: fn(&LanguagePack, &[TextLine]) -> Option<Region>,
+                    label: &str|
+     -> Option<String> {
+        let area = screen_region(region, image.width, image.height)?;
+        let variants = reader.read_line_variants(image, area);
+        let boxes: Vec<Region> = variants
+            .iter()
+            .filter_map(|lines| find(pack, lines))
+            .collect();
+        boxes.first().map(|first| {
+            format!(
+                "area-search, {label}, {}, found by {} of {} variants",
+                box_text(*first),
+                boxes.len(),
+                variants.len()
+            )
+        })
+    };
+    if let Some(found) = fixed(
+        ScreenRegion::AreaDifficulty,
+        DIFFICULTY_LABEL,
+        "automap label",
+    ) {
+        return Some(found);
+    }
+    if let Some(found) = fixed(ScreenRegion::Life, LIFE, "HUD label") {
+        return Some(found);
+    }
+    let list =
+        screen_region(ScreenRegion::CreateNew, image.width, image.height).is_some_and(|area| {
+            readings_of(reader, image, area)
+                .iter()
+                .any(|read| pack.is_word(read, CREATE_NEW) || pack.is_near_word(read, CREATE_NEW))
+        });
+    if list {
+        return None;
+    }
+    searched(
+        ScreenRegion::AutomapArea,
+        anchors::find_automap,
+        "automap label",
+    )
+    .or_else(|| searched(ScreenRegion::HudBand, anchors::find_hud, "HUD label"))
+}
+
+/// One line per pack of the shipped pair (English, then the Brazilian fallback) naming the check that decides a frame: `{prefix}screen
+/// check ({label} words): ...`, the kind of check, its label, the decided line's box and how many variants found it. Never any text
+/// of the frame.
+pub fn screen_check_lines(
+    reader: &Arc<dyn TextReader + Send + Sync>,
+    image: &Rgba,
+    prefix: &str,
+) -> Vec<String> {
+    let shipped = crate::language_pack::shipped();
+    let mut packs = vec![("english", &shipped)];
+    if let Some(brazilian) = shipped.fallback() {
+        packs.push(("brazilian", brazilian));
+    }
+    packs
+        .into_iter()
+        .map(|(label, pack)| {
+            format!(
+                "  {prefix}screen check ({label} words): {}",
+                deciding_check(&**reader, pack, image)
+                    .unwrap_or_else(|| "none decides".to_string())
+            )
+        })
+        .collect()
+}
+
+/// What the screen reader the agent ships says of a game-search print, and why (ARF-01): the verdict, then one line per pack of the
+/// shipped pair naming the check that decides it. A fresh reader per print, as the agent's first look at a frame. Never any text of
+/// the frame.
+pub fn game_search_screen_lines(
+    reader: &Arc<dyn TextReader + Send + Sync>,
+    image: &Rgba,
+) -> (Screen, Vec<String>) {
+    let shipped = crate::language_pack::shipped();
+    let screens = ScreenReader::new(Arc::clone(reader), Arc::new(shipped.clone()));
+    let screen = screens.read(image).screen;
+    let mut lines = vec![format!("  gs screen reader says {screen:?}")];
+    lines.extend(screen_check_lines(reader, image, "gs "));
+    (screen, lines)
+}
+
+/// The height of the client the second read of a selection print is resampled to: a full-screen 1920x1080 client (D1).
+pub const RESAMPLED_HEIGHT: u32 = 1080;
+
+/// The size a print of `width` x `height` has at a 1080-high client, at its own aspect ratio (width rounded).
+pub fn resampled_size(width: u32, height: u32) -> (u32, u32) {
+    if height == 0 {
+        return (width, height);
+    }
+    let scaled = (u64::from(width) * u64::from(RESAMPLED_HEIGHT) + u64::from(height) / 2)
+        / u64::from(height);
+    (u32::try_from(scaled).unwrap_or(u32::MAX), RESAMPLED_HEIGHT)
+}
+
+/// The print resampled in memory to a 1080-high client (never written anywhere).
+pub fn resampled_to_client(image: &Rgba) -> Rgba {
+    let (width, height) = resampled_size(image.width, image.height);
+    crate::ocr_variations::transforms::resize(image, width, height)
+}
+
+/// The letters the game's round glyph reads as in some variants (`character_screen::ROUND_GLYPHS`, upper case).
+const ROUND_LETTERS: [char; 5] = ['O', 'E', 'G', 'B', 'Q'];
+
+/// The shape of the readings of one name line: how many agree on the settled spelling, which positions (1-based) the round-glyph
+/// rivals differ at, how many name something else, how many name nothing. Counts only: the name never leaves this function.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NameSplit {
+    pub agree: usize,
+    pub rival_positions: Vec<usize>,
+    pub other: usize,
+    pub unread: usize,
+}
+
+/// One reading as a name, as the card reader takes it: a lone leading stroke dropped, the words joined, upper case.
+fn name_of_reading(read: &str) -> Option<String> {
+    let mut words = read.split_whitespace().peekable();
+    if words
+        .peek()
+        .is_some_and(|first| matches!(*first, "i" | "l" | "|"))
+    {
+        words.next();
+    }
+    d2rmm_agent_domain::character_screen::read_name(&words.collect::<String>())
+        .map(|name| name.to_uppercase())
+}
+
+/// The shape of the split of `readings` (see `NameSplit`).
+pub fn name_split(readings: &[String]) -> NameSplit {
+    let names: Vec<Option<String>> = readings.iter().map(|read| name_of_reading(read)).collect();
+    let mut tallies: Vec<(&String, usize)> = Vec::new();
+    for name in names.iter().flatten() {
+        match tallies.iter_mut().find(|(seen, _)| *seen == name) {
+            Some((_, count)) => *count += 1,
+            None => tallies.push((name, 1)),
+        }
+    }
+    let settled = tallies.iter().fold(
+        None::<(&String, usize)>,
+        |best, &(name, count)| match best {
+            Some((_, most)) if most >= count => best,
+            _ => Some((name, count)),
+        },
+    );
+    let mut split = NameSplit {
+        agree: 0,
+        rival_positions: Vec::new(),
+        other: 0,
+        unread: names.iter().filter(|name| name.is_none()).count(),
+    };
+    let Some((settled, _)) = settled else {
+        return split;
+    };
+    let settled: Vec<char> = settled.chars().collect();
+    for name in names.iter().flatten() {
+        let chars: Vec<char> = name.chars().collect();
+        if chars.len() != settled.len() {
+            split.other += 1;
+            continue;
+        }
+        let differing: Vec<usize> = (0..chars.len())
+            .filter(|&at| chars[at] != settled[at])
+            .collect();
+        match differing.as_slice() {
+            [] => split.agree += 1,
+            [at] if ROUND_LETTERS.contains(&chars[*at])
+                && ROUND_LETTERS.contains(&settled[*at]) =>
+            {
+                split.rival_positions.push(at + 1);
+            }
+            _ => split.other += 1,
+        }
+    }
+    split.rival_positions.sort_unstable();
+    split
+}
+
+/// The line the log prints for a split: counts and positions, never a letter.
+pub fn name_split_line(slot: usize, split: &NameSplit) -> String {
+    let positions: Vec<String> = split
+        .rival_positions
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    format!(
+        "  resampled slot {slot}: {} readings agree, {} carry a round-glyph rival{}, {} read otherwise, {} read no name",
+        split.agree,
+        split.rival_positions.len(),
+        if positions.is_empty() {
+            String::new()
+        } else {
+            format!(" at position {}", positions.join(","))
+        },
+        split.other,
+        split.unread
+    )
+}
+
+/// How many readings of a level field read a level line (the level word then a level) and how many read a class word too.
+pub fn level_split(pack: &LanguagePack, readings: &[String]) -> (usize, usize) {
+    use d2rmm_agent_domain::character_screen::{parse_level_and_class, read_level};
+
+    let level = readings
+        .iter()
+        .filter(|read| {
+            let mut words = read.split_whitespace();
+            words.next().is_some_and(|word| pack.is_level_word(word))
+                && words.next().and_then(read_level).is_some()
+        })
+        .count();
+    let class = readings
+        .iter()
+        .filter(|read| parse_level_and_class(read, pack).is_some())
+        .count();
+    (level, class)
+}
+
+/// The diagnostic lines of a selection print read again at a 1080-high client, informational only (agent-reading-fixes T2): the
+/// print's size and the resampled size, the reading's summary, then per card slot the refusal code, and for `name-disagree` the
+/// shape of the split of the name readings, for `class-unread` how many variants read a level line and how many a class word.
+/// Counts and fixed words only: no name, no text of a card.
+pub fn resampled_card_lines(
+    reader: &Arc<dyn TextReader + Send + Sync>,
+    image: &Rgba,
+) -> Vec<String> {
+    card_lines(reader, image, &resampled_to_client(image), "resampled")
+}
+
+/// The same lines for the print stretched in memory to exactly 1920x1080, whatever its aspect ratio (agent-reading-fixes T3c).
+pub fn stretched_card_lines(
+    reader: &Arc<dyn TextReader + Send + Sync>,
+    image: &Rgba,
+) -> Vec<String> {
+    let stretched = crate::ocr_variations::transforms::resize(image, 1920, RESAMPLED_HEIGHT);
+    card_lines(reader, image, &stretched, "stretched")
+}
+
+/// What one name-line reading is, as a fixed word: `no line` for a blank one, `name` when the card reader takes it for a name, else
+/// `not a name (short|long|digits|space|other)`. The text never leaves this function.
+pub fn name_class(read: &str) -> &'static str {
+    if read.trim().is_empty() {
+        return "no line";
+    }
+    let mut words: Vec<&str> = read.split_whitespace().collect();
+    if words
+        .first()
+        .is_some_and(|first| matches!(*first, "i" | "l" | "|"))
+    {
+        words.remove(0);
+    }
+    let spaced = words.len() > 1;
+    let joined: String = words.concat();
+    if d2rmm_agent_domain::character_screen::read_name(&joined).is_some() {
+        return "name";
+    }
+    let length = joined.chars().count();
+    if length < 2 {
+        "not a name (short)"
+    } else if length > 15 {
+        "not a name (long)"
+    } else if joined.chars().any(|c| c.is_ascii_digit()) {
+        "not a name (digits)"
+    } else if spaced {
+        "not a name (space)"
+    } else {
+        "not a name (other)"
+    }
+}
+
+/// What one level-line reading is, as a fixed word: `level+class`, `level only`, `class only` or `neither`.
+pub fn level_class(pack: &LanguagePack, read: &str) -> &'static str {
+    use d2rmm_agent_domain::character_screen::{parse_level_and_class, read_level};
+
+    if parse_level_and_class(read, pack).is_some() {
+        return "level+class";
+    }
+    let words: Vec<&str> = read.split_whitespace().collect();
+    let level = words.first().is_some_and(|word| pack.is_level_word(word))
+        && words.get(1).and_then(|token| read_level(token)).is_some();
+    if level {
+        return "level only";
+    }
+    let class = (0..words.len()).any(|from| pack.read_class(&words[from..].join(" ")).is_some());
+    if class { "class only" } else { "neither" }
+}
+
+/// A box relative to an anchor box, as signed offsets: how the found line's left, top, width and height differ from the anchor's.
+fn relative_box(found: Region, anchor: Region) -> String {
+    let delta = |a: u32, b: u32| i64::from(a) - i64::from(b);
+    format!(
+        "dx={:+} dy={:+} dw={:+} dh={:+}",
+        delta(found.x, anchor.x),
+        delta(found.y, anchor.y),
+        delta(found.width, anchor.width),
+        delta(found.height, anchor.height)
+    )
+}
+
+/// The lines the log prints for one name line's glyphs: how many, then each one's offset, width, rows and thirds. Numbers only: no
+/// letter, no name, no pixel.
+pub fn glyph_ink_lines(image: &Rgba, area: Region, label: &str, slot: usize) -> Vec<String> {
+    let glyphs = d2rmm_agent_core::screen_reader::glyph_inks(image, area);
+    let mut lines = vec![format!(
+        "  {label} slot {slot} name glyphs: {} runs of ink",
+        glyphs.len()
+    )];
+    for (at, glyph) in glyphs.iter().enumerate() {
+        lines.push(format!(
+            "  {label} slot {slot} name glyph {}: x+{} w{} top+{} bottom-{} ink {}/{}/{} %",
+            at + 1,
+            glyph.x,
+            glyph.width,
+            glyph.top,
+            glyph.bottom,
+            glyph.thirds[0],
+            glyph.thirds[1],
+            glyph.thirds[2]
+        ));
+    }
+    lines
+}
+
+/// One line per variant of a field: the fixed-word class of the line nearest the anchor's middle and that line's box relative to the
+/// anchor. `classify` sees the line's text and returns only a fixed word.
+fn field_variant_lines(
+    reader: &dyn TextReader,
+    image: &Rgba,
+    names: (&str, usize, &str),
+    anchor: Region,
+    classify: &dyn Fn(&str) -> &'static str,
+) -> Vec<String> {
+    let (label, slot, field) = names;
+    let area = anchors::padded(
+        anchor,
+        anchors::line_pad(image.height),
+        image.width,
+        image.height,
+    );
+    reader
+        .read_line_variants(image, area)
+        .iter()
+        .enumerate()
+        .map(|(number, lines)| {
+            let nearest = lines.iter().min_by_key(|line| {
+                i64::from(line.region.middle_y()).abs_diff(i64::from(anchor.middle_y()))
+            });
+            match nearest {
+                Some(line) if !line.text.trim().is_empty() => format!(
+                    "  {label} slot {slot} {field} variant {number}: {}, line {}",
+                    classify(&line.text),
+                    relative_box(line.region, anchor)
+                ),
+                _ => format!("  {label} slot {slot} {field} variant {number}: no line"),
+            }
+        })
+        .collect()
+}
+
+/// The card lines of one approximation of a 1080-high client (`label` says which): see `resampled_card_lines`. After a slot's
+/// refusal, per variant the class of its name field and of its level field, with the found line's box relative to the anchor's.
+fn card_lines(
+    reader: &Arc<dyn TextReader + Send + Sync>,
+    image: &Rgba,
+    resampled: &Rgba,
+    label: &str,
+) -> Vec<String> {
+    use d2rmm_agent_domain::character_screen::RejectReason;
+
+    let shipped = crate::language_pack::shipped();
+    let screens = ScreenReader::new(Arc::clone(reader), Arc::new(shipped.clone()));
+    let reading = screens.read(resampled);
+    let mut out = vec![
+        format!(
+            "  {label} read: print {}x{}, {label} to {}x{} in memory",
+            image.width, image.height, resampled.width, resampled.height
+        ),
+        format!("  {label} read: {}", reading_summary(&reading)),
+    ];
+    let Some(column) = screen_region(ScreenRegion::CardColumn, resampled.width, resampled.height)
+    else {
+        return out;
+    };
+    let variants = reader.read_line_variants(resampled, column);
+    // The pack that finds the most cards places the slots, as the reader's own or its fallback pack does.
+    let mut packs = vec![&shipped];
+    packs.extend(shipped.fallback());
+    let mut placed: Vec<anchors::CardAnchor> = Vec::new();
+    let mut placing = &shipped;
+    for pack in packs {
+        let found = anchors::find_cards_in_variants(pack, &variants, resampled.height);
+        if found.len() > placed.len() {
+            placed = found;
+            placing = pack;
+        }
+    }
+    for slot in 0..usize::from(reading.slots_read) {
+        let rejection = reading
+            .rejected
+            .iter()
+            .find(|rejection| usize::from(rejection.slot) == slot);
+        match rejection {
+            None => out.push(format!("  {label} slot {slot}: read")),
+            Some(rejection) => out.push(format!(
+                "  {label} slot {slot}: refused {}",
+                rejection.reason.code()
+            )),
+        }
+        let Some(anchor) = placed.get(slot) else {
+            continue;
+        };
+        let readings = |region: Region| -> Vec<String> {
+            let area = anchors::padded(
+                region,
+                anchors::line_pad(resampled.height),
+                resampled.width,
+                resampled.height,
+            );
+            d2rmm_agent_core::screen_reader::readings_of(&**reader, resampled, area)
+        };
+        match rejection.map(|rejection| rejection.reason) {
+            Some(RejectReason::NameDisagree) => {
+                out.push(
+                    name_split_line(slot, &name_split(&readings(anchor.name))).replacen(
+                        "resampled",
+                        label,
+                        1,
+                    ),
+                );
+            }
+            Some(RejectReason::ClassUnread) => {
+                let level = readings(anchor.level);
+                let (levels, classes) = level_split(placing, &level);
+                out.push(format!(
+                    "  {label} slot {slot}: {} variants, {levels} read a level line, {classes} read a class word",
+                    level.len()
+                ));
+            }
+            _ => {}
+        }
+        // What each variant made of the name field and of the class and level field, whether the slot was read or refused.
+        out.extend(field_variant_lines(
+            &**reader,
+            resampled,
+            (label, slot, "name"),
+            anchor.name,
+            &name_class,
+        ));
+        // The pixels of the name line, glyph by glyph: what the readings of a round glyph cannot tell (agent-reading-fixes T5).
+        out.extend(glyph_ink_lines(
+            resampled,
+            anchors::padded(
+                anchor.name,
+                anchors::line_pad(resampled.height),
+                resampled.width,
+                resampled.height,
+            ),
+            label,
+            slot,
+        ));
+        out.extend(field_variant_lines(
+            &**reader,
+            resampled,
+            (label, slot, "level"),
+            anchor.level,
+            &|text| level_class(placing, text),
+        ));
+    }
+    out
+}
+
 /// Reads the five screenshots in `dir` (and every `maintainer-party-<gamename>.png`) with `reader` (the production reader: it alone decides PASS or FAIL) and prints, per
 /// region, the text of each of `variants` (T14); prints one PASS or FAIL line per file with why, and returns the failed file
 /// names. Without `show_reads` nothing printed is a character name or a game name (the CI log is public); with it, local
@@ -1721,6 +2238,12 @@ pub fn check_folder(
                             }
                         }
                     }
+                    // The screen the agent's own screen reader says it is, and which check decides it (agent-reading-fixes ARF-01).
+                    let (screen, screen_lines) = game_search_screen_lines(&reader, &image);
+                    for line in screen_lines {
+                        println!("{line}");
+                    }
+                    let screen_verdict = check_game_search_screen(screen);
                     // A fresh reader per print: its first look searches the band, as the agent's first look does.
                     let reading = GameSearchReader::new(Arc::clone(&reader)).read(&image);
                     let counts = check_game_search(
@@ -1729,7 +2252,25 @@ pub fn check_folder(
                         game_search_expected.get(name),
                     )?;
                     println!("  {name}: {counts}");
+                    screen_verdict?;
                     return Ok(());
+                }
+                // The selection print read again at a 1080-high client, in memory (D1): informational, never a verdict.
+                if matches!(
+                    name,
+                    "maintainer-select-screen.png" | "maintainer-select-pt-screen.png"
+                ) {
+                    for line in resampled_card_lines(&reader, &image) {
+                        println!("{line}");
+                    }
+                    for line in stretched_card_lines(&reader, &image) {
+                        println!("{line}");
+                    }
+                }
+                // The same deciding checks for every other print (automap, chat, party, selection): the boxes the lobby's lines are
+                // told apart from (agent-reading-fixes T3b). Boxes and counts only.
+                for line in screen_check_lines(&reader, &image, "") {
+                    println!("{line}");
                 }
                 let verdict_screens = screens_for_print(name, &english_screens, &shipped_screens);
                 // A popup print follows the bright list of its session: that list is read first, as the agent reads it before the player
@@ -3054,5 +3595,452 @@ mod tests {
         for private in ["vukVuka", "VUKVUKA", "vukaDao", "VUKADAO"] {
             assert!(!text.contains(private), "{private}: {text}");
         }
+    }
+
+    /// Answers the text of the lines that sit in the region, one per row, and the lines themselves.
+    struct AreaReader(Vec<d2rmm_agent_domain::vision::TextLine>);
+
+    impl TextReader for AreaReader {
+        fn read(&self, _image: &Rgba, area: Region) -> Result<ReadText, ReadError> {
+            let rows: Vec<String> = self
+                .0
+                .iter()
+                .filter(|line| {
+                    area.y <= line.region.middle_y() && line.region.middle_y() < area.bottom()
+                })
+                .map(|line| line.text.clone())
+                .collect();
+            Ok(ReadText {
+                text: rows.join("\n"),
+                confidence: 0.9,
+            })
+        }
+
+        fn read_lines(
+            &self,
+            _image: &Rgba,
+            area: Region,
+        ) -> Vec<d2rmm_agent_domain::vision::TextLine> {
+            self.0
+                .iter()
+                .filter(|line| {
+                    area.y <= line.region.middle_y() && line.region.middle_y() < area.bottom()
+                })
+                .cloned()
+                .collect()
+        }
+    }
+
+    fn placed(text: &str, x: u32, y: u32) -> d2rmm_agent_domain::vision::TextLine {
+        d2rmm_agent_domain::vision::TextLine {
+            text: text.to_string(),
+            region: Region {
+                x,
+                y,
+                width: 200,
+                height: 16,
+            },
+        }
+    }
+
+    fn lobby_with_a_difficulty_line(
+        difficulty: d2rmm_agent_domain::vision::TextLine,
+    ) -> Vec<d2rmm_agent_domain::vision::TextLine> {
+        vec![
+            placed("mmpvphell-12 Lobbyhost", 300, 400),
+            placed("mmlvlnorm-7 Otherhost", 300, 430),
+            difficulty,
+        ]
+    }
+
+    #[test]
+    fn a_game_search_print_fails_when_the_screen_reader_says_automap_or_in_game() {
+        use super::check_game_search_screen;
+        assert!(check_game_search_screen(Screen::AutomapOpen).is_err());
+        assert!(check_game_search_screen(Screen::InGame).is_err());
+        assert!(check_game_search_screen(Screen::Unknown).is_ok());
+        assert!(check_game_search_screen(Screen::CharacterSelect).is_ok());
+        let error = check_game_search_screen(Screen::AutomapOpen).unwrap_err();
+        assert!(error.contains("AutomapOpen"), "{error}");
+    }
+
+    #[test]
+    fn a_lobby_with_a_difficulty_line_in_the_top_right_is_read_as_the_automap_by_the_area_search_and_the_line_holds_no_row_text()
+     {
+        let reader: Arc<dyn TextReader + Send + Sync> = Arc::new(AreaReader(
+            lobby_with_a_difficulty_line(placed("Difficulty: Hell", 1600, 100)),
+        ));
+        let (screen, lines) = super::game_search_screen_lines(&reader, &pt_frame());
+        assert_eq!(screen, Screen::AutomapOpen);
+        let text = lines.join("\n");
+        assert!(
+            text.contains(
+                "(english words): area-search, automap label, box x=1600 y=100 w=200 h=16, found by 1 of 1 variants"
+            ),
+            "{text}"
+        );
+        assert!(text.contains("gs screen reader says AutomapOpen"), "{text}");
+        for private in ["mmpvphell", "Lobbyhost", "mmlvlnorm", "Otherhost", "Hell"] {
+            assert!(!text.contains(private), "{private}: {text}");
+        }
+    }
+
+    #[test]
+    fn the_fixed_box_and_the_hud_search_are_named_as_what_decided() {
+        // The fixed "Difficulty:" box of a 1920x1080 client: right-anchored, 20 from the edge, 150 wide, at y 52.
+        let fixed: Arc<dyn TextReader + Send + Sync> = Arc::new(AreaReader(
+            lobby_with_a_difficulty_line(placed("Difficulty: Hell", 1750, 52)),
+        ));
+        let (screen, lines) = super::game_search_screen_lines(&fixed, &pt_frame());
+        assert_eq!(screen, Screen::AutomapOpen);
+        let text = lines.join("\n");
+        assert!(text.contains("fixed-box, automap label, box x="), "{text}");
+        assert!(text.contains("found by 1 of 1 variants"), "{text}");
+
+        let hud: Arc<dyn TextReader + Send + Sync> =
+            Arc::new(AreaReader(vec![placed("Life: 80 / 80", 400, 1000)]));
+        let (screen, lines) = super::game_search_screen_lines(&hud, &pt_frame());
+        assert_eq!(screen, Screen::InGame);
+        let text = lines.join("\n");
+        assert!(
+            text.contains("area-search, HUD label, box x=400 y=1000"),
+            "{text}"
+        );
+        assert!(!text.contains("80"), "{text}");
+    }
+
+    #[test]
+    fn a_lobby_without_a_difficulty_line_has_no_deciding_check_and_is_not_automap() {
+        let reader: Arc<dyn TextReader + Send + Sync> = Arc::new(AreaReader(
+            lobby_with_a_difficulty_line(placed("Join Game", 1600, 100)),
+        ));
+        let (screen, lines) = super::game_search_screen_lines(&reader, &pt_frame());
+        assert_eq!(screen, Screen::Unknown);
+        let text = lines.join("\n");
+        assert_eq!(text.matches("none decides").count(), 2, "{text}");
+        assert!(super::check_game_search_screen(screen).is_ok());
+    }
+
+    #[test]
+    fn a_print_that_is_not_a_game_search_print_gets_the_screen_check_lines_without_the_gs_prefix() {
+        let reader: Arc<dyn TextReader + Send + Sync> = Arc::new(AreaReader(
+            lobby_with_a_difficulty_line(placed("Difficulty: Hell", 1600, 100)),
+        ));
+        let lines = super::screen_check_lines(&reader, &pt_frame(), "");
+        assert_eq!(lines.len(), 2, "{lines:?}");
+        assert!(
+            lines[0].starts_with(
+                "  screen check (english words): area-search, automap label, box x=1600 y=100 w=200 h=16, found by 1 of 1 variants"
+            ),
+            "{lines:?}"
+        );
+        assert!(
+            lines[1].starts_with("  screen check (brazilian words): "),
+            "{lines:?}"
+        );
+        let prefixed = super::screen_check_lines(&reader, &pt_frame(), "gs ");
+        assert!(
+            prefixed[0].starts_with("  gs screen check (english words): "),
+            "{prefixed:?}"
+        );
+        let text = lines.join("\n");
+        for private in ["mmpvphell", "Lobbyhost", "mmlvlnorm", "Otherhost", "Hell"] {
+            assert!(!text.contains(private), "{private}: {text}");
+        }
+    }
+
+    #[test]
+    fn the_resampled_size_keeps_the_aspect_ratio_at_a_1080_high_client() {
+        use super::resampled_size;
+        assert_eq!(resampled_size(1920, 1080), (1920, 1080));
+        assert_eq!(resampled_size(1280, 720), (1920, 1080));
+        assert_eq!(resampled_size(1920, 1033), (2007, 1080));
+        assert_eq!(resampled_size(1600, 900), (1920, 1080));
+        assert_eq!(resampled_size(2560, 1440), (1920, 1080));
+        assert_eq!(resampled_size(5, 0), (5, 0));
+    }
+
+    #[test]
+    fn the_resampled_print_has_the_new_size_and_the_original_is_untouched() {
+        let small = Rgba {
+            width: 16,
+            height: 9,
+            pixels: vec![200; 16 * 9 * 4],
+        };
+        let resampled = super::resampled_to_client(&small);
+        assert_eq!((resampled.width, resampled.height), (1920, 1080));
+        assert_eq!(resampled.pixels.len(), 1920 * 1080 * 4);
+        assert_eq!(
+            (small.width, small.height, small.pixels.len()),
+            (16, 9, 576)
+        );
+    }
+
+    fn names(reads: &[&str]) -> Vec<String> {
+        reads.iter().map(|read| (*read).to_string()).collect()
+    }
+
+    #[test]
+    fn a_name_split_counts_the_agreeing_the_round_glyph_rivals_and_the_rest_and_holds_no_name() {
+        use super::{NameSplit, name_split, name_split_line};
+        let split = name_split(&names(&[
+            "vukaDao",
+            "vukaDao",
+            "i vukaDao",
+            "vukaDag",
+            "vuka Dag",
+            "vukaDxo",
+            "",
+            "12",
+        ]));
+        assert_eq!(
+            split,
+            NameSplit {
+                agree: 3,
+                rival_positions: vec![7, 7],
+                other: 1,
+                unread: 2
+            }
+        );
+        let line = name_split_line(
+            1,
+            &name_split(&names(&["vukaDao", "vukaDoo", "vukaDao", "vukaDag"])),
+        );
+        assert_eq!(
+            line,
+            "  resampled slot 1: 2 readings agree, 1 carry a round-glyph rival at position 7, 1 read otherwise, 0 read no name"
+        );
+        for private in ["vuka", "VUKA", "Dao", "DAO"] {
+            assert!(!line.contains(private), "{private}: {line}");
+        }
+        assert_eq!(
+            name_split(&[]),
+            NameSplit {
+                agree: 0,
+                rival_positions: Vec::new(),
+                other: 0,
+                unread: 0
+            }
+        );
+    }
+
+    #[test]
+    fn a_level_split_counts_the_level_lines_and_the_class_words() {
+        let shipped = crate::language_pack::shipped();
+        let brazilian = shipped.fallback().expect("the Brazilian fallback");
+        let reads = names(&["Nv. 11 Maga", "Nv. 11", "Nv. 11 Xyzzy", "11", ""]);
+        assert_eq!(super::level_split(brazilian, &reads), (3, 1));
+    }
+
+    /// A reader whose variants of the second card's name differ: four read `vukaDao`, two `vukaDag`; every other region reads its lines.
+    struct SplitReader(Vec<d2rmm_agent_domain::vision::TextLine>);
+
+    impl TextReader for SplitReader {
+        fn read(&self, image: &Rgba, area: Region) -> Result<ReadText, ReadError> {
+            AreaReader(self.0.clone()).read(image, area)
+        }
+
+        fn read_variants(&self, image: &Rgba, area: Region) -> Vec<ReadText> {
+            let base = AreaReader(self.0.clone()).read(image, area).expect("reads");
+            (0..6)
+                .map(|variant| ReadText {
+                    text: if variant >= 4 {
+                        base.text.replace("vukaDao", "vukaDag")
+                    } else {
+                        base.text.clone()
+                    },
+                    confidence: 0.9,
+                })
+                .collect()
+        }
+
+        fn read_lines(
+            &self,
+            image: &Rgba,
+            area: Region,
+        ) -> Vec<d2rmm_agent_domain::vision::TextLine> {
+            AreaReader(self.0.clone()).read_lines(image, area)
+        }
+    }
+
+    #[test]
+    fn the_resampled_card_lines_name_the_size_the_refusal_and_the_split_and_no_name() {
+        let reader: Arc<dyn TextReader + Send + Sync> = Arc::new(SplitReader(pt_select_lines()));
+        let print = Rgba {
+            width: 1920,
+            height: 1080,
+            pixels: vec![0; 1920 * 1080 * 4],
+        };
+        let lines = super::resampled_card_lines(&reader, &print);
+        let text = lines.join("\n");
+        assert!(
+            text.contains("resampled read: print 1920x1080, resampled to 1920x1080 in memory"),
+            "{text}"
+        );
+        assert!(
+            text.contains("resampled slot 1: refused name-disagree"),
+            "{text}"
+        );
+        assert!(
+            text.contains(
+                "resampled slot 1: 4 readings agree, 2 carry a round-glyph rival at position 7,7, 0 read otherwise, 0 read no name"
+            ),
+            "{text}"
+        );
+        for private in [
+            "vukVuka", "VUKVUKA", "vukaDao", "VUKADAO", "vukaDag", "Maga",
+        ] {
+            assert!(!text.contains(private), "{private}: {text}");
+        }
+    }
+
+    #[test]
+    fn a_name_reading_is_one_fixed_word_and_never_its_text() {
+        use super::name_class;
+        assert_eq!(name_class(""), "no line");
+        assert_eq!(name_class("   "), "no line");
+        assert_eq!(name_class("vukaDao"), "name");
+        assert_eq!(name_class("i vukaDao"), "name");
+        assert_eq!(name_class("vuka Dao"), "name");
+        assert_eq!(name_class("v"), "not a name (short)");
+        assert_eq!(name_class("abcdefghijklmnopq"), "not a name (long)");
+        assert_eq!(name_class("vuka12"), "not a name (digits)");
+        assert_eq!(name_class("vuka !"), "not a name (space)");
+        assert_eq!(name_class("vuka!"), "not a name (other)");
+        assert_eq!(name_class("-vuka"), "not a name (other)");
+    }
+
+    #[test]
+    fn a_level_reading_is_one_fixed_word() {
+        use super::level_class;
+        let shipped = crate::language_pack::shipped();
+        let brazilian = shipped.fallback().expect("the Brazilian fallback");
+        assert_eq!(level_class(brazilian, "Nv. 88 Maga"), "level+class");
+        assert_eq!(level_class(brazilian, "Nv. 88"), "level only");
+        assert_eq!(level_class(brazilian, "Nv. 88 Xyzzy"), "level only");
+        assert_eq!(level_class(brazilian, "Maga"), "class only");
+        assert_eq!(level_class(brazilian, "Xyzzy"), "neither");
+        assert_eq!(level_class(brazilian, ""), "neither");
+    }
+
+    /// A 30x12 dark frame with light glyphs drawn on it: a ring (an `o`), a ring with a bar through its middle (an `e`) and a
+    /// ring with a stem under it (a `g`), each 5 wide and 7 high, 2 columns apart, the last one 3 rows lower.
+    fn drawn_glyphs() -> Rgba {
+        let mut pixels = vec![0u8; 30 * 12 * 4];
+        let mut paint = |x: usize, y: usize| {
+            let at = (y * 30 + x) * 4;
+            pixels[at..at + 4].copy_from_slice(&[230, 230, 230, 255]);
+        };
+        for (origin, kind) in [(1usize, 'o'), (8, 'e'), (15, 'g')] {
+            for y in 1..8 {
+                for x in 0..5 {
+                    let edge = y == 1 || y == 7 || x == 0 || x == 4;
+                    let bar = kind == 'e' && y == 5;
+                    if edge || bar {
+                        paint(origin + x, y);
+                    }
+                }
+            }
+            if kind == 'g' {
+                for y in 8..11 {
+                    paint(origin + 4, y);
+                }
+            }
+        }
+        Rgba {
+            width: 30,
+            height: 12,
+            pixels,
+        }
+    }
+
+    #[test]
+    fn a_flat_area_has_no_glyphs_and_the_log_lines_hold_only_numbers() {
+        let flat = Rgba {
+            width: 30,
+            height: 12,
+            pixels: vec![40; 30 * 12 * 4],
+        };
+        let area = Region {
+            x: 0,
+            y: 0,
+            width: 30,
+            height: 12,
+        };
+        assert!(d2rmm_agent_core::screen_reader::glyph_inks(&flat, area).is_empty());
+        // An area outside the frame is empty too.
+        let outside = Region {
+            x: 40,
+            y: 0,
+            width: 10,
+            height: 5,
+        };
+        assert!(d2rmm_agent_core::screen_reader::glyph_inks(&drawn_glyphs(), outside).is_empty());
+        let lines = super::glyph_ink_lines(&drawn_glyphs(), area, "stretched", 1);
+        assert_eq!(lines[0], "  stretched slot 1 name glyphs: 3 runs of ink");
+        assert!(
+            lines[1].starts_with("  stretched slot 1 name glyph 1: x+1 w5 top+0 bottom-3 ink "),
+            "{lines:?}"
+        );
+        assert_eq!(lines.len(), 4);
+    }
+
+    #[test]
+    fn the_stretched_card_lines_class_each_variant_of_each_field_with_a_box_and_hold_no_name() {
+        let reader: Arc<dyn TextReader + Send + Sync> = Arc::new(SplitReader(pt_select_lines()));
+        let print = Rgba {
+            width: 1920,
+            height: 1033,
+            pixels: vec![0; 1920 * 1033 * 4],
+        };
+        let lines = super::stretched_card_lines(&reader, &print);
+        let text = lines.join("\n");
+        assert!(
+            text.contains("stretched read: print 1920x1033, stretched to 1920x1080 in memory"),
+            "{text}"
+        );
+        assert!(
+            text.contains("stretched slot 1: refused name-disagree"),
+            "{text}"
+        );
+        assert!(
+            text.contains(
+                "stretched slot 1: 4 readings agree, 2 carry a round-glyph rival at position 7,7"
+            ),
+            "{text}"
+        );
+        assert!(
+            text.contains("stretched slot 1 name variant 0: name, line dx=+0 dy=+0 dw=+0 dh=+0"),
+            "{text}"
+        );
+        assert!(
+            text.contains("stretched slot 0 level variant 0: level+class, line dx="),
+            "{text}"
+        );
+        assert!(!text.contains("resampled"), "{text}");
+        for private in [
+            "vukVuka", "VUKVUKA", "vukaDao", "VUKADAO", "vukaDag", "Maga",
+        ] {
+            assert!(!text.contains(private), "{private}: {text}");
+        }
+    }
+
+    #[test]
+    fn a_variant_that_finds_no_line_near_the_anchor_says_no_line() {
+        let reader: Arc<dyn TextReader + Send + Sync> = Arc::new(AreaReader(Vec::new()));
+        let anchor = Region {
+            x: 100,
+            y: 200,
+            width: 300,
+            height: 20,
+        };
+        let lines = super::field_variant_lines(
+            &*reader,
+            &pt_frame(),
+            ("resampled", 0, "name"),
+            anchor,
+            &super::name_class,
+        );
+        assert_eq!(lines, vec!["  resampled slot 0 name variant 0: no line"]);
     }
 }
