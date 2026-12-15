@@ -83,8 +83,10 @@ impl WindowsOcr {
 
     /// The engine reading at another scale and filter: the `ocr-check` comparison only; the agent uses `new`.
     pub fn with_upscale(scale: u32, filter: Upscale) -> Result<Self, ReadError> {
-        let language =
-            Language::CreateLanguage(&LANGUAGE.into()).map_err(|_| ReadError::EngineUnavailable)?;
+        // Throwaway language experiment (never merged): D2RMM_OCR_LANG picks the engine's language, en-US when unset.
+        let tag = std::env::var("D2RMM_OCR_LANG").unwrap_or_else(|_| LANGUAGE.to_string());
+        let language = Language::CreateLanguage(&tag.as_str().into())
+            .map_err(|_| ReadError::EngineUnavailable)?;
         let engine = OcrEngine::TryCreateFromLanguage(&language)
             .map_err(|_| ReadError::EngineUnavailable)?;
         // The engine's documented minimum maximum is 2600 px, used if it cannot say.

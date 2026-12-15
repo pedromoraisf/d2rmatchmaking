@@ -1,0 +1,75 @@
+name: ocr-lang-experiment
+
+# THROWAWAY (never merged): does the Windows OCR engine's language explain the pt-BR class-unread? Reads the real prints with
+# the en-US engine and then with the pt-BR engine (D2RMM_OCR_LANG), same production reading, and prints both reports. The log
+# is public: ocr-check prints codes and counts only (no --show-reads).
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/ocr-lang-experiment.yml'
+      - 'apps/agent/src-tauri/src/adapters/windows_ocr.rs'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lang:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    if: github.event.pull_request.head.repo.full_name == github.repository || github.event_name == 'workflow_dispatch'
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @d2rmm/agent build
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: apps/agent/src-tauri
+      - name: Build the OCR check
+        working-directory: apps/agent/src-tauri
+        run: cargo build --locked --release --example ocr-check
+      - name: Install the pt-BR OCR capability
+        shell: pwsh
+        run: |
+          Get-WindowsCapability -Online -Name 'Language.OCR*' | Select-Object Name, State | Format-Table -AutoSize
+          Add-WindowsCapability -Online -Name 'Language.OCR~~~pt-BR~0.0.1.0'
+          Get-WindowsCapability -Online -Name 'Language.OCR*pt-BR*' | Select-Object Name, State | Format-Table -AutoSize
+      - name: Extract the real screenshots
+        env:
+          PW: ${{ secrets.OCR_PRINTS_PASSWORD }}
+        run: |
+          shopt -s nullglob
+          for zip in apps/agent/ocr-lab/real-prints.zip apps/agent/ocr-lab/real-prints-[1-9]*.zip; do
+            [ -f "$zip" ] && [[ "$zip" =~ /real-prints(-[1-9][0-9]*)?\.zip$ ]] || continue
+            "/c/Program Files/7-Zip/7z.exe" e -y -bso0 -bsp0 -p"$PW" -o"$RUNNER_TEMP/real-prints" "$zip"
+          done
+      - name: Read with the en-US engine
+        continue-on-error: true
+        run: |
+          echo "::group::en-US"
+          D2RMM_OCR_LANG=en-US apps/agent/src-tauri/target/release/examples/ocr-check.exe "$RUNNER_TEMP/real-prints" 2>&1 | tee "$RUNNER_TEMP/en.txt"
+          echo "::endgroup::"
+      - name: Read with the pt-BR engine
+        continue-on-error: true
+        run: |
+          echo "::group::pt-BR"
+          D2RMM_OCR_LANG=pt-BR apps/agent/src-tauri/target/release/examples/ocr-check.exe "$RUNNER_TEMP/real-prints" 2>&1 | tee "$RUNNER_TEMP/pt.txt"
+          echo "::endgroup::"
+      - name: Side by side
+        run: |
+          echo "## en-US" >> "$GITHUB_STEP_SUMMARY"; grep -E "PASS|FAIL|class-unread|level-unread" "$RUNNER_TEMP/en.txt" | head -200 >> "$GITHUB_STEP_SUMMARY" || true
+          echo "## pt-BR" >> "$GITHUB_STEP_SUMMARY"; grep -E "PASS|FAIL|class-unread|level-unread" "$RUNNER_TEMP/pt.txt" | head -200 >> "$GITHUB_STEP_SUMMARY" || true
+      - name: Delete the extracted screenshots
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/real-prints"
