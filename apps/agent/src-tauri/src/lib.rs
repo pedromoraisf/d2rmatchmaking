@@ -15,6 +15,7 @@ pub mod fixture_read;
 pub mod game_search_check;
 pub mod language_pack;
 pub mod ocr_check;
+pub mod ocr_shadow;
 pub mod ocr_variations;
 #[cfg(any(windows, test))]
 pub mod self_check;

@@ -19,6 +19,9 @@ fn main() -> std::process::ExitCode {
     if args.iter().any(|arg| arg == "--variations") {
         return variations(&args);
     }
+    if args.iter().any(|arg| arg == "--label-shadow") {
+        return label_shadow(&args);
+    }
     let show_reads = args.iter().any(|arg| arg == "--show-reads");
     args.retain(|arg| arg != "--show-reads");
     let [folder] = args.as_slice() else {
@@ -119,6 +122,56 @@ fn variations(args: &[String]) -> std::process::ExitCode {
         println!("{line}");
     }
     if let Err(error) = write_outputs(&report, &options) {
+        eprintln!("{error}");
+        return ExitCode::from(1);
+    }
+    ExitCode::SUCCESS
+}
+
+/// THROWAWAY (x3, stage A): `ocr-check --label-shadow [--summary <file.md>] [--json <file.json>] <folder>` finds the Party
+/// panel's label by image comparison in every variation of the Party, selection and search-screen prints and reports how often
+/// it is found without a false find. One OCR read (the reference print); exit code 0 whenever the measurement completed.
+#[cfg(windows)]
+fn label_shadow(args: &[String]) -> std::process::ExitCode {
+    use std::path::Path;
+    use std::process::ExitCode;
+
+    use d2rmm_agent::adapters::windows_ocr::WindowsOcr;
+    use d2rmm_agent::ocr_shadow::run::{Summary, parse_args, run_folder, write_outputs};
+
+    let options = match parse_args(args) {
+        Ok(options) => options,
+        Err(error) => {
+            eprintln!("{error}");
+            eprintln!(
+                "usage: ocr-check --label-shadow [--summary <file.md>] [--json <file.json>] <folder>"
+            );
+            return ExitCode::from(2);
+        }
+    };
+    let reader = match WindowsOcr::new() {
+        Ok(reader) => reader,
+        Err(_) => {
+            eprintln!(
+                "The en-US Windows OCR language is not installed on this PC, so no screenshot can be read."
+            );
+            return ExitCode::from(1);
+        }
+    };
+    let measurement = match run_folder(Path::new(&options.folder), &reader, &mut |line| {
+        println!("{line}")
+    }) {
+        Ok(measurement) => measurement,
+        Err(error) => {
+            eprintln!("{error}");
+            return ExitCode::from(1);
+        }
+    };
+    let summary = Summary::new(&measurement);
+    for line in summary.log_lines() {
+        println!("{line}");
+    }
+    if let Err(error) = write_outputs(&summary, &options) {
         eprintln!("{error}");
         return ExitCode::from(1);
     }

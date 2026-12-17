@@ -1,0 +1,64 @@
+name: ocr-label-shadow
+
+# THROWAWAY (x3, stage A; never merged): does finding the Party panel's Game Name label by image comparison (normalised
+# cross-correlation of a label template, multi-scale) beat the OCR reading on the variations of the real prints, without false
+# finds? Same extraction of the real prints as ocr-real. The log is public: the mode prints counts, family names, print file
+# names and variant ids only; nothing is uploaded and the extracted folder is deleted at the end.
+on:
+  pull_request:
+    paths:
+      - 'apps/agent/**'
+      - '.github/workflows/ocr-label-shadow.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  ocr-label-shadow:
+    name: ocr-label-shadow
+    # Fork pull requests never receive the secret.
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: Install the workspace
+        run: pnpm install --frozen-lockfile
+      - name: Build the UI (Tauri reads frontendDist)
+        run: pnpm --filter @d2rmm/agent build
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: apps/agent/src-tauri
+      - name: Build the OCR check
+        working-directory: apps/agent/src-tauri
+        run: cargo build --locked --release --example ocr-check
+      - name: Extract the real screenshots
+        env:
+          PW: ${{ secrets.OCR_PRINTS_PASSWORD }}
+        run: |
+          shopt -s nullglob
+          for zip in apps/agent/ocr-lab/real-prints.zip apps/agent/ocr-lab/real-prints-[1-9]*.zip; do
+            [ -f "$zip" ] && [[ "$zip" =~ /real-prints(-[1-9][0-9]*)?\.zip$ ]] || continue
+            "/c/Program Files/7-Zip/7z.exe" e -y -bso0 -bsp0 -p"$PW" -o"$RUNNER_TEMP/real-prints" "$zip"
+          done
+      - name: Find the label by image comparison
+        run: |
+          apps/agent/src-tauri/target/release/examples/ocr-check.exe --label-shadow --summary "$RUNNER_TEMP/label-shadow.md" --json "$RUNNER_TEMP/label-shadow.json" "$RUNNER_TEMP/real-prints"
+      - name: Add the counts to the job summary
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/label-shadow.md" ]; then cat "$RUNNER_TEMP/label-shadow.md" >> "$GITHUB_STEP_SUMMARY"; fi
+      - name: Delete the extracted screenshots
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/real-prints"
