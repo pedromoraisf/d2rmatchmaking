@@ -19,7 +19,7 @@ jobs:
     # Fork pull requests never receive the secret.
     if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: windows-latest
-    timeout-minutes: 60
+    timeout-minutes: 150
     defaults:
       run:
         shell: bash

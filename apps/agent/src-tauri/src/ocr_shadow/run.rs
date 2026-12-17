@@ -19,6 +19,10 @@ use crate::ocr_variations::run::SEED;
 
 /// The print the template is cut from.
 pub const REFERENCE_PRINT: &str = "maintainer-party-revealed.png";
+/// The prints a template is cut from, one per appearance of the label. A search takes the best score over the templates.
+pub const REFERENCE_PRINTS: [&str; 2] = [REFERENCE_PRINT, "maintainer-party-mmchaosh-20.png"];
+/// Negative prints beyond the selection ones are searched on one variation in this many, to keep the run inside its job.
+const NEGATIVE_STEP: usize = 4;
 /// Padding around the label's box, in pixels of the reference print.
 const PAD: u32 = 3;
 /// The template scales, relative to frame height over reference height.
@@ -73,9 +77,12 @@ pub fn reference(frame: &Rgba, reader: &dyn TextReader) -> Result<Reference, Str
     let area = panel_region(PanelRegion::PartyPanel, frame.width, frame.height)
         .ok_or("the reference print has no Party panel area")?;
     let lines = reader.read_line_variants(frame, area);
-    let found = anchors::find_party_in_variants(&LanguagePack::english(), &lines, frame.height);
-    let label = found
-        .label
+    let shipped = crate::language_pack::shipped();
+    let mut packs = vec![LanguagePack::english(), shipped.clone()];
+    packs.extend(shipped.fallback().cloned());
+    let label = packs
+        .iter()
+        .find_map(|pack| anchors::find_party_in_variants(pack, &lines, frame.height).label)
         .ok_or("production does not find the Game Name label on the reference print")?;
     let x = label.x.saturating_sub(PAD);
     let y = label.y.saturating_sub(PAD);
@@ -92,7 +99,15 @@ pub fn reference(frame: &Rgba, reader: &dyn TextReader) -> Result<Reference, Str
 }
 
 /// Searches the production Party panel area of `frame` for the template; `None` when the size has no area.
-pub fn search(frame: &Rgba, reference: &Reference) -> Option<Match> {
+pub fn search(frame: &Rgba, references: &[Reference]) -> Option<Match> {
+    references
+        .iter()
+        .filter_map(|reference| search_one(frame, reference))
+        .max_by(|a, b| a.score.total_cmp(&b.score))
+}
+
+/// Searches with one template.
+pub fn search_one(frame: &Rgba, reference: &Reference) -> Option<Match> {
     let area = panel_region(PanelRegion::PartyPanel, frame.width, frame.height)?;
     let gray = gray_crop(frame, area.x, area.y, area.width, area.height);
     let base = frame.height as f32 / reference.frame_height as f32;
@@ -159,7 +174,7 @@ fn measure_print(
     dir: &Path,
     name: &str,
     kind: Kind,
-    reference: &Reference,
+    references: &[Reference],
     variations: &[Variation],
 ) -> (Measurement, String) {
     let mut measurement = Measurement::default();
@@ -168,19 +183,30 @@ fn measure_print(
         Err(error) => return (measurement, format!("  {name}: skipped, {error}")),
     };
     let started = Instant::now();
-    if let Some(found) = search(&image, reference) {
+    if let Some(found) = search(&image, references) {
         measurement
             .unaltered
             .push((name.to_string(), kind, found.score));
     }
-    for variation in variations {
+    let each: Vec<String> = references
+        .iter()
+        .map(|reference| {
+            search_one(&image, reference).map_or("-".to_string(), |m| format!("{:.3}", m.score))
+        })
+        .collect();
+    let step = if kind == Kind::Negative && !name.starts_with("maintainer-select-") {
+        NEGATIVE_STEP
+    } else {
+        1
+    };
+    for variation in variations.iter().step_by(step) {
         let varied = variation.apply(&image);
         if !supported_size(varied.width, varied.height) {
             measurement.unsupported += 1;
             continue;
         }
         let begun = Instant::now();
-        let Some(found) = search(&varied, reference) else {
+        let Some(found) = search(&varied, references) else {
             measurement.no_area += 1;
             continue;
         };
@@ -194,7 +220,10 @@ fn measure_print(
         });
     }
     let line = format!(
-        "  {name}: {} variations searched, {:.1} s",
+        "  {name}: {}x{}, unaltered per template [{}], {} variations searched, {:.1} s",
+        image.width,
+        image.height,
+        each.join(", "),
         measurement.samples.len(),
         started.elapsed().as_secs_f64()
     );
@@ -210,14 +239,24 @@ pub fn run_folder(
     if !dir.is_dir() {
         return Err(format!("{} is not a folder", dir.display()));
     }
-    let frame = read_screenshot(&dir.join(REFERENCE_PRINT))
-        .map_err(|error| format!("{REFERENCE_PRINT}: {error}"))?;
-    let reference = reference(&frame, reader)?;
-    progress(&format!(
-        "  reference: template {} x {} px, frame height {}",
-        reference.template.width, reference.template.height, reference.frame_height
-    ));
-    drop(frame);
+    let mut references = Vec::new();
+    for print in REFERENCE_PRINTS {
+        let frame =
+            read_screenshot(&dir.join(print)).map_err(|error| format!("{print}: {error}"))?;
+        match reference(&frame, reader) {
+            Ok(found) => {
+                progress(&format!(
+                    "  reference {print}: template {} x {} px, frame height {}",
+                    found.template.width, found.template.height, found.frame_height
+                ));
+                references.push(found);
+            }
+            Err(error) => progress(&format!("  reference {print}: no template, {error}")),
+        }
+    }
+    if references.is_empty() {
+        return Err("no reference print gave a template".to_string());
+    }
     let variations = catalogue(SEED, DEFAULT_COMBOS);
     progress(&format!(
         "  {} variations per print, seed {SEED}",
@@ -239,7 +278,8 @@ pub fn run_folder(
                         let Some((name, kind)) = prints.get(index) else {
                             break;
                         };
-                        let (part, line) = measure_print(dir, name, *kind, &reference, &variations);
+                        let (part, line) =
+                            measure_print(dir, name, *kind, &references, &variations);
                         done.push((index, part, line));
                     }
                     done
