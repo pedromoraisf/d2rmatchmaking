@@ -82,11 +82,11 @@ test('the verdict is the exit code of ocr-check.exe on the extracted folder', ()
   assert.notEqual(read['continue-on-error'], true);
 });
 
-// The variations job (robustness measure under the quality ratchet), sharded over 8 Windows jobs and merged by the
+// The variations job (robustness measure under the quality ratchet), sharded over 24 Windows jobs and merged by the
 // required check `ocr-variations`.
 const shard = wf.jobs['ocr-variations-shard'];
 const variations = wf.jobs['ocr-variations'];
-const SHARDS = 8;
+const SHARDS = 24;
 
 test('the variations shards have the same guards as the check', () => {
   assert.equal(shard['runs-on'], 'windows-latest');
@@ -101,8 +101,11 @@ test('the variations shards have the same guards as the check', () => {
   assert.match(withSecret[0].run, /7z\.exe" e .*-p"\$PW"/);
 });
 
-test('the prints are split over a matrix of 8 shards that all run and report', () => {
-  assert.deepEqual(shard.strategy.matrix.shard, [1, 2, 3, 4, 5, 6, 7, 8]);
+test('the prints are split over a matrix of 24 shards that all run and report', () => {
+  assert.deepEqual(
+    shard.strategy.matrix.shard,
+    Array.from({ length: SHARDS }, (_, index) => index + 1),
+  );
   assert.equal(shard.strategy.matrix.shard.length, SHARDS);
   assert.equal(shard.strategy['fail-fast'], false);
   const run = shard.steps.find((s) => (s.run ?? '').includes('--variations'));
