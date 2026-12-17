@@ -163,6 +163,29 @@ test('shards that disagree on the heights fail the merge', () => {
   );
 });
 
+test('a shard that counts no supported variation carries no height and adds none', () => {
+  // More shards than prints of the supported totals: a shard holding only prints outside them (ocr-real.yml, 24 shards).
+  const partials = all(3);
+  partials[1].supported = { variations: 0, correct: 0, refused: 0, wrong: 0 };
+  partials[1].supported_by_height = {};
+  const merged = mergeShards(partials, 3);
+  const expected = {};
+  for (const one of [partials[0], partials[2]]) {
+    for (const [height, counts] of Object.entries(one.supported_by_height)) {
+      expected[height] ??= { correct: 0, refused: 0, wrong: 0 };
+      for (const key of Object.keys(counts)) expected[height][key] += counts[key];
+    }
+  }
+  assert.deepEqual(merged.supported_by_height, expected);
+  // A shard that did count supported variations and carries no height is still refused.
+  const lacking = all(3);
+  lacking[1].supported_by_height = {};
+  assert.throws(
+    () => mergeShards(lacking, 3),
+    /shard 2\/3 has other heights in supported_by_height than shard 1/,
+  );
+});
+
 test('the merge command prints one line per height in numeric order', () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'heights-'));
   for (const one of all(2)) writeFileSync(path.join(dir, `p${one.shard.index}.json`), JSON.stringify(one));
