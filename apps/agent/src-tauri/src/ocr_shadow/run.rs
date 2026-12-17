@@ -14,7 +14,7 @@ use d2rmm_agent_domain::layout::{PanelRegion, panel_region, supported_size};
 
 use super::template::{Gray, Match, best_match, gray_crop};
 use crate::ocr_check::read_screenshot;
-use crate::ocr_variations::catalogue::{DEFAULT_COMBOS, catalogue};
+use crate::ocr_variations::catalogue::{DEFAULT_COMBOS, Variation, catalogue};
 use crate::ocr_variations::run::SEED;
 
 /// The print the template is cut from.
@@ -154,6 +154,53 @@ pub fn kind_of(name: &str) -> Option<Kind> {
     }
 }
 
+/// One print: its unaltered score and every supported variation searched. Returns the progress line too.
+fn measure_print(
+    dir: &Path,
+    name: &str,
+    kind: Kind,
+    reference: &Reference,
+    variations: &[Variation],
+) -> (Measurement, String) {
+    let mut measurement = Measurement::default();
+    let image = match read_screenshot(&dir.join(name)) {
+        Ok(image) => image,
+        Err(error) => return (measurement, format!("  {name}: skipped, {error}")),
+    };
+    let started = Instant::now();
+    if let Some(found) = search(&image, reference) {
+        measurement
+            .unaltered
+            .push((name.to_string(), kind, found.score));
+    }
+    for variation in variations {
+        let varied = variation.apply(&image);
+        if !supported_size(varied.width, varied.height) {
+            measurement.unsupported += 1;
+            continue;
+        }
+        let begun = Instant::now();
+        let Some(found) = search(&varied, reference) else {
+            measurement.no_area += 1;
+            continue;
+        };
+        measurement.samples.push(Sample {
+            print: name.to_string(),
+            kind,
+            id: variation.id.clone(),
+            family: variation.family.to_string(),
+            score: found.score,
+            millis: begun.elapsed().as_secs_f64() * 1000.0,
+        });
+    }
+    let line = format!(
+        "  {name}: {} variations searched, {:.1} s",
+        measurement.samples.len(),
+        started.elapsed().as_secs_f64()
+    );
+    (measurement, line)
+}
+
 /// Runs the whole measurement. `reader` is used once, on the reference print.
 pub fn run_folder(
     dir: &Path,
@@ -176,47 +223,42 @@ pub fn run_folder(
         "  {} variations per print, seed {SEED}",
         variations.len()
     ));
+    // The prints are searched in parallel, one per worker; the results are joined in the prints' order.
+    let prints = prints(dir);
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let workers = std::thread::available_parallelism()
+        .map_or(1, usize::from)
+        .min(prints.len().max(1));
+    let mut parts: Vec<(usize, Measurement, String)> = std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..workers)
+            .map(|_| {
+                scope.spawn(|| {
+                    let mut done = Vec::new();
+                    loop {
+                        let index = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        let Some((name, kind)) = prints.get(index) else {
+                            break;
+                        };
+                        let (part, line) = measure_print(dir, name, *kind, &reference, &variations);
+                        done.push((index, part, line));
+                    }
+                    done
+                })
+            })
+            .collect();
+        handles
+            .into_iter()
+            .flat_map(|handle| handle.join().expect("a print worker panicked"))
+            .collect()
+    });
+    parts.sort_by_key(|(index, _, _)| *index);
     let mut measurement = Measurement::default();
-    for (name, kind) in prints(dir) {
-        let image = match read_screenshot(&dir.join(&name)) {
-            Ok(image) => image,
-            Err(error) => {
-                progress(&format!("  {name}: skipped, {error}"));
-                continue;
-            }
-        };
-        let started = Instant::now();
-        if let Some(found) = search(&image, &reference) {
-            measurement
-                .unaltered
-                .push((name.clone(), kind, found.score));
-        }
-        let first = measurement.samples.len();
-        for variation in &variations {
-            let varied = variation.apply(&image);
-            if !supported_size(varied.width, varied.height) {
-                measurement.unsupported += 1;
-                continue;
-            }
-            let begun = Instant::now();
-            let Some(found) = search(&varied, &reference) else {
-                measurement.no_area += 1;
-                continue;
-            };
-            measurement.samples.push(Sample {
-                print: name.clone(),
-                kind,
-                id: variation.id.clone(),
-                family: variation.family.to_string(),
-                score: found.score,
-                millis: begun.elapsed().as_secs_f64() * 1000.0,
-            });
-        }
-        progress(&format!(
-            "  {name}: {} variations searched, {:.1} s",
-            measurement.samples.len() - first,
-            started.elapsed().as_secs_f64()
-        ));
+    for (_, part, line) in parts {
+        measurement.samples.extend(part.samples);
+        measurement.unaltered.extend(part.unaltered);
+        measurement.unsupported += part.unsupported;
+        measurement.no_area += part.no_area;
+        progress(&line);
     }
     Ok(measurement)
 }
