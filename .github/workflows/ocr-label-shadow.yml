@@ -1,8 +1,9 @@
 name: ocr-label-shadow
 
-# THROWAWAY (x3, stage A; never merged): does finding the Party panel's Game Name label by image comparison (normalised
-# cross-correlation of a label template, multi-scale) beat the OCR reading on the variations of the real prints, without false
-# finds? Same extraction of the real prints as ocr-real. The log is public: the mode prints counts, family names, print file
+# THROWAWAY (x3, stage B; never merged): given the Game Name label found by image comparison (stage A, its numbers are
+# recorded: `ocr-check --label-shadow` stays in the code but is no longer run here), can the expected generated game name in
+# the field next to it be verified by image comparison (glyphs against an atlas of the other prints), without a false accept?
+# Same extraction of the real prints as ocr-real. The log is public: the mode prints counts, family names, print file
 # names and variant ids only; nothing is uploaded and the extracted folder is deleted at the end.
 on:
   pull_request:
@@ -52,13 +53,13 @@ jobs:
             [ -f "$zip" ] && [[ "$zip" =~ /real-prints(-[1-9][0-9]*)?\.zip$ ]] || continue
             "/c/Program Files/7-Zip/7z.exe" e -y -bso0 -bsp0 -p"$PW" -o"$RUNNER_TEMP/real-prints" "$zip"
           done
-      - name: Find the label by image comparison
+      - name: Verify the expected game name by image comparison
         run: |
-          apps/agent/src-tauri/target/release/examples/ocr-check.exe --label-shadow --summary "$RUNNER_TEMP/label-shadow.md" --json "$RUNNER_TEMP/label-shadow.json" "$RUNNER_TEMP/real-prints"
+          apps/agent/src-tauri/target/release/examples/ocr-check.exe --name-shadow --summary "$RUNNER_TEMP/name-shadow.md" --json "$RUNNER_TEMP/name-shadow.json" "$RUNNER_TEMP/real-prints"
       - name: Add the counts to the job summary
         if: always()
         run: |
-          if [ -f "$RUNNER_TEMP/label-shadow.md" ]; then cat "$RUNNER_TEMP/label-shadow.md" >> "$GITHUB_STEP_SUMMARY"; fi
+          if [ -f "$RUNNER_TEMP/name-shadow.md" ]; then cat "$RUNNER_TEMP/name-shadow.md" >> "$GITHUB_STEP_SUMMARY"; fi
       - name: Delete the extracted screenshots
         if: always()
         run: rm -rf "$RUNNER_TEMP/real-prints"

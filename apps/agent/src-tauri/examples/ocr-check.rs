@@ -22,6 +22,9 @@ fn main() -> std::process::ExitCode {
     if args.iter().any(|arg| arg == "--label-shadow") {
         return label_shadow(&args);
     }
+    if args.iter().any(|arg| arg == "--name-shadow") {
+        return name_shadow(&args);
+    }
     let show_reads = args.iter().any(|arg| arg == "--show-reads");
     args.retain(|arg| arg != "--show-reads");
     let [folder] = args.as_slice() else {
@@ -145,6 +148,56 @@ fn label_shadow(args: &[String]) -> std::process::ExitCode {
             eprintln!("{error}");
             eprintln!(
                 "usage: ocr-check --label-shadow [--summary <file.md>] [--json <file.json>] <folder>"
+            );
+            return ExitCode::from(2);
+        }
+    };
+    let reader = match WindowsOcr::new() {
+        Ok(reader) => reader,
+        Err(_) => {
+            eprintln!(
+                "The en-US Windows OCR language is not installed on this PC, so no screenshot can be read."
+            );
+            return ExitCode::from(1);
+        }
+    };
+    let measurement = match run_folder(Path::new(&options.folder), &reader, &mut |line| {
+        println!("{line}")
+    }) {
+        Ok(measurement) => measurement,
+        Err(error) => {
+            eprintln!("{error}");
+            return ExitCode::from(1);
+        }
+    };
+    let summary = Summary::new(&measurement);
+    for line in summary.log_lines() {
+        println!("{line}");
+    }
+    if let Err(error) = write_outputs(&summary, &options) {
+        eprintln!("{error}");
+        return ExitCode::from(1);
+    }
+    ExitCode::SUCCESS
+}
+
+/// THROWAWAY (x3, stage B): `ocr-check --name-shadow [--summary <file.md>] [--json <file.json>] <folder>` decides by image
+/// comparison whether the game-name field next to the found label shows the expected generated name, over every variation of the
+/// Party prints that carry a generated name. Two OCR reads (the reference prints); exit code 0 whenever the measurement completed.
+#[cfg(windows)]
+fn name_shadow(args: &[String]) -> std::process::ExitCode {
+    use std::path::Path;
+    use std::process::ExitCode;
+
+    use d2rmm_agent::adapters::windows_ocr::WindowsOcr;
+    use d2rmm_agent::ocr_shadow::name::{Summary, parse_args, run_folder, write_outputs};
+
+    let options = match parse_args(args) {
+        Ok(options) => options,
+        Err(error) => {
+            eprintln!("{error}");
+            eprintln!(
+                "usage: ocr-check --name-shadow [--summary <file.md>] [--json <file.json>] <folder>"
             );
             return ExitCode::from(2);
         }

@@ -24,7 +24,7 @@ pub const REFERENCE_PRINTS: [&str; 2] = [REFERENCE_PRINT, "maintainer-party-mmch
 /// Negative prints beyond the selection ones are searched on one variation in this many, to keep the run inside its job.
 const NEGATIVE_STEP: usize = 4;
 /// Padding around the label's box, in pixels of the reference print.
-const PAD: u32 = 3;
+pub const PAD: u32 = 3;
 /// The template scales, relative to frame height over reference height.
 pub const SCALE_FACTORS: [f32; 9] = [0.80, 0.85, 0.90, 0.95, 1.00, 1.05, 1.10, 1.15, 1.20];
 /// The threshold margin above the best negative.
