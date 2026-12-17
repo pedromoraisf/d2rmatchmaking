@@ -8,5 +8,5 @@
     "jsx": "react-jsx",
     "allowImportingTsExtensions": true
   },
-  "include": ["src"]
+  "include": ["src", "channel.ts", "channel.test.ts", "../../packages/design-system/src/css-modules.d.ts"]
 }

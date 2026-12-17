@@ -1,14 +1,15 @@
 # Testing
 
-| Level                | Tool                                                                            | Where                             | Runs                                        |
-| -------------------- | ------------------------------------------------------------------------------- | --------------------------------- | ------------------------------------------- |
-| Unit                 | Vitest; `cargo nextest` + `insta`                                               | next to code                      | on edit (related), pre-commit (related), CI |
-| Integration          | Vitest + Testcontainers (Postgres)                                              | `apps/api/test/integration`       | CI                                          |
-| Contract             | Zod → JSON Schema snapshot; OpenAPI/AsyncAPI drift                              | `packages/contracts`              | Stop hook, CI                               |
-| Acceptance (BDD)     | playwright-bdd running `.specs/features/*/acceptance.feature` (English Gherkin) | steps in `tests/acceptance/steps` | proofs, CI integration job (ADR 023)        |
-| End to end (non-BDD) | Playwright                                                                      | `apps/web/e2e`                    | CI                                          |
-| Load                 | k6 (+ SSE extension) in Docker                                                  | `scripts/load`                    | on demand, end of a phase, nightly (NFR-14) |
-| Mutation             | StrykerJS (domain ≥ 80%, application ≥ 70%); cargo-mutants (agent core ≥ 70%)   | per workspace                     | nightly only (ADR 029)                      |
+| Level                   | Tool                                                                                                   | Where                             | Runs                                                    |
+| ----------------------- | ------------------------------------------------------------------------------------------------------ | --------------------------------- | ------------------------------------------------------- |
+| Unit                    | Vitest; `cargo nextest` + `insta`                                                                      | next to code                      | on edit (related), pre-commit (related), CI             |
+| Integration             | Vitest + Testcontainers (Postgres)                                                                     | `apps/api/test/integration`       | CI                                                      |
+| Contract                | Zod → JSON Schema snapshot; OpenAPI/AsyncAPI drift                                                     | `packages/contracts`              | Stop hook, CI                                           |
+| Acceptance (BDD)        | playwright-bdd running `.specs/features/*/acceptance.feature` (English Gherkin)                        | steps in `tests/acceptance/steps` | proofs, CI integration job (ADR 023)                    |
+| End to end (non-BDD)    | Playwright                                                                                             | `apps/web/e2e`                    | CI                                                      |
+| Load                    | k6 (+ SSE extension) in Docker                                                                         | `scripts/load`                    | on demand, end of a phase, nightly (NFR-14)             |
+| Stories (design system) | Storybook + addon-vitest: every story in Chromium with axe and its `play`; Playwright visual snapshots | `packages/design-system`          | CI `design-system` workflow ([guide](design-system.md)) |
+| Mutation                | StrykerJS (domain ≥ 80%, application ≥ 70%); cargo-mutants (agent core ≥ 70%)                          | per workspace                     | nightly only (ADR 029)                                  |
 
 Rules:
 
@@ -49,8 +50,8 @@ Rules:
    non-empty `DATABASE_URL`, a remote Docker host). Its code lives in `scripts/load`; its unit tests live in `scripts/test/load`.
 
 9. The real-print OCR check (`.github/workflows/ocr-real.yml`, `apps/agent/ocr-lab/README.md`) runs on pull requests that
-   touch the agent. Its `ocr-variations` check is sharded: a matrix of 8 Windows jobs (`ocr-variations-shard`, each
-   `ocr-check --variations --shard i/8`, 120-minute cap) reads the prints, a 20-minute per-print budget fails a slow print,
+   touch the agent. Its `ocr-variations` check is sharded: a matrix of 24 Windows jobs (`ocr-variations-shard`, each
+   `ocr-check --variations --shard i/24`, 120-minute cap) reads the prints, a 20-minute per-print budget fails a slow print,
    and the final job `ocr-variations` merges the partial counts (`scripts/agent/ocr-variations-shards.mjs`) and holds the
    totals to the quality ratchet, context `ocr`, exactly as the unsharded run did. A missing shard, or a print counted twice
    or not at all, fails the merge.

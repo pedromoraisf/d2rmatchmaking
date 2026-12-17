@@ -118,12 +118,14 @@ export async function telemetryRelayPlugin(app: FastifyInstance, deps: Telemetry
       return reply.code(401).send({ error: 'unauthenticated' });
     }
 
-    const answered = await guards.requireAgentOrSite(request, reply);
-    if (answered !== undefined) {
+    // A guard that answers returns the reply, and a Fastify reply is thenable: awaiting it yields undefined, so the answer is
+    // read from `reply.sent`. (Reading the awaited value let a refused request fall through and send a second answer.)
+    await guards.requireAgentOrSite(request, reply);
+    if (reply.sent) {
       if (reply.statusCode === 401 || reply.statusCode === 429) {
         limiter.arriveFromAddress(address);
       }
-      return answered;
+      return reply;
     }
 
     const accountId = request.agentAccountId ?? request.accountId;

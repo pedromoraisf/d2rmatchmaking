@@ -22,7 +22,7 @@ export class InMemoryLobbyRoomRepository implements LobbyRoomRepository {
   #recordRun(room: LobbyRoom): void {
     const runs = this.#runs.get(room.id) ?? [];
     if (!runs.some((run) => run.run === room.currentRun)) {
-      runs.push({ run: room.currentRun, gameName: room.gameName.value });
+      runs.push({ run: room.currentRun, gameName: room.gameName.value, openedAt: this.#clock.now() });
     }
     this.#runs.set(room.id, runs);
   }

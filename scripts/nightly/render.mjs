@@ -104,10 +104,39 @@ function byEventSection(load) {
   return [
     'Bytes per player-hour by event type at 100 players:',
     table(['Stream', 'Event', 'Bytes per player-hour', 'Share'], lines),
+    otherSection(step.otherBreakdown),
+    compressionNote(step.streamWireRatio),
     cadence,
   ]
     .filter(Boolean)
     .join('\n\n');
+}
+
+/** The note under the by-event table that says whether the streams were compressed: the events are their frames scaled to the wire (SBG-04). */
+function compressionNote(ratio) {
+  if (typeof ratio !== 'number') return null;
+  if (ratio >= 1)
+    return 'The streams were plain: the frames the journey counted are the bytes the streams cost on the wire, so gzip was not negotiated.';
+  return `The streams were compressed (gzip was negotiated): the journey counts each frame as written, so the event rows are the frames times ${ratio}, the share of them that reached the wire (an estimate that treats every event alike).`;
+}
+
+/** What "other" holds at 100 players: the answers' heads and bodies by route group, and the stream's own overhead (SBG-01). */
+function otherSection(split) {
+  if (split === null || split === undefined) return null;
+  const rows = [['stream', 'keep-alive comments, response head, chunk framing', split.streamOverhead]];
+  for (const [part, by] of [
+    ['headers', split.httpHeaders],
+    ['body', split.httpBodies],
+  ]) {
+    for (const [group, bytes] of Object.entries(by ?? {})) {
+      if (bytes > 0) rows.push([group, `HTTP ${part}`, bytes]);
+    }
+  }
+  rows.sort((x, y) => y[2] - x[2]);
+  return [
+    'What "other" holds, per player-hour:',
+    table(['Where', 'What', 'Bytes per player-hour'], rows),
+  ].join('\n\n');
 }
 
 function acceptanceSection(report) {

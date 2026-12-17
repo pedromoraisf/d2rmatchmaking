@@ -1,6 +1,7 @@
 import { createFormTestMatch, type FormTestMatchDeps } from './application/form-test-match.ts';
 
 export type { FormTestMatchDeps } from './application/form-test-match.ts';
+export { LEVEL_FLOORS } from './domain/entry-rules.ts';
 export { createQueueUseCases } from './application/queue-use-cases.ts';
 export type { QueueUseCaseDeps, QueueUseCases } from './application/queue-use-cases.ts';
 export type {

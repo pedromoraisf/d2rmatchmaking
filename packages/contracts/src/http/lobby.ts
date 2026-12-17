@@ -68,8 +68,9 @@ export const RoomMemberView = Member.extend({
 });
 export type RoomMemberView = z.infer<typeof RoomMemberView>;
 
-// One run of the room's history: its number and game name (LBR-12).
-export const RoomRun = z.object({ run: z.number().int().min(1), gameName: GameName });
+// One run of the room's history: its number, its game name and the instant it opened, on the server's clock (LBR-12,
+// room-screens RSC-10, RSC-15).
+export const RoomRun = z.object({ run: z.number().int().min(1), gameName: GameName, openedAt: IsoDateTime });
 export type RoomRun = z.infer<typeof RoomRun>;
 
 export const RoomView = z.object({
@@ -86,6 +87,11 @@ export const RoomView = z.object({
   members: z.array(RoomMemberView).min(1),
   // The run history, oldest first, the current run last (LBR-12).
   runs: z.array(RoomRun).min(1),
+  // The name the next run will have, reserved when the current run opened so the site shows it before the host starts the
+  // run (room-screens RSC-13); null while none is reserved and in a room that is over.
+  nextGameName: GameName.nullable(),
+  // When the room opened, on the server's clock (room-screens RSC-15).
+  openedAt: IsoDateTime,
   // When the room expires if the host has not created the game; null in any other stage (LBR-05).
   expiresAt: IsoDateTime.nullable(),
   // The server's clock when the view was read: the panel counts down from it, not from its own clock.

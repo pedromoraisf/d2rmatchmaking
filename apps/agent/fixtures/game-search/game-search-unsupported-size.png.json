@@ -1,0 +1,19 @@
+{
+  "height": 700,
+  "lines": [
+    { "text": "Join Game", "x": 1575, "y": 39, "width": 115, "height": 15 },
+    { "text": "Players", "x": 1581, "y": 133, "width": 75, "height": 15 },
+    { "text": "Drawn 01", "x": 1438, "y": 164, "width": 100, "height": 15 },
+    { "text": "1", "x": 1611, "y": 164, "width": 12, "height": 15 },
+    { "text": "Drawn 02", "x": 1438, "y": 191, "width": 100, "height": 15 },
+    { "text": "3", "x": 1611, "y": 191, "width": 12, "height": 15 },
+    { "text": "Drawn 03", "x": 1438, "y": 218, "width": 100, "height": 15 },
+    { "text": "8", "x": 1611, "y": 218, "width": 12, "height": 15 },
+    { "text": "Drawn 04", "x": 1438, "y": 245, "width": 100, "height": 15 },
+    { "text": "2", "x": 1611, "y": 245, "width": 12, "height": 15 },
+    { "text": "Drawn 05", "x": 1438, "y": 272, "width": 100, "height": 15 },
+    { "text": "5", "x": 1611, "y": 272, "width": 12, "height": 15 },
+    { "text": "Drawn 06", "x": 1438, "y": 299, "width": 100, "height": 15 },
+    { "text": "7", "x": 1611, "y": 299, "width": 12, "height": 15 }
+  ]
+}

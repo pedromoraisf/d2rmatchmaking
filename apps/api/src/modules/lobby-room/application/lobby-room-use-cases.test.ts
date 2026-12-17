@@ -288,7 +288,8 @@ describe('lobby-room use cases', () => {
     const room = await useCases.getCurrentRoom({ accountId: 'account-1' });
 
     expect(room?.roomId).toBe('room-2');
-    expect(room?.expectedGameName).toBe('mmbaalh-2');
+    // Each room reserves the number after its own for its next run (RSC-13): the second room starts at 3.
+    expect(room?.expectedGameName).toBe('mmbaalh-3');
   });
 
   it('returns the same assignment to the agent of a member', async () => {
@@ -446,6 +447,8 @@ describe('the room trace context', () => {
       'you',
       'members',
       'runs',
+      'nextGameName',
+      'openedAt',
       'expiresAt',
       'serverNow',
     ]);
@@ -574,6 +577,37 @@ describe('hasOpenRoom (INV-04)', () => {
     await useCases.onMatchFormed(match());
 
     expect(await useCases.hasOpenRoom('account-3')).toBe(false);
+  });
+});
+
+describe('isCharacterSeated (era-change ERC-04)', () => {
+  const seated = () => ({
+    ...match(),
+    members: [
+      { accountId: 'account-1', characterId: 'char-1', joinOrder: 1, role: 'host' as const },
+      { accountId: 'account-2', characterId: 'char-2', joinOrder: 2, role: 'member' as const },
+    ],
+  });
+
+  it('is true for the character that holds the account seat in an open room', async () => {
+    const { useCases } = setup();
+    await useCases.onMatchFormed(seated());
+
+    expect(await useCases.isCharacterSeated('account-1', 'char-1')).toBe(true);
+  });
+
+  it('is false for another character of the same account and for another account', async () => {
+    const { useCases } = setup();
+    await useCases.onMatchFormed(seated());
+
+    expect(await useCases.isCharacterSeated('account-1', 'char-2')).toBe(false);
+    expect(await useCases.isCharacterSeated('account-3', 'char-1')).toBe(false);
+  });
+
+  it('is false for an account with no room', async () => {
+    const { useCases } = setup();
+
+    expect(await useCases.isCharacterSeated('account-1', 'char-1')).toBe(false);
   });
 });
 

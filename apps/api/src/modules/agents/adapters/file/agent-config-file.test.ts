@@ -95,6 +95,32 @@ describe('parseAgentConfig', () => {
     });
   });
 
+  it('serves the game-search words and list region, and refuses a hostile one (game-search-reading T15)', () => {
+    const text = JSON.stringify({
+      version: 2,
+      regions: { gameSearchList: { x: 0.2, y: 0.2, width: 0.4, height: 0.5 } },
+      phrases: {
+        en: { gameSearchTab: 'Join Game', gameSearchPlayers: 'Players', gameSearchFull: 'Game is full' },
+        'pt-BR': { gameSearchOk: 'OK', gameSearchMissing: 'O jogo não existe' }, // the schema's key order: the body is re-serialised
+      },
+    });
+    expect(parseAgentConfig(text)).toMatchObject({ ok: true, value: { version: 2, body: text } });
+    for (const bad of [
+      { phrases: { en: { gameSearchTab: '.*' } } },
+      { phrases: { en: { gameSearchOk: '' } } },
+      { phrases: { en: { gameSearchFull: 'a'.repeat(41) } } },
+      { phrases: { en: { gameSearchRows: 'x' } } },
+      { regions: { gameSearchList: { x: 0.8, y: 0, width: 0.5, height: 0.5 } } },
+      { regions: { gameSearchList: { x: 0, y: 0, width: 0.01, height: 0.5 } } },
+      { regions: { gameSearchDetails: { x: 0, y: 0, width: 0.5, height: 0.5 } } },
+    ]) {
+      expect(parseAgentConfig(JSON.stringify({ version: 2, ...bad })), JSON.stringify(bad)).toStrictEqual({
+        ok: false,
+        error: 'invalid',
+      });
+    }
+  });
+
   it('refuses text that is not JSON, including an empty one', () => {
     expect(parseAgentConfig('{"version":')).toStrictEqual({ ok: false, error: 'not-json' });
     expect(parseAgentConfig('')).toStrictEqual({ ok: false, error: 'not-json' });

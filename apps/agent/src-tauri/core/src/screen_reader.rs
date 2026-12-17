@@ -12,6 +12,7 @@ use d2rmm_agent_domain::anchors::{self, line_pad};
 use d2rmm_agent_domain::character_screen::{
     BandRead, Probes, is_enabled_label, is_gold, label_brightness, luma, read_screen,
 };
+use d2rmm_agent_domain::characters::Card;
 use d2rmm_agent_domain::hud_track::{AUTOMAP_SEARCH_EVERY, LIST_SEARCH_EVERY, TrackRead, Tracker};
 use d2rmm_agent_domain::language::LanguagePack;
 use d2rmm_agent_domain::layout::{
@@ -19,7 +20,7 @@ use d2rmm_agent_domain::layout::{
 };
 use d2rmm_agent_domain::presence::Screen;
 use d2rmm_agent_domain::remote_config::Effective;
-use d2rmm_agent_domain::vision::{Region, TextLine};
+use d2rmm_agent_domain::vision::{GlyphInk, Region, TextLine};
 
 use crate::messages::FrameReading;
 use crate::ports::{FrameReader, Rgba, TextReader};
@@ -43,7 +44,13 @@ pub struct ScreenReader {
     prefers_fallback: AtomicBool,
     /// The `Unknown` frames in a row the second pack was asked about (see `SECOND_PACK_EVERY`); a known screen resets it.
     unknown_run: AtomicUsize,
+    /// The cards of the bright list frames read since the game was last in a game or on the automap (pt-br-select-screen b2):
+    /// what a card refused under the dimming popup but named alike inherits.
+    known_cards: Mutex<Vec<Card>>,
 }
+
+/// How many cards of the bright list are remembered (the list scrolls; nothing is kept past a game or the automap).
+const KNOWN_CARDS_MAX: usize = 64;
 
 /// A frame the first pack reads as `Unknown` asks the second pack on every Nth frame in a row (the first of each run, so a
 /// client's first frame, or the first frame after a known screen, is read by both). The reading of `Unknown` carries no
@@ -84,6 +91,31 @@ fn vision_words(screen: Screen, search: Option<Search>) -> [&'static str; 3] {
 /// Finds a tracked label's line in a frame's variants.
 type FindLabel = fn(&LanguagePack, &[Vec<TextLine>]) -> Option<Region>;
 
+/// Keeps the lines of a tracked search area that may hold its label, by where they sit in the frame (ARF-01).
+type KeepLines = fn(Vec<Vec<TextLine>>, &Rgba) -> Vec<Vec<TextLine>>;
+
+/// A tracked label: how its line is found, and which lines of its area may hold it.
+#[derive(Clone, Copy)]
+struct Label {
+    find: FindLabel,
+    keep: KeepLines,
+}
+
+/// The automap area's lines that end in the right corner: the lobby's line its words read as the label does not (ARF-01).
+fn automap_corner_lines_of(variants: Vec<Vec<TextLine>>, frame: &Rgba) -> Vec<Vec<TextLine>> {
+    anchors::automap_corner_lines(variants, frame.width, frame.height)
+}
+
+/// The HUD band's lines as high as the HUD's label: the lobby's foot line its words read as the label is not (ARF-01).
+fn hud_label_lines_of(variants: Vec<Vec<TextLine>>, frame: &Rgba) -> Vec<Vec<TextLine>> {
+    anchors::hud_label_lines(variants, frame.height)
+}
+
+/// Every line: the "Create New" area keeps what it read.
+fn all_lines(variants: Vec<Vec<TextLine>>, _frame: &Rgba) -> Vec<Vec<TextLine>> {
+    variants
+}
+
 /// What the anchors found in a frame: counts only, never a line of text (`ocr-check` prints them).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct AnchorCounts {
@@ -102,6 +134,7 @@ impl ScreenReader {
             fallback,
             prefers_fallback: AtomicBool::new(false),
             unknown_run: AtomicUsize::new(0),
+            known_cards: Mutex::new(Vec::new()),
             reader,
             language,
             hud: Mutex::new(Tracker::new(ScreenRegion::HudBand)),
@@ -122,7 +155,7 @@ impl ScreenReader {
         &self,
         frame: &Rgba,
         tracker: &Mutex<Tracker>,
-        find: FindLabel,
+        label: Label,
         every: u32,
         how: &Cell<Option<Search>>,
         config: &Effective,
@@ -147,7 +180,9 @@ impl ScreenReader {
             Some(TrackRead::Search(area)) => (area, false),
             None => return Vec::new(),
         };
-        let mut lines = self.reader.read_line_variants(frame, area);
+        let Label { find, keep } = label;
+        let read = |area: Region| keep(self.reader.read_line_variants(frame, area), frame);
+        let mut lines = read(area);
         let mut found = find(&self.language, &lines);
         how.set(Some(if tracked && found.is_some() {
             Search::Track
@@ -161,7 +196,7 @@ impl ScreenReader {
                 .unwrap_or_else(PoisonError::into_inner)
                 .search_area_with(frame.width, frame.height, &config.regions);
             if let Some(search) = search {
-                lines = self.reader.read_line_variants(frame, search);
+                lines = read(search);
                 found = find(&self.language, &lines);
             }
         }
@@ -185,7 +220,10 @@ impl ScreenReader {
                 return self.tracked_lines(
                     frame,
                     &self.hud,
-                    anchors::find_hud_in_variants,
+                    Label {
+                        find: anchors::find_hud_in_variants,
+                        keep: hud_label_lines_of,
+                    },
                     1,
                     how,
                     config,
@@ -195,7 +233,10 @@ impl ScreenReader {
                 return self.tracked_lines(
                     frame,
                     &self.automap,
-                    anchors::find_automap_in_variants,
+                    Label {
+                        find: anchors::find_automap_in_variants,
+                        keep: automap_corner_lines_of,
+                    },
                     config.cadence.automap_search_every,
                     how,
                     config,
@@ -205,7 +246,10 @@ impl ScreenReader {
                 return self.tracked_lines(
                     frame,
                     &self.create_new,
-                    anchors::find_create_new_in_variants,
+                    Label {
+                        find: anchors::find_create_new_in_variants,
+                        keep: all_lines,
+                    },
                     config.cadence.list_search_every,
                     how,
                     config,
@@ -218,8 +262,33 @@ impl ScreenReader {
             .unwrap_or_default()
     }
 
-    /// How many cards and popup options the anchors find in a frame. Reads the two search areas once each.
+    /// How many cards and popup options the anchors find in a frame. Reads the two search areas once each with the pack's own
+    /// words; a count that finds nothing is asked again with the fallback pack's words (a pt-BR client's), so the counts of
+    /// a pt-BR frame are not blind (pt-br-select-screen T11b).
     pub fn anchor_counts(&self, frame: &Rgba) -> AnchorCounts {
+        let own = self.own_anchor_counts(frame);
+        let Some(fallback) = self.fallback.as_deref() else {
+            return own;
+        };
+        if own.cards > 0 && own.popup_options > 0 {
+            return own;
+        }
+        let other = fallback.own_anchor_counts(frame);
+        AnchorCounts {
+            cards: if own.cards > 0 {
+                own.cards
+            } else {
+                other.cards
+            },
+            popup_options: if own.popup_options > 0 {
+                own.popup_options
+            } else {
+                other.popup_options
+            },
+        }
+    }
+
+    fn own_anchor_counts(&self, frame: &Rgba) -> AnchorCounts {
         if !supported_size(frame.width, frame.height) {
             return AnchorCounts::default();
         }
@@ -330,6 +399,7 @@ impl ScreenReader {
             "vision.screen" = tracing::field::Empty,
             "vision.search" = tracing::field::Empty,
             "vision.area_class" = tracing::field::Empty,
+            "ui.scale.measured" = tracing::field::Empty,
         );
         let _entered = span.enter();
         let how = Cell::new(None);
@@ -353,6 +423,12 @@ impl ScreenReader {
             Probes {
                 selected: |name| is_selected(frame, name),
                 lit: |region| is_lit(frame, region),
+                // The ink of a name line, glyph by glyph, for a name whose readings split on one round glyph (ARF-03).
+                glyphs: |name| {
+                    let area =
+                        anchors::padded(name, line_pad(frame.height), frame.width, frame.height);
+                    glyph_inks(frame, area)
+                },
                 // A title line no variant read: the card is untitled only when the band where it would be holds no ink;
                 // with ink, the band is read again like a title field (T13).
                 title_ink: |band, name| match read_band(frame, band, name) {
@@ -364,10 +440,15 @@ impl ScreenReader {
                 },
             },
         );
+        let reading = self.with_known_cards(reading);
         let [screen_word, search_word, area_class] = vision_words(reading.screen, how.get());
         span.record("vision.screen", screen_word);
         span.record("vision.search", search_word);
         span.record("vision.area_class", area_class);
+        // The scale of the interface the cards measure, as a ratio of the 1033 client's (ARR-09); absent when nothing was measured.
+        if let Some(permille) = reading.ui_scale_permille {
+            span.record("ui.scale.measured", f64::from(permille) / 1000.0);
+        }
         FrameReading {
             screen: reading.screen,
             cards: reading.cards,
@@ -375,6 +456,52 @@ impl ScreenReader {
             popup_options: reading.popup_options,
             rejected: reading.rejected,
         }
+    }
+}
+
+impl ScreenReader {
+    /// Replaces the bright-list cards this reader remembers, and its fallback's, with `cards`: what `ocr-variations` does before each
+    /// variation of a popup print, so every variation sees the list read from its unvaried companion print and none the cards an
+    /// earlier variation settled.
+    pub fn set_known_cards(&self, cards: &[Card]) {
+        *self
+            .known_cards
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = cards.to_vec();
+        if let Some(fallback) = &self.fallback {
+            fallback.set_known_cards(cards);
+        }
+    }
+
+    /// b2 (pt-br-select-screen): a card the popup dims out of reading but whose name reads takes the class, level and title of
+    /// the card of that name a bright list frame showed earlier; a bright list frame replaces the cards remembered with its own, and a
+    /// game or the automap forgets them.
+    fn with_known_cards(
+        &self,
+        reading: d2rmm_agent_domain::character_screen::Reading,
+    ) -> d2rmm_agent_domain::character_screen::Reading {
+        let mut known = self
+            .known_cards
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        match reading.screen {
+            Screen::InGame | Screen::AutomapOpen => known.clear(),
+            Screen::Unknown => {}
+            Screen::CharacterSelect => {
+                let popup_open = reading.popup_options >= 2 || !reading.popup_names.is_empty();
+                if popup_open {
+                    return reading.inherit_known(&known);
+                }
+                // The list this frame shows replaces the one remembered (an account's list is not another's), with two cards of one
+                // name both kept, so `inherit_known` can refuse the ambiguity; a frame that settled no card keeps what was.
+                if !reading.cards.is_empty() {
+                    *known = reading.cards.clone();
+                }
+                let excess = known.len().saturating_sub(KNOWN_CARDS_MAX);
+                known.drain(..excess);
+            }
+        }
+        reading
     }
 }
 
@@ -410,6 +537,87 @@ fn pixel(frame: &Rgba, x: u32, y: u32) -> Option<[u8; 3]> {
         Some(&[red, green, blue]) => Some([red, green, blue]),
         _ => None,
     }
+}
+
+/// The ink of a name line, glyph by glyph (agent-reading-fixes T5): pixels in, numbers out. The OCR reads a round glyph of the
+/// game's small caps as `e`, `g`, `b` or `q` in some variants; the shape of the glyph (a bar through the middle, a stem above or
+/// under it) tells them apart where the readings cannot. Pure: it reads the frame it is given and keeps nothing.
+///
+/// The glyphs of the line in `area`, left to right: ink is a pixel at least as light as the middle of the area's darkest and
+/// lightest, and a glyph is a run of columns with ink. Empty when the area holds no ink or no contrast.
+pub fn glyph_inks(image: &Rgba, area: Region) -> Vec<GlyphInk> {
+    let right = area.right().min(image.width);
+    let bottom = area.bottom().min(image.height);
+    if area.x >= right || area.y >= bottom {
+        return Vec::new();
+    }
+    let luma = |x: u32, y: u32| -> u32 {
+        let at = (y as usize * image.width as usize + x as usize) * 4;
+        let [r, g, b] =
+            [image.pixels[at], image.pixels[at + 1], image.pixels[at + 2]].map(u32::from);
+        (299 * r + 587 * g + 114 * b) / 1000
+    };
+    let mut lowest = u32::MAX;
+    let mut highest = 0;
+    for y in area.y..bottom {
+        for x in area.x..right {
+            let value = luma(x, y);
+            lowest = lowest.min(value);
+            highest = highest.max(value);
+        }
+    }
+    if highest - lowest < 40 {
+        return Vec::new();
+    }
+    let threshold = (lowest + highest) / 2;
+    let ink = |x: u32, y: u32| luma(x, y) >= threshold;
+    let column_has_ink = |x: u32| (area.y..bottom).any(|y| ink(x, y));
+    let rows_with_ink: Vec<u32> = (area.y..bottom)
+        .filter(|&y| (area.x..right).any(|x| ink(x, y)))
+        .collect();
+    let (Some(&first), Some(&last)) = (rows_with_ink.first(), rows_with_ink.last()) else {
+        return Vec::new();
+    };
+    let span = last - first + 1;
+    let mut glyphs = Vec::new();
+    let mut x = area.x;
+    while x < right {
+        if !column_has_ink(x) {
+            x += 1;
+            continue;
+        }
+        let start = x;
+        while x < right && column_has_ink(x) {
+            x += 1;
+        }
+        let rows: Vec<u32> = (first..=last)
+            .filter(|&y| (start..x).any(|column| ink(column, y)))
+            .collect();
+        let (Some(&top), Some(&low)) = (rows.first(), rows.last()) else {
+            continue;
+        };
+        let mut counts = [0u32; 3];
+        for y in first..=last {
+            let third = (((y - first) * 3) / span).min(2) as usize;
+            counts[third] += (start..x).filter(|&column| ink(column, y)).count() as u32;
+        }
+        let rows_of = |third: usize| {
+            (first..=last)
+                .filter(|&y| (((y - first) * 3) / span).min(2) as usize == third)
+                .count() as u32
+        };
+        let share = |third: usize| {
+            (counts[third] * 100 / ((x - start) * rows_of(third).max(1)).max(1)).min(100)
+        };
+        glyphs.push(GlyphInk {
+            x: start - area.x,
+            width: x - start,
+            top: top - first,
+            bottom: last - low,
+            thirds: [share(0), share(1), share(2)],
+        });
+    }
+    glyphs
 }
 
 #[cfg(test)]
@@ -759,6 +967,83 @@ mod tests {
     const PT_IN_GAME: &str = r#"{ "life": "Vida: 925 / 925" }"#;
     const PT_AUTOMAP: &str = r#"{ "areaDifficulty": "Dificuldade: Tormento" }"#;
 
+    /// A reader whose first view of the lowest card's level line stops before the class word (50 px wide, "Level 11"), as
+    /// the field test of 2026-12-01 saw it, and whose second view holds the whole line. A box that clips the class word
+    /// reads the short text again.
+    struct ClippedFirstView {
+        shown: Sidecar,
+    }
+
+    impl ClippedFirstView {
+        fn lowest_level_line(&self) -> TextLine {
+            self.shown
+                .lines
+                .iter()
+                .filter(|line| line.text.starts_with("Level"))
+                .max_by_key(|line| line.region.y)
+                .expect("a level line")
+                .clone()
+        }
+
+        fn short_of(line: &TextLine) -> String {
+            line.text
+                .split_whitespace()
+                .take(2)
+                .collect::<Vec<_>>()
+                .join(" ")
+        }
+    }
+
+    impl TextReader for ClippedFirstView {
+        fn read(&self, image: &Rgba, region: Region) -> Result<ReadText, ReadError> {
+            let level = self.lowest_level_line();
+            if Sidecar::inside(region, &level) && region.width < 100 {
+                return Ok(ReadText {
+                    text: Self::short_of(&level),
+                    confidence: 1.0,
+                });
+            }
+            self.shown.read(image, region)
+        }
+
+        fn read_variants(&self, image: &Rgba, region: Region) -> Vec<ReadText> {
+            self.read(image, region).into_iter().collect()
+        }
+
+        fn read_lines(&self, image: &Rgba, region: Region) -> Vec<TextLine> {
+            self.shown.read_lines(image, region)
+        }
+
+        fn read_line_variants(&self, image: &Rgba, region: Region) -> Vec<Vec<TextLine>> {
+            let level = self.lowest_level_line();
+            let mut clipped = self.shown.read_lines(image, region);
+            for line in &mut clipped {
+                if line.region == level.region {
+                    line.text = Self::short_of(&level);
+                    line.region.width = 50;
+                }
+            }
+            vec![clipped, self.shown.read_lines(image, region)]
+        }
+    }
+
+    #[test]
+    fn a_card_whose_first_ocr_view_clips_its_level_line_is_read_from_the_view_that_holds_the_class()
+    {
+        // card-level-box CLB-01 (field test 2026-12-01): with the first view's 50 px box the class was never read and the
+        // second card was refused in every frame.
+        let sidecar = Sidecar::of(SELECT_NORMAL, 1920, 1080);
+        let image = frame(&sidecar, Some(0), &[]);
+        let reader = ScreenReader::new(
+            Arc::new(ClippedFirstView { shown: sidecar }),
+            Arc::new(LanguagePack::english()),
+        );
+        let reading = reader.read(&image);
+        assert_eq!(reading.screen, Screen::CharacterSelect);
+        assert!(reading.rejected.is_empty(), "{:?}", reading.rejected);
+        assert_eq!(names(&reading), ["vukVuka", "vukaDao"]);
+    }
+
     #[test]
     fn a_pt_br_client_reads_its_selection_screen_its_popup_and_its_hud_through_the_fallback_pack() {
         // The field bug: the English words alone read "Unknown" on a pt-BR client.
@@ -783,6 +1068,104 @@ mod tests {
     }
 
     #[test]
+    fn the_anchor_counts_of_a_pt_br_screen_ask_the_fallback_pack_too() {
+        // pt-br-select-screen T11b: the shipped reader (English, Brazilian as fallback) counts the two cards of a pt-BR
+        // selection screen as the Brazilian pack alone does, and an English frame is still counted with the English words.
+        let sidecar = Sidecar::of(PT_SELECT, 1920, 1080);
+        let image = frame(&sidecar, Some(0), &[]);
+        let shipped =
+            ScreenReader::new(Arc::new(Sidecar::of(PT_SELECT, 1920, 1080)), shipped_like());
+        assert_eq!(shipped.read(&image).cards.len(), 2);
+        assert_eq!(shipped.anchor_counts(&image).cards, 2);
+        let own = ScreenReader::new(Arc::new(sidecar), Arc::new(brazilian()));
+        assert_eq!(own.anchor_counts(&image).cards, 2);
+    }
+
+    /// The counts of `json` read with the shipped pack (English, Brazilian as fallback), and how many areas the reader was asked.
+    fn shipped_counts(json: &str) -> (AnchorCounts, usize) {
+        let sidecar = Arc::new(Sidecar::of(json, 1920, 1080));
+        let image = frame(&sidecar, None, &[]);
+        let reader = ScreenReader::new(Arc::clone(&sidecar) as _, shipped_like());
+        let counts = reader.anchor_counts(&image);
+        let asked = sidecar.asked_areas.lock().expect("the asked areas").len();
+        (counts, asked)
+    }
+
+    #[test]
+    fn the_scale_the_cards_measure_goes_on_the_read_span_as_a_ratio() {
+        // The 1920x1080 full-screen fixture measures 1022 permille (domain `ui_scale`): the span carries 1.022, not the permille.
+        let sidecar = Sidecar::of(FULLSCREEN_SELECT, 1920, 1080);
+        let image = frame(&sidecar, None, &[]);
+        let probe = crate::event_probe::EventProbe::default();
+        let _guard = probe.install();
+        ScreenReader::new(Arc::new(sidecar), Arc::new(LanguagePack::english())).read(&image);
+        let span = probe
+            .spans()
+            .into_iter()
+            .find(|span| span.message == "agent.vision.read")
+            .expect("the read span");
+        assert_eq!(span.fields["ui.scale.measured"], "1.022");
+    }
+
+    #[test]
+    fn the_fallback_pack_is_asked_only_for_what_the_own_words_did_not_find() {
+        // pt-br-select-screen T12 (survivors of the nightly of bd0d9ede in `anchor_counts`).
+        const ENGLISH_CARDS_AND_POPUP: &str = r#"{
+            "cardTitle0": "Matriarch", "cardName0": "vukVuka", "cardLevel0": "Level 88 Sorceress",
+            "cardTitle1": "", "cardName1": "vukaDao", "cardLevel1": "Level 11 Sorceress",
+            "selectDifficulty": "Select Difficulty",
+            "popupNormal": "Normal", "popupNightmare": "Nightmare", "popupHell": "Hell"
+        }"#;
+        const ENGLISH_CARDS_PT_POPUP: &str = r#"{
+            "cardTitle0": "Matriarch", "cardName0": "vukVuka", "cardLevel0": "Level 88 Sorceress",
+            "cardTitle1": "", "cardName1": "vukaDao", "cardLevel1": "Level 11 Sorceress",
+            "popupNightmare": "Pesadelo", "popupHell": "Tormento"
+        }"#;
+        const ENGLISH_POPUP_ONLY: &str = r#"{
+            "selectDifficulty": "Select Difficulty",
+            "popupNormal": "Normal", "popupNightmare": "Nightmare", "popupHell": "Hell"
+        }"#;
+        let english_only = |json: &str| {
+            let sidecar = Arc::new(Sidecar::of(json, 1920, 1080));
+            let image = frame(&sidecar, None, &[]);
+            let reader =
+                ScreenReader::new(Arc::clone(&sidecar) as _, Arc::new(LanguagePack::english()));
+            let counts = reader.anchor_counts(&image);
+            let asked = sidecar.asked_areas.lock().expect("the asked areas").len();
+            (counts, asked)
+        };
+        // Both found with the own words: the fallback is not asked (the reading costs the same as without a fallback).
+        let (counts, asked) = shipped_counts(ENGLISH_CARDS_AND_POPUP);
+        assert_eq!(
+            counts,
+            AnchorCounts {
+                cards: 2,
+                popup_options: 3
+            }
+        );
+        assert_eq!(asked, english_only(ENGLISH_CARDS_AND_POPUP).1);
+        // Cards by the own words, the popup only by the fallback's.
+        let (counts, _) = shipped_counts(ENGLISH_CARDS_PT_POPUP);
+        assert_eq!(
+            counts,
+            AnchorCounts {
+                cards: 2,
+                popup_options: 2
+            }
+        );
+        // A popup by the own words and no card: the popup count stays the own words', the cards are asked of the fallback.
+        let (counts, asked) = shipped_counts(ENGLISH_POPUP_ONLY);
+        assert_eq!(
+            counts,
+            AnchorCounts {
+                cards: 0,
+                popup_options: 3
+            }
+        );
+        assert!(asked > english_only(ENGLISH_POPUP_ONLY).1);
+    }
+
+    #[test]
     fn the_fallback_pack_leaves_an_english_client_and_an_unknown_frame_as_they_were() {
         for (json, screen) in [
             (SELECT_NORMAL, Screen::CharacterSelect),
@@ -797,6 +1180,180 @@ mod tests {
             names(&read_shipped(SELECT_NORMAL, Some(0))),
             names(&read(SELECT_NORMAL, Some(0)))
         );
+    }
+
+    // pt-br-select-screen (PBS-01..04): the drawn pt-BR fixtures read through the words the app ships. These pin today's
+    // behaviour (no non-test line changes): the mechanism reads a pt-BR client whose words are those of the file, which is
+    // what the real prints must confirm (spec, Measured cause).
+    const PT_SELECT_CARDS: &str =
+        include_str!("../../../fixtures/characters/select-pt-br.png.json");
+    const PT_SELECT_POPUP: &str =
+        include_str!("../../../fixtures/characters/select-pt-br-difficulty.png.json");
+    const PT_SELECT_WINDOW: &str =
+        include_str!("../../../fixtures/screens/select-pt-br-window.png.json");
+    const PT_SELECT_FULLSCREEN: &str =
+        include_str!("../../../fixtures/screens/select-pt-br-fullscreen.png.json");
+    const PT_BR_FILE: &str = include_str!("../../resources/lang/pt-BR.json");
+
+    /// The pack the agent reads with, from the shipped files' text: English with `resources/lang/pt-BR.json` as the fallback
+    /// (what `language_pack::shipped` builds in the app crate).
+    fn shipped_from_file() -> Arc<LanguagePack> {
+        let file: Value = serde_json::from_str(PT_BR_FILE).expect("the pt-BR file is JSON");
+        let words = file["words"]
+            .as_object()
+            .expect("the file has words")
+            .iter()
+            .map(|(key, word)| (key.clone(), word.as_str().expect("a word").to_string()));
+        let brazilian = LanguagePack::from_words("pt-BR", words).expect("the file's pack builds");
+        Arc::new(LanguagePack::english().with_fallback(brazilian))
+    }
+
+    fn read_pt(json: &str, width: u32, height: u32, language: Arc<LanguagePack>) -> FrameReading {
+        let sidecar = Sidecar::of(json, width, height);
+        let image = frame(&sidecar, Some(0), &[]);
+        ScreenReader::new(Arc::new(sidecar), language).read(&image)
+    }
+
+    #[test]
+    fn the_drawn_pt_br_selection_screens_read_through_the_shipped_words_at_both_client_heights() {
+        for (json, height) in [
+            (PT_SELECT_CARDS, 1080),
+            (PT_SELECT_WINDOW, 1056),
+            (PT_SELECT_FULLSCREEN, 1080),
+        ] {
+            let reading = read_pt(json, 1920, height, shipped_from_file());
+            assert_eq!(reading.screen, Screen::CharacterSelect, "height {height}");
+            assert_eq!(
+                &names(&reading)[..2],
+                ["vukVuka", "vukaDao"],
+                "height {height}"
+            );
+            assert_eq!(reading.cards[0].level(), 88);
+            assert_eq!(reading.cards[0].class(), Class::Sorceress);
+            assert_eq!(reading.cards[0].title(), Some(Title::Matriarch));
+            assert_eq!(reading.cards[1].level(), 11);
+            assert_eq!(reading.cards[1].title(), None);
+        }
+        let cards = read_pt(PT_SELECT_CARDS, 1920, 1080, shipped_from_file());
+        assert_eq!(names(&cards), ["vukVuka", "vukaDao", "Orrin"]);
+        assert_eq!(cards.cards[2].class(), Class::Necromancer);
+        assert_eq!(cards.cards[2].level(), 45);
+    }
+
+    // pt-br-select-screen T12a (rule 14): the dimmed card column under the popup. The real pt-BR popup print reads blank in most
+    // variants (`ocr-real`, 2026-11-30); a reader that goes blank when the column is dim stands for it. These pin today's reading.
+
+    /// A reader of the drawn pt-BR popup that reads nothing in the card column while the column's pixels are dim, and reads the
+    /// sidecar once they are bright (what the engine does with the same text lifted).
+    struct DimColumn(Sidecar);
+
+    impl DimColumn {
+        fn column(image: &Rgba) -> Region {
+            screen_region(ScreenRegion::CardColumn, image.width, image.height).expect("a column")
+        }
+
+        fn dim_in(image: &Rgba, region: Region) -> bool {
+            let column = Self::column(image);
+            let inside = region.x >= column.x && region.right() <= image.width;
+            let at = ((column.y + 2) * image.width + column.x + 2) as usize * 4;
+            let luma = image.pixels.get(at).copied().unwrap_or(0);
+            inside && luma < 200
+        }
+    }
+
+    impl TextReader for DimColumn {
+        fn read(&self, image: &Rgba, region: Region) -> Result<ReadText, ReadError> {
+            if Self::dim_in(image, region) {
+                return Ok(ReadText {
+                    text: String::new(),
+                    confidence: 0.0,
+                });
+            }
+            self.0.read(image, region)
+        }
+
+        fn read_variants(&self, image: &Rgba, region: Region) -> Vec<ReadText> {
+            if Self::dim_in(image, region) {
+                return (0..4)
+                    .map(|_| ReadText {
+                        text: String::new(),
+                        confidence: 0.0,
+                    })
+                    .collect();
+            }
+            self.0.read_variants(image, region)
+        }
+
+        fn read_lines(&self, image: &Rgba, region: Region) -> Vec<TextLine> {
+            if Self::dim_in(image, region) {
+                return Vec::new();
+            }
+            self.0.read_lines(image, region)
+        }
+    }
+
+    /// The drawn pt-BR popup with both cards titled (an untitled card needs the ink of the real frame to be settled).
+    const PT_POPUP_TITLED: &str = r#"{
+        "cardTitle0": "Matriarca", "cardName0": "vukVuka", "cardLevel0": "Nv. 88 Maga",
+        "cardTitle1": "Matriarca", "cardName1": "vukaDao", "cardLevel1": "Nv. 11 Maga",
+        "selectDifficulty": "Selecionar dificuldade",
+        "popupNormal": "Normal", "popupNightmare": "Pesadelo", "popupHell": "Tormento"
+    }"#;
+
+    fn flat_frame(grey: u8) -> Rgba {
+        Rgba {
+            width: 1920,
+            height: 1080,
+            pixels: vec![grey; 1920 * 1080 * 4],
+        }
+    }
+
+    fn read_dim_column(grey: u8) -> FrameReading {
+        let sidecar = Sidecar::of(PT_POPUP_TITLED, 1920, 1080);
+        ScreenReader::new(Arc::new(DimColumn(sidecar)), shipped_from_file()).read(&flat_frame(grey))
+    }
+
+    #[test]
+    fn a_dimmed_column_the_engine_reads_blank_gives_a_popup_and_no_card_today() {
+        let dim = read_dim_column(60);
+        assert_eq!(dim.screen, Screen::CharacterSelect);
+        assert_eq!(dim.popup_options, 3);
+        assert!(dim.cards.is_empty(), "{:?}", names(&dim));
+        assert_eq!(dim.slots_read, 0);
+    }
+
+    #[test]
+    fn a_bright_column_reads_its_cards_under_the_popup_today() {
+        let bright = read_dim_column(230);
+        assert_eq!(bright.screen, Screen::CharacterSelect);
+        assert_eq!(bright.popup_options, 3);
+        assert_eq!(names(&bright), ["vukVuka", "vukaDao"]);
+    }
+
+    #[test]
+    fn the_drawn_pt_br_popup_sets_the_selected_cards_difficulties() {
+        let reading = read_pt(PT_SELECT_POPUP, 1920, 1080, shipped_from_file());
+        assert_eq!(reading.screen, Screen::CharacterSelect);
+        assert_eq!(reading.popup_options, 3);
+        assert_eq!(
+            reading.cards[0].unlocked_difficulties(),
+            vec![Difficulty::Normal, Difficulty::Nightmare, Difficulty::Hell]
+        );
+    }
+
+    #[test]
+    fn the_english_words_alone_read_the_drawn_pt_br_screens_as_unknown() {
+        // The blind spot of `ocr-check`, `ocr-variations` and the headless agent, which read with the English pack only.
+        for (json, height) in [
+            (PT_SELECT_CARDS, 1080),
+            (PT_SELECT_POPUP, 1080),
+            (PT_SELECT_WINDOW, 1056),
+            (PT_SELECT_FULLSCREEN, 1080),
+        ] {
+            let reading = read_pt(json, 1920, height, Arc::new(LanguagePack::english()));
+            assert_eq!(reading.screen, Screen::Unknown, "height {height}");
+            assert!(reading.cards.is_empty());
+        }
     }
 
     #[test]
@@ -1862,6 +2419,53 @@ mod hud_tests {
         asked.iter().filter(|area| area.width == 1920).count()
     }
 
+    fn placed(text: &str, x: u32, y: u32, width: u32, height: u32) -> TextLine {
+        TextLine {
+            text: text.to_string(),
+            region: Region {
+                x,
+                y,
+                width,
+                height,
+            },
+        }
+    }
+
+    #[test]
+    fn the_lobby_lines_the_words_read_as_the_automap_or_the_hud_label_leave_the_screen_unknown() {
+        // ARF-01: the boxes `ocr-real` measured on the maintainer's lobby prints (PR #273, job 148871365514).
+        for (line, height) in [
+            (placed("Difficulty: Hell", 1476, 174, 149, 11), 1080),
+            (placed("Difficulty: Hell", 1464, 156, 150, 12), 1045),
+            (placed("Difficulty: Hell", 1465, 157, 183, 14), 1045),
+            (placed("Difficulty: Hell", 1521, 157, 92, 11), 1045),
+            (placed("Life: 925 / 925", 405, 1052, 162, 9), 1080),
+        ] {
+            let hud = Hud::new(vec![line.clone()]);
+            assert_eq!(
+                reader(&hud).read(&frame(1920, height)).screen,
+                Screen::Unknown,
+                "{line:?} at {height}"
+            );
+        }
+        // ARF-02: the real labels next to them still decide.
+        for (line, height, screen) in [
+            (
+                placed("Difficulty: Hell", 1701, 85, 192, 11),
+                1045,
+                Screen::AutomapOpen,
+            ),
+            (
+                placed("Life: 925 / 925", 405, 836, 162, 22),
+                1045,
+                Screen::InGame,
+            ),
+        ] {
+            let hud = Hud::new(vec![line]);
+            assert_eq!(reader(&hud).read(&frame(1920, height)).screen, screen);
+        }
+    }
+
     #[test]
     fn the_life_label_is_found_in_the_window_and_in_full_screen() {
         // The two layouts put the label at other places (window 1920×1056, full screen 1920×1080).
@@ -2226,8 +2830,8 @@ mod hud_tests {
             let steady = hud.take_asked();
             assert_eq!((steady.len(), automap_reads(&steady)), (1, 0), "{steady:?}");
         }
-        // The line moves: the tracked box misses, the whole area is searched once, and tracking resumes.
-        *hud.lines.lock().expect("lines") = vec![difficulty(1500, 200)];
+        // The line moves (still in the right corner, ARF-01): the tracked box misses, the whole area is searched once, and tracking resumes.
+        *hud.lines.lock().expect("lines") = vec![difficulty(1700, 200)];
         assert_eq!(screens.read(&frame).screen, Screen::AutomapOpen);
         let miss = hud.take_asked();
         assert_eq!((miss.len(), automap_reads(&miss)), (2, 1), "{miss:?}");
@@ -2508,15 +3112,61 @@ mod dim_tests {
     /// A reader of a scene whose lines read only where the frame is bright; every area asked is recorded.
     struct Dimmed {
         lines: Vec<TextLine>,
+        /// The lines that still read where the frame is dim, each as the engine reads it there: the name lines under the popup read
+        /// whole, the class of the level lines does not (`ocr-real` 2026-11-30).
+        dim_readable: Vec<(String, String)>,
+        /// The texts shown only while the card column is dim: the popup, absent from the bright list frame before it.
+        only_when_dim: Vec<String>,
         asked: Mutex<Vec<Region>>,
     }
 
     impl Dimmed {
         fn new(lines: Vec<TextLine>) -> Arc<Self> {
+            Self::with_dim_readable(lines, &[])
+        }
+
+        fn with_dim_readable(lines: Vec<TextLine>, dim_readable: &[(&str, &str)]) -> Arc<Self> {
             Arc::new(Self {
                 lines,
+                dim_readable: dim_readable
+                    .iter()
+                    .map(|(bright, dim)| ((*bright).to_string(), (*dim).to_string()))
+                    .collect(),
+                only_when_dim: Vec::new(),
                 asked: Mutex::new(Vec::new()),
             })
+        }
+
+        /// The same reader whose `texts` show only while the card column is dim.
+        fn popup_only_when_dim(self: Arc<Self>, texts: &[&str]) -> Arc<Self> {
+            let mut reader = Arc::try_unwrap(self).ok().expect("one owner");
+            reader.only_when_dim = texts.iter().map(|text| (*text).to_string()).collect();
+            Arc::new(reader)
+        }
+
+        /// The line as the engine reads it on this frame, or `None` when it reads nothing there.
+        fn seen(&self, image: &Rgba, line: &TextLine) -> Option<TextLine> {
+            if self.only_when_dim.contains(&line.text) {
+                let column = Region {
+                    x: 1576,
+                    y: 91,
+                    width: 236,
+                    height: 18,
+                };
+                if Self::bright(image, column) {
+                    return None;
+                }
+            }
+            if Self::bright(image, line.region) {
+                return Some(line.clone());
+            }
+            self.dim_readable
+                .iter()
+                .find(|(bright, _)| *bright == line.text)
+                .map(|(_, dim)| TextLine {
+                    text: dim.clone(),
+                    region: line.region,
+                })
         }
 
         fn take_asked(&self) -> Vec<Region> {
@@ -2542,7 +3192,8 @@ mod dim_tests {
         fn read(&self, image: &Rgba, region: Region) -> Result<ReadText, ReadError> {
             self.lines
                 .iter()
-                .find(|line| Self::inside(region, line) && Self::bright(image, line.region))
+                .filter(|line| Self::inside(region, line))
+                .find_map(|line| self.seen(image, line))
                 .map(|line| ReadText {
                     text: line.text.clone(),
                     confidence: 1.0,
@@ -2554,8 +3205,8 @@ mod dim_tests {
             self.asked.lock().expect("asked").push(region);
             self.lines
                 .iter()
-                .filter(|line| Self::inside(region, line) && Self::bright(image, line.region))
-                .cloned()
+                .filter(|line| Self::inside(region, line))
+                .filter_map(|line| self.seen(image, line))
                 .collect()
         }
     }
@@ -2631,6 +3282,125 @@ mod dim_tests {
         assert_eq!(reading.screen, Screen::CharacterSelect);
         assert_eq!((reading.cards.len(), reading.slots_read), (0, 0));
         assert_eq!(reading.popup_options, 3);
+    }
+
+    // pt-br-select-screen T14 (rule 14, b2): a list read bright, then the popup over it with only the names readable: both cards
+    // are taken from the list by their names; with no bright list before, both stay refused.
+    fn dimmed_names_reader() -> ScreenReader {
+        dimmed_names_reader_of("vukaDao")
+    }
+
+    /// The same, the second card named `second` (the first is "vukVuka").
+    fn dimmed_names_reader_of(second: &str) -> ScreenReader {
+        let create_new = screen_region(ScreenRegion::CreateNew, 1920, 1080).expect("create new");
+        let mut lines = scene();
+        for line in &mut lines {
+            if line.text == "vukaDao" {
+                line.text = second.to_string();
+            }
+        }
+        lines.push(line(
+            "Create New",
+            create_new.x,
+            create_new.y,
+            create_new.width,
+        ));
+        let reader = Dimmed::with_dim_readable(
+            lines,
+            &[
+                ("vukVuka", "vukVuka"),
+                ("Level 88 Sorceress", "Level 88 Zzzzzz"),
+                (second, second),
+                ("Level 11 Sorceress", "Level 11 Zzzzzz"),
+            ],
+        )
+        .popup_only_when_dim(&["Select Difficulty", "Normal", "Nightmare", "Hell"]);
+        ScreenReader::new(
+            Arc::clone(&reader) as Arc<dyn TextReader + Send + Sync>,
+            Arc::new(LanguagePack::english()),
+        )
+    }
+
+    #[test]
+    fn a_popup_whose_dimmed_cards_read_only_their_names_takes_both_cards_from_the_bright_list_before()
+     {
+        let screens = dimmed_names_reader();
+        assert_eq!(screens.read(&frame(255)).cards.len(), 2);
+        let under_popup = screens.read(&frame(70));
+        assert_eq!(under_popup.screen, Screen::CharacterSelect);
+        assert_eq!(under_popup.cards.len(), 2, "{:?}", under_popup.rejected);
+        assert!(under_popup.rejected.is_empty());
+        let levels: Vec<u8> = under_popup.cards.iter().map(|card| card.level()).collect();
+        assert_eq!(levels, vec![88, 11]);
+    }
+
+    // Architecture review of #250: two cards of one name in a bright list used to merge into one remembered card, so the ambiguity
+    // refusal of `inherit_known` was never reached and both popup slots took the same card.
+    #[test]
+    fn two_cards_of_one_name_in_the_bright_list_are_both_remembered_and_both_refused_under_the_popup()
+     {
+        let screens = dimmed_names_reader_of("vukVuka");
+        assert_eq!(screens.read(&frame(255)).cards.len(), 2);
+        assert_eq!(screens.known_cards.lock().expect("known").len(), 2);
+        let under_popup = screens.read(&frame(70));
+        assert!(under_popup.cards.is_empty(), "{:?}", under_popup.cards);
+        assert_eq!(under_popup.rejected.len(), 2);
+    }
+
+    #[test]
+    fn a_popup_with_no_bright_list_before_it_refuses_both_cards() {
+        let under_popup = dimmed_names_reader().read(&frame(70));
+        assert!(under_popup.cards.is_empty());
+        assert_eq!(under_popup.rejected.len(), 2);
+    }
+
+    #[test]
+    fn the_cards_set_as_known_are_the_ones_a_popup_takes_and_a_popup_frame_does_not_replace_them() {
+        // pt-br-select-screen T12 (survivors of the nightly of bd0d9ede): `ocr-variations` primes a reader with the list's cards.
+        let bright = dimmed_names_reader().read(&frame(255));
+        assert_eq!(bright.cards.len(), 2);
+        let primed = dimmed_names_reader();
+        primed.set_known_cards(&bright.cards);
+        let under_popup = primed.read(&frame(70));
+        assert_eq!(under_popup.cards.len(), 2, "{:?}", under_popup.rejected);
+        // A frame that shows the popup and still reads its cards is a popup frame: it does not replace the remembered list.
+        let popup_and_cards = ScreenReader::new(
+            Dimmed::new(scene()) as Arc<dyn TextReader + Send + Sync>,
+            Arc::new(LanguagePack::english()),
+        );
+        let reading = popup_and_cards.read(&frame(255));
+        assert_eq!((reading.cards.len(), reading.popup_options), (2, 3));
+        assert!(
+            popup_and_cards
+                .known_cards
+                .lock()
+                .expect("known")
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn a_game_or_the_automap_forgets_the_bright_list_and_an_unknown_frame_does_not() {
+        use d2rmm_agent_domain::character_screen::Reading;
+        let none = |screen| Reading {
+            screen,
+            cards: Vec::new(),
+            slots_read: 0,
+            popup_options: 0,
+            rejected: Vec::new(),
+            ui_scale_permille: None,
+            popup_names: Vec::new(),
+        };
+        for (screen, kept) in [
+            (Screen::Unknown, 2),
+            (Screen::InGame, 0),
+            (Screen::AutomapOpen, 0),
+        ] {
+            let screens = dimmed_names_reader();
+            assert_eq!(screens.read(&frame(255)).cards.len(), 2);
+            screens.with_known_cards(none(screen));
+            assert_eq!(screens.read(&frame(70)).cards.len(), kept, "{screen:?}");
+        }
     }
 }
 
@@ -2802,5 +3572,71 @@ mod config_threaded {
         // Outside the range the agent's own limits hold, whatever the configuration says.
         assert_eq!(tracked_box(1000), wide);
         assert_eq!(tracked_box(0), narrow);
+    }
+}
+
+#[cfg(test)]
+mod glyph_tests {
+    use d2rmm_agent_domain::vision::Region;
+
+    use super::glyph_inks;
+    use crate::ports::Rgba;
+
+    /// A 30x12 dark frame with light glyphs drawn on it: a ring (an `o`), a ring with a bar through its middle (an `e`) and a
+    /// ring with a stem under it (a `g`), each 5 wide and 7 high, 2 columns apart, the last one 3 rows lower.
+    pub(super) fn drawn_glyphs() -> Rgba {
+        let mut pixels = vec![0u8; 30 * 12 * 4];
+        let mut paint = |x: usize, y: usize| {
+            let at = (y * 30 + x) * 4;
+            pixels[at..at + 4].copy_from_slice(&[230, 230, 230, 255]);
+        };
+        for (origin, kind) in [(1usize, 'o'), (8, 'e'), (15, 'g')] {
+            for y in 1..8 {
+                for x in 0..5 {
+                    let edge = y == 1 || y == 7 || x == 0 || x == 4;
+                    let bar = kind == 'e' && y == 5;
+                    if edge || bar {
+                        paint(origin + x, y);
+                    }
+                }
+            }
+            if kind == 'g' {
+                for y in 8..11 {
+                    paint(origin + 4, y);
+                }
+            }
+        }
+        Rgba {
+            width: 30,
+            height: 12,
+            pixels,
+        }
+    }
+
+    #[test]
+    fn the_glyph_inks_of_a_drawn_line_tell_a_ring_from_a_barred_ring_and_a_descender() {
+        let area = Region {
+            x: 0,
+            y: 0,
+            width: 30,
+            height: 12,
+        };
+        let glyphs = glyph_inks(&drawn_glyphs(), area);
+        assert_eq!(glyphs.len(), 3, "{glyphs:?}");
+        assert_eq!(
+            glyphs
+                .iter()
+                .map(|glyph| (glyph.x, glyph.width))
+                .collect::<Vec<_>>(),
+            [(1, 5), (8, 5), (15, 5)]
+        );
+        // The line's ink spans rows 1 to 10: the `o` and the `e` end three rows short of it, the `g` reaches it.
+        assert_eq!((glyphs[0].top, glyphs[0].bottom), (0, 3));
+        assert_eq!((glyphs[2].top, glyphs[2].bottom), (0, 0));
+        // The barred ring has more ink in the middle third than the plain ring.
+        assert!(glyphs[1].thirds[1] > glyphs[0].thirds[1], "{glyphs:?}");
+        // The ring and the stem leave the lower third: the `g`'s lower third holds ink, the `o`'s none.
+        assert_eq!(glyphs[0].thirds[2], 0, "{glyphs:?}");
+        assert!(glyphs[2].thirds[2] > 0, "{glyphs:?}");
     }
 }

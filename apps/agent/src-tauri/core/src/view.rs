@@ -47,6 +47,10 @@ pub struct RoomView {
     /// clears it, and so does a new run or a dropped room.
     #[serde(skip_serializing_if = "is_false")]
     pub elsewhere: bool,
+    /// The game is not running (agent-rejoin-fix ARJ-08). Sent only when true; the window then says the game is closed, whatever
+    /// the run's state, and returns to it when the game runs again.
+    #[serde(skip_serializing_if = "is_false")]
+    pub game_closed: bool,
 }
 
 fn is_false(value: &bool) -> bool {
@@ -129,6 +133,54 @@ pub struct CaptureView {
     /// (CAP-02). Absent while there is a frame, or while nothing is captured.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reason: Option<&'static str>,
+    /// The frames are usable, no screen was recognised for a full minute and the client size is one no real print or field data
+    /// has proved: the window says the resolution is not verified yet (ARR-08). Left out while false.
+    #[serde(skip_serializing_if = "is_false")]
+    pub resolution_not_verified: bool,
+}
+
+/// How long the screen has stayed unrecognised: the instant of the first unrecognised look of the current spell. Pure; the
+/// caller passes the clock's instant (ARR-08).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct UnrecognisedSpell {
+    since: Option<chrono::DateTime<chrono::Utc>>,
+}
+
+impl UnrecognisedSpell {
+    /// One look at `now`: a recognised screen ends the spell, an unrecognised one starts it or goes on with it. Returns how long
+    /// the spell has lasted (zero for a recognised screen and for the first unrecognised look).
+    pub fn look(
+        &mut self,
+        recognised: bool,
+        now: chrono::DateTime<chrono::Utc>,
+    ) -> std::time::Duration {
+        if recognised {
+            self.since = None;
+            return std::time::Duration::ZERO;
+        }
+        let since = *self.since.get_or_insert(now);
+        (now - since).to_std().unwrap_or_default()
+    }
+
+    /// The game gave no usable frame: there is nothing to say about a screen.
+    pub fn reset(&mut self) {
+        self.since = None;
+    }
+}
+
+/// Whether the window says the resolution is not verified yet (ARR-08): the size is not proved but supported, and the screen has
+/// stayed unrecognised for `UNRECOGNISED_GRACE_SECONDS`. A proved size says nothing (its failure is a failure), and neither does
+/// an unsupported one (the window says that already).
+pub fn resolution_not_verified(
+    width: u32,
+    height: u32,
+    unrecognised_for: std::time::Duration,
+) -> bool {
+    use d2rmm_agent_domain::resolution_status::{
+        ResolutionStatus, UNRECOGNISED_GRACE_SECONDS, status,
+    };
+    status(width, height) == ResolutionStatus::NotProved
+        && unrecognised_for >= std::time::Duration::from_secs(UNRECOGNISED_GRACE_SECONDS)
 }
 
 /// Why the OS does not hold the hotkey the agent wants: a closed set of codes, never the OS error text (AGS-09).
@@ -198,6 +250,71 @@ fn is_built_in_version(version: &u32) -> bool {
 }
 
 #[cfg(test)]
+mod resolution_tests {
+    use std::time::Duration;
+
+    use chrono::{DateTime, TimeZone, Utc};
+
+    use super::{UnrecognisedSpell, resolution_not_verified};
+
+    fn at(seconds: i64) -> DateTime<Utc> {
+        Utc.timestamp_opt(1_800_000_000 + seconds, 0)
+            .single()
+            .expect("a time")
+    }
+
+    #[test]
+    fn a_menu_size_not_proved_says_so_after_a_full_minute_unrecognised() {
+        assert!(!resolution_not_verified(1440, 900, Duration::from_secs(59)));
+        assert!(resolution_not_verified(1440, 900, Duration::from_secs(60)));
+        assert!(resolution_not_verified(1280, 720, Duration::from_secs(600)));
+    }
+
+    #[test]
+    fn a_proved_size_and_an_unsupported_size_never_say_it() {
+        assert!(!resolution_not_verified(
+            1920,
+            1080,
+            Duration::from_secs(600)
+        ));
+        assert!(!resolution_not_verified(
+            1920,
+            1033,
+            Duration::from_secs(600)
+        ));
+        assert!(!resolution_not_verified(
+            2560,
+            1080,
+            Duration::from_secs(600)
+        ));
+    }
+
+    #[test]
+    fn the_spell_counts_from_the_first_unrecognised_look_and_a_recognised_one_ends_it() {
+        let mut spell = UnrecognisedSpell::default();
+        assert_eq!(spell.look(false, at(0)), Duration::ZERO);
+        assert_eq!(spell.look(false, at(30)), Duration::from_secs(30));
+        assert_eq!(spell.look(false, at(61)), Duration::from_secs(61));
+        assert_eq!(spell.look(true, at(62)), Duration::ZERO, "recognised");
+        assert_eq!(spell.look(false, at(70)), Duration::ZERO, "a new spell");
+        assert_eq!(spell.look(false, at(75)), Duration::from_secs(5));
+    }
+
+    #[test]
+    fn no_frame_ends_the_spell_and_a_clock_that_goes_back_counts_nothing() {
+        let mut spell = UnrecognisedSpell::default();
+        spell.look(false, at(0));
+        spell.reset();
+        assert_eq!(spell.look(false, at(100)), Duration::ZERO);
+        assert_eq!(
+            spell.look(false, at(50)),
+            Duration::ZERO,
+            "an earlier instant"
+        );
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use serde_json::json;
 
@@ -220,6 +337,7 @@ mod tests {
                 matched: false,
                 confirmed: false,
                 elsewhere: false,
+                game_closed: false,
             }),
             update: UpdateView::Idle,
             ready_check_open: true,
@@ -253,6 +371,7 @@ mod tests {
             matched: true,
             confirmed,
             elsewhere: false,
+            game_closed: false,
         };
 
         assert_eq!(
@@ -273,6 +392,7 @@ mod tests {
             matched: true,
             confirmed: true,
             elsewhere,
+            game_closed: false,
         };
 
         assert_eq!(
@@ -368,6 +488,7 @@ mod tests {
             method: "graphics-capture",
             read_rate_percent: 97,
             reason: None,
+            resolution_not_verified: false,
         };
 
         assert_eq!(

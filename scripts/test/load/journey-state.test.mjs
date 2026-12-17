@@ -251,7 +251,17 @@ test('every event type the API streams is counted by name, and no other', () => 
     ),
     'utf8',
   );
-  const streamed = [...projection.matchAll(/type: '([a-z_]+\.[a-z_]+)'/g)].map((match) => match[1]);
+  // The list's first event is built by the stream when it opens, not by the projection (room-list RLS-11).
+  const hub = readFileSync(
+    path.resolve(
+      path.dirname(fileURLToPath(import.meta.url)),
+      '../../../apps/api/src/platform/stream-hub.ts',
+    ),
+    'utf8',
+  );
+  const streamed = [...`${projection}\n${hub}`.matchAll(/type: '([a-z_]+\.[a-z_]+)'/g)].map(
+    (match) => match[1],
+  );
   assert.deepEqual(
     [...new Set(streamed)].sort(),
     [...EVENT_NAMES].sort(),

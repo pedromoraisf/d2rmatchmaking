@@ -29,6 +29,21 @@ Spec: `.specs/features/staging-bots/spec.md` (SBT-01 to SBT-13, with the threat 
    name as members would.
 5. The bots leave when the room ends, after `minutes`, or when you cancel the run.
 
+## Open rooms (open-rooms OPR-16)
+
+Since F3 a room can also be opened from the room list, so the bots have two more things to do. The input **`scenario`** chooses:
+
+- `queue` (default): everything above.
+- `join-open-room`: you open a room from the list first (activity and difficulty of the bucket). Each bot looks at the list
+  every 5 seconds for the oldest room of that activity and difficulty that takes a join and fits its character, joins it, and
+  its agent confirms the game name once you have created the game. `bots` is how many (a duel takes 1, Leveling up to 7); a
+  bot that finds the room full waits for another. Nothing queues, and `human_first` does not apply.
+- `host-open-room`: one bot opens the room (`bots` is 1), its agent creates the game name for you, and you join from the list
+  with your character. The room is listed with the bot as host; you confirm presence from the game as a member.
+
+Both only read the list and call the two routes of a player (`POST /v1/rooms`, `POST /v1/rooms/{id}/join`); the safety is the
+same, and the bots leave the room when the run ends, after `minutes` or when you cancel it.
+
 ## Run it from your PC
 
 The workflow lives on `phase/F2` until that phase reaches `main`, and GitHub shows no "Run workflow" button for a workflow
@@ -36,7 +51,7 @@ that is not on the default branch. Meanwhile run the script yourself, from a che
 Node 18 or newer and no `pnpm install`.
 
 Set the same variables the workflow sets, then run it. `STAGING_API_URL` and `SITE_ORIGIN` are required; the `BOTS_*`
-variables are the inputs of the table under "Inputs", and an empty one takes its default: `BOTS_MODE`, `BOTS_DIFFICULTY`,
+variables are the inputs of the table under "Inputs", and an empty one takes its default: `BOTS_SCENARIO`, `BOTS_MODE`, `BOTS_DIFFICULTY`,
 `BOTS_REGION`, `BOTS_LADDER`, `BOTS_ERA`, `BOTS_HARDCORE`, `BOTS_ACTIVITY`, `BOTS_ROLE`, `BOTS_RULES`, `BOTS_MIN_LEVEL`,
 `BOTS_COUNT`, `BOTS_MINUTES`, `BOTS_HUMAN_FIRST` and `BOTS_HOST_POLICY`.
 
@@ -51,6 +66,7 @@ script refuses any API whose `/v1/config` does not say `stagingEndpoints: true`.
 
 | Input                  | Meaning                                                                                                                                                                     |
 | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `scenario`             | `queue` (default), `join-open-room` (the bots join the room you opened) or `host-open-room` (one bot opens a room for you to join). See "Open rooms"                        |
 | `mode`                 | `pvp` (a duel, 1 bot) or `leveling` (a group of 8, up to 7 bots)                                                                                                            |
 | `difficulty`, `region` | The bucket's difficulty and game region                                                                                                                                     |
 | `ladder`, `era`        | What the bots' characters declare, so they fall in your bucket; match your own character's declaration                                                                      |

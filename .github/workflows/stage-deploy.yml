@@ -64,11 +64,15 @@ jobs:
           GH_REPO: ${{ github.repository }}
           SHA: ${{ inputs.sha }}
           ENVIRONMENT: ${{ inputs.environment }}
+          # The caller's event and branch: the verdict reads only the ci run of that event on that branch, because a
+          # phase PR shares its head sha with the phase branch and its pull_request run tests another tree.
+          EVENT: ${{ github.event_name }}
+          BRANCH: ${{ github.head_ref || github.ref_name }}
         run: |
           # Staging needs a ci run; a preview of a branch push with no pull request has none and is not held for one.
           required=false
           [ "$ENVIRONMENT" = "preview" ] || required=true
-          node scripts/delivery/ci-verdict.mjs "$SHA" "$required"
+          node scripts/delivery/ci-verdict.mjs "$SHA" "$required" "$EVENT" "$BRANCH"
 
   deploy:
     name: deploy

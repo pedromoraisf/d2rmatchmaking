@@ -28,7 +28,7 @@ pub const TRACK_PAD_DEFAULT: u32 = 24;
 
 /// Every field of the configuration the agent reads, by its wire name (RCF-10); a region is four fractions `x`, `y`, `width`
 /// and `height`. A new field needs a review.
-pub const FIELDS: [&str; 21] = [
+pub const FIELDS: [&str; 32] = [
     "version",
     "cadence.demoteAfter",
     "cadence.probeEvery",
@@ -40,16 +40,27 @@ pub const FIELDS: [&str; 21] = [
     "regions.hudBand",
     "regions.automapArea",
     "regions.partyArea",
+    "regions.gameSearchList",
     "phrases.en.party",
     "phrases.en.gameName",
     "phrases.en.password",
     "phrases.en.joinedGame",
     "phrases.en.leftGame",
+    "phrases.en.gameSearchTab",
+    "phrases.en.gameSearchPlayers",
+    "phrases.en.gameSearchOk",
+    "phrases.en.gameSearchMissing",
+    "phrases.en.gameSearchFull",
     "phrases.pt-BR.party",
     "phrases.pt-BR.gameName",
     "phrases.pt-BR.password",
     "phrases.pt-BR.joinedGame",
     "phrases.pt-BR.leftGame",
+    "phrases.pt-BR.gameSearchTab",
+    "phrases.pt-BR.gameSearchPlayers",
+    "phrases.pt-BR.gameSearchOk",
+    "phrases.pt-BR.gameSearchMissing",
+    "phrases.pt-BR.gameSearchFull",
 ];
 
 /// The interval the agent accepts for one number, inclusive. Never read from the server.
@@ -111,6 +122,13 @@ pub struct Words {
     pub password: Option<String>,
     pub joined_game: Option<String>,
     pub left_game: Option<String>,
+    /// The game-search screen's words (game-search-reading GSR-07): the tab, the player-count heading, the dialog's button and
+    /// the two answers to a join attempt.
+    pub game_search_tab: Option<String>,
+    pub game_search_players: Option<String>,
+    pub game_search_ok: Option<String>,
+    pub game_search_missing: Option<String>,
+    pub game_search_full: Option<String>,
 }
 
 impl Words {
@@ -120,6 +138,11 @@ impl Words {
             || self.password.is_some()
             || self.joined_game.is_some()
             || self.left_game.is_some()
+            || self.game_search_tab.is_some()
+            || self.game_search_players.is_some()
+            || self.game_search_ok.is_some()
+            || self.game_search_missing.is_some()
+            || self.game_search_full.is_some()
     }
 }
 
@@ -146,6 +169,8 @@ pub struct Regions {
     pub hud_band: Option<Area>,
     pub automap_area: Option<Area>,
     pub party_area: Option<Area>,
+    /// The game-search screen's list column (game-search-reading GSR-08).
+    pub game_search_list: Option<Area>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -192,6 +217,7 @@ impl Effective {
                 hud_band: None,
                 automap_area: None,
                 party_area: None,
+                game_search_list: None,
             },
             phrases: Phrases {
                 en: Words {
@@ -200,6 +226,11 @@ impl Effective {
                     password: None,
                     joined_game: None,
                     left_game: None,
+                    game_search_tab: None,
+                    game_search_players: None,
+                    game_search_ok: None,
+                    game_search_missing: None,
+                    game_search_full: None,
                 },
                 pt_br: Words {
                     party: None,
@@ -207,6 +238,11 @@ impl Effective {
                     password: None,
                     joined_game: None,
                     left_game: None,
+                    game_search_tab: None,
+                    game_search_players: None,
+                    game_search_ok: None,
+                    game_search_missing: None,
+                    game_search_full: None,
                 },
             },
         }
@@ -234,6 +270,7 @@ pub struct Wire {
     pub hud_band: Option<WireArea>,
     pub automap_area: Option<WireArea>,
     pub party_area: Option<WireArea>,
+    pub game_search_list: Option<WireArea>,
     pub en: WireWords,
     pub pt_br: WireWords,
 }
@@ -253,6 +290,11 @@ pub struct WireWords {
     pub password: Option<String>,
     pub joined_game: Option<String>,
     pub left_game: Option<String>,
+    pub game_search_tab: Option<String>,
+    pub game_search_players: Option<String>,
+    pub game_search_ok: Option<String>,
+    pub game_search_missing: Option<String>,
+    pub game_search_full: Option<String>,
 }
 
 /// What a body came to against the version the agent holds (RCF-06, RCF-11).
@@ -363,6 +405,7 @@ fn effective_of(wire: &Wire, version: u32) -> Effective {
             hud_band: wire.hud_band.and_then(area_of),
             automap_area: wire.automap_area.and_then(area_of),
             party_area: wire.party_area.and_then(area_of),
+            game_search_list: wire.game_search_list.and_then(area_of),
         },
         phrases: Phrases {
             en: words_of(&wire.en),
@@ -399,6 +442,11 @@ fn words_of(wire: &WireWords) -> Words {
         password: wire.password.as_deref().and_then(phrase_of),
         joined_game: wire.joined_game.as_deref().and_then(phrase_of),
         left_game: wire.left_game.as_deref().and_then(phrase_of),
+        game_search_tab: wire.game_search_tab.as_deref().and_then(phrase_of),
+        game_search_players: wire.game_search_players.as_deref().and_then(phrase_of),
+        game_search_ok: wire.game_search_ok.as_deref().and_then(phrase_of),
+        game_search_missing: wire.game_search_missing.as_deref().and_then(phrase_of),
+        game_search_full: wire.game_search_full.as_deref().and_then(phrase_of),
     }
 }
 
@@ -435,6 +483,31 @@ mod tests {
         match from_wire(Some(wire), 0) {
             Verdict::Applied(effective) => *effective,
             other => panic!("expected applied, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn each_word_alone_makes_a_language_configured() {
+        let one = |set: fn(&mut Words)| {
+            let mut words = Words::default();
+            set(&mut words);
+            words
+        };
+        assert!(!Words::default().is_configured());
+        let words = [
+            one(|w| w.party = Some("x".into())),
+            one(|w| w.game_name = Some("x".into())),
+            one(|w| w.password = Some("x".into())),
+            one(|w| w.joined_game = Some("x".into())),
+            one(|w| w.left_game = Some("x".into())),
+            one(|w| w.game_search_tab = Some("x".into())),
+            one(|w| w.game_search_players = Some("x".into())),
+            one(|w| w.game_search_ok = Some("x".into())),
+            one(|w| w.game_search_missing = Some("x".into())),
+            one(|w| w.game_search_full = Some("x".into())),
+        ];
+        for (index, words) in words.iter().enumerate() {
+            assert!(words.is_configured(), "word #{index}");
         }
     }
 
@@ -863,7 +936,7 @@ mod tests {
 
     #[test]
     fn the_field_list_is_the_closed_set_the_agent_reads() {
-        assert_eq!(FIELDS.len(), 21);
+        assert_eq!(FIELDS.len(), 32);
         assert!(FIELDS.contains(&"cadence.probeEvery"));
         assert!(!FIELDS.iter().any(|field| field.contains("command")
             || field.contains("path")
@@ -886,5 +959,144 @@ mod tests {
         assert_eq!(applied(&body).cadence.probe_every, 60);
         body.probe_every = Some(61.0);
         assert_eq!(applied(&body).cadence.probe_every, 61);
+    }
+
+    // --- The game-search words and list region (game-search-reading T15, GSR-07, GSR-08) ---
+
+    fn game_search_words(en: bool, text: &str) -> Words {
+        let mut body = wire(2.0);
+        let all = WireWords {
+            game_search_tab: Some(text.to_string()),
+            game_search_players: Some(text.to_string()),
+            game_search_ok: Some(text.to_string()),
+            game_search_missing: Some(text.to_string()),
+            game_search_full: Some(text.to_string()),
+            ..WireWords::default()
+        };
+        if en {
+            body.en = all;
+        } else {
+            body.pt_br = all;
+        }
+        let phrases = applied(&body).phrases;
+        if en { phrases.en } else { phrases.pt_br }
+    }
+
+    #[test]
+    fn the_game_search_words_are_the_built_in_ones_until_configured() {
+        let built_in = Effective::built_in();
+        for words in [&built_in.phrases.en, &built_in.phrases.pt_br] {
+            assert_eq!(
+                [
+                    &words.game_search_tab,
+                    &words.game_search_players,
+                    &words.game_search_ok,
+                    &words.game_search_missing,
+                    &words.game_search_full
+                ],
+                [&None, &None, &None, &None, &None]
+            );
+        }
+        assert_eq!(built_in.regions.game_search_list, None);
+        assert!(!applied(&wire(2.0)).phrases.is_configured());
+    }
+
+    #[test]
+    fn each_game_search_word_is_taken_in_each_language_and_follows_the_phrase_rule() {
+        for en in [true, false] {
+            let taken = game_search_words(en, "Join Game");
+            for word in [
+                &taken.game_search_tab,
+                &taken.game_search_players,
+                &taken.game_search_ok,
+                &taken.game_search_missing,
+                &taken.game_search_full,
+            ] {
+                assert_eq!(word.as_deref(), Some("Join Game"));
+            }
+            for hostile in ["", "   ", ".*", "a|b", "http://x.y", "a\nb"] {
+                assert_eq!(
+                    game_search_words(en, hostile),
+                    Words::default(),
+                    "{hostile:?}"
+                );
+            }
+            let limit = "a".repeat(PHRASE_MAX_CHARS);
+            assert_eq!(game_search_words(en, &limit).game_search_tab, Some(limit));
+            assert_eq!(
+                game_search_words(en, &"a".repeat(PHRASE_MAX_CHARS + 1)),
+                Words::default()
+            );
+            assert_eq!(
+                game_search_words(en, "O jogo não existe")
+                    .game_search_missing
+                    .as_deref(),
+                Some("O jogo não existe"),
+                "accents are letters"
+            );
+        }
+    }
+
+    #[test]
+    fn one_game_search_word_alone_makes_the_phrases_configured() {
+        let mut body = wire(2.0);
+        body.pt_br.game_search_ok = Some("OK".into());
+        assert!(applied(&body).phrases.is_configured());
+        assert_eq!(applied(&body).phrases.en, Words::default());
+    }
+
+    #[test]
+    fn the_game_search_list_region_follows_the_region_rule_and_falls_back_on_its_own() {
+        let mut body = wire(2.0);
+        body.game_search_list = Some(area(0.2, 0.2, 0.5, 0.5));
+        body.hud_band = Some(area(0.0, 0.0, 0.0, 0.0));
+        let effective = applied(&body);
+        assert_eq!(
+            effective.regions.game_search_list,
+            Some(Area {
+                x: 0.2,
+                y: 0.2,
+                width: 0.5,
+                height: 0.5
+            })
+        );
+        assert_eq!(
+            effective.regions.hud_band, None,
+            "another region failing leaves this one"
+        );
+        for bad in [
+            area(0.8, 0.0, 0.5, 0.5),
+            area(0.0, 0.8, 0.5, 0.5),
+            area(0.0, 0.0, 0.01, 0.5),
+            area(-0.1, 0.0, 0.5, 0.5),
+            area(f64::NAN, 0.0, 0.5, 0.5),
+        ] {
+            let mut body = wire(2.0);
+            body.game_search_list = Some(bad);
+            assert_eq!(applied(&body).regions.game_search_list, None);
+        }
+    }
+
+    #[test]
+    fn the_field_list_names_the_game_search_fields_in_both_languages() {
+        for field in [
+            "regions.gameSearchList",
+            "phrases.en.gameSearchTab",
+            "phrases.en.gameSearchPlayers",
+            "phrases.en.gameSearchOk",
+            "phrases.en.gameSearchMissing",
+            "phrases.en.gameSearchFull",
+            "phrases.pt-BR.gameSearchTab",
+            "phrases.pt-BR.gameSearchPlayers",
+            "phrases.pt-BR.gameSearchOk",
+            "phrases.pt-BR.gameSearchMissing",
+            "phrases.pt-BR.gameSearchFull",
+        ] {
+            assert!(FIELDS.contains(&field), "{field}");
+        }
+        let mut unique = FIELDS.to_vec();
+        unique.sort_unstable();
+        unique.dedup();
+        assert_eq!(unique.len(), FIELDS.len(), "no field is listed twice");
     }
 }

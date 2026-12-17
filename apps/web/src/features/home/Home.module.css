@@ -1,0 +1,203 @@
+/* The landing's sections (SHM-01, SHM-06, SHM-07): tokens only, one column on a phone, nothing wider than the screen. */
+.section {
+  padding: var(--space-8) var(--space-5);
+  scroll-margin-top: var(--space-5);
+}
+
+.section:focus {
+  outline: none;
+}
+
+.inner {
+  display: grid;
+  gap: var(--space-5);
+  max-width: 77rem;
+  margin: 0 auto;
+}
+
+.lead {
+  max-width: 42rem;
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-md);
+  line-height: var(--leading-normal);
+}
+
+.title {
+  margin: 0;
+  color: var(--color-text);
+  font-family: var(--font-display);
+  font-size: var(--text-2xl);
+  font-weight: var(--weight-bold);
+  letter-spacing: var(--tracking-display);
+  line-height: var(--leading-tight);
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+}
+
+.alt {
+  background: var(--color-surface-panel);
+  border-top: var(--border-width) solid var(--color-border);
+  border-bottom: var(--border-width) solid var(--color-border);
+}
+
+.split {
+  display: grid;
+  gap: var(--space-6);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  align-items: start;
+}
+
+.copy {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.copy p {
+  margin: 0;
+  color: var(--color-text);
+  line-height: var(--leading-normal);
+}
+
+.cards {
+  display: grid;
+  gap: var(--space-4);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cardText {
+  margin: 0;
+  color: var(--color-text-muted);
+  line-height: var(--leading-normal);
+}
+
+.filters {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.filters dt {
+  color: var(--color-text-accent);
+  font-family: var(--font-numeric);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-tag);
+  text-transform: uppercase;
+}
+
+.filters dd {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--color-text);
+}
+
+.steps {
+  display: grid;
+  gap: var(--space-4);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.step {
+  display: grid;
+  justify-items: start;
+  align-content: start;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.stepTitle {
+  margin: 0;
+  color: var(--color-text);
+  font-family: var(--font-display);
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-display);
+  line-height: var(--leading-tight);
+  overflow-wrap: anywhere;
+}
+
+.help {
+  margin: 0;
+  color: var(--color-text-muted);
+  line-height: var(--leading-normal);
+}
+
+.lists {
+  display: grid;
+  gap: var(--space-4);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+}
+
+.list {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.list li {
+  position: relative;
+  padding-left: var(--space-5);
+  color: var(--color-text);
+  line-height: var(--leading-normal);
+  overflow-wrap: anywhere;
+}
+
+.list li::before {
+  content: '';
+  position: absolute;
+  top: 0.55em;
+  left: 0;
+  width: 0.5rem;
+  height: 0.5rem;
+  background: var(--color-text-accent);
+}
+
+.does li::before {
+  background: var(--color-status-online);
+}
+
+.never li::before {
+  background: var(--color-status-error);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: center;
+}
+
+.note {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-5);
+  margin: 0;
+}
+
+.final {
+  text-align: center;
+}
+
+.final .inner {
+  justify-items: center;
+}
+
+.final .actions {
+  justify-content: center;
+}

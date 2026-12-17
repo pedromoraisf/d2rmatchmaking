@@ -6,23 +6,23 @@ import { CodeSigningPage } from './app/CodeSigningPage.tsx';
 import { Layout } from './app/Layout.tsx';
 import { isCodeSigningPath } from './app/signing-policy.ts';
 import { installerIsSigned } from './shared/installer.ts';
-import '@fontsource/cinzel/500.css';
-import '@fontsource/cinzel/600.css';
-import '@fontsource/cinzel/700.css';
-import '@fontsource/alegreya-sans/400.css';
-import '@fontsource/alegreya-sans/500.css';
-import '@fontsource/alegreya-sans/700.css';
-import '@fontsource/ibm-plex-mono/500.css';
-import '@fontsource/ibm-plex-mono/600.css';
+import '@d2rmm/design-system/tokens.css';
 import './app/theme.css';
 import { createI18n } from './app/i18n.ts';
 import { createApiClient } from './shared/api-client.ts';
+import { codeToExchange, takeSignInCode } from './shared/preview-sign-in.ts';
 import { startSiteTelemetry } from './shared/telemetry.ts';
 
 const container = document.getElementById('root');
 if (container === null) {
   throw new Error('index.html has no #root element');
 }
+
+// A preview's sign-in code comes back in the address fragment (PSI-09). It is taken out of the address first, before the
+// telemetry, the router or any other script reads the address; only a preview page sends it, and only once.
+const signInCode = codeToExchange(window.location.origin, takeSignInCode(window.location, window.history));
+const previewSignIn =
+  signInCode === null ? null : createApiClient((url, init) => fetch(url, init)).previewExchange(signInCode);
 
 // Telemetry starts in every build with the tier the API reports (OBT-01). The page renders at once; spans start when the
 // tier is known, and the tier is production until then and whenever it cannot be read.
@@ -44,7 +44,7 @@ createRoot(container).render(
           <CodeSigningPage />
         </Layout>
       ) : (
-        <App installerSigned={installerSigned} />
+        <App installerSigned={installerSigned} previewSignIn={previewSignIn} />
       )}
     </I18nextProvider>
   </StrictMode>,

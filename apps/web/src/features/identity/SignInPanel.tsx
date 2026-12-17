@@ -2,11 +2,19 @@
 // (AD-029), the message after a refused Battle.net sign-in (IDB-04), and sign-out (IDB-05).
 import { type FormEvent, useState } from 'react';
 import type { MeResponse } from '@d2rmm/contracts';
+import { Button, ButtonLink, ProfileChip } from '@d2rmm/design-system';
 import { useTranslation } from 'react-i18next';
 import type { ApiClient, ApiFailure } from '../../shared/api-client.ts';
+import { bnetLoginHref } from '../../shared/preview-sign-in.ts';
+import { PROFILE_PATH } from '../../shared/profile-path.ts';
+import styles from './SignInPanel.module.css';
 
-/** Where the Battle.net sign-in starts: the Pages proxy forwards `/api/*` to the API (ADR 012). */
-export const BNET_LOGIN_PATH = '/api/v1/auth/bnet/login';
+const SIGNED_IN_CLASS = `${styles['panel']} ${styles['signedIn']}`;
+const GHOST = 'ghost';
+/** `sign-in` carries no style: it is the structural mark the journeys' steps find the signed-out controls by. */
+const SIGNED_OUT_CLASS = `sign-in ${styles['panel']}`;
+
+export { BNET_LOGIN_PATH } from '../../shared/preview-sign-in.ts';
 
 export interface SignInPanelProps {
   client: ApiClient;
@@ -32,6 +40,7 @@ export function SignInPanel({
   const [playerName, setPlayerName] = useState('');
   const [failure, setFailure] = useState<ApiFailure | null>(null);
   const [signingOut, setSigningOut] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [signOutFailed, setSignOutFailed] = useState(false);
 
   async function signOut() {
@@ -49,14 +58,27 @@ export function SignInPanel({
 
   if (session !== null) {
     return (
-      <section className="bnet">
-        <p>{t('signIn.signedInAs', { name: session.displayName })}</p>
+      <section className={SIGNED_IN_CLASS}>
+        {/* The chip leads to the profile (PRF-01). */}
+        <ProfileChip
+          href={PROFILE_PATH}
+          initial={(Array.from(session.displayName)[0] ?? '').toUpperCase()}
+          name={t('signIn.signedInAs', { name: session.displayName })}
+        />
         {/* A refused Battle.net callback leaves the earlier session in place: the player still sees why (IDB-04). */}
-        {bnetFailed ? <p role="alert">{t('signIn.bnetFailed')}</p> : null}
-        <button type="button" className="btn quiet" disabled={signingOut} onClick={() => void signOut()}>
+        {bnetFailed ? (
+          <p role="alert" className={styles['alert']}>
+            {t('signIn.bnetFailed')}
+          </p>
+        ) : null}
+        <Button variant={GHOST} loading={signingOut} onClick={() => void signOut()}>
           {t('signIn.signOut')}
-        </button>
-        {signOutFailed ? <p role="alert">{t('app.error')}</p> : null}
+        </Button>
+        {signOutFailed ? (
+          <p role="alert" className={styles['alert']}>
+            {t('app.error')}
+          </p>
+        ) : null}
       </section>
     );
   }
@@ -66,12 +88,15 @@ export function SignInPanel({
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setSubmitting(true);
     const login = await client.testLogin(playerName);
     if (!login.ok) {
+      setSubmitting(false);
       setFailure(login.failure);
       return;
     }
     const me = await client.me();
+    setSubmitting(false);
     if (me.ok) {
       setFailure(null);
       onSignedIn(me.value);
@@ -81,35 +106,38 @@ export function SignInPanel({
   }
 
   return (
-    <section className="sign-in">
+    <section className={SIGNED_OUT_CLASS}>
       {bnetSignIn ? (
-        <p>
-          <a className="btn" href={BNET_LOGIN_PATH}>
-            {t('signIn.bnetLink')}
-          </a>
+        <ButtonLink href={bnetLoginHref(window.location.origin)}>{t('signIn.bnetLink')}</ButtonLink>
+      ) : null}
+      {bnetFailed ? (
+        <p role="alert" className={styles['alert']}>
+          {t('signIn.bnetFailed')}
         </p>
       ) : null}
-      {bnetFailed ? <p role="alert">{t('signIn.bnetFailed')}</p> : null}
       {staging ? (
-        <>
-          <h2>{t('signIn.heading')}</h2>
-          <form onSubmit={(event) => void submit(event)}>
-            <label>
+        <div className={styles['test']}>
+          <p className={styles['caption']}>{t('signIn.heading')}</p>
+          <form className={styles['form']} onSubmit={(event) => void submit(event)}>
+            <label className={styles['field']}>
               {t('signIn.playerName')}
               <input
+                className={styles['input']}
                 name="playerName"
                 value={playerName}
                 onChange={(event) => setPlayerName(event.target.value)}
               />
             </label>
-            <button type="submit" className="btn">
+            <Button type="submit" loading={submitting}>
               {t('signIn.submit')}
-            </button>
+            </Button>
           </form>
           {failure !== null ? (
-            <p role="alert">{failure === 'invalid' ? t('signIn.invalidName') : t('app.error')}</p>
+            <p role="alert" className={styles['alert']}>
+              {failure === 'invalid' ? t('signIn.invalidName') : t('app.error')}
+            </p>
           ) : null}
-        </>
+        </div>
       ) : null}
     </section>
   );

@@ -58,16 +58,25 @@ pixels, crops), and the agent's exporter drops every event, link, status text, U
 
 **Desktop agent** (spans through the relay; `d2r.telemetry.tier` and `deployment.environment` = the channel on the resource):
 
-| Data                                                                                                                     | Production |  Full   |
-| ------------------------------------------------------------------------------------------------------------------------ | :--------: | :-----: |
-| `d2r.room.id`, `d2r.run.id`, `d2r.game.name`, `d2r.ocr.confidence` of a posted observation (`agent.observation.post`)    |    yes     |   yes   |
-| Recognised screen (`vision.screen`), capture method and outcome (`capture.*`), search words (`vision.search`)            |    yes     |   yes   |
-| Whether the other-game post went through (`post.outcome` of `agent.other_game.post`: `posted` or `failed`, nothing else) |    yes     |   yes   |
-| `d2r.step.duration_ms` of the observation post and of the character-screen read                                          |    yes     |   yes   |
-| `d2r.ocr.corrections` (correction classes such as `rn>m`, never a name), `d2r.agent.id`                                  |  allowed   | allowed |
-| `d2r.ocr.names` (the character names read on the selection screen)                                                       |     no     |   yes   |
-| `d2r.ocr.text`, `d2r.character.name`, `d2r.account.battletag`                                                            |     no     | allowed |
-| Sampling                                                                                                                 |    10%     |  100%   |
+| Data                                                                                                                                                                                                                                                                                                                                             |                                  Production                                  |  Full   |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | :--------------------------------------------------------------------------: | :-----: |
+| `d2r.room.id`, `d2r.run.id`, `d2r.game.name`, `d2r.ocr.confidence` of a posted observation (`agent.observation.post`)                                                                                                                                                                                                                            |                                     yes                                      |   yes   |
+| Recognised screen (`vision.screen`), capture method and outcome (`capture.*`), search words (`vision.search`)                                                                                                                                                                                                                                    |                                     yes                                      |   yes   |
+| Whether the other-game post went through (`post.outcome` of `agent.other_game.post`: `posted` or `failed`, nothing else)                                                                                                                                                                                                                         |                                     yes                                      |   yes   |
+| `d2r.step.duration_ms` of the observation post and of the character-screen read                                                                                                                                                                                                                                                                  |                                     yes                                      |   yes   |
+| `d2r.ocr.corrections` (correction classes such as `rn>m`, never a name), `d2r.agent.id`                                                                                                                                                                                                                                                          |                                   allowed                                    | allowed |
+| `d2r.ocr.names` (the character names read on the selection screen)                                                                                                                                                                                                                                                                               |                                      no                                      |   yes   |
+| `d2r.ocr.text`, `d2r.character.name`, `d2r.account.battletag`                                                                                                                                                                                                                                                                                    |                                      no                                      | allowed |
+| Frame and window (`frame.width`, `frame.height`, `window.width`, `window.height`, `window.mode`, `frame.brightness`)                                                                                                                                                                                                                             |                                     yes                                      |   yes   |
+| The look's decision (`vision.lang`: the language packs the reader holds, not the one that matched; `vision.refusal`; `vision.refusal.slots`: the refused slots as `slot:code` pairs, one digit and a fixed code (`1:class-unread`); `ui.scale.guess` and, once the cards measure it, `ui.scale.measured`: ratios of the 1033 client's interface) |                                     yes                                      |   yes   |
+| One OCR call (`agent.vision.ocr`: `ocr.area`, `ocr.area.box`, `ocr.scale` (the factors asked, before the engine's size limit lowers one), `ocr.filter`, `ocr.lines`, `ocr.line.boxes`, `ocr.line.heights`, `ocr.nearest`)                                                                                                                        |                                     yes                                      |   yes   |
+| `ocr.words`: only a word of the vocabulary, spelt as the pack spells it, or a generated game name                                                                                                                                                                                                                                                |                                     yes                                      |   yes   |
+| `ocr.line.shapes`: the shape (`A` `a` `9` `_`) of a line **matched against an expected label**, `-` for any other line                                                                                                                                                                                                                           |                                     yes                                      |   yes   |
+| `ocr.line.shapes.all`: the shape of **every** line (Party and name lines, chat, card names, other people's game names)                                                                                                                                                                                                                           |                                      no                                      | allowed |
+| Sampling                                                                                                                                                                                                                                                                                                                                         | 1% of vision looks, the rest 10% or none, plus up to 6 failed looks a minute |  100%   |
+
+No pixel, crop or hash of pixels is sent in any tier (NFR-04). Raw text of a line (`d2r.ocr.text`) and the shape of a line
+that may hold player-written text stay on staging and preview (ADR 037, ADR 042).
 
 The agent's sanitizer also checks the **shape** of every allowed key, in both tiers, and drops (never truncates) a value that
 does not fit: `d2r.room.id` and `d2r.agent.id` are UUIDs; `d2r.run.id` is `<room UUID>/<run number>`, the run number at most
@@ -79,6 +88,20 @@ added to the list alone lets nothing through; it needs a shape and a test. The t
 (`u16`, `u32`, `u64`) as text; before the sanitizer, the exporter turns a text of plain digits under an integer key (`status`,
 `http.response.status_code`, `config.version`, `d2r.step.duration_ms`) back into the number when it fits an `i64`, so a `u64`
 status is kept and one past `i64` is dropped.
+
+The reading keys (`adapters/src/telemetry/ocr_values.rs`) are validated the same way, and a list is dropped whole when one
+item has the wrong shape: sizes are whole numbers up to 32 768; `window.mode` is `window`, `borderless` (the window is as large
+as its client, so a borderless and a full-screen window look the same) or `unknown`; `ocr.area` is a layout region's fixed
+name or `other`; boxes are `x,y,w,h` of at most five digits; a list holds at most 40 lines and at most 2 048 characters; a
+shape is over the alphabet `Aa9_ ` and at most 32 characters; a nearest entry is `<tag>/<edits>` with the tag in the closed
+list of the vocabulary's words (`line_diagnosis::TAGS`) or `-`; `ocr.words` is checked against the English and Brazilian
+packs and the generated-name pattern by the sanitizer itself, not trusted from the recorder.
+
+**Looks that failed (ARR-05).** A sampler decides when a span starts and cannot see how the look will end, so while the last
+look ended as an unknown screen or a refused card slot (`detail::set_look_failed`) the production sampler admits the next
+vision roots whatever the ratio, up to 6 a minute per agent (`failure_budget::TokenBucket`, pure, the instant passed in);
+beyond the budget the 1% rule decides. The first look of a failure is therefore not exported by this rule; the ones after it
+are, until the budget of the minute is spent.
 
 **The player's switch (OBT-14 to OBT-17).** The agent window shows a notice of what its diagnostics carry in the build's
 tier (en, pt-BR) and a "Send diagnostics" switch, on by default. The choice is kept in `diagnostics.json` in the agent's
@@ -199,9 +222,45 @@ room path (assignment, ready check, stream, two observations, two run confirmati
   × 100 players × 720 h ≈ 10.15 GB (9.45 GiB) a month, a **share of about 1.89** of the 5 GiB budget against the 0.10
   limit (AD-128 not met; the agent is about 43% of it). At the staging ratio the agent alone would be about 599 000 bytes
   per player-hour; staging is one tester, so it is not in the monthly figure.
-- **Defects seen while counting (for the next phase).** The agent's spans reach Tempo with an empty `service.name` (the
-  query above relies on it), and their trace ids show fewer than 32 hex digits, so the root is reported as "not yet
-  received".
+- **Defects seen while counting — closed by `agent-telemetry-fix` (F3).**
+  - **Empty `service.name`.** The agent's export loop owns its exporter outside the tracer provider's processors, so the
+    provider never handed the exporter the resource and every batch left without one. The sanitizing exporter now forwards
+    the five allowed resource keys and `init` sets them (`with_resource`); the query above that selects
+    `resource.service.name = ""` therefore matches only spans from builds made before the fix. Tempo labels a trace whose
+    root has no service name `<root span not yet received>`; that label was this defect, not a missing root.
+  - **Trace ids "with fewer than 32 hex digits".** Not the agent. Tempo's **search** results drop leading zeros, for every
+    service (staging, 2026-11-28: the API's own `lobby.drop-absent-members` traces also showed 31 digits, and the agent's
+    `8369ac7b8dee3a3dcad34e57aea79a2` opened by its padded id `08369ac7b8dee3a3dcad34e57aea79a2`). The agent's ids are 16
+    bytes from the SDK, kept whole in the `traceparent` and in the OTLP request (`extra-tests/trace_id_width.rs`), and the
+    relay forwards the bytes unchanged (`@ATF-04`). **Left-pad a search result's id with zeros to 32 digits before opening
+    it by id.**
+- **Egress at the production decision (ATF-07, ATF-12; maintainer, 2026-11-28, option (a)).** In production the agent's
+  sampler (`ChannelSampler`, chosen by the build channel through `tier_of`, no setting) exports `agent.vision.*` at 1 %,
+  the room-path spans (`ROOM_PATH_SPANS` and `agent.run.*`) at the production ratio 10 %, and no other span; staging and
+  preview export everything. From the T12 counts (4,737 spans in 30 minutes: 4,482 vision, 246 heartbeat, 9 room path), per
+  player-hour: vision 8,964 × 1 % ≈ **90**, room path 18 × 10 % ≈ **2**, heartbeat 0 → about **92 spans**, against 947 at the
+  old 10 % rule, so the agent term is 92 × 63 ≈ **5,800 bytes per player-hour** (was 59,900). Sum with the API's 81,000 and the
+  site's 0 is **about 86,800 bytes per player-hour**, 86,800 × 100 × 720 ≈ 6.25 GB a month, a **share of about 1.16** of the
+  5 GiB budget (was 1.89) against the 0.10 limit: the agent's part fell from about 0.80 to about 0.08 and the API's 1.086
+  is most of what remains. The figure is computed, not measured: the load journey runs no agent exporter. The limit is not
+  reached by this feature (AD-128 stays report-only).
+- **Egress with the reading telemetry (ARR-02 to ARR-05, computed, not measured; `any-resolution-reading` T9).** The keys
+  above add attributes to `agent.vision.capture` (six numbers and one word, about 40 gzip bytes) and a child span
+  `agent.vision.ocr` per OCR call (the area, the factors, up to 40 boxes, heights, shapes and tags: about 250 gzip bytes for a
+  call that returns a few lines, at most about 2 KB uncompressed). Assumptions, each to be replaced by a Tempo count on a
+  staging agent: 2 454 looks per player-hour (the T12 count of `agent.vision.read`), about 6 OCR calls per sampled read, and
+  63 gzip bytes for a span of the old size. **Normal play** (the screen is recognised): 1% of looks, 25 traces an hour × 6
+  OCR spans × 250 bytes ≈ **37 500 bytes per player-hour**, plus about 1 000 for the capture attributes: the agent's term
+  rises from about 5 800 to about 44 000, and the sum with the API's 81 000 to **about 125 000 bytes per player-hour**
+  (6.25 GB → about 9 GB a month at 100 players, a share of about 1.7 of the 5 GiB budget against the 0.10 limit).
+  **A screen the agent cannot read** adds up to 6 admitted looks a minute, 360 an hour, each with its OCR spans (about
+  1 600 bytes a trace) ≈ **up to 576 000 bytes per player-hour** while the failure lasts; that is the worst case, and a player
+  who sits in a menu the agent does not know is in it all the time. The budget (6 a minute) and the 40-line cap are what bound
+  it; lowering either, or sending the OCR span for failed looks only, are the maintainer's levers. AD-128 stays report-only.
+- **Proof queries on staging** (a `staging`-channel agent, Grafana Explore → `grafanacloud-traces`):
+  `{ resource.service.name = "d2rmm-agent" && name = "agent.heartbeat" } | select(resource.service.name, resource.deployment.environment)`
+  returns rows whose root service is `d2rmm-agent`; `{ resource.service.name = "" && name =~ "agent\\..*" } | count()` is 0 for
+  spans started after the deploy.
 
 ### Where the telemetry bytes go (local profile, 2026-11-22, aa455127)
 
@@ -356,9 +415,18 @@ Every span name below was read from the code (`git grep` on `withSpan`, `withRec
   be lost in transit, so a trace can still show without its root; on staging the agent samples 100%. The API spans of that
   trace are complete; only the agent's side can be missing. The `<op>` values are
   `request_code`, `claim`, `heartbeat`, `assignment`, `observation`, `ready_check`, `my_ready_check`, `characters` and
-  `stream`.
+  `stream`. **This cause stays.**
 - **Site requests** carry the `traceparent` of the site's span; the site exports too (ADR 037), under the same sampling
-  caveat as the agent.
+  caveat as the agent. Two causes of a site root that never arrived are removed (trace-roots, preview-writes):
+  - **A preview's batches were refused.** The browser's relay (`POST /v1/telemetry/traces`) wanted `Origin` to be the
+    staging site's, so the batches of a feature preview or of `phase-preview` answered 403 and no browser span of a preview
+    ever arrived. Where `PREVIEW_SIGN_IN_DOMAIN` is set, the relay now accepts an `Origin` of the preview rule
+    (`preview-writes` PVW-02); a refusal now says why in the log and as `d2r.guard.reason` on the span.
+  - **A visit that ends before the batch.** The browser exports every 5 seconds. The SDK's browser span processor flushes
+    when the page becomes hidden (`visibilitychange`), and the site adds a flush on `pagehide` of the window (the SDK
+    listens on `document`, where that event does not arrive), so a short visit still hands its spans over. The acceptance scenarios `@TRR-01`
+    guard the SDK's flush on `visibilitychange` (they pass without the site's own listener); the unit tests
+    (`packages/telemetry/src/web-sdk.test.ts`, `apps/web/src/shared/telemetry.test.ts`) pin the `pagehide` listener on the window.
 - **To list only the traces whose root arrived**, use a TraceQL query on the structural root, in Explore → Tempo:
   `{ resource.service.name = "d2rmm-api" && nestedSetParent = -1 }`. A trace whose first API span has a remote parent that
   was never received has no span with `nestedSetParent = -1` from the agent, so it does not match. This query was written
@@ -368,30 +436,45 @@ Every span name below was read from the code (`git grep` on `withSpan`, `withRec
 ### Anatomy of a trace
 
 ```text
-HTTP server span (instrumentation-http: named by method only, with url.path and http.route attributes)
+HTTP server span (named `<METHOD> <route template>`, with url.path and http.route attributes: see below)
 └─ <context>.<use-case>          application span (withSpan / withRecordingSpan), attributes are ids and bounded enums
    ├─ pg.query:<COMMAND> <db>    one child per SQL statement (instrumentation-pg, no statement text)
    └─ <other-context>.<use-case> a port call into another module is a child application span of the caller
 ```
 
-`/healthz` and `/v1/telemetry/traces` (the relay) are not traced as server spans. The spans carry no tokens, codes, names or
+`instrumentation-http` starts the server span before the router has chosen a route, so a hook of the API (`platform/http/
+route-span.ts`) gives it its final name and `http.route` once the route is known, also when a guard answers first
+(`PATCH /v1/me/characters/:id`, never the path of the request; a path no route matched keeps the method alone and no
+`http.route`). `/healthz` and `/v1/telemetry/traces` (the relay) are not traced as server spans. The spans carry no tokens, codes, names or
 IP addresses (`SpanAttributes`: ids and bounded enums only).
 
 ### Span names by journey step
 
-| Step                          | Span                                                                                                                                                                                                           | Meaning                                                                                                                                                                                                                                                                                                          |
-| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Identity: sign-in**         | `identity.sign-in-battle-net`, `identity.sign-in-test-account`, `identity.sign-out-session`, `identity.authenticate-session`                                                                                   | The Battle.net sign-in (and the test-account sign-in used by tests), the sign-out, and the session check that most requests run first.                                                                                                                                                                           |
-| Identity: account and toons   | `identity.get-me`, `identity.declare-character`, `identity.list-characters`, `identity.record-characters`, `identity.character-of`, `identity.character-names-of`, `identity.is-linked`                        | Reading the account, declaring a character, listing and recording what the agent read, and the lookups other modules call through a port.                                                                                                                                                                        |
-| **Agents: pairing**           | `agents.request-pairing-code`, `agents.pair-agent`, `agents.claim-token`, `agents.revoke`                                                                                                                      | The site asks for a pairing code, the agent pairs with it, the site claims the agent token, a player revokes an agent.                                                                                                                                                                                           |
-| Agents: presence              | `agents.authenticate-agent`, `agents.record-heartbeat`, `agents.sweep`, `agents.get-my-agent`, `agents.agent-online-of`, `agents.agent-offline-since-of`, `agents.account-of-agent`, `agents.current-agent-of` | Every agent request authenticates first; a heartbeat marks the agent online; the sweep marks silent agents offline; the rest are the player's view and the lookups other modules call.                                                                                                                           |
-| **Matchmaking: queue**        | `matchmaking.join`, `matchmaking.leave`, `matchmaking.match`, `matchmaking.form-test-match`                                                                                                                    | A player joins or leaves the queue; `matchmaking.match` is one run of the matcher (an idle tick with nobody queued records no span); `form-test-match` is the test control that forms a match on demand.                                                                                                         |
-| Matchmaking: ready check      | `matchmaking.ready-check.open`, `matchmaking.ready-check.answer`, `matchmaking.ready-check.resolve`                                                                                                            | A match opens its ready check, a player answers it, and it resolves as accepted, declined or timed out.                                                                                                                                                                                                          |
-| **Lobby Room: assignment**    | `lobby.on-match-formed`, `lobby.on-assignment-delivered`, `lobby.get-assignment`, `lobby.get-current-room`, `lobby.has-open-room`                                                                              | A formed match opens one room (idempotent by match id), the assignment reaches the agents, and the reads of the room and of the assignment.                                                                                                                                                                      |
-| Lobby Room: observation       | `lobby.record-observation`                                                                                                                                                                                     | The agent's reading of the game window. The span **links** to the span that opened the room (the stored `traceparent` of `lobby.on-match-formed`, RTL-03), so the observation trace and the match trace are connected through the link, not through a parent. A repeated or `UNKNOWN` observation is linked too. |
-| Lobby Room: stage and members | `lobby.open-next-run`, `lobby.leave-room`, `lobby.close-room`, `lobby.expire-rooms`, `lobby.drop-absent-members`                                                                                               | The host's and members' actions on a room, and the two sweeps that expire rooms and drop members who stopped being seen.                                                                                                                                                                                         |
-| **Platform: outbox relay**    | `platform.outbox.relay`                                                                                                                                                                                        | One per outbox row published. It is started in the context stored with the row (`trace_context`), so it is a child of the span that wrote the event; a row with no valid stored context starts a new trace.                                                                                                      |
-| Platform: streams             | `platform.stream.deliver`                                                                                                                                                                                      | The hand-off of one event to one open event stream, a child of the relay span that published it; the `d2r.stream.kind` attribute is the kind of stream (site or agent).                                                                                                                                          |
+| Step                          | Span                                                                                                                                                                                                           | Meaning                                                                                                                                                                                                                                                                                                                                                                            |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Identity: sign-in**         | `identity.sign-in-battle-net`, `identity.sign-in-test-account`, `identity.sign-out-session`, `identity.authenticate-session`                                                                                   | The Battle.net sign-in (and the test-account sign-in used by tests), the sign-out, and the session check that most requests run first.                                                                                                                                                                                                                                             |
+| Identity: account and toons   | `identity.get-me`, `identity.declare-character`, `identity.change-era`, `identity.list-characters`, `identity.record-characters`, `identity.character-of`, `identity.character-names-of`, `identity.is-linked` | Reading the account, declaring a character, changing the era of a declared one (attributes: the era and the outcome, never a name or an id), listing and recording what the agent read, and the lookups other modules call through a port.                                                                                                                                         |
+| **Agents: pairing**           | `agents.request-pairing-code`, `agents.pair-agent`, `agents.claim-token`, `agents.revoke`                                                                                                                      | The site asks for a pairing code, the agent pairs with it, the site claims the agent token, a player revokes an agent.                                                                                                                                                                                                                                                             |
+| Agents: presence              | `agents.authenticate-agent`, `agents.record-heartbeat`, `agents.sweep`, `agents.get-my-agent`, `agents.agent-online-of`, `agents.agent-offline-since-of`, `agents.account-of-agent`, `agents.current-agent-of` | Every agent request authenticates first; a heartbeat marks the agent online; the sweep marks silent agents offline; the rest are the player's view and the lookups other modules call.                                                                                                                                                                                             |
+| **Matchmaking: queue**        | `matchmaking.join`, `matchmaking.leave`, `matchmaking.match`, `matchmaking.form-test-match`, `matchmaking.is-character-in-use`                                                                                 | A player joins or leaves the queue; `matchmaking.match` is one run of the matcher (an idle tick with nobody queued records no span); `form-test-match` is the test control that forms a match on demand.                                                                                                                                                                           |
+| Matchmaking: ready check      | `matchmaking.ready-check.open`, `matchmaking.ready-check.answer`, `matchmaking.ready-check.resolve`                                                                                                            | A match opens its ready check, a player answers it, and it resolves as accepted, declined or timed out.                                                                                                                                                                                                                                                                            |
+| **Lobby Room: assignment**    | `lobby.on-match-formed`, `lobby.on-assignment-delivered`, `lobby.get-assignment`, `lobby.get-current-room`, `lobby.has-open-room`, `lobby.is-character-seated`                                                 | A formed match opens one room (idempotent by match id), the assignment reaches the agents, and the reads of the room and of the assignment.                                                                                                                                                                                                                                        |
+| Lobby Room: observation       | `lobby.record-observation`                                                                                                                                                                                     | The agent's reading of the game window. The span **links** to the span that opened the room (the stored `traceparent` of `lobby.on-match-formed`, RTL-03), so the observation trace and the match trace are connected through the link, not through a parent. A repeated or `UNKNOWN` observation is linked too.                                                                   |
+| Lobby Room: open rooms        | `lobby.create-room`, `lobby.join-room`                                                                                                                                                                         | A host opens a room from the list; a player joins one directly. Attributes: `d2r.room.activity`, `d2r.difficulty`, `d2r.queue.mode`, the outcome `d2r.room.outcome` (`created`, `joined` or the refusal) and the member count `d2r.room.members`; never a name, a game name or an id. A room opened from the list stores the creation span's `traceparent` as a match's room does. |
+| Lobby Room: stage and members | `lobby.open-next-run`, `lobby.leave-room`, `lobby.close-room`, `lobby.expire-rooms`, `lobby.drop-absent-members`                                                                                               | The host's and members' actions on a room, and the two sweeps that expire rooms and drop members who stopped being seen.                                                                                                                                                                                                                                                           |
+| **Platform: outbox relay**    | `platform.outbox.relay`                                                                                                                                                                                        | One per outbox row published. It is started in the context stored with the row (`trace_context`), so it is a child of the span that wrote the event; a row with no valid stored context starts a new trace.                                                                                                                                                                        |
+| Platform: streams             | `platform.stream.deliver`                                                                                                                                                                                      | The hand-off of one event to one open event stream, a child of the relay span that published it; the `d2r.stream.kind` attribute is the kind of stream (site or agent).                                                                                                                                                                                                            |
+
+The counters `d2r.rooms.opened` (by `d2r.room.source`: `match` or `list`) and `d2r.rooms.join_refused` (by `d2r.room.refusal`) count the rooms
+opened and the joins refused; the matchmaking dashboard draws both.
+
+`d2r.guard.reason` (preview-writes PVW-06) is set on the active span when `requireSession`, `requireSameOrigin` or `requireAgentOrSite`
+refuses a request, and the same code is logged once at `info` (`guard refused the request`). The seven codes are a closed set and
+never a value from the request: `origin-mismatch` (the `Origin` is neither the site's nor a feature preview's), `not-json` (a write
+whose body is not JSON), `no-credential` (no cookie, or an empty one), `bad-bearer` (an `Authorization` header that is not a bearer
+token, or one on a site route), `agent-unknown` (a bearer token no agent has), `session-unknown` (a session cookie no session has)
+and `throttled` (the relay's lookup bucket was empty). Find a refusal in Tempo with `{ span.d2r.guard.reason = "origin-mismatch" }`.
+Exported logs are `warn` and above, or tied to a sampled span (AD-100), so this line leaves the API only with a sampled trace.
 
 `lobby.match-refused` is a **span event**, not a span: `lobby.on-match-formed` adds it when it refuses a match (for example
 an unsupported difficulty), so look for it in the events of that span.

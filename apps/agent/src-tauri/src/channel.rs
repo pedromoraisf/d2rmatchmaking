@@ -29,6 +29,8 @@ pub struct ChannelConfig {
     pub product_name: String,
     /// Whether the app checks for and installs updates (production only).
     pub updater: bool,
+    /// The site this channel's installer opens links to (AGW-10): a committed constant, no trailing slash.
+    pub site_base: String,
 }
 
 impl Channel {
@@ -54,6 +56,11 @@ impl Channel {
         }
     }
 
+    /// Whether this channel's window has the diagnostics panel (AGW-13, AGW-14): preview and staging only.
+    pub fn shows_diagnostics(self) -> bool {
+        matches!(self, Channel::Preview | Channel::Staging)
+    }
+
     /// The identifier, product name and updater switch of the channel, from `channels.json`.
     pub fn config(self) -> ChannelConfig {
         let table: Value = serde_json::from_str(CHANNELS).expect("channels.json is valid JSON");
@@ -70,6 +77,10 @@ impl Channel {
             updater: entry["updater"]
                 .as_bool()
                 .expect("every channel says whether the updater is on"),
+            site_base: entry["siteBase"]
+                .as_str()
+                .expect("every channel has a site base")
+                .to_string(),
         }
     }
 }
@@ -148,6 +159,13 @@ mod tests {
     }
 
     #[test]
+    fn only_preview_and_staging_show_the_diagnostics_panel() {
+        assert!(Channel::Preview.shows_diagnostics());
+        assert!(Channel::Staging.shows_diagnostics());
+        assert!(!Channel::Production.shows_diagnostics());
+    }
+
+    #[test]
     fn only_production_has_the_updater_on() {
         assert!(Channel::Production.config().updater);
         assert!(!Channel::Staging.config().updater);
@@ -175,6 +193,30 @@ mod tests {
             .collect();
         names.sort_unstable();
         assert_eq!(names, ["preview", "production", "staging"]);
+    }
+
+    #[test]
+    fn each_channel_names_its_site_as_an_https_origin_with_no_path() {
+        let bases: Vec<String> = Channel::ALL
+            .into_iter()
+            .map(|channel| channel.config().site_base)
+            .collect();
+        for base in &bases {
+            let host = base.strip_prefix("https://").expect("an https origin");
+            assert!(!host.is_empty() && !host.contains('/'), "{base}");
+        }
+        assert_eq!(
+            Channel::Production.config().site_base,
+            "https://d2rmatchmaking.pages.dev"
+        );
+        assert_eq!(
+            Channel::Staging.config().site_base,
+            "https://staging.d2rmatchmaking.pages.dev"
+        );
+        assert_eq!(
+            Channel::Preview.config().site_base,
+            "https://phase-preview.d2rmatchmaking.pages.dev"
+        );
     }
 
     #[test]

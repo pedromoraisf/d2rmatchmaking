@@ -19,6 +19,8 @@ export interface MatchMember {
   readonly confirmed?: boolean;
   /** Whether this member's agent saw the member in another game for the current run (ARL-10); present in a room's members only. */
   readonly elsewhere?: boolean;
+  /** Whether this member's agent reported the game not running and the member was not read in the room's game since (GCM-01); present in a room's members only. */
+  readonly gameClosed?: boolean;
 }
 
 /** A domain event: its type name and its payload. */
@@ -60,7 +62,8 @@ export interface RoomRunOpenedPayload {
 }
 
 /** What changed about a member of a room: confirmed, left (and the room's members after it), or the host changed. */
-export type RoomMemberChange = 'confirmed' | 'left' | 'host_changed' | 'elsewhere' | 'returned';
+export type RoomMemberChange =
+  'confirmed' | 'left' | 'host_changed' | 'elsewhere' | 'returned' | 'joined' | 'game_closed';
 
 export interface RoomMemberChangedPayload {
   readonly roomId: string;
@@ -160,6 +163,37 @@ export interface ReadyCheckResolvedPayload {
   readonly accountIds: readonly string[];
 }
 
+/** One room of the list as an event carries it: facts and counts only (room-list RLS-10). */
+export interface ListedRoomPayload {
+  readonly id: string;
+  readonly origin: 'platform';
+  readonly gameName: string;
+  readonly activity: 'baal' | 'chaos' | 'cows' | 'tz' | 'heralds' | 'duel1v1' | 'duel2v2' | 'arena6';
+  readonly difficulty: 'normal' | 'nightmare' | 'hell';
+  readonly ladder: 'ladder' | 'non-ladder';
+  readonly core: 'softcore' | 'hardcore';
+  readonly era: 'lod' | 'rotw' | 'classic';
+  readonly stage: RoomStage;
+  readonly members: number;
+  readonly capacity: number;
+  /** The host's predefined tags; empty for a match's room (open-rooms OPR-02). */
+  readonly tags: readonly (
+    'teleporter' | 'leechers-welcome' | 'no-leechers' | 'beginners-welcome' | 'fast-runs' | 'chill'
+  )[];
+}
+
+/**
+ * What changed on one region's room list in one window (room-list RLS-12, RLS-13): rooms that entered the list or whose facts
+ * changed (whole rows), rooms whose count or stage changed, and rooms that left it. `seq` rises by one per event of the region.
+ */
+export interface RoomListingChangedPayload {
+  readonly region: 'americas' | 'europe' | 'asia';
+  readonly seq: number;
+  readonly added: readonly ListedRoomPayload[];
+  readonly changed: readonly { readonly id: string; readonly members: number; readonly stage: RoomStage }[];
+  readonly removed: readonly { readonly id: string; readonly reason: 'full' | 'closed' | 'expired' }[];
+}
+
 /** Durable events, written to the outbox in the same transaction as the state change (ADR 008). */
 export type MatchFormedEvent = DomainEvent<'MatchFormed', MatchFormedPayload>;
 export type RoomAssignmentChangedEvent = DomainEvent<'RoomAssignmentChanged', RoomAssignmentChangedPayload>;
@@ -175,6 +209,7 @@ export type QueueUpdatedEvent = DomainEvent<'QueueUpdated', QueueUpdatedPayload>
 export type ReadyCheckStartedEvent = DomainEvent<'ReadyCheckStarted', ReadyCheckChangedPayload>;
 export type ReadyCheckUpdatedEvent = DomainEvent<'ReadyCheckUpdated', ReadyCheckChangedPayload>;
 export type ReadyCheckResolvedEvent = DomainEvent<'ReadyCheckResolved', ReadyCheckResolvedPayload>;
+export type RoomListingChangedEvent = DomainEvent<'RoomListingChanged', RoomListingChangedPayload>;
 
 /** Every event type of the feature. */
 export type AnyDomainEvent =
@@ -189,7 +224,8 @@ export type AnyDomainEvent =
   | QueueUpdatedEvent
   | ReadyCheckStartedEvent
   | ReadyCheckUpdatedEvent
-  | ReadyCheckResolvedEvent;
+  | ReadyCheckResolvedEvent
+  | RoomListingChangedEvent;
 
 /** What the bus carries: durable events keep their outbox id, transient events have none. */
 export type BusEvent =

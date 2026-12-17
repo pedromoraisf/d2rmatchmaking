@@ -192,6 +192,14 @@ impl PartyProgress {
         }
     }
 
+    /// The game stopped running (game-closed-mirror GCM-05): what the held run showed is forgotten, so the Party step reads the
+    /// run again and posts its name once more when the game is back. The run itself and the box the panel was found in stay.
+    pub fn game_stopped(&mut self) {
+        self.posted = false;
+        self.masked = false;
+        self.last_look = None;
+    }
+
     /// The box the panel was found in, when it was found in a client of this size: a box seen at another size does not apply.
     pub fn tracked_area(&self, width: u32, height: u32) -> Option<Region> {
         self.panel_area
@@ -650,6 +658,23 @@ mod tests {
     }
 
     #[test]
+    fn a_dropped_assignment_then_the_same_run_handed_again_starts_afresh() {
+        // agent-rejoin-fix ARJ-03: `follow(None)` forgets the run, so the same run handed again is a new one and claims again.
+        let mut progress = PartyProgress::default();
+        progress.follow(Some(&assignment(1, "mmbaalh-12")));
+        assert!(progress.claim(&key(1, "mmbaalh-12")));
+
+        progress.follow(None);
+        progress.follow(Some(&assignment(1, "mmbaalh-12")));
+
+        assert!(!progress.matched(), "the rejoined run has not matched");
+        assert!(
+            progress.claim(&key(1, "mmbaalh-12")),
+            "and posts for itself"
+        );
+    }
+
+    #[test]
     fn the_hint_shows_while_masked_and_not_matched() {
         let mut progress = PartyProgress::default();
         progress.follow(Some(&assignment(1, "mmbaalh-12")));
@@ -706,6 +731,89 @@ mod tests {
 
         progress.track_area(None, 1920, 1045);
         assert_eq!(progress.tracked_area(1920, 1045), None, "a miss forgets it");
+    }
+
+    /// A look the pins below hand to the progress: plain facts, no text.
+    fn some_look() -> super::PartyLook {
+        super::PartyLook {
+            panel_open: true,
+            field: super::FieldState::Masked,
+            matched: false,
+            detail: None,
+        }
+    }
+
+    // Rule 14 pins (game-closed-mirror): today's run state, written before `game_stopped` changed it. They hold for the run
+    // state only and say nothing of the OCR reading.
+    #[test]
+    fn pin_a_repeated_assignment_keeps_every_part_of_the_run_state() {
+        let mut progress = PartyProgress::default();
+        progress.follow(Some(&assignment(1, "mmbaalh-12")));
+        assert!(progress.claim(&key(1, "mmbaalh-12")));
+        progress.saw_masked();
+        progress.saw_look(some_look());
+        let before = progress.clone();
+
+        progress.follow(Some(&assignment(1, "mmbaalh-12")));
+
+        assert_eq!(
+            progress, before,
+            "the same run keeps the claim, masked and the look"
+        );
+        assert!(progress.matched());
+        assert_eq!(progress.last_look(), Some(some_look()));
+    }
+
+    #[test]
+    fn pin_a_new_run_forgets_the_claim_the_hint_and_the_look_but_keeps_the_panel_box() {
+        let mut progress = PartyProgress::default();
+        progress.follow(Some(&assignment(1, "mmbaalh-12")));
+        assert!(progress.claim(&key(1, "mmbaalh-12")));
+        progress.saw_masked();
+        progress.saw_look(some_look());
+        let area = super::Region {
+            x: 10,
+            y: 20,
+            width: 30,
+            height: 40,
+        };
+        progress.track_area(Some(area), 1920, 1045);
+
+        progress.follow(Some(&assignment(2, "mmbaalh-13")));
+
+        assert!(!progress.matched());
+        assert!(!progress.needs_reveal());
+        assert_eq!(progress.last_look(), None);
+        assert_eq!(progress.tracked_area(1920, 1045), Some(area));
+    }
+
+    #[test]
+    fn a_stopped_game_forgets_the_claim_the_hint_and_the_look_and_keeps_the_run_and_the_panel_box()
+    {
+        let mut progress = PartyProgress::default();
+        progress.follow(Some(&assignment(1, "mmbaalh-12")));
+        assert!(progress.claim(&key(1, "mmbaalh-12")));
+        progress.saw_masked();
+        progress.saw_look(some_look());
+        let area = super::Region {
+            x: 10,
+            y: 20,
+            width: 30,
+            height: 40,
+        };
+        progress.track_area(Some(area), 1920, 1045);
+
+        progress.game_stopped();
+
+        assert!(!progress.matched());
+        assert!(!progress.needs_reveal());
+        assert_eq!(progress.last_look(), None);
+        assert!(progress.follows(&key(1, "mmbaalh-12")), "the run is kept");
+        assert_eq!(progress.tracked_area(1920, 1045), Some(area));
+        assert!(
+            progress.claim(&key(1, "mmbaalh-12")),
+            "and it posts for itself again"
+        );
     }
 
     #[test]
@@ -1105,6 +1213,112 @@ mod look_tests {
         let posted = posts(&rig.gateway);
         assert_eq!(posted.len(), 2, "the next run posts for itself");
         assert_eq!(posted[1].run.get(), 2);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_same_run_handed_again_after_a_drop_posts_again_and_is_confirmed_again() {
+        // agent-rejoin-fix ARJ-03: the player left (the assignment dropped) and joined the same run again.
+        let rig = rig();
+        rig.device
+            .replace_assignment(Some(assignment(1, "mmcowsh-1")));
+        rig.gateway.script_post_observation([Ok(()), Ok(())]);
+        show(&rig.panel, "PARTY", "mmcowsh-1");
+        look_at(&rig).await;
+        assert!(room(&rig).is_some_and(|room| room.confirmed));
+
+        rig.device.replace_assignment(None);
+        rig.device.publish_room();
+        assert_eq!(room(&rig), None, "the dropped room shows no line");
+
+        rig.device
+            .replace_assignment(Some(assignment(1, "mmcowsh-1")));
+        rig.device.publish_room();
+        assert!(
+            room(&rig).is_some_and(|room| !room.confirmed && !room.matched),
+            "the same run is waiting again, not confirmed"
+        );
+        look_at(&rig).await;
+
+        assert_eq!(posts(&rig.gateway).len(), 2, "one more observation");
+        assert!(room(&rig).is_some_and(|room| room.confirmed && room.matched));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_same_assignment_twice_with_no_end_between_posts_once_and_stays_confirmed() {
+        // agent-rejoin-fix ARJ-05: a stream replay or reconnect hands the held assignment again.
+        let rig = rig();
+        rig.device
+            .replace_assignment(Some(assignment(1, "mmcowsh-1")));
+        rig.gateway.script_post_observation([Ok(()), Ok(())]);
+        show(&rig.panel, "PARTY", "mmcowsh-1");
+        look_at(&rig).await;
+
+        rig.device
+            .replace_assignment(Some(assignment(1, "mmcowsh-1")));
+        rig.device.publish_room();
+        look_at(&rig).await;
+
+        assert_eq!(posts(&rig.gateway).len(), 1, "posted once");
+        assert!(room(&rig).is_some_and(|room| room.confirmed && room.matched));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_game_stopping_makes_the_run_post_again_once_the_name_is_read() {
+        // game-closed-mirror GCM-05: the system mirrors the game, so a closed game forgets what the run showed.
+        let rig = rig();
+        rig.device
+            .replace_assignment(Some(assignment(1, "mmcowsh-1")));
+        rig.gateway.script_post_observation([Ok(()), Ok(())]);
+        show(&rig.panel, "PARTY", "mmcowsh-1");
+        look_at(&rig).await;
+        assert!(room(&rig).is_some_and(|room| room.confirmed && room.matched));
+
+        rig.device.set_game_running(false);
+        assert!(
+            room(&rig).is_some_and(|room| !room.confirmed && !room.matched && room.game_closed),
+            "the closed game shows neither the confirmation nor the match"
+        );
+        rig.device.set_game_running(true);
+        assert!(
+            room(&rig).is_some_and(|room| !room.confirmed && !room.matched && !room.game_closed),
+            "the assignment is kept: the room is waiting for the name again"
+        );
+        look_at(&rig).await;
+
+        assert_eq!(posts(&rig.gateway).len(), 2, "the name is posted again");
+        assert!(room(&rig).is_some_and(|room| room.confirmed && room.matched));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_game_that_keeps_running_posts_once() {
+        let rig = rig();
+        rig.device
+            .replace_assignment(Some(assignment(1, "mmcowsh-1")));
+        rig.gateway.script_post_observation([Ok(()), Ok(())]);
+        show(&rig.panel, "PARTY", "mmcowsh-1");
+        look_at(&rig).await;
+
+        rig.device.set_game_running(true);
+        rig.device.set_game_running(true);
+        look_at(&rig).await;
+
+        assert_eq!(posts(&rig.gateway).len(), 1, "posted once");
+        assert!(room(&rig).is_some_and(|room| room.confirmed && room.matched));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_game_that_stops_before_the_name_was_read_changes_nothing_to_post() {
+        let rig = rig();
+        rig.device
+            .replace_assignment(Some(assignment(1, "mmcowsh-1")));
+        rig.gateway.script_post_observation([Ok(())]);
+
+        rig.device.set_game_running(false);
+        rig.device.set_game_running(true);
+        show(&rig.panel, "PARTY", "mmcowsh-1");
+        look_at(&rig).await;
+
+        assert_eq!(posts(&rig.gateway).len(), 1);
     }
 
     #[tokio::test(start_paused = true)]

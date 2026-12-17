@@ -1,5 +1,5 @@
 import { PlayerName } from '../domain/player-name.ts';
-import { newTestAccount } from '../domain/account.ts';
+import { DEFAULT_REGION, newTestAccount, type AccountRegion } from '../domain/account.ts';
 import { Session } from '../domain/session.ts';
 import {
   err,
@@ -25,6 +25,7 @@ export interface SignInTestAccountDeps {
 export interface SignInResult {
   readonly accountId: string;
   readonly displayName: string;
+  readonly region: AccountRegion;
   readonly sessionToken: string;
   readonly expiresAt: Date;
 }
@@ -52,6 +53,7 @@ export function createSignInTestAccount(deps: SignInTestAccountDeps) {
       return ok({
         accountId: account.id,
         displayName: account.displayName,
+        region: account.region ?? DEFAULT_REGION,
         sessionToken,
         expiresAt: session.expiresAt,
       });

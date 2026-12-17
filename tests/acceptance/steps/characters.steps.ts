@@ -67,7 +67,7 @@ function eraValueOf(word: string): string {
 }
 
 /** The ladder and era a declaration step sends (CHR-15). */
-function declarationOf(ladder: string, era: string): { ladder: string; era: string } {
+export function declarationOf(ladder: string, era: string): { ladder: string; era: string } {
   return { ladder: wordValue(LADDER_VALUE, ladder, 'ladder'), era: eraValueOf(era) };
 }
 
@@ -90,7 +90,7 @@ function characterWith(fields: Readonly<Record<string, unknown>>): Record<string
 }
 
 /** The batch a registration step sends: one character, as the scenario words it (CHR-06, CHR-09). */
-function registrationOf(parts: {
+export function registrationOf(parts: {
   name: string;
   level: string;
   mode: string;
@@ -133,7 +133,7 @@ function brokenBatch(characterName: string, field: string, value: string): unkno
 }
 
 /** Sends the batch as the named player's agent, and keeps the answer as the one the generic API steps check. */
-async function registerAs(world: World, name: string, batch: unknown): Promise<HttpAnswer> {
+export async function registerAs(world: World, name: string, batch: unknown): Promise<HttpAnswer> {
   const answer = await world.currentAgentOf(name).send('/v1/me/characters', { method: 'POST', body: batch });
   world.last = { status: answer.status, body: answer.body };
   return answer;
@@ -150,7 +150,7 @@ async function myCharacters(world: World, name: string): Promise<{ status: numbe
 }
 
 /** Remembers the ids the API gave the owner's characters, so a declaration can name a character by its name (CHR-16). */
-async function rememberIdsOf(world: World, owner: string): Promise<void> {
+export async function rememberIdsOf(world: World, owner: string): Promise<void> {
   const listed = await myCharacters(world, owner);
   expect(listed.status, 'the character list answer').toBe(200);
   const ids = registered.get(world) ?? new Map<string, { owner: string; id: string }>();
@@ -161,7 +161,7 @@ async function rememberIdsOf(world: World, owner: string): Promise<void> {
 }
 
 /** The owner and id of a character the scenario registered. Fails when no step registered it. */
-function characterOf(world: World, characterName: string): { owner: string; id: string } {
+export function characterOf(world: World, characterName: string): { owner: string; id: string } {
   const found = registered.get(world)?.get(characterName.toLowerCase());
   if (found === undefined) {
     throw new Error(`the scenario registered no character named "${characterName}"`);
@@ -173,19 +173,23 @@ function characterOf(world: World, characterName: string): { owner: string; id: 
  * Sends a declaration (`PATCH /v1/me/characters/:id`) as the named player, from the given origin, with or without the
  * player's session, and keeps the answer for the generic "the answer is" step (CHR-15, CHR-16).
  */
-async function declareAs(
+export async function declareAs(
   world: World,
   actor: string,
   characterName: string,
   declaration: { readonly ladder: string; readonly era: string },
-  { origin, withSession }: { readonly origin: string; readonly withSession: boolean },
+  {
+    origin,
+    withSession,
+    contentType = 'application/json',
+  }: { readonly origin: string; readonly withSession: boolean; readonly contentType?: string },
 ): Promise<void> {
   const target = characterOf(world, characterName);
   const session = withSession ? await world.sessionOf(actor) : undefined;
   const response = await fetch(`${world.site.api}/v1/me/characters/${target.id}`, {
     method: 'PATCH',
     headers: {
-      'Content-Type': 'application/json',
+      'Content-Type': contentType,
       Origin: origin,
       ...(session === undefined ? {} : { Cookie: `${SESSION_COOKIE}=${session}` }),
     },
@@ -222,8 +226,9 @@ async function openSiteSignedIn(world: World, name: string): Promise<void> {
   } finally {
     world.pendingSessionCookie = previous;
   }
+  // The header says it in the browser's language: "Signed in as" or, for a player whose language is Portuguese, "Conectado como".
   await expect(
-    visitor.page.getByText(`Signed in as ${name}`, { exact: true }),
+    visitor.page.getByText(new RegExp(`^(Signed in as|Conectado como) ${name}$`, 'u')),
     `"${name}" is signed in`,
   ).toBeVisible();
   world.player(name).visitor = visitor;
@@ -358,7 +363,7 @@ Given(
 
 // CHR-16: a declaration that is not the player's, or that comes without a session or from another origin, changes nothing.
 When(
-  /^(\w+) declares "([^"]+)" as (ladder|non-ladder), (.+) (from the site|without a session|from another origin)$/,
+  /^(\w+) declares "([^"]+)" as (ladder|non-ladder), ((?:(?! from a preview).)+) (from the site|without a session|from another origin)$/,
   async ({ world }, actor: string, characterName: string, ladder: string, era: string, how: string) => {
     const origin = how === 'from another origin' ? OTHER_ORIGIN : world.site.site;
     await declareAs(world, actor, characterName, declarationOf(ladder, era), {
@@ -380,7 +385,8 @@ Then(/^"([^"]+)" has no ladder or era declared$/, async ({ world }, characterNam
 });
 
 // CHR-11: the site lists the player's characters, reachable with the keyboard, and says how to add them when there are none.
-When(/^(\w+) opens the site$/, async ({ world }, name: string) => {
+// "she opens the site" is room-list-screen's (a pronoun is not a player's name).
+When(/^(?!she )(\w+) opens the site$/, async ({ world }, name: string) => {
   await openSiteSignedIn(world, name);
 });
 
@@ -441,7 +447,7 @@ When(
 );
 
 Then(
-  /^she sees "([^"]+)" as (ladder|non-ladder), (.+)$/,
+  /^she sees "([^"]+)" as (ladder|non-ladder), ([A-Za-z ]+)$/,
   async ({ world }, characterName: string, ladder: string, era: string) => {
     const card = characterCard(world.currentVisitor.page, characterName);
     await expect(

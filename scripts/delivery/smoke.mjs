@@ -46,6 +46,18 @@ export async function wakeAndRead(
   }
 }
 
+/** The check of the Storybook's `index.json`: 200 and a JSON body with at least one story entry (an HTML fallback page fails). */
+export async function storybookIndexAccepts(response) {
+  if (response.status !== 200) return false;
+  try {
+    const body = await response.json();
+    const entries = body?.entries;
+    return typeof entries === 'object' && entries !== null && Object.keys(entries).length > 0;
+  } catch {
+    return false;
+  }
+}
+
 /** The check of `/healthz`: 200 with `status: "ok"`, and, when `expectedSha` is given, that exact `version`. */
 export async function healthzAccepts(response, expectedSha) {
   if (response.status !== 200) return false;
@@ -58,7 +70,7 @@ export async function healthzAccepts(response, expectedSha) {
 }
 
 /**
- * The checks of one app. `site`: the page and the code signing policy page answer 200 with an HTML body, then the API behind its proxy answers
+ * The checks of one app. `site`: the page and the code signing policy page answer 200 with an HTML body, the design system's Storybook answers its story index, then the API behind its proxy answers
  * `/api/healthz` ok. `api`: `/healthz` answers the deployed SHA. `agent`: `/healthz` answers ok, whatever the build. Returns a list of failure messages (empty = pass).
  */
 async function describe(result) {
@@ -100,6 +112,16 @@ export async function smokeChecks(app, url, sha, io) {
     if (!policy.ok)
       failures.push(
         `the code signing policy ${base}/code-signing did not answer 200 HTML (${await describe(policy)})`,
+      );
+    // The design system's Storybook ships with the site (DSY-15). Its story index is JSON with entries: a 200 HTML answer is not
+    // enough, because Pages answers the site's own index.html for a path that is missing (the single-page fallback).
+    const storybook = await wakeAndRead(`${base}/design-system/index.json`, {
+      ...asks,
+      accept: storybookIndexAccepts,
+    });
+    if (!storybook.ok)
+      failures.push(
+        `the design system's Storybook ${base}/design-system/index.json did not answer a story index (${await describe(storybook)})`,
       );
     const api = await wakeAndRead(`${base}/api/healthz`, { ...asks, accept: (r) => healthzAccepts(r) });
     if (!api.ok)

@@ -94,9 +94,9 @@ mod tests {
     use std::fs;
     use std::path::PathBuf;
 
-    use std::sync::atomic::{AtomicU32, Ordering};
-
     use d2rmm_agent_core::fakes::InMemoryDiagnosticsStore;
+
+    use crate::scratch::scratch_directory;
 
     use super::{DIAGNOSTICS_FILE, DiagnosticsStore, DiagnosticsSwitch, FileDiagnosticsStore};
 
@@ -104,12 +104,7 @@ mod tests {
 
     impl Scratch {
         fn new() -> Self {
-            static NEXT: AtomicU32 = AtomicU32::new(0);
-            let number = NEXT.fetch_add(1, Ordering::SeqCst);
-            let nanos = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map_or(0, |elapsed| elapsed.as_nanos());
-            Self(std::env::temp_dir().join(format!("d2rmm-diagnostics-{nanos}-{number}")))
+            Self(scratch_directory("d2rmm-diagnostics"))
         }
 
         fn store(&self) -> FileDiagnosticsStore {

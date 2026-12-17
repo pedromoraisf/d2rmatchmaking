@@ -34,9 +34,9 @@
   --d-nm: #e3a43c;
   --d-h: #ec5a48;
 
-  --display: 'Cinzel', 'Trajan Pro', 'Times New Roman', serif;
-  --body: 'Alegreya Sans', 'Segoe UI', system-ui, sans-serif;
-  --mono: 'IBM Plex Mono', ui-monospace, Menlo, Consolas, monospace;
+  --display: var(--font-display);
+  --body: var(--font-body);
+  --mono: var(--font-numeric);
 }
 
 *,
@@ -119,144 +119,11 @@ a {
   white-space: nowrap;
 }
 
-/* header: sticky, brand, sections, agent state and account */
-
-.top {
-  position: sticky;
-  top: 0;
-  z-index: 50;
-  background: var(--abyss);
-  border-bottom: 1px solid var(--line);
-}
-
-.top-in {
-  max-width: 1200px;
-  margin: 0 auto;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px 24px;
-  padding: 12px 16px;
-}
-
-.brand {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex: none;
-}
-
-.brand h1 {
-  font-size: 24px;
-  line-height: 1;
-}
-
-.nav {
-  display: flex;
-  gap: 2px;
-  flex: 1;
-  min-width: 0;
-}
-
-.nav a {
-  font-family: var(--display);
-  font-weight: 600;
-  font-size: 13px;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--ash);
-  text-decoration: none;
-  padding: 10px 14px;
-  white-space: nowrap;
-  position: relative;
-}
-
-.nav a:hover {
-  color: var(--parch);
-}
-
-.nav a[aria-current='page'] {
-  color: var(--gold);
-}
-
-.nav a[aria-current='page']::after {
-  content: '';
-  position: absolute;
-  left: 14px;
-  right: 14px;
-  bottom: 2px;
-  height: 1px;
-  background: var(--gold);
-}
-
-/* The account block takes the rest of the header line and wraps inside it, so it never pushes the page sideways. */
-.account {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 10px;
-  flex: 1 1 auto;
-  max-width: 100%;
-  min-width: 0;
-}
-
-.agent-pill,
-.bnet {
-  max-width: 100%;
-}
-
-.agent-pill {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 10px;
-  border: 1px solid var(--line-2);
-  border-radius: 3px;
-  font-size: 13px;
-  color: var(--ash);
-}
-
-.dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--ash);
-  flex: none;
-}
-
-.agent-pill[data-state='online'] .dot {
-  background: var(--ok);
-}
-
-.agent-pill[data-state='offline'] .dot {
-  background: var(--warn);
-}
-
-.bnet {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-  padding: 5px 12px 5px 12px;
-  border: 1px solid var(--line-2);
-  border-radius: 3px;
-}
-
-.bnet strong {
-  font-weight: 700;
-  font-size: 14px;
-}
-
 /* page: a main column and a status column, one column under 980 px */
 
-.wrap {
+.play {
   max-width: 1200px;
   margin: 0 auto;
-  padding: 32px 16px 48px;
-}
-
-.play {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 320px;
   gap: 24px;
@@ -561,35 +428,6 @@ dd {
   color: var(--ok);
 }
 
-/* the header's sign-in controls and the agent panel's forms: stacked fields that wrap, never wider than the screen */
-
-.sign-in form,
-.pairing form {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 10px;
-}
-
-.sign-in label,
-.pairing label {
-  display: grid;
-  gap: 4px;
-  min-width: 0;
-  font-size: 14px;
-  color: var(--ash);
-}
-
-.sign-in input,
-.pairing input {
-  width: 100%;
-  min-width: 0;
-}
-
-.sign-in h2 {
-  margin-bottom: 8px;
-}
-
 .presence p {
   margin: 0 0 6px;
 }
@@ -603,18 +441,6 @@ dd {
   border-bottom: 1px solid var(--warn);
   color: var(--warn);
   font-size: 13px;
-  text-align: center;
-}
-
-/* footer: the non-affiliation notice, on every page */
-
-.foot {
-  max-width: 1200px;
-  margin: 0 auto;
-  padding: 22px 16px 34px;
-  border-top: 1px solid var(--line);
-  font-size: 13px;
-  color: var(--ash);
   text-align: center;
 }
 

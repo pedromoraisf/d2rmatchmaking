@@ -1370,6 +1370,7 @@ mod regions_threaded {
             hud_band: Some(area(0.0, 0.8, 0.5, 0.15)),
             automap_area: Some(area(0.7, 0.02, 0.25, 0.1)),
             party_area: Some(area(0.0, 0.0, 0.25, 0.25)),
+            ..Regions::default()
         };
         for height in HEIGHTS {
             let at = |region| screen_region_with(region, 1920, height, &regions).expect("resolves");
@@ -1435,6 +1436,7 @@ mod regions_threaded {
                     hud_band: Some(bad),
                     automap_area: Some(bad),
                     party_area: Some(bad),
+                    ..Regions::default()
                 };
                 for region in [ScreenRegion::HudBand, ScreenRegion::AutomapArea] {
                     assert_eq!(
@@ -1466,6 +1468,7 @@ mod regions_threaded {
                     hud_band: Some(candidate),
                     automap_area: Some(candidate),
                     party_area: Some(candidate),
+                    ..Regions::default()
                 };
                 for region in [ScreenRegion::HudBand, ScreenRegion::AutomapArea] {
                     let built_in = screen_region(region, width, height).expect("resolves");
@@ -1491,6 +1494,7 @@ mod regions_threaded {
             hud_band: Some(area(0.0, 0.0, 0.1, 0.1)),
             automap_area: Some(area(0.0, 0.0, 0.1, 0.1)),
             party_area: Some(area(0.0, 0.0, 0.1, 0.1)),
+            ..Regions::default()
         };
         assert_eq!(
             screen_region_with(ScreenRegion::HudBand, 1280, 1024, &regions),

@@ -233,6 +233,87 @@
           "legendFormat": "lag"
         }
       ]
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Room list changes sent, by kind",
+      "unit": "ops",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 24
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (d2r_room_list_change) (rate(d2r_room_list_changes_total{job=\"d2rmm-api\"}[5m]))",
+          "legendFormat": "{{d2r_room_list_change}}"
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "type": "timeseries",
+      "title": "Rooms opened, by source",
+      "unit": "ops",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 32
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (d2r_room_source) (rate(d2r_rooms_opened_total{job=\"d2rmm-api\"}[5m]))",
+          "legendFormat": "{{d2r_room_source}}"
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "type": "timeseries",
+      "title": "Joins refused, by reason",
+      "unit": "ops",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 32
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (d2r_room_refusal) (rate(d2r_rooms_join_refused_total{job=\"d2rmm-api\"}[5m]))",
+          "legendFormat": "{{d2r_room_refusal}}"
+        }
+      ]
     }
   ]
 }

@@ -12,7 +12,8 @@ use d2rmm_agent_domain::room_assignment::RoomId;
 
 use crate::contracts::generated::{
     Assignment, ReadyCheckResolvedEventData, ReadyCheckStartedEventData, RoomAssignedEventData,
-    RoomRunOpenedEventData, RoomStageChangedEventData, RoomStageChangedEventDataStage,
+    RoomAssignmentEndedEventData, RoomAssignmentEndedEventDataReason, RoomRunOpenedEventData,
+    RoomStageChangedEventData, RoomStageChangedEventDataStage,
 };
 
 /// The stream event the agent acts on first: the room assignment.
@@ -22,6 +23,9 @@ pub const ROOM_ASSIGNED: &str = "room.assigned";
 pub const ROOM_RUN_OPENED: &str = "room.run_opened";
 /// A room changed stage: `expired` (LBR-05) and `closed` end the assignment the agent holds for it.
 pub const ROOM_STAGE_CHANGED: &str = "room.stage_changed";
+/// The player left the room or was removed from it (agent-rejoin-fix ARJ-01): the agent drops the assignment as for an
+/// ended room.
+pub const ROOM_ASSIGNMENT_ENDED: &str = "room.assignment_ended";
 /// A ready check opened for the account (RDY-01): the hotkey answers it until it ends.
 pub const READY_CHECK_STARTED: &str = "ready_check.started";
 /// A ready check ended (RDY-03 … RDY-05): the hotkey stops answering it.
@@ -60,8 +64,26 @@ pub fn handle(name: &str, data: &str) -> StreamEffect {
         ROOM_STAGE_CHANGED => {
             room_ended_from(data).map_or(StreamEffect::Ignore, StreamEffect::RoomEnded)
         }
+        ROOM_ASSIGNMENT_ENDED => {
+            assignment_ended_from(data).map_or(StreamEffect::Ignore, StreamEffect::RoomEnded)
+        }
         _ => StreamEffect::Ignore,
     }
+}
+
+/// The room the player no longer holds, with the reason (`left` or `removed`); data of another shape gives `None`.
+fn assignment_ended_from(data: &str) -> Option<RoomEnd> {
+    let event: RoomAssignmentEndedEventData = serde_json::from_str(data).ok()?;
+    let reason = match event.reason {
+        RoomAssignmentEndedEventDataReason::Left => RoomEndReason::Left,
+        RoomAssignmentEndedEventDataReason::Removed => RoomEndReason::Removed,
+    };
+    let room_id = String::from(event.room_id);
+    Uuid::parse_str(&room_id).ok()?;
+    Some(RoomEnd {
+        room: RoomId::new(room_id),
+        reason,
+    })
 }
 
 /// The room of a stage change to `expired` or `closed`; any other stage, or data of another shape, gives `None`. The data
@@ -650,5 +672,55 @@ mod room_end_tests {
         // The agent's stage event is the room and the stage only (stream-egress SEG-01): no member list is the normal shape.
         let no_members = format!(r#"{{"roomId":"{ROOM}","stage":"expired"}}"#);
         assert_eq!(ended_room(&no_members), Some(ROOM.to_string()));
+    }
+}
+
+#[cfg(test)]
+mod assignment_ended_tests {
+    use d2rmm_agent_core::ports::RoomEndReason;
+
+    use super::{ROOM_ASSIGNMENT_ENDED, StreamEffect, handle};
+
+    const ROOM: &str = "7d9f2c1e-0000-4000-8000-000000000001";
+
+    fn ended(data: &str) -> Option<(String, RoomEndReason)> {
+        match handle(ROOM_ASSIGNMENT_ENDED, data) {
+            StreamEffect::RoomEnded(end) => Some((end.room.as_str().to_string(), end.reason)),
+            _ => None,
+        }
+    }
+
+    #[test]
+    fn a_leave_and_a_removal_end_the_room_with_their_reason() {
+        assert_eq!(
+            ended(&format!(r#"{{"roomId":"{ROOM}","reason":"left"}}"#)),
+            Some((ROOM.to_string(), RoomEndReason::Left))
+        );
+        assert_eq!(
+            ended(&format!(r#"{{"roomId":"{ROOM}","reason":"removed"}}"#)),
+            Some((ROOM.to_string(), RoomEndReason::Removed))
+        );
+    }
+
+    #[test]
+    fn data_of_another_shape_is_ignored() {
+        for data in [
+            "",
+            "nope",
+            "{}",
+            &format!(r#"{{"roomId":"{ROOM}"}}"#),
+            &format!(r#"{{"roomId":"{ROOM}","reason":"expired"}}"#),
+            r#"{"roomId":"not-a-uuid","reason":"left"}"#,
+            r#"{"reason":"left"}"#,
+            &format!(r#"{{"roomId":"{ROOM}","reason":"left","accountId":"a"}}"#),
+        ] {
+            assert_eq!(ended(data), None, "{data:?}");
+        }
+    }
+
+    #[test]
+    fn the_reasons_read_as_the_span_event_records_them() {
+        assert_eq!(RoomEndReason::Left.as_str(), "left");
+        assert_eq!(RoomEndReason::Removed.as_str(), "removed");
     }
 }

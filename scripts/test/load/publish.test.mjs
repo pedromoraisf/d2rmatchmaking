@@ -187,6 +187,36 @@ test('the baseline carries matches per player-hour and the bytes by event type w
   assert.match(text, /\| other \| HTTP bodies, headers and framing \|/);
 });
 
+test('the baseline lists what other holds when the run has the split (SBG-01)', () => {
+  const counts = { site: { 'room.assigned': 90_000 }, agent: { 'room.assigned': 40_000 } };
+  const httpBytes = {
+    headers: { queue: 20_000, agents: 0 },
+    bodies: { queue: 5_000, characters: 10_000 },
+  };
+  const text = publishPlan(
+    buildSummary({
+      profile: 'full',
+      steps: [step(25), step(50), step(100, { bytesByEvent: counts, httpBytes })],
+      limits: { cpus: '0.5', memory: '512m', k6Memory: '1500m' },
+      versions: {
+        k6: '2.3.0',
+        sseExtension: '0.2.0',
+        node: '26',
+        postgres: '17',
+        openssl: 'x',
+        apiImage: 'd2rmm-load-api',
+      },
+      commit: 'abc1234',
+      times: { startedAt: '2026-11-03T10:00:00.000Z', endedAt: '2026-11-03T10:20:00.000Z' },
+    }),
+  ).text;
+  assert.match(text, /## What "other" holds, per player-hour/);
+  // x / 100 players / 0.025 hours: 20 000 bytes are 8 000 a player-hour.
+  assert.match(text, /\| queue \| HTTP headers \| 8000 \|/);
+  assert.match(text, /\| characters \| HTTP body \| 4000 \|/);
+  assert.match(text, /\| stream \| keep-alive comments, response head, chunk framing \|/);
+});
+
 test('the baseline has no by-event section when the run has no breakdown', () => {
   assert.doesNotMatch(publishPlan(fullSummary()).text, /by event type/);
 });

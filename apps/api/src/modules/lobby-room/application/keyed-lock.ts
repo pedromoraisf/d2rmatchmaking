@@ -22,3 +22,4 @@ export function createKeyedLock() {
   }
   return { locked, pending: (): number => tails.size };
 }
+export type KeyedLock = ReturnType<typeof createKeyedLock>;

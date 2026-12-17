@@ -165,6 +165,50 @@ pub fn scaled_bgra(image: &Rgba, region: Region, scale: u32) -> Option<Vec<u8>> 
     Some(out)
 }
 
+/// The height of the client the reading was tuned on: the game's text reaches the engine at its best at 3x on a frame this
+/// tall or taller (ARR-01; the real prints are 1033 to 1080 px high).
+const REFERENCE_HEIGHT: u32 = 1033;
+
+/// The factor of the first enlargement, `base_scale(frame_height)` (ARR-01): 3 on a frame of 1033 px or more (today's value, so
+/// today's prints read exactly as before), else `ceil(3 * 1033 / height)` up to 6, so text on a smaller frame reaches the
+/// engine about as large as it does on the 1080 client. A height of 0 reads as the reference height.
+pub fn base_scale(frame_height: u32) -> u32 {
+    if frame_height >= REFERENCE_HEIGHT || frame_height == 0 {
+        return 3;
+    }
+    (3 * REFERENCE_HEIGHT).div_ceil(frame_height).min(6)
+}
+
+/// How many enlargements the reader asks of one region when it reads in variants: 3x, 4x and 5x, each nearest and bilinear.
+pub const VARIANT_COUNT: usize = 6;
+
+/// The variants the agent reads a region with when several readings vote (3x, 4x and 5x, nearest and bilinear), in order.
+const LEGACY_VARIANTS: [(u32, Upscale); VARIANT_COUNT] = [
+    (3, Upscale::Nearest),
+    (3, Upscale::Bilinear),
+    (4, Upscale::Nearest),
+    (4, Upscale::Bilinear),
+    (5, Upscale::Nearest),
+    (5, Upscale::Bilinear),
+];
+
+/// The enlargements the reader asks of a region when it reads in variants (`read_variants`, `read_line_variants`), in order:
+/// always `LEGACY_VARIANTS`, whatever the frame's height (ARR-01). They are the variants the `ocr-variations` ratchet proved,
+/// and their **order** matters: `anchors::find_cards_in_variants` takes a card's line boxes from the first variant that found
+/// it, and the fields are then read again in those boxes. Putting the larger factor first under 1033 px (CI of `4a60eb08`)
+/// turned four refused combinations of the two pt-BR prints into wrong reads (a box that clipped "11" to "1"). Raising the
+/// other factors cost 21 to 55 correct variations and, with all six, the 20-minute budget (`design.md`, step 1a).
+pub fn variant_plan() -> Vec<(u32, Upscale)> {
+    LEGACY_VARIANTS.to_vec()
+}
+
+/// The enlargement of a single reading (`read`, `read_lines`) of a region of a frame `frame_height` px high (ARR-01): the
+/// factor of `base_scale` nearest, so the letters reach the engine at the size they have on the 1080 client. On a frame of
+/// 1033 px or more this is 3x nearest, the first of `LEGACY_VARIANTS`: nothing changes there.
+pub fn single_variant(frame_height: u32) -> (u32, Upscale) {
+    (base_scale(frame_height), Upscale::Nearest)
+}
+
 /// The scale a `width` x `height` crop is read at so that its enlarged bitmap stays within the engine's maximum image
 /// dimension `max`: `wanted` when it fits, else the largest whole scale that fits. `None` when even 1x is too large (or
 /// the crop or the wanted scale is empty), so the read fails instead of handing the engine a bitmap it refuses.
@@ -219,8 +263,102 @@ mod tests {
     use d2rmm_agent_domain::vision::Region;
 
     use super::{
-        Upscale, fit_scale, frame_region_of_boxes, nearest_bgra, scaled_bgra, upscaled_bgra,
+        Upscale, VARIANT_COUNT, base_scale, fit_scale, frame_region_of_boxes, nearest_bgra,
+        scaled_bgra, single_variant, upscaled_bgra, variant_plan,
     };
+
+    #[test]
+    fn the_base_scale_follows_the_frame_height() {
+        for (height, want) in [
+            (720, 5),
+            (768, 5),
+            (800, 4),
+            (900, 4),
+            (990, 4),
+            (1032, 4),
+            (1033, 3),
+            (1045, 3),
+            (1050, 3),
+            (1056, 3),
+            (1080, 3),
+            (1440, 3),
+            (2160, 3),
+        ] {
+            assert_eq!(base_scale(height), want, "a frame {height} px high");
+        }
+        assert_eq!(base_scale(0), 3, "no height reads as the reference");
+        assert_eq!(base_scale(100), 6, "the factor stops at 6");
+    }
+
+    #[test]
+    fn the_variants_are_the_legacy_six_in_the_legacy_order_whatever_the_height() {
+        let today = [
+            (3, Upscale::Nearest),
+            (3, Upscale::Bilinear),
+            (4, Upscale::Nearest),
+            (4, Upscale::Bilinear),
+            (5, Upscale::Nearest),
+            (5, Upscale::Bilinear),
+        ];
+        assert_eq!(variant_plan(), today);
+        assert_eq!(variant_plan().len(), VARIANT_COUNT);
+    }
+
+    #[test]
+    fn a_single_reading_asks_the_larger_letters_under_1033_px_and_todays_from_1033_up() {
+        for height in [1033, 1045, 1050, 1056, 1080, 1440, 2160] {
+            assert_eq!(single_variant(height), (3, Upscale::Nearest), "{height}");
+            assert_eq!(single_variant(height), variant_plan()[0], "{height}");
+        }
+        for (height, scale) in [(720, 5), (768, 5), (800, 4), (864, 4), (900, 4), (990, 4)] {
+            assert_eq!(
+                single_variant(height),
+                (scale, Upscale::Nearest),
+                "{height}"
+            );
+        }
+        assert_eq!(single_variant(0), (3, Upscale::Nearest));
+    }
+
+    /// The pixels the engine reads for a region at a menu height, relative to the same region at 1080 (the variants are the same
+    /// six at every height, so a smaller frame costs less, and the single reading at its larger factor never more than one
+    /// variant of the 1080 frame): what took `ocr-variations` over its budget when every factor rose.
+    #[test]
+    fn a_small_frame_never_costs_the_engine_more_than_a_1080_frame() {
+        let cost = |height: u32, plan: &[(u32, Upscale)]| {
+            let side = f64::from(height) / 1080.0;
+            plan.iter()
+                .map(|(scale, _)| side * side * f64::from(*scale).powi(2))
+                .sum::<f64>()
+        };
+        let at_1080 = cost(1080, &variant_plan());
+        for height in [720, 768, 800, 864, 900, 990, 1032] {
+            assert!(
+                cost(height, &variant_plan()) <= at_1080,
+                "{height}: variants"
+            );
+            let single = [single_variant(height)];
+            assert!(
+                cost(height, &single) <= cost(1080, &[variant_plan()[0]]) * 2.0,
+                "{height}: the single reading"
+            );
+        }
+    }
+
+    /// The enlarged size of a region at a menu height stays near the same region's at 1080 (the engine's time per look stays
+    /// near today's, NFR-02). A region is `1080`'s size times `height / 1080`; the enlarged side is that times the factor.
+    #[test]
+    fn the_enlarged_region_stays_near_the_size_it_has_at_1080() {
+        let enlarged = |height: u32| f64::from(height) * f64::from(base_scale(height));
+        let at_1080 = enlarged(1080);
+        for height in [720, 768, 800, 900, 990, 1050, 1080] {
+            let ratio = enlarged(height) / at_1080;
+            assert!(
+                (0.75..=1.25).contains(&ratio),
+                "a region at {height} px is enlarged to {ratio:.2} of its size at 1080"
+            );
+        }
+    }
 
     #[test]
     fn the_scale_is_lowered_to_the_largest_whole_one_that_fits_the_engine() {

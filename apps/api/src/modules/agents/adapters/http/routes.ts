@@ -8,6 +8,7 @@ import {
   ErrorResponse,
   Heartbeat,
   Id,
+  normalizePairingCode,
   PairingCodeResponse,
   PairRequest,
 } from '@d2rmm/contracts';
@@ -121,7 +122,10 @@ export function agentsRoutes(app: FastifyInstance, deps: AgentsRouteDeps): void 
       if (accountId === undefined) {
         return reply.code(401).send({ error: 'unauthenticated' });
       }
-      const paired = await useCases.pairAgent({ accountId, code: request.body.code });
+      // PCF-01: only the digits count ("123 456" is the code as the window shows it). A text that leaves no six digits
+      // still goes to the use case as typed, so it fails as invalid-code and counts against the account's limit (PCF-05).
+      const code = normalizePairingCode(request.body.code) ?? request.body.code;
+      const paired = await useCases.pairAgent({ accountId, code });
       if (!paired.ok) {
         if (paired.error === 'rate-limited') {
           return reply

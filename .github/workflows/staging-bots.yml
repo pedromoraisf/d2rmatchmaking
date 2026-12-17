@@ -8,6 +8,11 @@ name: staging-bots
 on:
   workflow_dispatch:
     inputs:
+      scenario:
+        description: What the bots do - queue for a match, join the open room you made, or open a room for you to join
+        type: choice
+        default: queue
+        options: [queue, join-open-room, host-open-room]
       mode:
         description: Queue mode
         type: choice
@@ -106,6 +111,7 @@ jobs:
         env:
           STAGING_API_URL: ${{ vars.STAGING_API_URL }}
           SITE_ORIGIN: ${{ vars.SITE_ORIGIN }}
+          BOTS_SCENARIO: ${{ inputs.scenario }}
           BOTS_MODE: ${{ inputs.mode }}
           BOTS_DIFFICULTY: ${{ inputs.difficulty }}
           BOTS_REGION: ${{ inputs.region }}

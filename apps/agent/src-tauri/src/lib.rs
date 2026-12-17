@@ -12,8 +12,11 @@ pub mod channel;
 pub mod config;
 #[cfg(any(windows, test))]
 pub mod fixture_read;
+pub mod game_search_check;
 pub mod language_pack;
 pub mod ocr_check;
 pub mod ocr_variations;
 #[cfg(any(windows, test))]
 pub mod self_check;
+pub mod site_links;
+pub mod tray;

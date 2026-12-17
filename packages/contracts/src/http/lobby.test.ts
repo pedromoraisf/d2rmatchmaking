@@ -89,7 +89,9 @@ describe('RoomView', () => {
     password: '',
     you: 'acc-guest',
     members: members.map((member) => ({ ...member, confirmed: false, class: 'sorceress', level: 88 })),
-    runs: [{ run: 1, gameName: 'mmbaalh-12' }],
+    runs: [{ run: 1, gameName: 'mmbaalh-12', openedAt: '2026-11-01T10:00:00.000Z' }],
+    nextGameName: 'mmbaalh-13',
+    openedAt: '2026-11-01T10:00:00.000Z',
     expiresAt: '2026-11-01T10:03:00.000Z',
     serverNow: '2026-11-01T10:00:00.000Z',
   };
@@ -105,6 +107,21 @@ describe('RoomView', () => {
       members: room.members.map((member) => ({ ...member, class: null, level: null })),
     };
     expect(RoomView.parse(open)).toStrictEqual(open);
+  });
+
+  it('accepts a room with no reserved next name, and refuses a missing field (room-screens RSC-27)', () => {
+    expect(RoomView.parse({ ...room, nextGameName: null }).nextGameName).toBeNull();
+    const without = (key: string) =>
+      Object.fromEntries(Object.entries(room).filter(([name]) => name !== key));
+    const withoutName = without('nextGameName');
+    const withoutOpened = without('openedAt');
+    expect(RoomView.safeParse(withoutName).success).toBe(false);
+    expect(RoomView.safeParse(withoutOpened).success).toBe(false);
+    expect(RoomView.safeParse({ ...room, runs: [{ run: 1, gameName: 'mmbaalh-12' }] }).success).toBe(false);
+  });
+
+  it('refuses a reserved name that is not a game name', () => {
+    expect(RoomView.safeParse({ ...room, nextGameName: 'not a game name' }).success).toBe(false);
   });
 
   it('rejects a room with no run in its history', () => {

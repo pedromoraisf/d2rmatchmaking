@@ -31,7 +31,9 @@ const traceA = (): Trace => ({
   spans: [
     span('0000000000000001', '', NAMES.siteAction),
     span('0000000000000002', '0000000000000001', `${NAMES.siteRequestPrefix}/api/v1/test-match`),
-    span('0000000000000003', '0000000000000002', NAMES.apiRequest),
+    span('0000000000000003', '0000000000000002', NAMES.apiMatchFormed, {
+      'http.route': '/v1/staging/match-formed',
+    }),
     span('0000000000000004', '0000000000000003', 'SELECT', {
       'db.system.name': 'postgresql',
       'db.query.text': 'select $1',
@@ -47,7 +49,9 @@ const traceB = (): Trace => ({
   spans: [
     span('0000000000000011', '', NAMES.agentObservation),
     span('0000000000000015', '0000000000000011', NAMES.agentHttpObservation),
-    span('0000000000000012', '0000000000000015', NAMES.apiRequest),
+    span('0000000000000012', '0000000000000015', NAMES.apiObservation, {
+      'http.route': '/v1/lobby-rooms/:id/observations',
+    }),
     span('0000000000000013', '0000000000000012', NAMES.relay),
     span('0000000000000014', '0000000000000013', NAMES.deliver),
   ],

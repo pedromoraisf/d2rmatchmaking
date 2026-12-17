@@ -21,7 +21,7 @@ d2rmm-agent-adapters = { path = "adapters", version = "0.0.0" }
 d2rmm-agent-core = { path = "core", version = "0.0.0" }
 d2rmm-agent-domain = { path = "domain", version = "0.0.0" }
 serde_json = "1"
-tauri = "2"
+tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-updater = "2"
 thiserror = "2"
 uuid = { version = "1", features = ["v4"] }
@@ -31,10 +31,17 @@ png = "0.18"
 [target.'cfg(windows)'.dependencies]
 # The ready-check hotkey (RDY-07): registers the key combination with the OS (RegisterHotKey), no keyboard hook, no input.
 global-hotkey = "0.8"
+# Opens the site in the system browser, called from Rust only with the closed target list (AGW-10, site_links.rs). The window is granted
+# only the app's own `allow-open-site`, none of the plugin's permissions.
+tauri-plugin-opener = "2"
 keyring = { version = "3", features = ["windows-native"] }
 windows = { version = "0.62", features = ["Foundation", "Globalization", "Graphics", "Graphics_Capture", "Graphics_DirectX", "Graphics_DirectX_Direct3D11", "Graphics_Imaging", "Media_Ocr", "Storage_Streams", "Win32_Foundation", "Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D11", "Win32_Graphics_Dwm", "Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common", "Win32_Graphics_Gdi", "Win32_Storage_Xps", "Win32_System_Diagnostics_ToolHelp", "Win32_System_WinRT", "Win32_System_WinRT_Direct3D11", "Win32_System_WinRT_Graphics_Capture", "Win32_UI_WindowsAndMessaging"] }
 
 [features]
+# The diagnostics panel's data path (AGW-13, AGW-14, design.md): off by default, so a production build never sends the window what the
+# panel shows. stage-build.yml passes it for preview and staging only; release-agent.yml never does. `--self-check` fails a
+# build whose feature and channel disagree.
+diagnostics-panel = []
 # The F0 fixture-read trigger (AGS-33, AD-057). Never a default feature; release-agent.yml never enables it.
 # The adapters crate has its own `fixture-read` (the headless example, AD-096, adapters/Cargo.toml); both stay off by default.
 fixture-read = ["dep:image"]

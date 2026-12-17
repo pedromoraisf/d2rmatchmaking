@@ -1,5 +1,12 @@
 import type { Counter, Histogram, Meter } from '@opentelemetry/api';
-import { D2R_DIFFICULTY, D2R_QUEUE_MODE, D2R_ROOM_STAGE, INSTRUMENT_NAMES } from '@d2rmm/telemetry';
+import {
+  D2R_DIFFICULTY,
+  D2R_QUEUE_MODE,
+  D2R_ROOM_REFUSAL,
+  D2R_ROOM_SOURCE,
+  D2R_ROOM_STAGE,
+  INSTRUMENT_NAMES,
+} from '@d2rmm/telemetry';
 import type { RoomStage } from '../../../../shared-kernel/index.ts';
 import type { GameDifficulty } from '../../domain/game-name.ts';
 import type { RoomMetrics } from '../../application/ports.ts';
@@ -13,6 +20,8 @@ export class OtelRoomMetrics implements RoomMetrics {
   readonly #stageDuration: Histogram;
   readonly #finalStage: Counter;
   readonly #timeToActive: Histogram;
+  readonly #opened: Counter;
+  readonly #joinRefused: Counter;
 
   constructor(meter: Meter) {
     this.#stageDuration = meter.createHistogram(INSTRUMENT_NAMES.roomStageDuration, {
@@ -26,6 +35,20 @@ export class OtelRoomMetrics implements RoomMetrics {
       unit: 's',
       description: 'Seconds from a lobby room opening to its first active stage.',
     });
+    this.#opened = meter.createCounter(INSTRUMENT_NAMES.roomsOpened, {
+      description: 'Lobby rooms opened, by how: a match formed them or a host opened them from the list.',
+    });
+    this.#joinRefused = meter.createCounter(INSTRUMENT_NAMES.roomJoinRefused, {
+      description: 'Joins of an open room that were refused, by reason.',
+    });
+  }
+
+  opened(source: 'match' | 'list'): void {
+    this.#opened.add(1, { [D2R_ROOM_SOURCE]: source });
+  }
+
+  joinRefused(reason: string): void {
+    this.#joinRefused.add(1, { [D2R_ROOM_REFUSAL]: reason });
   }
 
   finalStage(stage: 'closed' | 'expired', difficulty: GameDifficulty, mode: 'pvp' | 'leveling'): void {

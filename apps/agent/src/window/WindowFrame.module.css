@@ -1,0 +1,204 @@
+.frame {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  width: 320px;
+  height: 440px;
+  overflow: hidden;
+  background: var(--color-surface-page);
+  color: var(--color-text);
+  border: var(--border-width) solid var(--color-border);
+  font-family: var(--font-body);
+}
+
+.main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 0;
+  padding: var(--space-4) var(--space-5);
+  text-align: center;
+  /* Content that does not fit scrolls inside the box, never over the link below it (the diagnostics panel adds height). */
+  overflow-y: auto;
+  justify-content: safe center;
+}
+
+.mascot {
+  /* 160 px when there is room; it gives way first when the text is long (pt-BR, the game name, a reveal hint), down to 56 px,
+     so a state fits the 320 x 440 box without scrolling. */
+  flex: 0 1 160px;
+  width: 100%;
+  max-width: 160px;
+  min-height: 56px;
+  object-fit: contain;
+}
+
+.compact {
+  flex-basis: 96px;
+  max-width: 96px;
+}
+
+.dimmed {
+  opacity: 0.45;
+}
+
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--color-text-accent);
+  font-family: var(--font-display);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-bold);
+  letter-spacing: var(--tracking-tag);
+  text-transform: uppercase;
+}
+
+.line {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-md);
+  line-height: var(--leading-normal);
+  overflow-wrap: anywhere;
+}
+
+.actions {
+  display: flex;
+  flex-direction: column;
+  padding: 0 var(--space-5) var(--space-4);
+}
+
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-2) var(--space-4);
+  border-top: var(--border-width) solid var(--color-border);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.footerLinks {
+  display: flex;
+  gap: var(--space-2);
+}
+
+/* Settings and Terms are small links: a word never breaks in the middle (the design system has no link-size button yet). */
+.footerLinks button {
+  min-height: 2rem;
+  padding: 0 var(--space-3);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
+.header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  align-items: flex-start;
+}
+
+.code {
+  margin: 0;
+  color: var(--color-text-accent);
+  font-family: var(--font-numeric);
+  font-size: var(--text-3xl);
+  font-weight: var(--weight-bold);
+  letter-spacing: var(--tracking-display);
+  line-height: var(--leading-tight);
+}
+
+.name {
+  margin: 0;
+  color: var(--color-text-accent);
+  font-family: var(--font-numeric);
+  font-size: var(--text-2xl);
+  font-weight: var(--weight-bold);
+  overflow-wrap: anywhere;
+}
+
+.screen {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-height: 0;
+  padding: var(--space-5);
+}
+
+.kicker {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  letter-spacing: var(--tracking-tag);
+  text-transform: uppercase;
+}
+
+.title {
+  margin: 0;
+  color: var(--color-text-accent);
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+  letter-spacing: var(--tracking-display);
+  line-height: var(--leading-tight);
+  text-transform: uppercase;
+}
+
+.scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.groupHeading {
+  margin: 0 0 var(--space-2);
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  letter-spacing: var(--tracking-tag);
+  text-transform: uppercase;
+}
+
+.list {
+  margin: 0 0 var(--space-3);
+  padding-left: var(--space-5);
+  font-size: var(--text-md);
+  line-height: var(--leading-normal);
+}
+
+.paragraph {
+  margin: 0 0 var(--space-3);
+  font-size: var(--text-md);
+  line-height: var(--leading-normal);
+}
+
+.buttons {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.alert {
+  margin: 0;
+  padding-left: var(--space-2);
+  border-left: var(--border-width-strong) solid var(--color-status-error);
+  color: var(--color-text);
+  font-size: var(--text-sm);
+}
+
+/* The secondary link of a screen that has little room (the terms): one line, small, never a second row of text. */
+.smallButton {
+  min-height: 2rem;
+  padding: 0 var(--space-3);
+  font-size: var(--text-xs);
+}
+
+.compactList {
+  font-size: var(--text-sm);
+  line-height: var(--leading-tight);
+}

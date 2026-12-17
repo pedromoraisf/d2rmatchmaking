@@ -71,6 +71,9 @@
               },
               "elsewhere": {
                 "type": "boolean"
+              },
+              "gameClosed": {
+                "type": "boolean"
               }
             },
             "required": [

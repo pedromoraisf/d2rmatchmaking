@@ -223,7 +223,7 @@ const LIFTABLE_BRIGHTNESS: u8 = 24;
 /// A copy of `frame` with the brightness of `area` lifted so its brightest pixels reach white (the lift screen-recognition T9
 /// tried in #104 and reverted), or `None` when the area is already readable, has nothing to lift, or lies outside the frame.
 /// Diagnostic only: it shows what the lifted reads would have agreed on; the production reading does not lift.
-fn lifted(frame: &Rgba, area: Region) -> Option<Rgba> {
+pub(crate) fn lifted(frame: &Rgba, area: Region) -> Option<Rgba> {
     let rows = area.y..area.bottom().min(frame.height);
     let columns = area.x..area.right().min(frame.width);
     let at = |x: u32, y: u32| (y as usize * frame.width as usize + x as usize) * 4;

@@ -9,6 +9,7 @@ export function readConfig(env = process.env) {
     summaryPath: env.GITHUB_STEP_SUMMARY,
     runId: env.GITHUB_RUN_ID ?? String(Date.now()),
     inputs: {
+      scenario: env.BOTS_SCENARIO,
       mode: env.BOTS_MODE,
       difficulty: env.BOTS_DIFFICULTY,
       region: env.BOTS_REGION,

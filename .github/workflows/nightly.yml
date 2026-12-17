@@ -35,7 +35,8 @@ jobs:
 
   agent-mutation:
     # Linux: the three crates have no Windows-only code, and integration already builds the adapters on Ubuntu (AD-149).
-    # One job per crate; domain runs in five round-robin shards and adapters in two, so each job fits well under 40 minutes (NGT-01).
+    # One job per crate; domain runs in seven round-robin shards and adapters in two, so each job fits well under 40 minutes (NGT-01); five shards ran 39 to 59 minutes
+    # once the survivor tests slowed each mutant, and two of them hit the 60-minute timeout (nightly 46786590373).
     # Round-robin, not the default slice: slice gave consecutive mutants to a shard, so one shard held the slow files (53.5 min vs 31-35).
     name: agent-mutation (${{ matrix.name }})
     needs: detect
@@ -60,44 +61,60 @@ jobs:
               artifact: agent-mutation-core,
             }
           - {
-              name: domain 1/5,
+              name: domain 1/7,
               crate: domain,
-              shard: '--shard 0/5 --sharding round-robin',
+              shard: '--shard 0/7 --sharding round-robin',
               in_place: '',
               out: agent-domain-1,
               artifact: agent-mutation-domain-1,
             }
           - {
-              name: domain 2/5,
+              name: domain 2/7,
               crate: domain,
-              shard: '--shard 1/5 --sharding round-robin',
+              shard: '--shard 1/7 --sharding round-robin',
               in_place: '',
               out: agent-domain-2,
               artifact: agent-mutation-domain-2,
             }
           - {
-              name: domain 3/5,
+              name: domain 3/7,
               crate: domain,
-              shard: '--shard 2/5 --sharding round-robin',
+              shard: '--shard 2/7 --sharding round-robin',
               in_place: '',
               out: agent-domain-3,
               artifact: agent-mutation-domain-3,
             }
           - {
-              name: domain 4/5,
+              name: domain 4/7,
               crate: domain,
-              shard: '--shard 3/5 --sharding round-robin',
+              shard: '--shard 3/7 --sharding round-robin',
               in_place: '',
               out: agent-domain-4,
               artifact: agent-mutation-domain-4,
             }
           - {
-              name: domain 5/5,
+              name: domain 5/7,
               crate: domain,
-              shard: '--shard 4/5 --sharding round-robin',
+              shard: '--shard 4/7 --sharding round-robin',
               in_place: '',
               out: agent-domain-5,
               artifact: agent-mutation-domain-5,
+            }
+          - {
+              name: domain 6/7,
+              crate: domain,
+              shard: '--shard 5/7 --sharding round-robin',
+              in_place: '',
+              out: agent-domain-6,
+              artifact: agent-mutation-domain-6,
+            }
+          - {
+              name: domain 7/7,
+              crate: domain,
+              shard: '--shard 6/7 --sharding round-robin',
+              in_place: '',
+              out: agent-domain-7,
+              artifact: agent-mutation-domain-7,
             }
           - {
               name: adapters 1/2,
@@ -266,7 +283,9 @@ jobs:
             const s = JSON.parse(require('fs').readFileSync('reports/load/summary.json', 'utf8'));
             console.log('egress bytesPerPlayerHour', s.bytesPerPlayerHour, 'matchesPerPlayerHour', s.matchesPerPlayerHour);
             console.log('egress bytesByEventPerPlayerHour', JSON.stringify(s.bytesByEventPerPlayerHour));
+            console.log('egress otherBreakdownPerPlayerHour', JSON.stringify(s.otherBreakdownPerPlayerHour));
             for (const step of s.steps ?? []) console.log('egress step', step.players ?? step.step, JSON.stringify(step.bytesByEvent));
+            for (const step of s.steps ?? []) console.log('egress other step', step.players ?? step.step, JSON.stringify(step.otherBreakdown), 'streamWireRatio', step.streamWireRatio);
           "
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()

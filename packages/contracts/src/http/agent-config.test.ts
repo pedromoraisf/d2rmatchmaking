@@ -65,6 +65,8 @@ describe('AgentConfig regions (RCF-05)', () => {
   it('accepts a region inside the client, up to its edge', () => {
     expect(valid({ version: 1, regions: { hudBand: region } })).toBe(true);
     expect(valid({ version: 1, regions: { partyArea: { x: 0, y: 0, width: 1, height: 1 } } })).toBe(true);
+    expect(valid({ version: 1, regions: { gameSearchList: region } })).toBe(true);
+    expect(valid({ version: 1, regions: { gameSearchList: { ...region, x: 0.6 } } })).toBe(false);
     expect(valid({ version: 1, regions: { automapArea: { x: 0.5, y: 0.5, width: 0.5, height: 0.5 } } })).toBe(
       true,
     );
@@ -145,6 +147,40 @@ describe('AgentConfig phrases (RCF-03, RCF-10)', () => {
       );
     }
     expect(valid({ version: 1, phrases: { en: { joinedGame: 'a'.repeat(40) } } })).toBe(true);
+  });
+
+  it('accepts the game-search words in both languages and refuses a hostile one (game-search-reading T15)', () => {
+    const words = {
+      gameSearchTab: 'Join Game',
+      gameSearchPlayers: 'Players',
+      gameSearchOk: 'OK',
+      gameSearchMissing: 'Game does not exist',
+      gameSearchFull: 'Game is full',
+    };
+    expect(valid({ version: 1, phrases: { en: words } })).toBe(true);
+    expect(
+      valid({
+        version: 1,
+        phrases: {
+          'pt-BR': {
+            gameSearchTab: 'Entrar em jogo',
+            gameSearchPlayers: 'Jogadores',
+            gameSearchMissing: 'O jogo não existe',
+            gameSearchFull: 'O jogo está cheio',
+          },
+        },
+      }),
+    ).toBe(true);
+    for (const key of Object.keys(words)) {
+      for (const phrase of ['', '.*', 'a|b', 'a'.repeat(41), 'http://x.y', 'a\nb']) {
+        expect(
+          valid({ version: 1, phrases: { en: { [key]: phrase } } }),
+          `${key} ${JSON.stringify(phrase)}`,
+        ).toBe(false);
+      }
+      expect(valid({ version: 1, phrases: { en: { [key]: 'a'.repeat(40) } } }), key).toBe(true);
+    }
+    expect(valid({ version: 1, phrases: { en: { gameSearchRows: 'x' } } })).toBe(false);
   });
 
   it('refuses an unknown language and an unknown word', () => {

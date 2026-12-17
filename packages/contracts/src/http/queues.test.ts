@@ -4,6 +4,7 @@ import {
   MyQueueTicketResponse,
   QueueLeft,
   QueueRefusal,
+  JoinQueueResponse,
   QueueTicketView,
 } from './queues.ts';
 
@@ -65,6 +66,18 @@ describe('JoinQueueRequest', () => {
       JoinQueueRequest.safeParse({ mode: 'leveling', characterId: 'c-2', difficulty: 'hell', region: 'asia' })
         .success,
     ).toBe(false);
+  });
+});
+
+describe('JoinQueueResponse (SBG-05)', () => {
+  it('is the id of the ticket and its waiting status, and nothing else', () => {
+    expect(JoinQueueResponse.parse({ id: 'q-1', status: 'waiting' })).toStrictEqual({
+      id: 'q-1',
+      status: 'waiting',
+    });
+    expect(JoinQueueResponse.parse({ ...ticket })).toStrictEqual({ id: ticket.id, status: 'waiting' });
+    expect(JoinQueueResponse.safeParse({ id: 'q-1' }).success).toBe(false);
+    expect(JoinQueueResponse.safeParse({}).success).toBe(false);
   });
 });
 

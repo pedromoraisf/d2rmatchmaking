@@ -1,6 +1,7 @@
 // The diagnostics part of the window (OBT-14 to OBT-17): what the diagnostics carry in this build's tier, and the one switch
 // that turns the export off. The switch never touches heartbeats or observations; the notice says so.
 import type { Translate } from '../shared/labels.ts';
+import { Switch } from '@d2rmm/design-system';
 
 export type TelemetryTier = 'full' | 'production';
 
@@ -27,15 +28,9 @@ export function TelemetryView({ enabled, tier, failed, translate, onChange }: Te
     <section aria-labelledby="telemetry-heading">
       <h2 id="telemetry-heading">{heading}</h2>
       {tier === null ? <p role="alert">{notice}</p> : <p>{notice}</p>}
-      <label>
-        <input
-          type="checkbox"
-          role="switch"
-          checked={enabled}
-          onChange={(event) => onChange(event.target.checked)}
-        />{' '}
+      <Switch checked={enabled} onCheckedChange={onChange}>
         {label}
-      </label>
+      </Switch>
       <p aria-live="polite">{state}</p>
       <p>{effect}</p>
       {notSaved === null ? null : <p role="alert">{notSaved}</p>}

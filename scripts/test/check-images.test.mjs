@@ -52,6 +52,34 @@ test('an image outside the allowed directories is refused', () => {
   }
 });
 
+test('a visual baseline of the design system passes, and only in its screenshots folder', () => {
+  assert.deepEqual(
+    checkImages(
+      ['packages/design-system/visual/__screenshots__/desktop/components-button--primary.png'],
+      () => 10 ** 6,
+    ),
+    [],
+  );
+  for (const file of [
+    'packages/design-system/visual/actual/desktop/components-button--primary.png',
+    'packages/design-system/src/button/button.png',
+    'packages/design-system/fonts/specimen.png',
+    'packages/other/visual/__screenshots__/x.png',
+  ]) {
+    const problems = checkImages([file], small);
+    assert.equal(problems.length, 1, file);
+    assert.match(problems[0], /may be committed only under/);
+  }
+});
+
+test('a capture-named file is refused in the design system baselines too', () => {
+  for (const name of ['screenshot-of-the-lobby.png', 'maintainer-select.png', 'captura.png']) {
+    const problems = checkImages([`packages/design-system/visual/__screenshots__/desktop/${name}`], small);
+    assert.equal(problems.length, 1, name);
+    assert.match(problems[0], /game capture/);
+  }
+});
+
 test('files that are not images are ignored', () => {
   assert.deepEqual(
     checkImages(['apps/agent/fixtures/party/party-revealed.png.json', 'README.md'], () => 10 ** 9),

@@ -8,14 +8,22 @@ import {
   AgentReadyCheckStartedEvent,
   AgentRoomAssignedEvent,
   AgentRoomRunOpenedEvent,
+  AgentRoomAssignmentEndedEvent,
   AgentRoomStageChangedEvent,
   RoomStageChangedEvent,
   SiteStreamEvent,
 } from './stream.ts';
 
+// The members as the site's stream lists them: no character and no team (stream-budget SBG-03).
 const members = [
-  { accountId: 'acc-host', characterId: null, joinOrder: 1, role: 'host' },
-  { accountId: 'acc-guest', characterId: null, joinOrder: 2, role: 'member' },
+  { accountId: 'acc-host', joinOrder: 1, role: 'host' },
+  { accountId: 'acc-guest', joinOrder: 2, role: 'member' },
+];
+
+// The same members as the room keeps them, with their characters and teams: what the stream no longer sends the site.
+const roomMembers = [
+  { accountId: 'acc-host', characterId: 'char-1', joinOrder: 1, role: 'host', team: 'a' },
+  { accountId: 'acc-guest', characterId: 'char-2', joinOrder: 2, role: 'member', team: 'b' },
 ];
 
 const assigned = {
@@ -34,6 +42,23 @@ const presence = {
 };
 
 describe('stream events', () => {
+  it("does not carry a member's character or team to the site, whatever the room keeps (SBG-03)", () => {
+    const withCharacters = { ...assigned, data: { ...assigned.data, members: roomMembers } };
+    expect(SiteStreamEvent.parse(withCharacters)).toStrictEqual(assigned);
+    for (const event of [
+      { type: 'room.stage_changed', data: { roomId: '4821', stage: 'created', members: roomMembers } },
+      {
+        type: 'room.member_changed',
+        data: { roomId: '4821', change: 'confirmed', accountId: 'acc-host', members: roomMembers },
+      },
+      { type: 'room.run_opened', data: { ...assigned.data, members: roomMembers } },
+    ]) {
+      const parsed = JSON.stringify(SiteStreamEvent.parse(event));
+      expect(parsed).not.toContain('characterId');
+      expect(parsed).not.toContain('team');
+    }
+  });
+
   it('accepts the room.assigned example', () => {
     expect(RoomAssignedEvent.parse(assigned)).toStrictEqual(assigned);
   });
@@ -54,6 +79,26 @@ describe('stream events', () => {
     expect(AgentStreamEvent.safeParse({ type: 'room.stage_changed', data: { roomId: '4821' } }).success).toBe(
       false,
     );
+  });
+
+  it('gives the agent the end of its place in a room: the room and the reason only (ARJ-01)', () => {
+    for (const reason of ['left', 'removed']) {
+      const ended = { type: 'room.assignment_ended', data: { roomId: '4821', reason } };
+      expect(AgentRoomAssignmentEndedEvent.parse(ended)).toStrictEqual(ended);
+      expect(AgentStreamEvent.parse(ended)).toStrictEqual(ended);
+      expect(SiteStreamEvent.safeParse(ended).success).toBe(false);
+    }
+    const withMember = {
+      type: 'room.assignment_ended',
+      data: { roomId: '4821', reason: 'left', accountId: 'a-1', members: [] },
+    };
+    expect(AgentRoomAssignmentEndedEvent.parse(withMember)).toStrictEqual({
+      type: 'room.assignment_ended',
+      data: { roomId: '4821', reason: 'left' },
+    });
+    for (const data of [{ roomId: '4821' }, { roomId: '4821', reason: 'expired' }, { reason: 'left' }]) {
+      expect(AgentStreamEvent.safeParse({ type: 'room.assignment_ended', data }).success).toBe(false);
+    }
   });
 
   it('gives the agent an assignment with an empty member list, and keeps the full list for the site (SEG-03)', () => {
@@ -97,6 +142,16 @@ describe('stream events', () => {
     expect(AgentStreamEvent.safeParse(started).success).toBe(false);
     expect(SiteStreamEvent.parse(started)).toStrictEqual(started);
     expect(SiteStreamEvent.safeParse(lean).success).toBe(false);
+  });
+
+  it('lets the site stage change carry an empty member list, and still needs the key (SBG-02)', () => {
+    const lean = { type: 'room.stage_changed', data: { roomId: '4821', stage: 'active', members: [] } };
+    expect(RoomStageChangedEvent.parse(lean)).toStrictEqual(lean);
+    expect(SiteStreamEvent.parse(lean)).toStrictEqual(lean);
+    expect(
+      SiteStreamEvent.safeParse({ type: 'room.stage_changed', data: { roomId: '4821', stage: 'active' } })
+        .success,
+    ).toBe(false);
   });
 
   it('keeps the members on the site stream stage change', () => {
@@ -198,6 +253,17 @@ describe('room.run_opened and room.member_changed', () => {
     expect(AgentStreamEvent.safeParse(runOpened).success).toBe(false);
   });
 
+  it('accepts the joined change on the site stream (open-rooms OPR-11)', () => {
+    const event = {
+      type: 'room.member_changed',
+      data: { roomId: '4821', change: 'joined', accountId: 'acc-new', members: [...members] },
+    };
+    expect(SiteStreamEvent.parse(event)).toStrictEqual(event);
+    expect(SiteStreamEvent.safeParse({ ...event, data: { ...event.data, change: 'kicked' } }).success).toBe(
+      false,
+    );
+  });
+
   it('accepts the elsewhere and returned changes with the member flag (ARL-10)', () => {
     for (const change of ['elsewhere', 'returned']) {
       const event = {
@@ -211,6 +277,20 @@ describe('room.run_opened and room.member_changed', () => {
       };
       expect(SiteStreamEvent.parse(event)).toStrictEqual(event);
     }
+  });
+
+  it('accepts the game_closed change with the member flag (GCM-01, GCM-06)', () => {
+    const event = {
+      type: 'room.member_changed',
+      data: {
+        roomId: '4821',
+        change: 'game_closed',
+        accountId: 'acc-host',
+        members: [{ ...members[0], confirmed: true, gameClosed: true }],
+      },
+    };
+    expect(SiteStreamEvent.parse(event)).toStrictEqual(event);
+    expect(AgentStreamEvent.safeParse(event).success).toBe(false);
   });
 
   it('accepts the room.member_changed example on the site stream only', () => {

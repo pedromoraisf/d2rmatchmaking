@@ -3,7 +3,7 @@
 ## Jobs
 
 ```text
-detect ──┬─ agent-mutation (matrix: core · domain 1/5 … 5/5 · adapters 1/2 · adapters 2/2)
+detect ──┬─ agent-mutation (matrix: core · domain 1/7 … 7/7 · adapters 1/2 · adapters 2/2)
          ├─ api-mutation   (matrix: domain · application)
          ├─ acceptance
          ├─ load
@@ -55,7 +55,7 @@ and a Playwright JSON. Tests live in `scripts/test/nightly-*.test.mjs`.
   "commit": "…",
   "branch": "…",
   "suites": ["mutation", "load", "acceptance"],
-  "jobs": [{ "name": "agent-mutation (domain 1/5)", "result": "success", "minutes": 11.2 }],
+  "jobs": [{ "name": "agent-mutation (domain 1/7)", "result": "success", "minutes": 11.2 }],
   "mutation": [
     {
       "target": "agent-domain",

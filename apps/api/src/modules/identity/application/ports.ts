@@ -1,8 +1,9 @@
-import type { Account, BattleNetAccount } from '../domain/account.ts';
+import type { Account, AccountRegion, BattleNetAccount } from '../domain/account.ts';
 import type { Result } from '../../../shared-kernel/index.ts';
 
 /** Which table a secret belongs to: a value hashed for one domain never matches another (design.md § Identity). */
-export type SecretDomain = 'session' | 'agent' | 'claim';
+export type SecretDomain =
+  'session' | 'agent' | 'claim' | 'preview-state' | 'preview-code' | 'preview-binder';
 
 /** Test accounts only: `findTestAccount` never returns an account without a test key. */
 export interface AccountRepository {
@@ -14,6 +15,8 @@ export interface AccountRepository {
   insertBattleNetAccount(account: BattleNetAccount): Promise<void>;
   /** Stores a changed BattleTag and display name of the same account (IDB-03). */
   updateBattletag(accountId: string, battletag: string, displayName: string): Promise<void>;
+  /** Stores the account's region (PRF-11). False when the account does not exist. */
+  updateRegion(accountId: string, region: AccountRegion): Promise<boolean>;
 }
 
 export interface SessionRecord {
@@ -56,4 +59,38 @@ export interface BattleNetOAuth {
     readonly verifier: string;
     readonly redirectUri: string;
   }): Promise<Result<BattleNetIdentity, 'exchange-failed' | 'userinfo-failed'>>;
+}
+
+/** A sign-in started on a feature preview, before Battle.net answers (PSI-01). Secrets are hashes, except the verifier. */
+export interface PreviewAttempt {
+  readonly stateHash: string;
+  readonly verifier: string;
+  readonly returnOrigin: string;
+  readonly binderHash: string;
+  readonly expiresAt: Date;
+}
+
+/** The one-use code a callback created for an account (PSI-03). The attempt's verifier is gone by now. */
+export interface PreviewCodeGrant {
+  readonly stateHash: string;
+  readonly codeHash: string;
+  readonly accountId: string;
+  readonly returnOrigin: string;
+  readonly binderHash: string;
+  readonly expiresAt: Date;
+}
+
+/**
+ * The server-side memory of preview sign-ins (design.md § Data). Each `take` is one atomic statement that deletes the row
+ * and returns it, so a state or a code is used once even under concurrent requests.
+ */
+export interface PreviewSignInStore {
+  insertAttempt(attempt: PreviewAttempt): Promise<void>;
+  /** Deletes the attempt of this state hash and returns it, expired or not (the caller decides). Null when absent. */
+  takeAttempt(stateHash: string): Promise<PreviewAttempt | null>;
+  insertCode(grant: PreviewCodeGrant): Promise<void>;
+  /** Deletes the code's row and returns it, expired or not (the caller decides). Null when absent. */
+  takeCode(codeHash: string): Promise<PreviewCodeGrant | null>;
+  /** Deletes every row whose expiry is before `now` (PSI-06). */
+  sweep(now: Date): Promise<void>;
 }

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  changeEra,
+  ERAS,
   characterKey,
   fitsAccountLimit,
   isAllowedDifficultyList,
@@ -202,5 +204,48 @@ describe('account limit (security finding 2)', () => {
   it('a mixed batch counts only its new names', () => {
     expect(fitsAccountLimit(stored(58), batchOf([0, 100, 101]))).toBe(true);
     expect(fitsAccountLimit(stored(58), batchOf([100, 101, 102]))).toBe(false);
+  });
+});
+
+describe('changeEra (ERC-01, ERC-03, ERC-05, ERC-06)', () => {
+  it.each(ERAS.flatMap((from) => ERAS.filter((to) => to !== from).map((to) => [from, to] as const)))(
+    'moves a declared character from %s to %s and keeps the ladder',
+    (from, to) => {
+      expect(changeEra({ ladder: 'non-ladder', era: from }, to)).toEqual({
+        ok: true,
+        value: { declaration: { ladder: 'non-ladder', era: to }, changed: true },
+      });
+    },
+  );
+
+  it('keeps the ladder flag whichever it is', () => {
+    expect(changeEra({ ladder: 'ladder', era: 'lod' }, 'rotw')).toMatchObject({
+      ok: true,
+      value: { declaration: { ladder: 'ladder' } },
+    });
+  });
+
+  it.each(ERAS)('reports the same era %s as unchanged', (era) => {
+    expect(changeEra({ ladder: 'ladder', era }, era)).toEqual({
+      ok: true,
+      value: { declaration: { ladder: 'ladder', era }, changed: false },
+    });
+  });
+
+  it('refuses a character with no declaration', () => {
+    expect(changeEra({ ladder: null, era: null }, 'lod')).toEqual({ ok: false, error: 'not-declared' });
+  });
+
+  it('refuses a half declaration as not declared', () => {
+    expect(changeEra({ ladder: 'ladder', era: null }, 'lod')).toEqual({ ok: false, error: 'not-declared' });
+    expect(changeEra({ ladder: null, era: 'lod' }, 'classic')).toEqual({ ok: false, error: 'not-declared' });
+  });
+
+  it.each(['', 'lod2', 'LOD', 'ladder'])('refuses the value %j as an era', (raw) => {
+    expect(changeEra({ ladder: 'ladder', era: 'lod' }, raw)).toEqual({ ok: false, error: 'invalid-era' });
+  });
+
+  it('reports an invalid era before an undeclared character', () => {
+    expect(changeEra({ ladder: null, era: null }, 'nope')).toEqual({ ok: false, error: 'invalid-era' });
   });
 });

@@ -1,9 +1,11 @@
+import { trace } from '@opentelemetry/api';
+import { D2R_GUARD_REASON } from '@d2rmm/telemetry';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { AgentVersion, type AgentsPort } from '../../modules/agents/index.ts';
 import type { IdentityPort } from '../../modules/identity/index.ts';
 import type { Cancel, Clock, Scheduler } from '../../shared-kernel/index.ts';
 import { RelayLimiter } from './relay-limiter.ts';
-import { createRouteLimit } from './route-limit.ts';
+import { createRouteLimit, PREVIEW_SIGN_IN_LIMIT, STREAM_LIMIT } from './route-limit.ts';
 
 declare module 'fastify' {
   interface FastifyRequest {
@@ -30,6 +32,11 @@ export interface GuardDeps {
   readonly siteOrigin: string;
   /** The clock of the relay's lookup bucket. */
   readonly clock: Clock;
+  /**
+   * A second origin the write guards accept beside `siteOrigin`: the preview sign-in mode's feature previews (preview-writes
+   * PVW-01, PVW-02). `main/` builds it from the mode's domain; absent, no other origin is accepted (PVW-04).
+   */
+  readonly allowsOrigin?: ((origin: string) => boolean) | undefined;
 }
 
 export type Guard = (request: FastifyRequest, reply: FastifyReply) => Promise<FastifyReply | undefined>;
@@ -44,6 +51,16 @@ export interface Guards {
   readonly limitAgentStatus: Guard;
   /** After the guard of a ready-check route: 60 requests a minute per account, agent or site alike (UPK-03). */
   readonly limitReadyCheck: Guard;
+  /** After the session guard of `GET /v1/rooms`: 60 reads a minute per account (stream-budget SBG-06). */
+  readonly limitRoomList: Guard;
+  /** After the stream's own authentication: 10 connections a minute for each account's site streams and for each agent's (SBG-06). */
+  readonly limitStream: Guard;
+  /** Before a preview sign-in starts: 20 a minute per client address (PSI-06 sweep guard, spec threats). */
+  readonly limitPreviewStart: Guard;
+  /** Before a preview sign-in code is exchanged: 20 a minute per client address. */
+  readonly limitPreviewExchange: Guard;
+  /** The route limiter's windows, which the acceptance reset empties so a scenario starts with none counted. */
+  readonly routeLimits: { clear(): void };
   /** Sweeps the route limiter's stale keys every 30 s until the returned function is called. `main/` starts it (UPK-02, UPK-03). */
   watchRouteLimits(scheduler: Scheduler): Cancel;
 }
@@ -109,6 +126,22 @@ function bearerToken(authorization: string | undefined): string | undefined {
   return match?.[1];
 }
 
+/** Why a guard refused a request: a closed set of codes, never a value taken from the request (preview-writes PVW-06). */
+export type GuardReason =
+  | 'origin-mismatch'
+  | 'not-json'
+  | 'no-credential'
+  | 'bad-bearer'
+  | 'agent-unknown'
+  | 'session-unknown'
+  | 'throttled';
+
+/** Records the reason of a refusal on the active span and in one `info` line: the code alone, no header, origin or token. */
+function noteRefusal(request: FastifyRequest, reason: GuardReason): void {
+  trace.getActiveSpan()?.setAttribute(D2R_GUARD_REASON, reason);
+  request.log.info({ reason }, 'guard refused the request');
+}
+
 function isJsonMediaType(contentType: string | undefined): boolean {
   return contentType?.split(';')[0]?.trim().toLowerCase() === 'application/json';
 }
@@ -123,10 +156,16 @@ export function createGuards(deps: GuardDeps): Guards {
     throw new Error('AGENT_MIN_VERSION must be a semantic version');
   }
   const minimum = minimumVersion.value;
+  /** The site's own origin, or a feature preview the composition root trusts (PVW-01 to PVW-04). */
+  const originAllowed = (origin: string | undefined): boolean =>
+    origin !== undefined && (origin === deps.siteOrigin || (deps.allowsOrigin?.(origin) ?? false));
   const lookups = new LookupBucket(deps.clock);
   const routeLimiter = new RelayLimiter(deps.clock);
   const accountOf = (request: FastifyRequest): string | undefined =>
     request.agentAccountId ?? request.accountId;
+
+  /** The client address the API sees. Behind the Pages proxy that is the proxy's egress address, so the limit is coarse. */
+  const ipOf = (request: FastifyRequest): string | undefined => request.ip;
 
   /** One agent lookup through the bucket: a miss asks the gate first. `throttled` when the gate refused. */
   async function lookupAgent(
@@ -163,6 +202,30 @@ export function createGuards(deps: GuardDeps): Guards {
   return {
     limitAgentStatus: createRouteLimit(routeLimiter, deps.clock, 'agent-status', accountOf),
     limitReadyCheck: createRouteLimit(routeLimiter, deps.clock, 'ready-check', accountOf),
+    limitRoomList: createRouteLimit(routeLimiter, deps.clock, 'room-list', accountOf),
+    limitPreviewStart: createRouteLimit(
+      routeLimiter,
+      deps.clock,
+      'preview-start',
+      ipOf,
+      PREVIEW_SIGN_IN_LIMIT,
+    ),
+    limitPreviewExchange: createRouteLimit(
+      routeLimiter,
+      deps.clock,
+      'preview-exchange',
+      ipOf,
+      PREVIEW_SIGN_IN_LIMIT,
+    ),
+    limitStream: createRouteLimit(
+      routeLimiter,
+      deps.clock,
+      'stream',
+      // A site stream counts for its account, an agent stream for its agent: the agent guard knows the agent, not the account.
+      (request) => (request.agentId === undefined ? request.accountId : `agent:${request.agentId}`),
+      STREAM_LIMIT,
+    ),
+    routeLimits: { clear: () => routeLimiter.clear() },
     watchRouteLimits: (scheduler) => routeLimiter.watch(scheduler),
 
     /** Every agent route: no header, a value that is not a semantic version, or one below the minimum → 426 (AWS-12). */
@@ -189,11 +252,13 @@ export function createGuards(deps: GuardDeps): Guards {
     /** Site routes: a valid session cookie → `request.accountId`. An Authorization header on a site route is 401. */
     async requireSession(request, reply) {
       if (request.headers.authorization !== undefined) {
+        noteRefusal(request, 'bad-bearer');
         return reply.code(401).send({ error: 'unauthenticated' });
       }
       const token = sessionCookieValue(request.headers.cookie);
       const session = token === undefined ? undefined : await deps.identity.authenticateSession(token);
       if (session === undefined || !session.ok) {
+        noteRefusal(request, token === undefined ? 'no-credential' : 'session-unknown');
         return reply.code(401).send({ error: 'unauthenticated' });
       }
       request.accountId = session.value.accountId;
@@ -209,7 +274,12 @@ export function createGuards(deps: GuardDeps): Guards {
       if (request.method === 'GET' || request.method === 'HEAD') {
         return undefined;
       }
-      if (request.headers.origin !== deps.siteOrigin || !isJsonMediaType(request.headers['content-type'])) {
+      if (!originAllowed(request.headers.origin)) {
+        noteRefusal(request, 'origin-mismatch');
+        return reply.code(403).send({ error: 'forbidden' });
+      }
+      if (!isJsonMediaType(request.headers['content-type'])) {
+        noteRefusal(request, 'not-json');
         return reply.code(403).send({ error: 'forbidden' });
       }
       return undefined;
@@ -225,13 +295,16 @@ export function createGuards(deps: GuardDeps): Guards {
       if (request.headers.authorization !== undefined) {
         const token = bearerToken(request.headers.authorization);
         if (token === undefined) {
+          noteRefusal(request, 'bad-bearer');
           return reply.code(401).send({ error: 'unauthenticated' });
         }
         const identity = await lookupAgent(token);
         if (identity === 'throttled') {
+          noteRefusal(request, 'throttled');
           return reply.code(429).header('retry-after', '1').send({ error: 'rate-limited' });
         }
         if (!identity.ok) {
+          noteRefusal(request, 'agent-unknown');
           return reply.code(401).send({ error: 'unauthenticated' });
         }
         request.agentId = identity.value.agentId;
@@ -240,16 +313,20 @@ export function createGuards(deps: GuardDeps): Guards {
       }
       const token = sessionCookieValue(request.headers.cookie);
       if (token === undefined) {
+        noteRefusal(request, 'no-credential');
         return reply.code(401).send({ error: 'unauthenticated' });
       }
       const session = await lookupSession(token);
       if (session === 'throttled') {
+        noteRefusal(request, 'throttled');
         return reply.code(429).header('retry-after', '1').send({ error: 'rate-limited' });
       }
       if (!session.ok) {
+        noteRefusal(request, 'session-unknown');
         return reply.code(401).send({ error: 'unauthenticated' });
       }
-      if (request.headers.origin !== deps.siteOrigin) {
+      if (!originAllowed(request.headers.origin)) {
+        noteRefusal(request, 'origin-mismatch');
         return reply.code(403).send({ error: 'forbidden' });
       }
       request.accountId = session.value.accountId;

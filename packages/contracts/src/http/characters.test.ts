@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   CharacterName,
   CharacterReading,
+  ChangeEraRequest,
   CharacterView,
   DeclareCharacterRequest,
   Level,
@@ -186,5 +187,20 @@ describe('DeclareCharacterRequest', () => {
     ['no era', { ladder: 'ladder' }],
   ])('rejects %s', (_label, body) => {
     expect(DeclareCharacterRequest.safeParse(body).success).toBe(false);
+  });
+});
+
+describe('ChangeEraRequest (era-change ERC-01, ERC-02, ERC-06)', () => {
+  it.each(['classic', 'lod', 'rotw'])('accepts the era %s', (era) => {
+    expect(ChangeEraRequest.parse({ era })).toStrictEqual({ era });
+  });
+
+  it.each([
+    ['an unknown era', { era: 'diablo4' }],
+    ['no era', {}],
+    ['a ladder beside the era', { era: 'lod', ladder: 'ladder' }],
+    ['an era of a wrong type', { era: 2 }],
+  ])('rejects %s', (_label, body) => {
+    expect(ChangeEraRequest.safeParse(body).success).toBe(false);
   });
 });

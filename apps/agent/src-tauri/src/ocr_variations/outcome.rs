@@ -3,7 +3,9 @@
 //! The rules are pure functions over a reading, tested without OCR; `classify_image` runs the production reading and applies
 //! them. Reasons are short classes that name no character name and no game name.
 use std::borrow::Cow;
+use std::sync::Arc;
 
+use d2rmm_agent_core::game_search_reader::GameSearchReader;
 use d2rmm_agent_core::messages::FrameReading;
 use d2rmm_agent_core::party::read_panel;
 use d2rmm_agent_core::ports::{FrameReader, Rgba, TextReader};
@@ -13,6 +15,7 @@ use d2rmm_agent_domain::characters::{Card as Character, Difficulty};
 use d2rmm_agent_domain::game_name_match::{
     FieldRead, FieldSource, is_masked, normalise, read_field, read_panel_field,
 };
+use d2rmm_agent_domain::game_search::GameSearchReading;
 use d2rmm_agent_domain::layout::supported_size;
 #[cfg(test)]
 use d2rmm_agent_domain::name_diff::printable;
@@ -21,10 +24,11 @@ use d2rmm_agent_domain::presence::Screen;
 
 use d2rmm_agent_domain::vision::TextLine;
 
+use crate::game_search_check::{Case, Expected, PrintName, check_game_search, wrong_rows};
 use crate::ocr_check::{
-    Card, ChatClass, ChatExpectation, ChatReading, MAINTAINER_CARDS, PARTY_ROOM_NAME,
+    Card, ChatClass, ChatExpectation, ChatReading, PARTY_ROOM_NAME, SelectExpectation,
     automap_expectation, chat_expectation, is_generated_game_name, party_expectation, read_automap,
-    read_chat,
+    read_chat, select_expectation,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -453,6 +457,16 @@ pub fn field_variant_classes(reads: &[&str], expected_name: &str) -> Vec<&'stati
         .collect()
 }
 
+/// The verdict of a selection print's reading against what its file name expects: the cards, and for a popup print the
+/// difficulties too (pt-br-select-screen PBS-05).
+pub fn classify_select_print(expected: &SelectExpectation, reading: &FrameReading) -> Verdict {
+    if expected.popup {
+        classify_popup(reading, expected.cards)
+    } else {
+        classify_select(reading, expected.cards)
+    }
+}
+
 /// `classify_image`, and for a Party frame the class of each OCR variant's reading of the field (`None` for other screens).
 pub fn classify_image_detailed(
     name: &str,
@@ -476,17 +490,68 @@ pub fn classify_image_detailed(
     if let Some(expected) = chat_expectation(name) {
         return (classify_chat(&read_chat(reader, image), expected), None);
     }
-    match name {
-        "maintainer-select-screen.png" => (
-            classify_select(&screens.read(image), &MAINTAINER_CARDS),
-            None,
-        ),
-        "maintainer-select-difficulty.png" => (
-            classify_popup(&screens.read(image), &MAINTAINER_CARDS),
-            None,
-        ),
-        _ => (verdict(Outcome::Refused, "unknown-screenshot"), None),
+    // The selection prints of both clients: the cards each file expects (pt-br-select-screen PBS-05).
+    if let Some(expected) = select_expectation(name) {
+        return (classify_select_print(&expected, &screens.read(image)), None);
     }
+    (verdict(Outcome::Refused, "unknown-screenshot"), None)
+}
+
+/// The verdict on one variation of a game-search print (GSR-05, GSR-11). **Wrong** is a row read as another (a row whose name and
+/// count are not among the expected ones), an answer read as another outcome, or another row than the expected one selected;
+/// without an expected file nothing can be told wrong, only correct or refused. **Correct** is the check of the print's case
+/// holding (`check_game_search`). Everything else is refused, with a fixed reason: the agent sends nothing for it. Reasons
+/// name no row and no game.
+pub fn classify_game_search(
+    print: &PrintName,
+    reading: Option<&GameSearchReading>,
+    expected: Option<&Expected>,
+) -> Verdict {
+    let Some(read) = reading else {
+        return verdict(Outcome::Refused, "no-screen");
+    };
+    if let Some(expected) = expected {
+        if wrong_rows(read, expected) > 0 {
+            return verdict(Outcome::Wrong, "row-read-as-another");
+        }
+        if let (Some(wanted), Some(got)) = (expected.selected, read.selected)
+            && wanted != got
+        {
+            return verdict(Outcome::Wrong, "another-row-selected");
+        }
+    }
+    if let Case::Answer(outcome) = print.case
+        && read.answer.is_some_and(|answer| answer != outcome)
+    {
+        return verdict(Outcome::Wrong, "answer-read-as-another");
+    }
+    if check_game_search(print, reading, expected).is_ok() {
+        return verdict(Outcome::Correct, "read");
+    }
+    let reason = match print.case {
+        Case::Answer(_) if read.answer.is_none() => "no-answer",
+        Case::Selected if read.selected.is_none() => "no-selection",
+        Case::Selected if read.details.is_none() => "no-details",
+        Case::ListTop | Case::ListScrolled | Case::Selected if read.rows.is_empty() => "no-rows",
+        _ if !read.refused.is_empty() => "rows-refused",
+        _ => "rows-incomplete",
+    };
+    verdict(Outcome::Refused, reason)
+}
+
+/// The same on a frame: the game-search reader reads it fresh (its first look searches the header band, as the agent's first
+/// look does), and a size the layout does not support is refused as for every print.
+pub fn classify_game_search_image(
+    print: &PrintName,
+    reader: &Arc<dyn TextReader + Send + Sync>,
+    image: &Rgba,
+    expected: Option<&Expected>,
+) -> Verdict {
+    if !supported_size(image.width, image.height) {
+        return UNSUPPORTED_SIZE;
+    }
+    let reading = GameSearchReader::new(Arc::clone(reader)).read(image);
+    classify_game_search(print, reading.as_ref(), expected)
 }
 
 fn classify_party_image(
@@ -750,6 +815,28 @@ mod tests {
         assert_eq!(
             check(&["DUEL NK LOCKS"]),
             verdict(Outcome::Wrong, "matched-read-for-masked")
+        );
+    }
+
+    #[test]
+    fn a_brazilian_selection_print_is_classified_against_its_own_expectation() {
+        let pt = select_expectation("maintainer-select-pt-screen.png").expect("known");
+        let select = |read| reading(Screen::CharacterSelect, read);
+        assert_eq!(
+            classify_select_print(&pt, &select(expected_cards())),
+            verdict(Outcome::Correct, "cards-as-expected")
+        );
+        assert_eq!(
+            classify_select_print(&pt, &reading(Screen::Unknown, vec![])),
+            verdict(Outcome::Refused, "not-the-select-screen")
+        );
+        assert_eq!(
+            classify_select_print(&pt, &select(expected_cards()[..1].to_vec())).reason,
+            "cards-refused-1of2-slots0"
+        );
+        let english = select_expectation("maintainer-select-difficulty.png").expect("known");
+        assert!(
+            classify_select_print(&english, &select(expected_cards())).outcome != Outcome::Wrong
         );
     }
 
@@ -1024,6 +1111,8 @@ mod tests {
             "maintainer-party-masked.png",
             "maintainer-select-screen.png",
             "maintainer-select-difficulty.png",
+            "maintainer-select-pt-screen.png",
+            "maintainer-select-pt-difficulty.png",
             "maintainer-automap-en-mmbaalh-19.png",
             "maintainer-chat-pt-joined-open-1.png",
             "something-else.png",
@@ -1339,5 +1428,192 @@ mod tests {
             far("label zz: mmbaalh-18"),
             "automap-other-far-after-label:1:sub(8>9)@9"
         );
+    }
+
+    // --- game-search prints (GSR-05, GSR-11) ---
+
+    fn print(file: &str) -> PrintName {
+        crate::game_search_check::game_search_print(file).expect("a game-search print")
+    }
+
+    fn game_reading(rows: &[(&str, u8)]) -> GameSearchReading {
+        GameSearchReading {
+            rows: rows
+                .iter()
+                .map(|(name, players)| {
+                    d2rmm_agent_domain::game_search::GameRow::new((*name).to_string(), *players)
+                })
+                .collect(),
+            ..GameSearchReading::default()
+        }
+    }
+
+    fn expected(rows: &[(&str, u8)], selected: Option<usize>) -> Expected {
+        Expected {
+            rows: rows.iter().map(|(n, p)| ((*n).to_string(), *p)).collect(),
+            selected,
+        }
+    }
+
+    const LIST: &str = "maintainer-gamesearch-en-window-list-top.png";
+
+    #[test]
+    fn a_list_read_whole_is_correct_and_one_that_reads_nothing_is_refused() {
+        let rows = [("A", 3), ("B", 5)];
+        let ok = classify_game_search(
+            &print(LIST),
+            Some(&game_reading(&rows)),
+            Some(&expected(&rows, None)),
+        );
+        assert_eq!((ok.outcome, ok.reason.as_ref()), (Outcome::Correct, "read"));
+        let blank = classify_game_search(&print(LIST), Some(&game_reading(&[])), None);
+        assert_eq!(
+            (blank.outcome, blank.reason.as_ref()),
+            (Outcome::Refused, "no-rows")
+        );
+        let none = classify_game_search(&print(LIST), None, None);
+        assert_eq!(
+            (none.outcome, none.reason.as_ref()),
+            (Outcome::Refused, "no-screen")
+        );
+    }
+
+    #[test]
+    fn a_row_read_as_another_is_wrong_but_only_when_the_expected_rows_are_known() {
+        let expected = expected(&[("A", 3), ("B", 5)], None);
+        let wrong = classify_game_search(
+            &print(LIST),
+            Some(&game_reading(&[("A", 3), ("B", 6)])),
+            Some(&expected),
+        );
+        assert_eq!(
+            (wrong.outcome, wrong.reason.as_ref()),
+            (Outcome::Wrong, "row-read-as-another")
+        );
+        let wrong_name = classify_game_search(
+            &print(LIST),
+            Some(&game_reading(&[("Z", 3)])),
+            Some(&expected),
+        );
+        assert_eq!(wrong_name.outcome, Outcome::Wrong);
+        let unknown = classify_game_search(&print(LIST), Some(&game_reading(&[("Z", 3)])), None);
+        assert_eq!(
+            unknown.outcome,
+            Outcome::Correct,
+            "counts only: nothing can be told wrong"
+        );
+    }
+
+    #[test]
+    fn a_row_missing_or_refused_is_refused_and_not_wrong() {
+        let expected = expected(&[("A", 3), ("B", 5)], None);
+        let missing = classify_game_search(
+            &print(LIST),
+            Some(&game_reading(&[("A", 3)])),
+            Some(&expected),
+        );
+        assert_eq!(
+            (missing.outcome, missing.reason.as_ref()),
+            (Outcome::Refused, "rows-incomplete")
+        );
+        let mut refused = game_reading(&[("A", 3), ("B", 5)]);
+        refused.refused = vec![d2rmm_agent_domain::game_search::Refusal::Shape];
+        let verdict = classify_game_search(&print(LIST), Some(&refused), Some(&expected));
+        assert_eq!(
+            (verdict.outcome, verdict.reason.as_ref()),
+            (Outcome::Refused, "rows-refused")
+        );
+    }
+
+    #[test]
+    fn an_answer_read_as_another_outcome_is_wrong_and_no_answer_is_refused() {
+        use d2rmm_agent_domain::game_search::JoinAnswer;
+        let file = "maintainer-gamesearch-en-window-answer-full.png";
+        let mut read = game_reading(&[("A", 3)]);
+        read.answer = Some(JoinAnswer::DoesNotExist);
+        let wrong = classify_game_search(&print(file), Some(&read), None);
+        assert_eq!(
+            (wrong.outcome, wrong.reason.as_ref()),
+            (Outcome::Wrong, "answer-read-as-another")
+        );
+        read.answer = None;
+        let none = classify_game_search(&print(file), Some(&read), None);
+        assert_eq!(
+            (none.outcome, none.reason.as_ref()),
+            (Outcome::Refused, "no-answer")
+        );
+        read.answer = Some(JoinAnswer::Full);
+        assert_eq!(
+            classify_game_search(&print(file), Some(&read), None).outcome,
+            Outcome::Correct
+        );
+    }
+
+    #[test]
+    fn another_selected_row_is_wrong_and_a_missing_selection_or_details_is_refused() {
+        let file = "maintainer-gamesearch-pt-window-selected.png";
+        let rows = [("A", 3), ("B", 5)];
+        let expected = expected(&rows, Some(1));
+        let mut read = game_reading(&rows);
+        read.selected = Some(0);
+        read.details = Some(0);
+        let wrong = classify_game_search(&print(file), Some(&read), Some(&expected));
+        assert_eq!(
+            (wrong.outcome, wrong.reason.as_ref()),
+            (Outcome::Wrong, "another-row-selected")
+        );
+        read.selected = None;
+        read.details = None;
+        let none = classify_game_search(&print(file), Some(&read), Some(&expected));
+        assert_eq!(
+            (none.outcome, none.reason.as_ref()),
+            (Outcome::Refused, "no-selection")
+        );
+        read.selected = Some(1);
+        let untied = classify_game_search(&print(file), Some(&read), Some(&expected));
+        assert_eq!(
+            (untied.outcome, untied.reason.as_ref()),
+            (Outcome::Refused, "no-details")
+        );
+        read.details = Some(1);
+        assert_eq!(
+            classify_game_search(&print(file), Some(&read), Some(&expected)).outcome,
+            Outcome::Correct
+        );
+    }
+
+    #[test]
+    fn no_reason_holds_a_game_name() {
+        let wrong = classify_game_search(
+            &print(LIST),
+            Some(&game_reading(&[("SecretRead", 3)])),
+            Some(&expected(&[("SecretWanted", 3)], None)),
+        );
+        assert!(!wrong.reason.contains("Secret"));
+    }
+
+    #[test]
+    fn an_unsupported_size_is_refused_before_anything_is_read() {
+        let reader: Arc<dyn TextReader + Send + Sync> = Arc::new(NoText);
+        let image = Rgba {
+            width: 1920,
+            height: 700,
+            pixels: Vec::new(),
+        };
+        let verdict = classify_game_search_image(&print(LIST), &reader, &image, None);
+        assert_eq!(verdict, UNSUPPORTED_SIZE);
+    }
+
+    struct NoText;
+
+    impl TextReader for NoText {
+        fn read(
+            &self,
+            _image: &Rgba,
+            _region: d2rmm_agent_domain::vision::Region,
+        ) -> Result<d2rmm_agent_domain::vision::ReadText, d2rmm_agent_core::ports::ReadError>
+        {
+            Err(d2rmm_agent_core::ports::ReadError::Failed)
+        }
     }
 }

@@ -23,4 +23,24 @@ describe('startLocal', () => {
     const config = loadConfig({ DATABASE_URL: 'postgres://user:pw@127.0.0.1:1/none' });
     await expect(startLocal(config, join(directory, 'missing.json'))).rejects.toThrow();
   });
+
+  it('does not start in acceptance mode without a test control secret, an empty one included', async () => {
+    const database = 'postgres://user:pw@127.0.0.1:1/none';
+    for (const secret of [undefined, '']) {
+      const config = loadConfig({
+        DATABASE_URL: database,
+        D2RMM_ACCEPTANCE: 'true',
+        ...(secret === undefined ? {} : { TEST_CONTROL_SECRET: secret }),
+      });
+      // Refused before the agent configuration is read and before any connection: the rejection below is the secret's.
+      await expect(startLocal(config)).rejects.toThrow(/TEST_CONTROL_SECRET is required/);
+    }
+  });
+
+  it('does not require a test control secret outside acceptance mode', async () => {
+    const config = loadConfig({ DATABASE_URL: 'postgres://user:pw@127.0.0.1:1/none' });
+    await expect(startLocal(config, join(directory, 'missing.json'))).rejects.not.toThrow(
+      /TEST_CONTROL_SECRET/,
+    );
+  });
 });

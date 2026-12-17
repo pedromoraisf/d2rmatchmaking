@@ -175,9 +175,12 @@ Given('Cara has a Zon character that has not unlocked Hell', async ({ world }) =
 });
 
 When('Cara opens the queue panel and chooses PvP and "Zon"', async ({ world }) => {
+  // The queue panel is the quick match step over the room list: "Zon" is the list's active character and PvP its first question.
   const page = world.currentVisitor.page;
-  await page.getByRole('button', { name: 'PvP', exact: true }).click();
-  await page.getByRole('combobox', { name: 'Character' }).selectOption({ label: 'Zon, Amazon, level 45' });
+  await page.getByRole('combobox', { name: 'Play as' }).selectOption({ label: 'Zon, Amazon, level 45' });
+  await page.getByRole('button', { name: 'Quick match', exact: true }).first().click();
+  const step = page.getByRole('dialog', { name: 'Quick match', exact: true });
+  await step.getByRole('radio', { name: 'PvP', exact: true }).check();
 });
 
 Then(

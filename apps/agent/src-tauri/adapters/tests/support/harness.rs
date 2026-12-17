@@ -156,6 +156,7 @@ fn fake_groups(
             tokens: Arc::clone(&tokens_port),
         },
         screen: ScreenPorts {
+            game_search: None,
             party: PartyPorts {
                 read: ReadPorts {
                     reader: Arc::clone(reader) as Arc<dyn TextReader + Send + Sync>,

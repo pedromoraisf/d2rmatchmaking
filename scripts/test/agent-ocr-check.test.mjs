@@ -75,3 +75,20 @@ test('the nextest run points at the agent workspace manifest', () => {
     `the manifest is the agent's: ${manifest}`,
   );
 });
+
+// game-search-reading GSR-11: the game-search prints are optional until delivered. The folder check names the five fixed files
+// only, so a folder without a `maintainer-gamesearch-*` print has no problem and one with them has none either.
+test('a game-search print is optional: the folder check requires only the five fixed screenshots', () => {
+  assert.equal(
+    SCREENSHOTS.some((name) => name.includes('gamesearch')),
+    false,
+  );
+  const withGameSearch = (file) =>
+    file === folder ||
+    SCREENSHOTS.some((name) => file === path.join(folder, name)) ||
+    file === path.join(folder, 'maintainer-gamesearch-en-window-list-top.png');
+  assert.deepEqual(folderProblems(folder, withGameSearch, isFolder), []);
+  const withoutGameSearch = (file) =>
+    file === folder || SCREENSHOTS.some((name) => file === path.join(folder, name));
+  assert.deepEqual(folderProblems(folder, withoutGameSearch, isFolder), []);
+});

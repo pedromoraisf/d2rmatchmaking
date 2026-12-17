@@ -22,10 +22,21 @@ export function createDeclareCharacter(deps: DeclareCharacterDeps) {
       if (!declaration.ok) {
         return err('invalid-declaration');
       }
+      const stored = await deps.characters.findOne(input.accountId, input.characterId);
+      if (stored === null) {
+        return err('not-found');
+      }
+      // The ladder is declared once (FR-02): a declared character is changed only through the era route (ERC-02).
+      if (stored.ladder !== null || stored.era !== null) {
+        return err('already-declared');
+      }
       const declared = await deps.characters.declare(input.accountId, input.characterId, declaration.value);
       return declared ? ok(undefined) : err('not-found');
     });
 }
 
-/** The refusals of a declaration: a value outside the two ladder flags or the three eras, or a character not the player's. */
-export type DeclareCharacterError = 'invalid-declaration' | 'not-found';
+/**
+ * The refusals of a declaration: a value outside the two ladder flags or the three eras, a character not the player's, or
+ * one that already has its declaration (ERC-02).
+ */
+export type DeclareCharacterError = 'invalid-declaration' | 'not-found' | 'already-declared';

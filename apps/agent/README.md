@@ -2,9 +2,28 @@
 
 The read-only Windows desktop agent. Architecture: ADR 027. Releases: `docs/engineering/releases.md`.
 
+## The window
+
+One fixed 320 × 440 window (AGW-01, `.specs/features/agent-window/`): the mascot, one status line, one link to the site and a
+footer with Settings, Terms and the version. It shows one of six states: pair this PC, connected, ready check, joining,
+presence confirmed, needs attention. The first screen, before the agent reads anything, is the capture terms (NFR-05).
+Rooms, the ready check, account settings and the terms open on the site, by name, from the player's click.
+
+Closing the window hides it to the **tray**; the agent keeps running (presence and the accept hotkey need it). The tray menu
+has Open window, Agent options… and Quit. **Agent options** is the window's local screen for what is this PC's: the capture
+terms (read, withdraw), the accept hotkey and the "send diagnostics" choice (ADR 037).
+
+### Diagnostics panel by build channel
+
+Preview and staging installers show a diagnostics panel (what the agent reads: screen, capture method, readings), open by
+default. The production installer has no such panel: it is not compiled into its window and its binary never sends the window
+that data (AGW-14). Build a window with the panel locally with `D2RMM_CHANNEL=preview pnpm --filter @d2rmm/agent build`
+(unset is production); build the binary with `--features diagnostics-panel`. `--self-check` fails a build whose feature and
+channel disagree.
+
 ## Checking the installed version
 
-The agent window does not show its version. On Windows, open Settings → Apps → Installed apps and find `D2RMatchMaking`.
+The window's footer shows the version. It is also under Settings → Apps → Installed apps (`D2RMatchMaking`).
 
 ## Checking the self-update
 
@@ -31,7 +50,7 @@ days). It is a test build: unsigned, with no updater artifacts, and it talks to 
 
 ## Hotkey
 
-While a ready check is open, **Ctrl+Shift+A** accepts it. The key is changeable in the agent window. The agent sends nothing
+While a ready check is open, **Ctrl+Shift+A** accepts it. The key is changeable in the agent window (tray menu → Agent options…). The agent sends nothing
 to the game: no keystroke, no clipboard, no mouse event (ADR 010). To enter the game name in Diablo II: Resurrected, copy
 it with the site's copy button and paste it in the game with the game's own Ctrl+V. (An earlier version had a hotkey that
 typed the name; the maintainer withdrew it on 2026-11-22.)
@@ -68,9 +87,9 @@ pvp`, the difficulty codes `n m h`, the dash and the digits 0 to 9): seven files
 
 ### In CI (recommended)
 
-The five screenshots live in the repository as one AES-256 encrypted zip, `apps/agent/ocr-lab/real-prints.zip`
-(`apps/agent/ocr-lab/README.md`: the exception, its limits, how to replace it). On every pull request that changes the
-agent, the `ocr-real` workflow opens it on a Windows runner with the repository secret `OCR_PRINTS_PASSWORD`, runs
+The screenshots live in the repository as AES-256 encrypted zips, `apps/agent/ocr-lab/real-prints.zip` and the numbered
+`real-prints-<n>.zip` that came after it (`apps/agent/ocr-lab/README.md`: the exception, its limits, how to replace or add one).
+On every pull request that changes the agent, the `ocr-real` workflow opens them on a Windows runner with the repository secret `OCR_PRINTS_PASSWORD`, runs
 `ocr-check.exe` on it and deletes the extracted files. Read its log in the pull request's checks: PASS or FAIL per file,
 the diagnostics for every region, and the job's status is the tool's exit code. Fork pull requests do not run it.
 

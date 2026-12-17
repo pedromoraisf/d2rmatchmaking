@@ -381,6 +381,58 @@ describe('has an open room (INV-04, QUE-06)', () => {
   });
 });
 
+describe('is the character seated (era-change ERC-04)', () => {
+  it('opens its own span and is true only for the character that holds the account seat', async () => {
+    const world = await opened();
+    world.rooms.newestOverride = await room(world);
+
+    expect(await world.useCases.isCharacterSeated('account-3', 'char-3')).toBe(true);
+    expect(await world.useCases.isCharacterSeated('account-3', 'char-1')).toBe(false);
+    expect(await world.useCases.isCharacterSeated('account-9', 'char-3')).toBe(false);
+    expect(spanNamed('lobby.is-character-seated')).toBeDefined();
+  });
+
+  it('is false once the host closed the room, though its members are still listed', async () => {
+    const world = await opened();
+    expect(await world.useCases.closeRoom({ accountId: 'account-1', roomId: 'room-1' })).toStrictEqual({
+      ok: true,
+      value: true,
+    });
+    world.rooms.newestOverride = await room(world);
+
+    expect((await room(world)).stage).toBe('closed');
+    expect(await world.useCases.isCharacterSeated('account-1', 'char-1')).toBe(false);
+  });
+
+  it('is false once the room expired, though its members are still listed', async () => {
+    const world = await opened();
+    world.clock.advance(3 * 60 * SECOND);
+    expect(await world.useCases.expireRooms()).toBe(1);
+    world.rooms.newestOverride = await room(world);
+
+    expect((await room(world)).stage).toBe('expired');
+    expect(await world.useCases.isCharacterSeated('account-1', 'char-1')).toBe(false);
+  });
+});
+
+describe('an action of a player outside the room records nothing of the room', () => {
+  it.each(['leaveRoom', 'closeRoom'] as const)(
+    'the span of %s carries only the room id for a stranger, and none of its facts',
+    async (action) => {
+      const world = await opened();
+      exporter.reset();
+
+      expect(await world.useCases[action]({ accountId: 'account-9', roomId: 'room-1' })).toStrictEqual({
+        ok: false,
+        error: 'not-found',
+      });
+
+      const name = action === 'leaveRoom' ? 'lobby.leave-room' : 'lobby.close-room';
+      expect(spanNamed(name).attributes).toStrictEqual({ 'd2r.room.id': 'room-1' });
+    },
+  );
+});
+
 describe('the spans of the use cases (LBR-13)', () => {
   it('the match span carries the mode and, once the room exists, its ids', async () => {
     await opened();

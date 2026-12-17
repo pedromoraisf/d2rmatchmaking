@@ -10,6 +10,12 @@ import os from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
+import {
+  DESIGN_CHANGES_PER_HOUR,
+  RUN_CHANGES_PER_HOUR,
+  SNAPSHOT_CONNECTS_PER_HOUR,
+  snapshotFrameBytes,
+} from '../lib/listed-rooms.mjs';
 import { profileFor } from '../lib/profile.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
@@ -22,6 +28,8 @@ const MIN_PLAYERS = 100;
 const MAX_P95_MS = 2000;
 const MAX_ERROR_RATIO = 0.01;
 const MAX_TELEMETRY_SHARE = 0.1;
+/** What a watched room list may cost a player-hour with ten rooms changing six times an hour each (room-list RLS-18). */
+const MAX_LIST_BYTES_PER_PLAYER_HOUR = 15_000;
 const TOP_LEVEL = ['maxConcurrentPlayers', 'maxConcurrentRooms', 'bytesPerPlayerHour', 'p95StateLatencyMs'];
 const TELEMETRY_FIELDS = [
   'telemetryBytesPerPlayerHour',
@@ -130,6 +138,26 @@ test('the top-level numbers are named, and the rooms and bytes are measured', ()
   for (const name of TELEMETRY_FIELDS) {
     assert.equal(typeof summary[name], 'number', `${name} is a number`);
   }
+});
+
+test('the room list is watched and costs at most 15,000 bytes a player-hour (room-list RLS-18)', () => {
+  const perHour = summary.bytesByEventPerPlayerHour;
+  assert.ok(perHour !== null && perHour !== undefined, 'the summary says the bytes of each event type');
+  const changed = perHour.site['rooms.changed'];
+  // The changes arrive in the measuring window: the run changes a listed room every minute. The snapshot arrives when a stream
+  // connects, during the ramp and outside the window, so its cost is one snapshot times the connects an hour a player makes.
+  assert.ok(
+    changed > 0,
+    `the list changed while the players watched it (rooms.changed ${changed} B a player-hour)`,
+  );
+  // The window holds the run's changes (one every 90 s, 40 an hour); the design assumes 60 an hour. The bytes of the changes are
+  // measured at the run's rate and scaled to the design's: a frame is the same size whatever the rate.
+  const designChanged = (changed * DESIGN_CHANGES_PER_HOUR) / RUN_CHANGES_PER_HOUR;
+  const snapshot = snapshotFrameBytes() * SNAPSHOT_CONNECTS_PER_HOUR;
+  assert.ok(
+    snapshot + designChanged <= MAX_LIST_BYTES_PER_PLAYER_HOUR,
+    `the list costs ${Math.round(designChanged)} B of changes (${changed} B measured at ${RUN_CHANGES_PER_HOUR} an hour, scaled to ${DESIGN_CHANGES_PER_HOUR}) and about ${Math.round(snapshot)} B of snapshots a player-hour, at most ${MAX_LIST_BYTES_PER_PLAYER_HOUR}`,
+  );
 });
 
 test('there is one row per executed step, in the profile order, and each row has its fields', () => {

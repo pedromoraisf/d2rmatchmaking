@@ -28,5 +28,14 @@ export const Member = z.object({
   confirmed: z.boolean().optional(),
   // Whether this member's agent saw the member in another game for the current run (ARL-10). Present in a room's members only.
   elsewhere: z.boolean().optional(),
+  // Whether this member's agent reported the game not running, and the member has not been read in the room's game since (GCM-01). Present in a room's members only.
+  gameClosed: z.boolean().optional(),
 });
 export type Member = z.infer<typeof Member>;
+
+/**
+ * A member as the site's stream shows it: the room's member without the character and the team (stream-budget SBG-03). Nothing on
+ * the site reads either, and a character id is a new id for each member of each match, which gzip cannot fold.
+ */
+export const SiteMember = Member.omit({ characterId: true, team: true });
+export type SiteMember = z.infer<typeof SiteMember>;

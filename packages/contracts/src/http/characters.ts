@@ -102,6 +102,13 @@ export const DeclareCharacterRequest = z.object({
 });
 export type DeclareCharacterRequest = z.infer<typeof DeclareCharacterRequest>;
 
+// The player's new era for a declared character (`PUT /v1/me/characters/{id}/era`, era-change ERC-01). The request carries no
+// ladder: the ladder is declared once, so a body with any other key is refused (ERC-02).
+export const ChangeEraRequest = z.strictObject({
+  era: Era,
+});
+export type ChangeEraRequest = z.infer<typeof ChangeEraRequest>;
+
 export const MyCharactersResponse = z.object({
   characters: z.array(CharacterView),
 });

@@ -284,7 +284,7 @@ Then(
       (record) => record.method === 'POST' && record.path === '/v1/agents/heartbeat',
     );
     const heartbeatTrace = await readTrace(running.queryUrl, traceIdOf(heartbeat.traceparent), (candidate) =>
-      chainNamed(candidate, ['agent.heartbeat', 'agent.http.heartbeat', NAMES.apiRequest]),
+      chainNamed(candidate, ['agent.heartbeat', 'agent.http.heartbeat', NAMES.apiHeartbeat]),
     ).catch(async (error: unknown) => {
       throw new Error(`${describeError(error)}\n${await traceBDiagnostics(state, running.grafanaUrl)}`);
     });
@@ -304,7 +304,7 @@ Then(
     });
     await state.agent?.stop();
     const streamTrace = await readTrace(running.queryUrl, streamId, (candidate) =>
-      chainNamed(candidate, ['agent.http.stream', 'GET']),
+      chainNamed(candidate, ['agent.http.stream', NAMES.apiStream]),
     ).catch(async (error: unknown) => {
       throw new Error(`${describeError(error)}\n${await traceBDiagnostics(state, running.grafanaUrl)}`);
     });
@@ -321,7 +321,7 @@ const RECORD_OBSERVATION = 'lobby.record-observation';
 function observationRooted(trace: Trace): boolean {
   return (
     trace.spans.some((span) => span.name === NAMES.agentObservation && span.parentSpanId === '') &&
-    chainNamed(trace, [NAMES.agentObservation, NAMES.agentHttpObservation, NAMES.apiRequest])
+    chainNamed(trace, [NAMES.agentObservation, NAMES.agentHttpObservation, NAMES.apiObservation])
   );
 }
 

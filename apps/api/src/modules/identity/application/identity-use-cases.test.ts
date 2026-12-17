@@ -192,7 +192,7 @@ describe('getMe', () => {
 
     expect(await useCases.getMe({ accountId: 'account-1' })).toEqual({
       ok: true,
-      value: { accountId: 'account-1', displayName: 'PlayerOne' },
+      value: { accountId: 'account-1', displayName: 'PlayerOne', region: 'americas' },
     });
   });
 

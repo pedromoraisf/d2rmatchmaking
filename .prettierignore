@@ -15,3 +15,5 @@ packages/contracts/json-schema/
 .specs/phases/*/attempts.json
 # written by release-please, which does not format it
 apps/agent/CHANGELOG.md
+# the design canvas is a record of an export (docs/design/README.md), kept byte for byte
+docs/design/canvas/

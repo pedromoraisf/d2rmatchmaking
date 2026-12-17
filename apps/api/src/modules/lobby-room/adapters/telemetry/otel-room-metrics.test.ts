@@ -76,4 +76,39 @@ describe('OtelRoomMetrics', () => {
       [{ 'd2r.difficulty': 'hell', 'd2r.queue.mode': 'pvp' }, 42],
     ]);
   });
+
+  it('counts the rooms opened by source and the joins refused by reason, with one bounded attribute each (OPR-14)', async () => {
+    const reader = new PeriodicExportingMetricReader({
+      exporter: new InMemoryMetricExporter(AggregationTemporality.CUMULATIVE),
+      exportIntervalMillis: 60_000,
+    });
+    const provider = new MeterProvider({ readers: [reader] });
+    const metrics = new OtelRoomMetrics(provider.getMeter(APP_METER_NAME));
+
+    metrics.opened('match');
+    metrics.opened('list');
+    metrics.opened('list');
+    metrics.joinRefused('room-full');
+    metrics.joinRefused('room-full');
+    metrics.joinRefused('not-fit');
+    const collected = await reader.collect();
+    await provider.shutdown();
+
+    const byName = (name: string) =>
+      collected.resourceMetrics.scopeMetrics
+        .flatMap((scope) => scope.metrics)
+        .find((candidate) => candidate.descriptor.name === name);
+    expect(
+      byName(INSTRUMENT_NAMES.roomsOpened)?.dataPoints.map((point) => [point.attributes, point.value]),
+    ).toEqual([
+      [{ 'd2r.room.source': 'match' }, 1],
+      [{ 'd2r.room.source': 'list' }, 2],
+    ]);
+    expect(
+      byName(INSTRUMENT_NAMES.roomJoinRefused)?.dataPoints.map((point) => [point.attributes, point.value]),
+    ).toEqual([
+      [{ 'd2r.room.refusal': 'room-full' }, 2],
+      [{ 'd2r.room.refusal': 'not-fit' }, 1],
+    ]);
+  });
 });

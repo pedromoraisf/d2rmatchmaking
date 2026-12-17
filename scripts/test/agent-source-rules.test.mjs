@@ -428,6 +428,46 @@ const diagnosticsSwitchViolations = (base) =>
         `${rel} names the diagnostics switch and is not the span processor, the export loop or a composition root`,
     );
 
+// Span classes (agent-telemetry-fix ATF-07): production exports a span by its name's class, deny by default, so every span the
+// agent starts is named in `telemetry/tier.rs` (room path or other), under the vision prefix, or under the run prefix. A span
+// started in non-test code and named nowhere would silently never leave a production build.
+const TIER_FILE = 'adapters/src/telemetry/tier.rs';
+const SPAN_MACRO = /\b(?:info|debug|trace|warn|error)_span!\(\s*"(agent\.[A-Za-z0-9_.-]+)"/g;
+const classifiedNames = (base) => {
+  const text = crateFile(base, TIER_FILE);
+  if (text === undefined) return undefined;
+  const listed = [];
+  for (const list of text.matchAll(
+    /pub const (?:ROOM_PATH_SPANS|OTHER_SPANS): \[&str; \d+\] = \[([^\]]*)\]/g,
+  )) {
+    for (const name of list[1].matchAll(/"([^"]+)"/g)) listed.push(name[1]);
+  }
+  return listed;
+};
+const unclassifiedSpanViolations = (base) => {
+  const listed = classifiedNames(base);
+  if (listed === undefined) return [`${TIER_FILE} is missing`];
+  const violations = [];
+  const started = new Set();
+  for (const { rel, text } of rustFiles(base)) {
+    if (rel.startsWith('adapters/src/telemetry/')) continue;
+    const production = text.split('#[cfg(test)]')[0];
+    for (const match of production.matchAll(SPAN_MACRO)) {
+      const name = match[1];
+      started.add(name);
+      const known =
+        listed.includes(name) ||
+        (name.startsWith('agent.vision.') && name.length > 'agent.vision.'.length) ||
+        (name.startsWith('agent.run.') && name.length > 'agent.run.'.length);
+      if (!known) violations.push(`${rel} starts the span ${name}, which tier.rs does not classify`);
+    }
+  }
+  for (const name of listed) {
+    if (!started.has(name)) violations.push(`tier.rs lists ${name}, which no non-test code starts`);
+  }
+  return violations;
+};
+
 // Capture scope (ADR 010, capture-cascade CAP-04): the capture adapters see the game window and nothing else. No monitor, no
 // desktop or screen device context, no duplication of the output. The allowed `IGraphicsCaptureItemInterop` and
 // `Graphics::Capture` imports reach these through method calls, so the rule matches calls and uses, not import paths.
@@ -765,6 +805,23 @@ test('the diagnostics switch is read only by the span processor and the export l
   assert.deepEqual(diagnosticsSwitchViolations(root), []);
 });
 
+test('every span the agent starts is classified for the production export (ATF-07)', () => {
+  assert.deepEqual(unclassifiedSpanViolations(root), []);
+});
+
+test('the span class rule rejects a span named nowhere and accepts the listed, vision and run names', () => {
+  const violations = unclassifiedSpanViolations(fixtureBase('span-unclassified')).join('\n');
+  assert.match(
+    violations,
+    /core\/src\/forgotten\.rs starts the span agent\.forgotten, which tier\.rs does not classify/,
+  );
+  assert.match(violations, /tier\.rs lists agent\.stale, which no non-test code starts/);
+  assert.doesNotMatch(
+    violations,
+    /agent\.vision\.read|agent\.run\.confirm|agent\.heartbeat|agent\.http\.stream|agent\.only_in_a_test/,
+  );
+});
+
 test('the diagnostics switch rule rejects a reference from the HTTP adapters or core', () => {
   const violations = diagnosticsSwitchViolations(fixtureBase('diagnostics-switch-leak')).join('\n');
   assert.match(violations, /adapters\/src\/http\/heartbeat\.rs names the diagnostics switch/);
@@ -844,20 +901,28 @@ test('tauri.conf.json keeps the hardened shell', () => {
   );
 });
 
-test('the window gets exactly listen, unlisten, get_new_code, get_consent, set_consent, set_hotkey, get_diagnostics and set_diagnostics', () => {
+test('the window gets exactly listen, unlisten, get_agent_state, get_new_code, get_consent, set_consent, set_hotkey, get_diagnostics, set_diagnostics, open_site and set_tray_menu', () => {
   const capability = readJson(`${agentTauri}/capabilities/main.json`);
   assert.deepEqual(capability.windows, ['main']);
   assert.deepEqual(
     [...capability.permissions].sort(),
     [
+      // The window asks once, on mount, for the last state the core published (PCF-04): a read; it carries no input.
+      'allow-get-agent-state',
       'allow-get-consent',
       // The player's "send diagnostics" switch (OBT-14, OBT-15): read and save only; it carries no span and no secret.
       'allow-get-diagnostics',
       'allow-get-new-code',
+      // The window's link out (AGW-10): the app's own command, which takes a target name from a closed list and builds
+      // the address in Rust. None of the opener plugin's permissions (opener:*) reaches the window.
+      'allow-open-site',
       'allow-set-consent',
       'allow-set-diagnostics',
       // The window saves the player's accept-hotkey choice (AST-01); the command sends nothing to the game.
       'allow-set-hotkey',
+      // The three translated texts of the tray menu (AGW-11): the items and what they do are fixed in Rust; a text is
+      // cleaned and capped there, and the window gets no tray, menu or window-control permission of its own.
+      'allow-set-tray-menu',
       'core:event:allow-listen',
       'core:event:allow-unlisten',
     ],
@@ -1014,6 +1079,7 @@ test('mutation covers the core rule modules', () => {
     'core/src/chat_step.rs',
     'core/src/check_update.rs',
     'core/src/follow_stream.rs',
+    'core/src/game_search_reader.rs',
     'core/src/pair.rs',
     'core/src/party.rs',
     'core/src/post_observation.rs',
@@ -1158,6 +1224,261 @@ test('removing any disallowed type or method from clippy.toml fails', () => {
       clippyViolations(without(clippy, `path = "${path}"`)),
       [`clippy.toml does not disallow method ${path}`],
       `removing ${path} must fail`,
+    );
+  }
+});
+
+// game-search-reading GSR-06, GSR-12 (ADR 010, ADR 040): the agent reads the game-search screen for itself and sends nothing of
+// it. Only the core and the domain name the reading; the gateway, the HTTP adapters, the wire translation, the messages the
+// agent sends, the view the window shows, the generated contract and the shared contracts never do. The headless example (a
+// fixture-only build that prints counts) and the OCR tooling that reads the maintainer's prints are the two other places.
+const GAME_SEARCH_NAMES = /game_search|GameSearch|game-search|gameSearch|GameRow|JoinAnswer/;
+// The remote configuration's own fields (game-search-reading T15): the five words and the list region the contract carries,
+// spelled as the wire reader, the contract and the generated types spell them. An EXACT list, matched with word boundaries and
+// applied to the three adapter files that carry the contract only (`GAME_SEARCH_CONFIG_FILES`): a name that merely starts or ends
+// like one (`GameSearchListRow`, `game_search_list_rows`, `gameSearchTabs`, `GameSearchFullReading`) is still the reading.
+const GAME_SEARCH_CONFIG_WORDS = ['Tab', 'Players', 'Ok', 'Missing', 'Full'];
+const GAME_SEARCH_CONFIG_NAMES = [
+  ...[...GAME_SEARCH_CONFIG_WORDS, 'List'].flatMap((word) => [
+    `gameSearch${word}`,
+    `game_search_${word.toLowerCase()}`,
+  ]),
+  ...GAME_SEARCH_CONFIG_WORDS.flatMap((word) => [
+    `AgentConfigPhrasesEnGameSearch${word}`,
+    `AgentConfigPhrasesPtBrGameSearch${word}`,
+  ]),
+  'AgentConfigRegionsGameSearchList',
+];
+const GAME_SEARCH_CONFIG_FIELDS = new RegExp(`\\b(?:${GAME_SEARCH_CONFIG_NAMES.join('|')})\\b`, 'g');
+const GAME_SEARCH_CONFIG_FILES = [
+  'adapters/src/remote_config.rs',
+  'adapters/src/contracts/generated.rs',
+  'adapters/src/contracts/schemas.rs',
+];
+const GAME_SEARCH_ALLOWED = [
+  'adapters/examples/headless.rs', // fixture-read only: one line of counts per look
+  'src/ocr_check.rs', // the maintainer's prints, read from a local folder
+  'src/game_search_check.rs', // the verdict on those prints: counts and fixed words only
+];
+const GAME_SEARCH_ALLOWED_DIRS = ['src/ocr_variations/'];
+const GAME_SEARCH_SILENT = [
+  'core/src/messages.rs',
+  'core/src/ports.rs',
+  'core/src/view.rs',
+  'core/src/hub.rs',
+  'core/src/post_observation.rs',
+  'adapters/src/contracts/generated.rs',
+  'adapters/src/http/translate.rs',
+];
+
+// The only files of the core that may name the reading, each for a reason: the reader itself; the screen loop that asks it after
+// `Unknown` (`ScreenPorts.game_search`); the device state that holds the reading in memory; the runtime handle's accessor for
+// the headless agent's line; `lib.rs`'s `mod` line; and `reading_pins.rs`, whose test-only comments name the feature. Any other
+// core module naming it (a sender, a message, a view) fails, so a new module cannot carry the reading out unnoticed.
+const GAME_SEARCH_CORE = [
+  'core/src/game_search_reader.rs',
+  'core/src/watch_screen.rs',
+  'core/src/device_state.rs',
+  'core/src/runtime.rs',
+  'core/src/lib.rs',
+  'core/src/reading_pins.rs',
+];
+
+/** The text of a file without the few names it may carry: the production `None`, the `mod` line of the prints check and, in the three adapter files that carry the contract, the configuration's exact field names. */
+function withoutAllowedNames(file) {
+  const text = file.text.replace(/game_search:\s*None,?/g, '').replace(/pub mod game_search_check;/g, '');
+  return GAME_SEARCH_CONFIG_FILES.includes(file.path) ? text.replace(GAME_SEARCH_CONFIG_FIELDS, '') : text;
+}
+
+/** The files of `files` ({ path, text }, paths relative to apps/agent/src-tauri) that name the game-search reading where they must not. */
+export function gameSearchLeaks(files) {
+  return (
+    files
+      // The production agent passes `game_search: None` in its ports: the one mention allowed anywhere. Passing a reader there
+      // is F4's change, with the opt-in (ADR 040), and fails this rule until F4 amends it.
+      .filter((file) => GAME_SEARCH_NAMES.test(withoutAllowedNames(file)))
+      .filter((file) => {
+        if (GAME_SEARCH_SILENT.includes(file.path)) return true;
+        if (file.path.startsWith('core/src/')) return !GAME_SEARCH_CORE.includes(file.path);
+        if (GAME_SEARCH_ALLOWED.includes(file.path)) return false;
+        if (GAME_SEARCH_ALLOWED_DIRS.some((dir) => file.path.startsWith(dir))) return false;
+        return file.path.startsWith('adapters/src/') || file.path.startsWith('src/');
+      })
+      .map((file) => file.path)
+  );
+}
+
+function rustFilesUnder(dir) {
+  const out = [];
+  for (const entry of readdirSync(path.join(root, agentTauri, dir), { withFileTypes: true })) {
+    const relative = `${dir}/${entry.name}`;
+    if (entry.isDirectory()) out.push(...rustFilesUnder(relative));
+    else if (entry.name.endsWith('.rs')) out.push(relative);
+  }
+  return out;
+}
+
+test('nothing of the game-search reading is sent: only the core and the domain name it (GSR-06)', () => {
+  const files = ['adapters/src', 'adapters/examples', 'src', 'core/src']
+    .flatMap((dir) => rustFilesUnder(dir))
+    .map((file) => ({ path: file, text: readText(`${agentTauri}/${file}`) }));
+  assert.deepEqual(gameSearchLeaks(files), []);
+  const contracts = readText('packages/contracts/src/http/common.ts');
+  assert.doesNotMatch(
+    contracts,
+    GAME_SEARCH_NAMES,
+    'the shared contracts do not know the game-search screen',
+  );
+});
+
+test('the game-search rule fails on each place the reading must not appear (GSR-06)', () => {
+  const planted = (file) => [{ path: file, text: 'use d2rmm_agent_domain::game_search::GameRow;' }];
+  for (const file of [
+    'adapters/src/http/gateway.rs',
+    'adapters/src/http/translate.rs',
+    'adapters/src/contracts/generated.rs',
+    'src/main.rs',
+    'src/app.rs',
+    'core/src/messages.rs',
+    'core/src/ports.rs',
+    'core/src/view.rs',
+    'core/src/post_observation.rs',
+  ]) {
+    assert.deepEqual(gameSearchLeaks(planted(file)), [file], file);
+  }
+  for (const file of [
+    'core/src/game_search_reader.rs',
+    'core/src/watch_screen.rs',
+    'core/src/device_state.rs',
+    'core/src/runtime.rs',
+    'core/src/lib.rs',
+    'core/src/reading_pins.rs',
+    'adapters/examples/headless.rs',
+    'src/ocr_check.rs',
+    'src/game_search_check.rs',
+    'src/ocr_variations/run.rs',
+  ]) {
+    assert.deepEqual(gameSearchLeaks(planted(file)), [], file);
+  }
+  // The configuration's own field names are not the reading (T15): they may appear in the wire reader, the generated contract
+  // and its schema; anything else of the reading still may not.
+  for (const file of [
+    'adapters/src/remote_config.rs',
+    'adapters/src/contracts/generated.rs',
+    'adapters/src/contracts/schemas.rs',
+  ]) {
+    const text =
+      'game_search_tab: text(field(value, "gameSearchTab")), pub struct AgentConfigPhrasesEnGameSearchFull; game_search_list: area(x)';
+    assert.deepEqual(gameSearchLeaks([{ path: file, text }]), [], file);
+    assert.deepEqual(
+      gameSearchLeaks([{ path: file, text: `${text} use game_search::GameRow;` }]),
+      [file],
+      file,
+    );
+    assert.deepEqual(
+      gameSearchLeaks([{ path: file, text: `${text} let r: GameSearchReading;` }]),
+      [file],
+      file,
+    );
+    assert.deepEqual(
+      gameSearchLeaks([{ path: file, text: `${text} GameSearchReader::new()` }]),
+      [file],
+      file,
+    );
+  }
+  // The exemption is exact (game-search-reading T15, fix round 1): a name that only starts or ends like a configuration field is
+  // still the reading, in the three adapter files too.
+  for (const file of GAME_SEARCH_CONFIG_FILES) {
+    for (const near of [
+      'GameSearchListRow',
+      'GameSearchFullReading',
+      'GameSearchOkJoinAnswer',
+      'game_search_list_rows',
+      'game_search_okay',
+      'gameSearchTabs',
+      'AgentConfigPhrasesEnGameSearchFullRow',
+      'AgentConfigRegionsGameSearchLists',
+      'xgameSearchTab',
+    ]) {
+      assert.deepEqual(
+        gameSearchLeaks([{ path: file, text: `let x = ${near};` }]),
+        [file],
+        `${file} ${near}`,
+      );
+    }
+  }
+  // The exact names are exempt in those three files only: planted anywhere else they are flagged.
+  for (const file of [
+    'adapters/src/http/gateway.rs',
+    'adapters/src/http/client.rs',
+    'src/main.rs',
+    'src/app.rs',
+    'core/src/sender.rs',
+    'core/src/messages.rs',
+    'core/src/remote_config.rs',
+  ]) {
+    for (const exact of GAME_SEARCH_CONFIG_NAMES) {
+      assert.deepEqual(
+        gameSearchLeaks([{ path: file, text: `let x = ${exact};` }]),
+        [file],
+        `${file} ${exact}`,
+      );
+    }
+  }
+  for (const exact of GAME_SEARCH_CONFIG_NAMES) {
+    for (const file of GAME_SEARCH_CONFIG_FILES) {
+      assert.deepEqual(gameSearchLeaks([{ path: file, text: `let x = ${exact};` }]), [], `${file} ${exact}`);
+    }
+  }
+  // A new core module that names the reading, whatever it is called, is a leak until it is reviewed into the list above.
+  for (const file of [
+    'core/src/spotted_rooms.rs',
+    'core/src/sender.rs',
+    'core/src/chat_post.rs',
+    'core/src/party.rs',
+  ]) {
+    assert.deepEqual(gameSearchLeaks(planted(file)), [file], file);
+  }
+  assert.deepEqual(
+    gameSearchLeaks([{ path: 'core/src/spotted_rooms.rs', text: 'fn quiet() {}' }]),
+    [],
+    'a new core module that does not name it is fine',
+  );
+  assert.deepEqual(gameSearchLeaks([{ path: 'src/main.rs', text: 'fn main() {}' }]), []);
+  assert.deepEqual(
+    gameSearchLeaks([{ path: 'src/main.rs', text: 'game_search: None,' }]),
+    [],
+    'the field left empty',
+  );
+  assert.deepEqual(
+    gameSearchLeaks([{ path: 'src/main.rs', text: 'game_search: Some(Arc::new(reader)),' }]),
+    ['src/main.rs'],
+    'a reader passed in production',
+  );
+  assert.deepEqual(
+    gameSearchLeaks([{ path: 'src/lib.rs', text: 'pub mod game_search_check;' }]),
+    [],
+    'the app crate declares the prints check',
+  );
+  assert.deepEqual(
+    gameSearchLeaks([
+      { path: 'src/lib.rs', text: 'pub use d2rmm_agent_core::game_search_reader::GameSearchReader;' },
+    ]),
+    ['src/lib.rs'],
+    'but not a reader',
+  );
+  for (const name of [
+    'game_search',
+    'GameSearchReading',
+    'game-search',
+    'gameSearch',
+    'GameRow',
+    'JoinAnswer',
+  ]) {
+    assert.deepEqual(
+      gameSearchLeaks([{ path: 'src/main.rs', text: `let x = ${name};` }]),
+      ['src/main.rs'],
+      name,
     );
   }
 });

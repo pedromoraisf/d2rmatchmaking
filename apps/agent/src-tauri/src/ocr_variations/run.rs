@@ -1,21 +1,27 @@
 //! Runs the variations: for each screenshot, each variation is made in memory, read with the production reading and
 //! classified, then dropped. Nothing is written to disk and nothing printed names a character or a game name. The readings
 //! run one after another: the Windows OCR engine's thread safety is not something the check relies on.
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Instant;
 
-use d2rmm_agent_core::ports::{Rgba, TextReader};
+use d2rmm_agent_core::ports::{FrameReader, Rgba, TextReader};
 use d2rmm_agent_core::screen_reader::ScreenReader;
+use d2rmm_agent_domain::characters::Card;
 use d2rmm_agent_domain::language::LanguagePack;
 
 use super::catalogue::{DEFAULT_COMBOS, Variation, catalogue};
-use super::outcome::classify_image_detailed;
+use super::outcome::{classify_game_search_image, classify_image_detailed};
 use super::popup_fields::{MemoReader, card_field_stats, lifted_card_field_stats};
 use super::report::{Report, VariantResult, short_name};
+use crate::game_search_check::{Expected, expectations, game_search_print};
 #[cfg(test)]
 use crate::ocr_check::SCREENSHOTS;
-use crate::ocr_check::{MAINTAINER_CARDS, folder_screenshots, read_screenshot};
+use crate::ocr_check::{
+    MAINTAINER_CARDS, PrintLanguage, folder_screenshots, list_print_of, read_screenshot,
+    select_expectation,
+};
 
 /// The print whose card fields the report breaks down (the difficulty popup).
 /// The lifted diagnostic reads one variation in this many.
@@ -123,6 +129,13 @@ pub fn parse_args(args: &[String]) -> Result<Options, String> {
     })
 }
 
+/// What a run knows about its prints besides their pixels: what the game-search prints must read, and, for each popup print, the
+/// cards its companion list print reads (pt-br-select-screen b2).
+pub struct Known<'a> {
+    pub game_search_expected: &'a BTreeMap<String, Expected>,
+    pub list_cards: &'a BTreeMap<String, Vec<Card>>,
+}
+
 /// Reads every variation of every image with `reader` and classifies it. `progress` receives each line the run prints (one
 /// per screenshot and family, then the time), so the caller decides where it goes. An image is named by its file name.
 pub fn run_images(
@@ -131,14 +144,17 @@ pub fn run_images(
     variations: &[Variation],
     seed: u64,
     combos: usize,
+    known: &Known<'_>,
     progress: &mut dyn FnMut(&str),
 ) -> Report {
+    let (game_search_expected, list_cards) = (known.game_search_expected, known.list_cards);
     let pack = LanguagePack::english();
     // Both the reading and the card-field diagnostic read through the memo: one OCR pass per frame.
     let plain = Arc::clone(&reader);
     let memo = Arc::new(MemoReader::new(reader));
     let reader: Arc<dyn TextReader + Send + Sync> = memo.clone();
     let screens = ScreenReader::new(Arc::clone(&reader), Arc::new(LanguagePack::english()));
+    let pt_screens = portuguese_first(Arc::clone(&reader));
     let mut report = Report {
         seed,
         combos,
@@ -150,8 +166,28 @@ pub fn run_images(
         for (index, variation) in variations.iter().enumerate() {
             let varied = variation.apply(image);
             memo.next_frame();
-            let (verdict, field_variants) =
-                classify_image_detailed(name, &*reader, &screens, &varied);
+            // What the reader remembers of the bright list: the list read from the unvaried companion print for a popup print, and
+            // nothing for any other print, so a variation never sees the cards an earlier one settled.
+            let known = list_cards.get(name).map_or(&[][..], Vec::as_slice);
+            screens.set_known_cards(known);
+            pt_screens.set_known_cards(known);
+            let (verdict, field_variants) = match game_search_print(name) {
+                Some(print) => (
+                    classify_game_search_image(
+                        &print,
+                        &reader,
+                        &varied,
+                        game_search_expected.get(name),
+                    ),
+                    None,
+                ),
+                None => classify_image_detailed(
+                    name,
+                    &*reader,
+                    screens_for(name, &screens, &pt_screens),
+                    &varied,
+                ),
+            };
             let card_fields = (name == POPUP_PRINT).then(|| {
                 let mut fields = card_field_stats(&*reader, &varied, &pack, &MAINTAINER_CARDS);
                 // A popup whose column read no card: what the column agrees on once lifted (every third variation, for the
@@ -194,6 +230,29 @@ pub fn run_images(
         ));
     }
     report
+}
+
+/// The reader of a Brazilian client's print: the Brazilian words first and the English ones as the fallback, the steady state of
+/// a pt-BR client (`prefers_fallback`), so a pt-BR print costs one OCR pass per variation, as an English one does (spec decision 2).
+/// The English prints keep the English reader, unchanged. The shipped file that does not parse leaves the English reader.
+fn portuguese_first(reader: Arc<dyn TextReader + Send + Sync>) -> ScreenReader {
+    let pack = match crate::language_pack::shipped_portuguese() {
+        Ok(portuguese) => portuguese.with_fallback(LanguagePack::english()),
+        Err(_) => LanguagePack::english(),
+    };
+    ScreenReader::new(reader, Arc::new(pack))
+}
+
+/// The reader a print is classified with: the Brazilian-first one for a Brazilian selection print, the English one for the rest.
+fn screens_for<'a>(
+    name: &str,
+    english: &'a ScreenReader,
+    portuguese: &'a ScreenReader,
+) -> &'a ScreenReader {
+    match select_expectation(name) {
+        Some(expected) if expected.language == PrintLanguage::Portuguese => portuguese,
+        _ => english,
+    }
 }
 
 /// The prints a run reads: all of the folder's, or the shard's share of the ones that are there. The share is taken over the
@@ -239,14 +298,39 @@ pub fn run_folder(
         "  {} variations per screenshot, seed {SEED}",
         variations.len()
     ));
+    let list_cards = list_cards_of(dir, &images, &reader);
     Ok(run_images(
         &images,
         reader,
         &variations,
         SEED,
         combos,
+        &Known {
+            game_search_expected: &expectations(dir),
+            list_cards: &list_cards,
+        },
         progress,
     ))
+}
+
+/// For each popup print of `images`, the cards its companion list print reads (pt-br-select-screen b2), read once, unvaried, by a
+/// reader of its own. A companion that is missing or does not decode gives no cards: the popup print then reads as it did before.
+fn list_cards_of(
+    dir: &Path,
+    images: &[(String, Rgba)],
+    reader: &Arc<dyn TextReader + Send + Sync>,
+) -> BTreeMap<String, Vec<Card>> {
+    let english = ScreenReader::new(Arc::clone(reader), Arc::new(LanguagePack::english()));
+    let portuguese = portuguese_first(Arc::clone(reader));
+    images
+        .iter()
+        .filter_map(|(name, _)| {
+            let list = list_print_of(name)?;
+            let image = read_screenshot(&dir.join(list)).ok()?;
+            let cards = screens_for(name, &english, &portuguese).read(&image).cards;
+            Some((name.clone(), cards))
+        })
+        .collect()
 }
 
 /// Writes the markdown summary and the JSON the options ask for. Only counts, family names and variant ids go in them.
@@ -450,6 +534,10 @@ mod tests {
             &variations,
             3,
             0,
+            &Known {
+                game_search_expected: &BTreeMap::new(),
+                list_cards: &BTreeMap::new(),
+            },
             &mut |line| lines.push(line.to_string()),
         );
         assert_eq!(report.results.len(), 9);
@@ -591,5 +679,216 @@ mod tests {
             lines.iter().filter(|line| line.contains("skipped")).count(),
             SCREENSHOTS.len()
         );
+    }
+
+    /// Shows the given lines of a Brazilian selection screen, where the area holds them; any other read is blank.
+    struct PtScreen;
+
+    impl TextReader for PtScreen {
+        fn read(&self, _image: &Rgba, _region: Region) -> Result<ReadText, ReadError> {
+            Ok(ReadText {
+                text: String::new(),
+                confidence: 0.0,
+            })
+        }
+
+        fn read_lines(&self, _image: &Rgba, area: Region) -> Vec<TextLine> {
+            let line = |text: &str, middle: u32| TextLine {
+                text: text.to_string(),
+                region: Region {
+                    x: 1560,
+                    y: middle - 8,
+                    width: 200,
+                    height: 16,
+                },
+            };
+            [
+                line("vukVuka", 118),
+                line("Nv. 88 Maga", 141),
+                line("Criar novo", 940),
+            ]
+            .into_iter()
+            .filter(|line| {
+                area.y <= line.region.middle_y() && line.region.middle_y() < area.bottom()
+            })
+            .collect()
+        }
+    }
+
+    #[test]
+    fn a_brazilian_print_is_read_by_the_brazilian_first_reader_and_an_english_print_by_the_english_one()
+     {
+        use d2rmm_agent_core::ports::FrameReader;
+        use d2rmm_agent_domain::presence::Screen;
+
+        let reader: Arc<dyn TextReader + Send + Sync> = Arc::new(PtScreen);
+        let english = ScreenReader::new(Arc::clone(&reader), Arc::new(LanguagePack::english()));
+        let portuguese = portuguese_first(Arc::clone(&reader));
+        let frame = Rgba {
+            width: 1920,
+            height: 1080,
+            pixels: Vec::new(),
+        };
+        for name in [
+            "maintainer-select-pt-screen.png",
+            "maintainer-select-pt-difficulty.png",
+        ] {
+            assert!(std::ptr::eq(
+                screens_for(name, &english, &portuguese),
+                &portuguese
+            ));
+        }
+        for name in [
+            "maintainer-select-screen.png",
+            "maintainer-select-difficulty.png",
+            "maintainer-party-revealed.png",
+            "maintainer-automap-pt-mmbaalh-19.png",
+        ] {
+            assert!(
+                std::ptr::eq(screens_for(name, &english, &portuguese), &english),
+                "{name}"
+            );
+        }
+        assert_eq!(english.read(&frame).screen, Screen::Unknown);
+        assert_eq!(portuguese.read(&frame).screen, Screen::CharacterSelect);
+    }
+
+    /// The drawn list's lines answer the area that holds them (the committed sidecar of the drawn fixture, never a capture).
+    struct DrawnList(Vec<TextLine>);
+
+    impl TextReader for DrawnList {
+        fn read(&self, _image: &Rgba, _region: Region) -> Result<ReadText, ReadError> {
+            Err(ReadError::Failed)
+        }
+
+        fn read_lines(&self, _image: &Rgba, area: Region) -> Vec<TextLine> {
+            self.0
+                .iter()
+                .filter(|line| {
+                    let (x, y) = (line.region.middle_x(), line.region.middle_y());
+                    area.x <= x && x < area.right() && area.y <= y && y < area.bottom()
+                })
+                .cloned()
+                .collect()
+        }
+    }
+
+    fn drawn_list() -> DrawnList {
+        let value: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../fixtures/game-search/game-search-list.png.json"
+        ))
+        .expect("the sidecar is JSON");
+        let number = |line: &serde_json::Value, key: &str| {
+            u32::try_from(line[key].as_u64().expect("a number")).expect("fits")
+        };
+        DrawnList(
+            value["lines"]
+                .as_array()
+                .expect("lines")
+                .iter()
+                .map(|line| TextLine {
+                    text: line["text"].as_str().expect("a text").to_string(),
+                    region: Region {
+                        x: number(line, "x"),
+                        y: number(line, "y"),
+                        width: number(line, "width"),
+                        height: number(line, "height"),
+                    },
+                })
+                .collect(),
+        )
+    }
+
+    /// A game-search print is classified by its own rules, counted apart from the ratchet's totals, and a size the layout does
+    /// not support is refused (GSR-05, GSR-11).
+    #[test]
+    fn a_game_search_print_is_classified_and_counted_apart() {
+        let print = "maintainer-gamesearch-en-window-list-top.png".to_string();
+        let images = vec![
+            (
+                print.clone(),
+                Rgba {
+                    width: 1920,
+                    height: 1056,
+                    pixels: vec![0; 1920 * 1056 * 4],
+                },
+            ),
+            ("maintainer-select-screen.png".to_string(), frame()),
+        ];
+        let variations = vec![
+            variation("identity", vec![]),
+            variation("aspect-4x3", vec![Transform::CropAspect { w: 4, h: 3 }]),
+        ];
+        let mut lines = Vec::new();
+        let report = run_images(
+            &images,
+            Arc::new(drawn_list()),
+            &variations,
+            3,
+            0,
+            &Known {
+                game_search_expected: &BTreeMap::new(),
+                list_cards: &BTreeMap::new(),
+            },
+            &mut |line| lines.push(line.to_string()),
+        );
+        let totals = report.totals(Some(&print));
+        assert_eq!(
+            (totals.correct, totals.refused, totals.wrong),
+            (1, 1, 0),
+            "{totals:?}"
+        );
+        let game_search = report.game_search_counts();
+        assert_eq!(
+            (game_search.correct, game_search.refused, game_search.wrong),
+            (1, 0, 0)
+        );
+        assert_eq!(report.json()["gameSearch"]["variations"], 1);
+        let all = report.json();
+        assert_eq!(
+            all["supported"],
+            serde_json::json!({"variations": 1, "correct": 0, "refused": 1, "wrong": 0}),
+            "the ratchet's totals hold the other print's one supported refusal, and none of the game-search print's"
+        );
+        assert!(
+            lines.iter().all(|line| !line.contains("Drawn")),
+            "{lines:?}"
+        );
+    }
+
+    /// The expected rows make a row read as another WRONG, and the run counts it as such.
+    #[test]
+    fn an_expected_file_turns_a_wrong_row_into_a_wrong_variation() {
+        use crate::game_search_check::Expected;
+        let print = "maintainer-gamesearch-en-window-list-top.png".to_string();
+        let images = vec![(
+            print.clone(),
+            Rgba {
+                width: 1920,
+                height: 1056,
+                pixels: vec![0; 1920 * 1056 * 4],
+            },
+        )];
+        let wrong = BTreeMap::from([(
+            print.clone(),
+            Expected {
+                rows: vec![("Other 01".to_string(), 1)],
+                selected: None,
+            },
+        )]);
+        let report = run_images(
+            &images,
+            Arc::new(drawn_list()),
+            &[variation("identity", vec![])],
+            3,
+            0,
+            &Known {
+                game_search_expected: &wrong,
+                list_cards: &BTreeMap::new(),
+            },
+            &mut |_| {},
+        );
+        assert_eq!(report.totals(Some(&print)).wrong, 1);
+        assert_eq!(report.game_search_counts().wrong, 1);
     }
 }

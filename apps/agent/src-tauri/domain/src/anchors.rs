@@ -163,7 +163,7 @@ pub fn find_cards(pack: &LanguagePack, lines: &[TextLine], frame_height: u32) ->
 
 /// The cards found in any variant's lines. A card is the same card in two variants when their level lines overlap
 /// vertically; the first variant that found it gives its regions, except that the title line of the most trusted view wins
-/// (`TitleLine::rank`). Top to bottom.
+/// (`TitleLine::rank`) and the level line of the widest view wins (the first on a tie). Top to bottom.
 pub fn find_cards_in_variants(
     pack: &LanguagePack,
     variants: &[Vec<TextLine>],
@@ -172,10 +172,17 @@ pub fn find_cards_in_variants(
     let mut cards: Vec<CardAnchor> = Vec::new();
     for lines in variants {
         for found in find_cards(pack, lines, frame_height) {
-            match cards
+            let mut same = cards
                 .iter_mut()
-                .find(|card| overlap_vertically(card.level, found.level))
+                .find(|card| overlap_vertically(card.level, found.level));
+            // The level box of the widest view: a view that read only part of the line must not decide the box the class
+            // is read again from (card-level-box CLB-01); the first view stays on a tie.
+            if let Some(card) = same.as_deref_mut()
+                && found.level.width > card.level.width
             {
+                card.level = found.level;
+            }
+            match same {
                 Some(card) if found.title.rank() > card.title.rank() => {
                     card.title = found.title;
                     card.title_unseen = found.title_unseen;
@@ -282,7 +289,7 @@ pub fn find_create_new(pack: &LanguagePack, lines: &[TextLine]) -> Option<Region
     top_down(lines)
         .into_iter()
         .find(|line| {
-            pack.is_word(&line.text, CREATE_NEW) || pack.is_squashed_word(&line.text, CREATE_NEW)
+            pack.is_word(&line.text, CREATE_NEW) || pack.is_near_word(&line.text, CREATE_NEW)
         })
         .map(|line| line.region)
 }
@@ -316,6 +323,50 @@ pub fn find_automap(pack: &LanguagePack, lines: &[TextLine]) -> Option<Region> {
 /// The automap's label line in any variant's lines: the first variant that found one gives its box.
 pub fn find_automap_in_variants(pack: &LanguagePack, variants: &[Vec<TextLine>]) -> Option<Region> {
     variants.iter().find_map(|lines| find_automap(pack, lines))
+}
+
+/// How far from the client's right edge the automap's label line may end, on the reference client (ARF-01). The automap's
+/// text column is right-aligned: its "Difficulty:" line ends at 1893 to 1900 of 1920 on the maintainer's prints (and at 1750
+/// on the drawn fixtures), while the lobby's game list screen shows a line its words also read as the label that ends at
+/// 1613 to 1648 (`ocr-real`, PR #273, job 148871365514). 215 px sits halfway between the drawn fixtures and the lobby.
+pub const AUTOMAP_LABEL_REACH: u32 = 215;
+
+/// The least height of the HUD's Life or Mana label line on the reference client (ARF-01). The label is 22 px high on every
+/// real print and drawn fixture; the line at the foot of the pt-BR lobby that the English words read as it is 9 px high at
+/// 1080 (`ocr-real`, PR #273, job 148871365514).
+pub const HUD_LABEL_MIN_HEIGHT: u32 = 14;
+
+/// Whether a line of the automap area ends near enough to the client's right edge to be the automap's right-aligned label.
+pub fn in_automap_corner(line: Region, width: u32, height: u32) -> bool {
+    line.right()
+        .saturating_add(scaled(AUTOMAP_LABEL_REACH, height))
+        >= width
+}
+
+/// Whether a line of the HUD band is as high as the HUD's label is.
+pub fn has_hud_label_height(line: Region, height: u32) -> bool {
+    line.height >= scaled(HUD_LABEL_MIN_HEIGHT, height)
+}
+
+/// The lines of the automap area's variants that may hold its label: those that end in the right corner (ARF-01).
+pub fn automap_corner_lines(
+    variants: Vec<Vec<TextLine>>,
+    width: u32,
+    height: u32,
+) -> Vec<Vec<TextLine>> {
+    keep_lines(variants, |line| in_automap_corner(line, width, height))
+}
+
+/// The lines of the HUD band's variants that may hold its label: those as high as the label (ARF-01).
+pub fn hud_label_lines(variants: Vec<Vec<TextLine>>, height: u32) -> Vec<Vec<TextLine>> {
+    keep_lines(variants, |line| has_hud_label_height(line, height))
+}
+
+fn keep_lines(variants: Vec<Vec<TextLine>>, keep: impl Fn(Region) -> bool) -> Vec<Vec<TextLine>> {
+    variants
+        .into_iter()
+        .map(|lines| lines.into_iter().filter(|line| keep(line.region)).collect())
+        .collect()
 }
 
 /// A line of the automap's text column that shows a game name (GNR-06): where the line sits and the text that has the shape of
@@ -708,6 +759,72 @@ mod tests {
         let cards = merged(&[bare, titled]);
         assert!(!cards[0].title_unseen);
         assert!(matches!(cards[0].title, super::TitleLine::Known(_)));
+    }
+
+    #[test]
+    fn two_views_of_one_card_take_the_widest_level_box_and_the_first_name_box() {
+        // card-level-box T1 (rule 14), flipped by T3 (CLB-01): the first view that found the card gives its name box; the
+        // level box is the widest one any view saw (the first on a tie) (field test 2026-12-01: a first
+        // view of "Level 11" without the class word, 70 px wide, over a second one with the whole 220 px line).
+        use super::find_cards_in_variants;
+        let short = vec![
+            line("vukaDao", 1560, 118, 100),
+            line("Level 11", 1560, 141, 70),
+        ];
+        let whole = vec![
+            line("vukaDao", 1562, 118, 100),
+            line("Level 11 Sorceress", 1560, 141, 220),
+        ];
+        let merged = |variants: &[Vec<TextLine>]| find_cards_in_variants(&pack(), variants, 1080);
+        let cards = merged(&[short.clone(), whole.clone()]);
+        assert_eq!(cards.len(), 1);
+        assert_eq!(cards[0].level.width, 220, "the widest view's box");
+        assert_eq!(cards[0].name.x, 1560, "the first view's name box");
+        let cards = merged(&[whole, short]);
+        assert_eq!(cards.len(), 1);
+        assert_eq!(cards[0].level.width, 220, "the widest view's box");
+        assert_eq!(cards[0].name.x, 1562);
+    }
+
+    #[test]
+    fn two_views_of_one_card_with_level_boxes_as_wide_keep_the_first_views_box() {
+        // card-level-box CLB-01: on a tie of widths the first view stays (the box the class is read from does not move for
+        // a view that saw no more).
+        use super::find_cards_in_variants;
+        let first = vec![
+            line("vukaDao", 1560, 118, 100),
+            line("Level 11 Sorceress", 1560, 141, 220),
+        ];
+        let second = vec![
+            line("vukaDao", 1560, 118, 100),
+            line("Level 11 Sorceress", 1566, 141, 220),
+        ];
+        let cards = find_cards_in_variants(&pack(), &[first, second], 1080);
+        assert_eq!(cards.len(), 1);
+        assert_eq!((cards[0].level.x, cards[0].level.width), (1560, 220));
+    }
+
+    #[test]
+    fn two_views_of_two_cards_keep_the_cards_in_order_from_top_to_bottom() {
+        use super::find_cards_in_variants;
+        let first = vec![
+            line("vukVuka", 1560, 118, 100),
+            line("Level 88 Sorceress", 1560, 141, 220),
+            line("vukaDao", 1560, 210, 100),
+            line("Level 11", 1560, 233, 70),
+        ];
+        let second = vec![
+            line("vukaDao", 1560, 210, 100),
+            line("Level 11 Sorceress", 1560, 233, 220),
+        ];
+        let cards = find_cards_in_variants(&pack(), &[second, first], 1080);
+        let widths: Vec<u32> = cards.iter().map(|card| card.level.width).collect();
+        assert_eq!(
+            widths,
+            vec![220, 220],
+            "top to bottom, the first view's boxes"
+        );
+        assert!(cards[0].level.y < cards[1].level.y);
     }
 
     #[test]
@@ -1415,6 +1532,117 @@ mod hud_tests {
     }
 }
 
+/// ARF-01: the lobby's lines that the words read as the automap's or the HUD's label are told apart by where they sit. Every
+/// box is measured on the maintainer's prints (`ocr-real`, PR #273, job 148871365514) or taken from a drawn fixture.
+#[cfg(test)]
+mod lobby_label_tests {
+    use super::{
+        AUTOMAP_LABEL_REACH, HUD_LABEL_MIN_HEIGHT, automap_corner_lines, has_hud_label_height,
+        hud_label_lines, in_automap_corner,
+    };
+    use crate::vision::{Region, TextLine};
+
+    fn region(x: u32, y: u32, width: u32, height: u32) -> Region {
+        Region {
+            x,
+            y,
+            width,
+            height,
+        }
+    }
+
+    #[test]
+    fn the_reach_and_the_least_height_are_the_measured_ones() {
+        assert_eq!(AUTOMAP_LABEL_REACH, 215);
+        assert_eq!(HUD_LABEL_MIN_HEIGHT, 14);
+    }
+
+    #[test]
+    fn the_real_automap_labels_and_the_drawn_ones_end_in_the_corner() {
+        // Real prints: the fixed box at 1033 and the pt-BR area search at 1045.
+        assert!(in_automap_corner(region(1750, 52, 150, 16), 1920, 1033));
+        assert!(in_automap_corner(region(1701, 85, 192, 11), 1920, 1045));
+        // Drawn fixtures (`characters/automap.png.json` and the screen reader's tests): they end at 1750.
+        for height in [1033, 1045, 1056, 1080] {
+            assert!(
+                in_automap_corner(region(1560, 120, 190, 18), 1920, height),
+                "{height}"
+            );
+            assert!(
+                in_automap_corner(region(1600, 120, 150, 18), 1920, height),
+                "{height}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_lobby_lines_read_as_the_automap_label_end_short_of_the_corner() {
+        for (line, height) in [
+            (region(1476, 174, 149, 11), 1080),
+            (region(1476, 173, 150, 12), 1080),
+            (region(1477, 174, 136, 11), 1080),
+            (region(1464, 156, 150, 12), 1045),
+            (region(1464, 157, 149, 11), 1045),
+            (region(1465, 157, 183, 14), 1045),
+            (region(1465, 157, 136, 11), 1045),
+            (region(1521, 157, 92, 11), 1045),
+        ] {
+            assert!(
+                !in_automap_corner(line, 1920, height),
+                "{line:?} at {height}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_corner_is_measured_from_the_right_edge_and_scales_with_the_height() {
+        // 215 px at 1033; 225 at 1080 (215 x 1080 / 1033 = 224.8).
+        assert!(in_automap_corner(region(1555, 50, 150, 16), 1920, 1033));
+        assert!(!in_automap_corner(region(1554, 50, 150, 16), 1920, 1033));
+        assert!(in_automap_corner(region(1545, 50, 150, 16), 1920, 1080));
+        assert!(!in_automap_corner(region(1544, 50, 150, 16), 1920, 1080));
+        // A wider client keeps the corner at its own right edge.
+        assert!(!in_automap_corner(region(1750, 52, 150, 16), 2560, 1080));
+        assert!(in_automap_corner(region(2390, 52, 150, 16), 2560, 1080));
+    }
+
+    #[test]
+    fn the_hud_label_is_as_high_as_measured_and_the_lobby_foot_line_is_not() {
+        // Real prints and drawn fixtures: 22 px; the `ocr-check` test line: 16 px at 1045.
+        assert!(has_hud_label_height(region(400, 826, 160, 22), 1033));
+        assert!(has_hud_label_height(region(405, 836, 162, 22), 1045));
+        assert!(has_hud_label_height(region(400, 1000, 200, 16), 1045));
+        // The pt-BR lobby's foot line at 1080.
+        assert!(!has_hud_label_height(region(405, 1052, 162, 9), 1080));
+        // 14 px at 1033; 15 at 1080 (14 x 1080 / 1033 = 14.6).
+        assert!(has_hud_label_height(region(400, 826, 160, 14), 1033));
+        assert!(!has_hud_label_height(region(400, 826, 160, 13), 1033));
+        assert!(has_hud_label_height(region(400, 826, 160, 15), 1080));
+        assert!(!has_hud_label_height(region(400, 826, 160, 14), 1080));
+    }
+
+    #[test]
+    fn the_filters_keep_the_variants_and_drop_only_the_lines_that_cannot_be_the_label() {
+        let line = |x, y, width, height| TextLine {
+            text: "Difficulty: Hell".to_string(),
+            region: region(x, y, width, height),
+        };
+        let corner = line(1701, 85, 192, 11);
+        let lobby = line(1476, 174, 149, 11);
+        let kept = automap_corner_lines(
+            vec![vec![lobby.clone(), corner.clone()], vec![lobby.clone()]],
+            1920,
+            1080,
+        );
+        assert_eq!(kept, vec![vec![corner], vec![]]);
+
+        let label = line(405, 836, 162, 22);
+        let foot = line(405, 1052, 162, 9);
+        let kept = hud_label_lines(vec![vec![foot.clone(), label.clone()], vec![foot]], 1080);
+        assert_eq!(kept, vec![vec![label], vec![]]);
+    }
+}
+
 /// ocr-protection (game-name-reading T4): the automap's difficulty marker and the lines of the top-right column as they read
 /// before `find_name_line` joins them. A line that is only a game name is not the marker, and a name beside the label does
 /// not change the marker's box. These pass on the code as it was.
@@ -1635,5 +1863,180 @@ mod name_line_tests {
             .collect();
         assert_eq!(names, ["mmbaalh-19", "mmbaalh-18"]);
         assert!(find_name_line_in_variants(&[vec![], vec![]]).is_empty());
+    }
+}
+
+/// pt-br-select-screen T10 (rule 14): the list marker's match as it is before the change, with the reads measured on the
+/// maintainer's pt-BR print (`ocr-real`, 2026-11-30): the engine returns "CRIAR Neve" for the button "Criar Novo".
+#[cfg(test)]
+mod create_new_tests {
+    use super::{find_create_new, find_create_new_in_variants};
+    use crate::language::LanguagePack;
+    use crate::vision::{Region, TextLine};
+
+    fn line(text: &str) -> TextLine {
+        TextLine {
+            text: text.to_string(),
+            region: Region {
+                x: 1646,
+                y: 897,
+                width: 142,
+                height: 13,
+            },
+        }
+    }
+
+    fn brazilian() -> LanguagePack {
+        LanguagePack::from_words(
+            "pt-BR",
+            [
+                ("party", "Grupo"),
+                ("gameName", "Nome"),
+                ("password", "Senha"),
+                ("createNew", "Criar novo"),
+            ]
+            .map(|(key, word)| (key.to_string(), word.to_string())),
+        )
+        .expect("the pack builds")
+    }
+
+    #[test]
+    fn the_marker_is_found_by_the_word_itself_in_any_case_and_spacing() {
+        for text in [
+            "Criar novo",
+            "CRIAR NOVO",
+            "CRIAR  NOVO",
+            "criarnovo",
+            "Criar Novo",
+        ] {
+            assert!(
+                find_create_new(&brazilian(), &[line(text)]).is_some(),
+                "{text}"
+            );
+        }
+        assert!(find_create_new(&LanguagePack::english(), &[line("CREATE NEW")]).is_some());
+    }
+
+    #[test]
+    fn the_real_misread_of_the_button_is_found_and_one_word_of_it_is_not() {
+        // T10 pinned "CRIAR Neve" as not found; T11 (rule 14): the whole label within the vocabulary distance is the marker.
+        for text in ["CRIAR Neve", "CRIAR NEVE", "Criar Neve"] {
+            assert!(
+                find_create_new(&brazilian(), &[line(text)]).is_some(),
+                "{text}"
+            );
+        }
+        for text in ["CRIAR", "Neve", "Criar", "Novo", ""] {
+            assert!(
+                find_create_new(&brazilian(), &[line(text)]).is_none(),
+                "{text:?}"
+            );
+        }
+        let variants = vec![vec![line("CRIAR")], vec![line("CRIAR Neve")]];
+        assert!(find_create_new_in_variants(&brazilian(), &variants).is_some());
+        let only_one_word = vec![vec![line("CRIAR")], vec![line("Neve")]];
+        assert!(find_create_new_in_variants(&brazilian(), &only_one_word).is_none());
+    }
+
+    #[test]
+    fn other_texts_of_the_screen_are_not_the_marker() {
+        for text in [
+            "ONLINE",
+            "Vida: 925",
+            "Jogar",
+            "Lobby",
+            "Opcoes",
+            "Sair de Diablo II",
+            "Nv. 88 Maga",
+        ] {
+            assert!(
+                find_create_new(&brazilian(), &[line(text)]).is_none(),
+                "{text}"
+            );
+        }
+    }
+}
+
+/// any-resolution-reading T18 (AGENTS.md rule 14, "pinning tests first"): today's label-relative positions, exactly, at the
+/// client heights of the real prints (1033, 1045, 1056 and 1080), before the measured scale of step 3 changes how they are
+/// computed. The inputs are the boxes the real 1033 prints give (`ocr-real`, run 46368383257: the first card's name line at
+/// (1576, 82) 236 x 18 and the Party label at (275, 159) 86 x 10); the pins are of what each function does with them at
+/// each height, so a change of any of them, at any of these heights, fails here and not in a reading of a real print.
+#[cfg(test)]
+mod pin_label_relative {
+    use super::{field_below, line_pad, party_track_box, title_band};
+    use crate::layout::selection_band;
+    use crate::vision::Region;
+
+    const fn r(x: u32, y: u32, width: u32, height: u32) -> Region {
+        Region {
+            x,
+            y,
+            width,
+            height,
+        }
+    }
+
+    const NAME: Region = r(1576, 82, 236, 18);
+    const LABEL: Region = r(275, 159, 86, 10);
+    const HEIGHTS: [u32; 4] = [1033, 1045, 1056, 1080];
+
+    #[test]
+    fn the_title_band_above_a_name_is_pinned_at_the_heights_of_the_real_prints() {
+        let want = [
+            r(1576, 52, 472, 18),
+            r(1576, 52, 472, 18),
+            r(1576, 52, 472, 18),
+            r(1576, 51, 472, 18),
+        ];
+        for (height, want) in HEIGHTS.into_iter().zip(want) {
+            assert_eq!(title_band(NAME, height), Some(want), "{height}");
+        }
+    }
+
+    #[test]
+    fn the_gold_band_above_a_name_is_pinned_at_the_heights_of_the_real_prints() {
+        let want = [
+            r(1690, 39, 20, 14),
+            r(1688, 38, 20, 14),
+            r(1685, 38, 20, 14),
+            r(1679, 37, 21, 15),
+        ];
+        for (height, want) in HEIGHTS.into_iter().zip(want) {
+            assert_eq!(selection_band(NAME, 1920, height), Some(want), "{height}");
+        }
+    }
+
+    #[test]
+    fn the_field_under_a_label_is_pinned_at_the_heights_of_the_real_prints() {
+        let want = [
+            r(245, 169, 156, 38),
+            r(245, 169, 158, 38),
+            r(244, 169, 159, 39),
+            r(244, 169, 163, 40),
+        ];
+        for (height, want) in HEIGHTS.into_iter().zip(want) {
+            assert_eq!(field_below(LABEL, height), want, "{height}");
+        }
+    }
+
+    #[test]
+    fn the_tracked_party_box_is_pinned_at_the_heights_of_the_real_prints() {
+        let want = [
+            r(215, 84, 340, 160),
+            r(214, 83, 344, 162),
+            r(214, 82, 347, 164),
+            r(212, 81, 356, 166),
+        ];
+        for (height, want) in HEIGHTS.into_iter().zip(want) {
+            assert_eq!(party_track_box(LABEL, 1920, height), want, "{height}");
+        }
+    }
+
+    #[test]
+    fn the_line_pad_is_three_pixels_at_every_height_of_the_real_prints() {
+        for height in HEIGHTS {
+            assert_eq!(line_pad(height), 3, "{height}");
+        }
     }
 }

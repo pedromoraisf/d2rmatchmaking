@@ -34,6 +34,18 @@ export interface WebTelemetryOptions {
   readonly tier: TelemetryTier;
   /** Milliseconds from an arbitrary origin; defaults to `Date.now`. Injected by tests. */
   readonly now?: () => number;
+  /** The window whose `pagehide` flushes the queued spans (trace-roots TRR-01); defaults to the browser's own, none outside one. */
+  readonly page?: PageWindow | undefined;
+}
+
+/**
+ * The window whose `pagehide` flushes the queued spans (trace-roots TRR-01). The SDK's browser span processor already flushes
+ * on `visibilitychange` to hidden, which covers a closed tab in Chromium; it listens for `pagehide` on the `document`, where
+ * that event does not arrive (it fires on the window), so a browser that only sends `pagehide` would lose the last spans.
+ */
+export interface PageWindow {
+  addEventListener(type: 'pagehide', listener: () => void): void;
+  removeEventListener(type: 'pagehide', listener: () => void): void;
 }
 
 export interface WebTelemetryHandle {
@@ -95,6 +107,11 @@ function tracer() {
   return trace.getTracer(WEB_TRACER_NAME);
 }
 
+/** The browser's own window, or undefined outside a browser (the tests that run in Node pass their own). */
+function browserWindow(): PageWindow | undefined {
+  return (globalThis as unknown as { window?: PageWindow }).window;
+}
+
 /**
  * Starts the site's traces when `enabled`: a tracer provider with the shared sampler, a batch of redacted spans and the
  * OTLP JSON exporter at the relay path. It registers the provider and the traceparent-only propagator globally.
@@ -118,8 +135,18 @@ export function startWebTelemetry(options: WebTelemetryOptions): WebTelemetryHan
     ],
   });
   provider.register({ contextManager: new StackContextManager(), propagator });
+  // The flush never blocks the page and a failed one is silent: the exporter's own transport decides how the bytes leave a
+  // closing page (OBS-19).
+  const page = options.page ?? browserWindow();
+  const flush = () => {
+    provider.forceFlush().catch(() => undefined);
+  };
+  page?.addEventListener('pagehide', flush);
   return {
-    shutdown: () => provider.shutdown(),
+    shutdown: () => {
+      page?.removeEventListener('pagehide', flush);
+      return provider.shutdown();
+    },
   };
 }
 

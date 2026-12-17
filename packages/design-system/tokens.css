@@ -1,0 +1,228 @@
+/* The design tokens of D2R Match Making (ADR 041, DSY-01). This is the only file in the repository that holds a colour
+   value, a font family name or a scale value: components and screens read custom properties from here, and
+   scripts/design/check-tokens.mjs fails the build on a raw colour or font name anywhere else. One dark theme.
+   Palette: the identity the maintainer approved on 2026-11-28 (AD-185), see docs/product/direction-2026-11.md.
+   Contrast: src/contrast.test.ts computes the WCAG ratio of every text and mark pair a component uses. */
+
+/* fonts: self-hosted Latin subsets of three SIL OFL families, one copy in fonts/ (DSY-02). Vite resolves these URLs
+   per app build, so each app serves them from its own origin; nothing is requested from a font host. */
+@font-face {
+  font-family: 'Cinzel';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('./fonts/cinzel-latin-500.woff2') format('woff2');
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122,
+    U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: 'Cinzel';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('./fonts/cinzel-latin-600.woff2') format('woff2');
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122,
+    U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: 'Cinzel';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('./fonts/cinzel-latin-700.woff2') format('woff2');
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122,
+    U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: 'Alegreya Sans';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('./fonts/alegreya-sans-latin-400.woff2') format('woff2');
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122,
+    U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: 'Alegreya Sans';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('./fonts/alegreya-sans-latin-500.woff2') format('woff2');
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122,
+    U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: 'Alegreya Sans';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('./fonts/alegreya-sans-latin-700.woff2') format('woff2');
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122,
+    U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: 'Saira Condensed';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('./fonts/saira-condensed-latin-500.woff2') format('woff2');
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122,
+    U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: 'Saira Condensed';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('./fonts/saira-condensed-latin-600.woff2') format('woff2');
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122,
+    U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: 'Saira Condensed';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('./fonts/saira-condensed-latin-700.woff2') format('woff2');
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122,
+    U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+:root {
+  color-scheme: dark;
+
+  /* colour: surfaces */
+  --color-ground: #070504;
+  --color-panel: #110d0a;
+  --color-panel-raised: #1a1410;
+  --color-line: #2a2016;
+  --color-bronze: #6b5230;
+  --color-bronze-bright: #a98545;
+
+  /* colour: text and accents */
+  --color-bone: #efe6d2;
+  --color-muted: #a89c88;
+  --color-gold: #e3b866;
+  --color-gold-bright: #f6dfa6;
+  --color-gold-deep: #b8873a;
+  --color-ember: #ff6a2b;
+  --color-verified: #7bd88f;
+
+  /* colour: calls to action */
+  --color-blood: #c8281e;
+  --color-blood-mid: #b9251b;
+  --color-blood-deep: #8f1c14;
+  --color-blood-dark: #3a0d0b;
+  --color-on-gold: #070504;
+  --gradient-gold: linear-gradient(
+    180deg,
+    var(--color-gold-bright) 0%,
+    var(--color-gold) 45%,
+    var(--color-gold-deep) 100%
+  );
+  --gradient-blood: linear-gradient(180deg, var(--color-blood-mid) 0%, var(--color-blood-deep) 100%);
+
+  /* colour: roles (components use these, never the palette names above) */
+  --color-text: var(--color-bone);
+  --color-text-muted: var(--color-muted);
+  --color-text-accent: var(--color-gold);
+  --color-surface-page: var(--color-ground);
+  --color-surface-panel: var(--color-panel);
+  --color-surface-raised: var(--color-panel-raised);
+  --color-border: var(--color-bronze);
+  --color-border-control: var(--color-bronze-bright);
+  --color-focus: var(--color-gold-bright);
+  --color-status-online: var(--color-verified);
+  --color-status-attention: var(--color-ember);
+  --color-status-error: var(--color-blood);
+  --color-status-offline: var(--color-muted);
+
+  /* type: families (the three families are declared with @font-face below) */
+  --font-display: 'Cinzel', 'Trajan Pro', 'Times New Roman', serif;
+  --font-body: 'Alegreya Sans', 'Segoe UI', system-ui, sans-serif;
+  --font-numeric: 'Saira Condensed', 'Arial Narrow', sans-serif;
+
+  /* type: scale, weights, line heights, tracking */
+  --text-xs: 0.8125rem;
+  --text-sm: 0.875rem;
+  --text-md: 1rem;
+  --text-lg: 1.25rem;
+  --text-xl: 1.375rem;
+  --text-2xl: 2.125rem;
+  --text-3xl: 2.75rem;
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-bold: 700;
+  --leading-tight: 1.15;
+  --leading-normal: 1.45;
+  --tracking-display: 0.06em;
+  --tracking-tag: 0.08em;
+
+  /* spacing (4 px base), radius, border, chamfer */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+  --space-8: 4rem;
+  --radius-sm: 2px;
+  --radius-md: 4px;
+  --radius-lg: 8px;
+  --radius-full: 999px;
+  --border-width: 1px;
+  --border-width-strong: 2px;
+  --focus-ring-width: 2px;
+  --focus-ring-offset: 2px;
+  --chamfer: 10px;
+  --chamfer-shape: polygon(
+    var(--chamfer) 0,
+    100% 0,
+    100% calc(100% - var(--chamfer)),
+    calc(100% - var(--chamfer)) 100%,
+    0 100%,
+    0 var(--chamfer)
+  );
+
+  /* breakpoints: custom properties cannot be used in a media query, so the components repeat these values and
+     src/breakpoints.ts exports them; a test keeps the three in step */
+  --breakpoint-phone: 40rem;
+  --breakpoint-tablet: 64rem;
+
+  /* motion */
+  --duration-fast: 120ms;
+  --duration-base: 200ms;
+  --duration-slow: 400ms;
+  --easing-standard: cubic-bezier(0.2, 0, 0, 1);
+
+  /* layers */
+  --z-header: 10;
+  --z-overlay: 100;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-fast: 0ms;
+    --duration-base: 0ms;
+    --duration-slow: 0ms;
+  }
+}

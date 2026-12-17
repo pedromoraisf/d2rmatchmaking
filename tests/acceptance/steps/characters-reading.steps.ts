@@ -61,19 +61,41 @@ function summary(card: { name: string; class: string; level: number }): string {
 }
 
 /** The cards a selection fixture shows, read from its sidecar: every slot with a name and a "Level N Class" line. */
+/** The pt-BR class words the drawn pt-BR fixtures show (resources/lang/pt-BR.json), by the class the site lists. */
+const PT_BR_CLASSES: Record<string, string> = {
+  amazona: 'amazon',
+  assassina: 'assassin',
+  necromante: 'necromancer',
+  maga: 'sorceress',
+};
+
 function cardsOf(fixture: string): FixtureCard[] {
   const sidecar = JSON.parse(readFileSync(characterFixture(fixture).sidecar, 'utf8')) as Record<
     string,
     string
   >;
   const cards: FixtureCard[] = [];
+  const lines = (sidecar as unknown as { lines?: { text: string }[] }).lines;
+  if (Array.isArray(lines)) {
+    // A sidecar that lists its lines (the resolution matrix): a card is a level line and the name line above it.
+    lines.forEach((line, at) => {
+      const match = /^(?:Level|Nv\.) (\d+) (\w+)$/.exec(line.text);
+      const name = lines[at - 1]?.text;
+      if (match === null || name === undefined) return;
+      const word = (match[2] ?? '').toLowerCase();
+      cards.push({ name, class: PT_BR_CLASSES[word] ?? word, level: Number(match[1]) });
+    });
+    return cards;
+  }
   for (let slot = 0; slot < CARD_SLOTS; slot += 1) {
     const name = sidecar[`cardName${slot}`];
     const level = sidecar[`cardLevel${slot}`];
     if (name === undefined || level === undefined) continue;
-    const match = /^Level (\d+) (\w+)$/.exec(level);
-    if (match === null) throw new Error(`the level line of ${name} is not "Level N Class": "${level}"`);
-    cards.push({ name, class: (match[2] ?? '').toLowerCase(), level: Number(match[1]) });
+    const match = /^(?:Level|Nv\.) (\d+) (\w+)$/.exec(level);
+    if (match === null)
+      throw new Error(`the level line of ${name} is not "Level N Class" or "Nv. N Class": "${level}"`);
+    const word = (match[2] ?? '').toLowerCase();
+    cards.push({ name, class: PT_BR_CLASSES[word] ?? word, level: Number(match[1]) });
   }
   return cards;
 }
@@ -203,6 +225,24 @@ Then(/^the site shows the agent's screen as "([^"]+)"$/, async ({ world }, label
     .toBe(screen);
 });
 
+// PBS-01: a screen the agent finds only by its words, in a client whose words are the fallback pack's, is first read within
+// the second pack's period (every fifth unknown frame, `SECOND_PACK_EVERY`) and the list marker's rest between searches, so
+// the wait is longer than the shared step's five seconds.
+Then(
+  /^the site shows the agent's screen as "([^"]+)" within (\d+) seconds$/,
+  async ({ world }, label: string, seconds: string) => {
+    const screen = SCREEN_OF_LABEL[label];
+    if (screen === undefined) throw new Error(`no screen is named "${label}"`);
+    test.setTimeout(Number(seconds) * 1_000 + 30_000);
+    await expect
+      .poll(() => reportedScreen(world, playerOf(world)), {
+        timeout: Number(seconds) * 1_000,
+        message: `the screen the agent reports for ${playerOf(world)}`,
+      })
+      .toBe(screen);
+  },
+);
+
 // CHR-20: nothing is listed while the agent reads nothing.
 Then(/^the site shows no characters for (\w+)$/, async ({ world }, name: string) => {
   // Two seconds are two reads of the agent: a list that fills would have filled by now.
@@ -322,6 +362,11 @@ export async function stopHeadless(world: World): Promise<void> {
 }
 
 // Closes the example and removes its fixture directory after each character screen scenario.
-After({ tags: '@AGT-06 or @CHR-04 or @CHR-06 or @CHR-18 or @CHR-20 or @SNM-05' }, async ({ world }) => {
-  await stopHeadless(world);
-});
+After(
+  {
+    tags: '@AGT-06 or @CHR-04 or @CHR-06 or @CHR-18 or @CHR-20 or @SNM-05 or @PBS-01 or @PBS-02 or @PBS-03 or @PBS-04 or @PBS-08',
+  },
+  async ({ world }) => {
+    await stopHeadless(world);
+  },
+);

@@ -14,6 +14,7 @@ import { join } from 'node:path';
 import { cleanupPlan, sweepPlan } from './lib/cleanup-plan.mjs';
 import { captureDirProblem } from './lib/capture-dir.mjs';
 import { containerOk, peakOf } from './lib/container-health.mjs';
+import { CHURN_EVERY_MS, churnSql, seedSql } from './lib/listed-rooms.mjs';
 import {
   apiArgs,
   apiEnvironment,
@@ -76,6 +77,8 @@ export const ROOMS_QUERY = "select count(*) from lobby.rooms where stage in ('cr
 const LABEL_KEY = 'd2rmm-load';
 const SAMPLE_INTERVAL_MS = 5000;
 const ROOM_SAMPLE_INTERVAL_MS = 1000;
+/** How often the list's driver looks at the clock: short, so a step that ends is not held back by it. */
+const LIST_TICK_MS = 1000;
 const READY_TRIES = 90;
 const READY_INTERVAL_MS = 1000;
 const ALPHANUMERIC = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
@@ -681,7 +684,14 @@ async function writePlan(ctx, step, players) {
     base: `http://${names.meter}:${METER_PORT}`,
     origin: SITE_ORIGIN,
     version: AGENT_VERSION,
-    players: players.map(({ name, cookie, token, address }) => ({ name, cookie, token, address })),
+    players: players.map(({ name, cookie, token, address, characterId, accountId }) => ({
+      name,
+      cookie,
+      token,
+      address,
+      characterId,
+      accountId,
+    })),
     offsets: {
       rampSeconds: step.rampSeconds,
       windowStartSeconds: step.windowOffsets.start,
@@ -733,6 +743,52 @@ async function sampleRooms(ctx, peak, isSampling) {
     }
     if (!isSampling()) break;
     await ctx.clock.sleep(ROOM_SAMPLE_INTERVAL_MS);
+  }
+}
+
+/** Runs SQL text in the run's Postgres. The rooms of the list are rows of the load database (lib/listed-rooms.mjs). */
+async function runSql(ctx, text) {
+  const result = await ctx.docker.exec(ctx.names.postgres, [
+    'psql',
+    '-U',
+    'postgres',
+    '-d',
+    DATABASE_NAME,
+    '-v',
+    'ON_ERROR_STOP=1',
+    '-c',
+    text,
+  ]);
+  if (result.code !== 0) throw new ToolError('changing the listed rooms failed');
+}
+
+/**
+ * Keeps the room list the players watch alive (room-list RLS-18): the rooms are made before the step's streams open, and one
+ * of them changes every 90 seconds while the step runs (one change in the measuring window; the check scales it to the design's six changes an hour a room). A failed change is
+ * skipped, never fatal: the step still has the others, and the bytes it measures say how many reached the players.
+ */
+async function driveListedRooms(ctx, isRunning) {
+  try {
+    await runSql(ctx, seedSql());
+  } catch {
+    return;
+  }
+  // The rooms are rows of the run's database and outlive the step, so the changes go on where the last step left off: a step
+  // that started over would toggle members to the state they already have, and tell the players nothing.
+  let tick = ctx.listedTick ?? 0;
+  let waited = 0;
+  while (isRunning()) {
+    await ctx.clock.sleep(LIST_TICK_MS);
+    waited += LIST_TICK_MS;
+    if (!isRunning() || waited < CHURN_EVERY_MS) continue;
+    waited = 0;
+    try {
+      await runSql(ctx, churnSql(tick));
+      tick += 1;
+      ctx.listedTick = tick;
+    } catch {
+      // A missed change: the next one is made at its time.
+    }
   }
 }
 
@@ -829,6 +885,7 @@ async function runStepBody(ctx, step, provisioned, timings) {
   const sampler = Promise.all([
     sampleStats(ctx, names.api, samples, () => sampling),
     sampleRooms(ctx, peak, () => sampling),
+    driveListedRooms(ctx, () => sampling),
   ]);
   pushContainer(ctx, names.k6);
   let k6;
@@ -893,6 +950,7 @@ async function runStepBody(ctx, step, provisioned, timings) {
     errorRatio: ratio,
     bytesReceived: measured.meterBytes,
     bytesByEvent: measured.eventBytes ?? null,
+    httpBytes: measured.httpBytes ?? null,
     telemetryBytes: measured.sinkBytes,
     telemetryBytesBySignal: signalBytesOf(measured.sinkBytesBySignal),
     windowSeconds: measured.windowSeconds,
