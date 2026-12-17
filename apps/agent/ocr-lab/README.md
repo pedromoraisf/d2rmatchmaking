@@ -42,8 +42,8 @@ temperature), `blur` (gaussian and unsharp), `jpeg` (quality 90 to 30), `noise`,
 `ocr-check.exe --variations [--combos N] [--shard i/n] [--summary out.md] [--json out.json] <folder>`.
 
 - It is sharded. One job read every print and hit the 120-minute cap (19 prints, 5 to 16 minutes each), so the job
-  `ocr-variations-shard` is a matrix of 8 Windows jobs. Shard `i` of 8 (`--shard i/8`) reads the prints at position `i - 1`
-  modulo 8 of the sorted list of the files present in the folder, so the shards partition the prints whatever their number.
+  `ocr-variations-shard` is a matrix of 24 Windows jobs. Shard `i` of 24 (`--shard i/24`) reads the prints at position `i - 1`
+  modulo 24 of the sorted list of the files present in the folder, so the shards partition the prints whatever their number.
   Each shard decrypts the zip with the same secret and the same step, reads its prints with the same variations and combos,
   and uploads a partial `ocr-variations.json` (`ocr-variations-shard-<i>`) that also carries a `shard` entry (index, count,
   the prints of the folder and the shard's own). Each keeps `timeout-minutes: 120`.

@@ -127,10 +127,15 @@ export function mergeShards(partials, count) {
     throw new Error(`shard(s) ${lacking.join(', ')} of ${count} carry no supported_by_height`);
   }
   const heightKeys = (partial) => Object.keys(partial.supported_by_height).sort().join(',');
-  for (const partial of withHeights) {
-    if (heightKeys(partial) !== heightKeys(withHeights[0])) {
+  // A shard whose prints are all outside the supported totals (game-search prints only, when there are more shards than
+  // such a shard has other prints) counts no supported variation and so carries no height: it adds nothing per height.
+  const countsNoSupported = (partial) =>
+    partial.supported.variations === 0 && Object.keys(partial.supported_by_height).length === 0;
+  const comparable = withHeights.filter((partial) => !countsNoSupported(partial));
+  for (const partial of comparable) {
+    if (heightKeys(partial) !== heightKeys(comparable[0])) {
       throw new Error(
-        `shard ${partial.shard.index}/${count} has other heights in supported_by_height than shard ${withHeights[0].shard.index}`,
+        `shard ${partial.shard.index}/${count} has other heights in supported_by_height than shard ${comparable[0].shard.index}`,
       );
     }
   }
